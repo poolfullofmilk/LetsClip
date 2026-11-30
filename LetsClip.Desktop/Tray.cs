@@ -501,15 +501,18 @@ public sealed class Tray
     private void NotifyExported(ExportOutcome outcome)
     {
         // Hidden Meanwhile, The Tray Says How It Ended
-        if (_window.IsVisible || (outcome.File is null && outcome.Problem is null))
+        if (_window.IsVisible || outcome is { File: null, Problem: null, SentLimit: null })
         {
             return;
         }
 
         var path = outcome.Request.SourcePath;
-        if (outcome is { File: null, Problem: { } problem })
+        var sending = outcome.Request.Send is not null;
+        if (outcome.Problem is { } problem && (outcome.File is null || sending))
         {
-            ShowBalloon("Export Failed", problem, () => _window.OpenClip(path));
+            ShowBalloon(sending ? "Upload Failed" : "Export Failed", problem, () =>
+                _window.OpenClip(path)
+            );
             return;
         }
 
@@ -517,8 +520,9 @@ public sealed class Tray
         TrayBalloon.ShowQuiet(
             _icon,
             BalloonMilliseconds,
-            "Clip Exported",
-            outcome.Problem ?? "Click to open it and copy the file"
+            sending ? "Uploaded to Discord" : "Clip Exported",
+            outcome.Problem
+                ?? (sending ? "Click to open the clip" : "Click to open it and copy the file")
         );
     }
 

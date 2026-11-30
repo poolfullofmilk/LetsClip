@@ -78,11 +78,26 @@ public sealed class CaptureController : IDisposable
         _ = ScanGamesAsync();
 
         // Speech Is Heard While No Game Records
-        Transcripts = new Transcriber(
-            Library,
-            () =>
-                Recorder.Status.State == CaptureState.Recording
-                && Recorder.Options?.GameWindow is not 0
+        Transcripts = new Transcriber(Library, () =>
+            Recorder.Status.State == CaptureState.Recording && Recorder.Options?.GameWindow is not 0
+        );
+        Exports.Finished += LearnDiscordLimit;
+    }
+
+    private void LearnDiscordLimit(ExportOutcome outcome)
+    {
+        // What The Channel Took Or Refused, Later Uploads Fit
+        if (
+            outcome.Request.Send is not { } send
+            || send.Webhook != Settings.DiscordWebhook
+            || outcome is { SentLimit: null, RefusedLimit: null }
+        )
+        {
+            return;
+        }
+
+        UpdateSettings(settings =>
+            settings.WithDiscordAnswer(outcome.SentLimit, outcome.RefusedLimit)
         );
     }
 

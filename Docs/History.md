@@ -2,7 +2,21 @@
 
 Every dated round, newest first: what changed, the owner's picks, what was measured and why. The other files in `Docs` hold the current rules and what LetsClip does now; this one keeps the reasons and numbers behind them, so search it for a name or a number rather than reading it whole. A new round adds its own day at the top.
 
-## 23 November 2026
+## 30 November 2026
+
+### Release: v2.0.29
+
+- The round below, published the same night at the owner's word (`do the whole publish flow, new demo and everything`), with a fresh demo from the published exe alone in an empty folder, its lone exe test (`Docs/Release.md`). CI now pins CSharpier 1.4.2, the version installed on his PC, which reformatted about 40 files.
+
+### Discord Uploads, Fit for Discord, A Crop Button And No Captions
+
+- The owner's asks, sent while testing v2.0.28 after a Valorant session: `I want to be able to "send to Discord" directly before actually doing the export.. It should check somehow how much GB I can send`, `I don't like the "Captions" feature, it doesn't work, can you remove everything related to it`, `I'd like all clips to be local until I press "upload"`, `Even the Export actually, should simply be a seperate button somewhere ... not call it Export but something with fit discord thingy`, `I don't want the crop to show by default ... put a button to do this somewhere, like next to the "Cut End"`, and to upload his latest clip to his channel once done. Shown a plan with two layouts, he picked two rows: the main button and Save Cut, then Fit for Discord and Upload.
+- Captions went whole: `CaptionCards`, `CaptionFrame`, `CaptionTrack`, `CaptionPainter`, the encode's overlay, `ExportCaptions`, the editor's at once hearing (`TranscribeNowAsync`, its semaphore and the `gently` switch) and the cache's caption file names. His log showed why it read as broken: on 23 November he turned it on for a 1h10m49s clip, which it then tried to hear in full before the row came back. Speech search stays. FFmpeg keeps its PNG decoder and image demuxers until the next rebuild, `Build-FFmpeg.ps1` no longer asking for them, since a rebuild pulls newer MSYS2 packages and wants the whole regression list for no gain a person sees.
+- Then, the same evening: `No so you always do full size first.. Because my Nitro subscription allows 1 GB, it'll probably always work`. Uploads now go at full quality first and step down through 1 GB, 100, 50 and 20 MB, each refusal remembered so later uploads skip it. A harness against the 20 MiB stand-in: the 62 MB original and a 45.3 MB fit were refused and an 18 MB one went, then two more uploads went straight to 18 MB, reusing the file. He was told Discord gives channel links the server's limit, not his Nitro.
+- Discord tells a channel link nothing about the server's limit: the webhook object holds only ids and a name, and the developer docs give 20 MiB for everyone, more by Nitro (people only) or a server's boosts (50 and 100 MB). So Upload learns it: it fits the size the channel took before (20 MB at first) and, where that shrinks the clip, tries the next size first, stepping down on a refusal and remembering both. Checked against a local stand-in answering 413 past its limit: a 62 MB test clip on a 20 MiB server sent 44.9 MB, was refused, then sent 17.9 MB and learned 50 MB refused, the 44.9 MB file deleted; the next upload went straight to 20 MB; reconnected to a 50 MiB server the same clip went at 44.9 MB in one try and Settings read `Stand-In · Up to 50 MB`. Pressing Upload or Fit for Discord again on the same selection reused the file rather than making a fourth copy.
+- His own test, as he asked: Justin Flick(er) (3.5 s, 13.6 MB) uploaded to his LetsClip channel as the clip itself, with its name as the message.
+- His Valorant log, read as he asked: capture on AMF's GPU route at 1080p60 throughout, saves in 1.1 to 2.3 s, two extensions with what came after, the memory budget spilling past 1.07 GB during a 47 minute session, and the microphone slewed by 7960 frames at the end (about 59 ppm of his wireless headset's drift, which the slewing exists for). Two bugs: a clip deleted while the editor heard it for Captions threw a page error (the background path would have stopped hearing for ten minutes), and his second cut of Justin Flick(er) sent the first 3.7 s cut to the Recycle Bin as a second Whole Clip, which is why Recently Deleted showed two and why Restore Original would have brought back the 3.7 s one. Both fixed.
+
 
 ### Release: v2.0.28
 

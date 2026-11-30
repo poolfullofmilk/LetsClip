@@ -46,8 +46,7 @@ public static partial class SaveChime
         recorder.MuteSystemAudio(TimeSpan.FromSeconds(lead + Length + MuteMargin));
         var tenth = (int)Math.Round(Math.Clamp(volume, 0, 1) * 10);
         var slot = tenth + (lead > 0 ? Tenths : 0) + (failed ? Tenths * 2 : 0);
-        var wave =
-            Volatile.Read(ref s_waves[slot])
+        var wave = Volatile.Read(ref s_waves[slot])
             ?? Interlocked.CompareExchange(
                 ref s_waves[slot],
                 Render(tenth / 10.0, lead, failed ? s_failedNotes : s_notes),

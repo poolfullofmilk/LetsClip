@@ -95,21 +95,21 @@
                         <MudMenuItem Icon="@Icons.Material.Rounded.ContentCopy"
                                      Label="Copy File"
                                      OnClick="() => DesktopShell.CopyFile(Clip.Path, Snackbar)" />
-                        @* Copy For Discord Menu *@
-                        <MudMenu StartIcon="@Icons.Material.Rounded.Movie"
-                                 Label="Copy for Discord"
-                                 Disabled="@(Exporting || !s_plans.Any(Changes))"
-                                 Dense>
-                            @foreach (var plan in s_plans)
-                            {
-                                @* Discord Plan Item *@
-                                <MudMenuItem Disabled="@(!Changes(plan))"
-                                             OnClick="() => CopyForDiscord.InvokeAsync(plan)">
-                                    <ItemLabel Text="@SizeBudget.NameOf(plan)"
-                                               Detail="@SizeBudget.LimitTextOf(plan)" />
-                                </MudMenuItem>
-                            }
-                        </MudMenu>
+                        @* Fit For Discord *@
+                        <MudMenuItem Icon="@Icons.Material.Rounded.Compress"
+                                     Disabled="@(Exporting || Fits)"
+                                     OnClick="() => FitForDiscord.InvokeAsync()">
+                            <ItemLabel Text="Fit for Discord"
+                                       Detail="@SizeBudget.LimitTextOf(Plan)" />
+                        </MudMenuItem>
+                        @if (CanUpload)
+                        {
+                            @* Upload *@
+                            <MudMenuItem Icon="@Icons.Material.Rounded.CloudUpload"
+                                         Label="Upload"
+                                         Disabled="Exporting"
+                                         OnClick="() => Upload.InvokeAsync()" />
+                        }
                         @if (Clip.Export is { } export)
                         {
                             @* Copy Export *@

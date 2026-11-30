@@ -110,7 +110,8 @@ public sealed partial class ClipLibrary
     {
         // The Whole Clip Its Last Cut Sent To The Bin
         var original = OriginalPathOf(path);
-        var cutAt = File.GetLastWriteTimeUtc(path);
+        var cutAt = MetadataOf(path)?.WholeClipRecycled?.UtcDateTime
+            ?? File.GetLastWriteTimeUtc(path);
         return File.Exists(original)
             ? null
             : DeletedFrom(Path.GetDirectoryName(path)!)

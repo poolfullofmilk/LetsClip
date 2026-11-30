@@ -221,7 +221,10 @@
                                   Open="() => Open(clip)"
                                   Rename="() => RenameAsync(clip)"
                                   Delete="() => DeleteAsync(clip)"
-                                  CopyForDiscord="plan => CopyForDiscordAsync(clip, plan)" />
+                                  Plan="@Controller.Settings.ExportDiscordPlan"
+                                  FitForDiscord="() => FitForDiscordAsync(clip)"
+                                  CanUpload="@(Controller.Settings.DiscordWebhook is not null)"
+                                  Upload="() => UploadAsync(clip)" />
                     }
                 </MudElement>
             }

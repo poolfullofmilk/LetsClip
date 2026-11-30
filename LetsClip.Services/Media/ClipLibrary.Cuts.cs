@@ -33,8 +33,8 @@ public sealed partial class ClipLibrary
         CancellationToken token
     )
     {
-        var metadata =
-            MetadataOf(path) ?? throw new InvalidDataException("The clip could not be read");
+        var metadata = MetadataOf(path)
+            ?? throw new InvalidDataException("The clip could not be read");
         var temporary = PartialPathIn(Path.GetDirectoryName(path) ?? "");
         try
         {
@@ -46,12 +46,14 @@ public sealed partial class ClipLibrary
                 throw new IOException("Failed To Cut The Clip");
             }
 
-            // The First Cut Sets The Full Clip Aside
+            // The First Cut Sets The Clip Aside, Later Ones Replace
             var original = OwnedOriginalOf(path);
+            var inBin =
+                original is null && !keepOriginal && metadata.Cut ? RecycledOriginalOf(path) : null;
             var earlierStart = original is null ? 0 : metadata.CutStart ?? 0;
             await ReplaceWhileBusyAsync(() =>
             {
-                if (original is null)
+                if (original is null && inBin is null)
                 {
                     KeepFullClip(path, temporary);
                 }
@@ -61,10 +63,10 @@ public sealed partial class ClipLibrary
                 }
             });
 
-            // Not Kept, It Goes To The Recycle Bin Unless Locked
+            // Not Kept, To The Bin Unless Locked Or Already There
             var originalPath = original ?? OriginalPathOf(path);
-            var recycled = !keepOriginal && Recycle(originalPath);
-            if (recycled)
+            var recycled = inBin is not null || (!keepOriginal && Recycle(originalPath));
+            if (recycled && inBin is null)
             {
                 RemoveEmptyFolder(Path.GetDirectoryName(originalPath)!);
             }
@@ -82,6 +84,8 @@ public sealed partial class ClipLibrary
                         ForeignOriginal = false,
                         Cut = true,
                         Words = null,
+                        WholeClipRecycled = inBin?.DeletedAt
+                            ?? (recycled ? DateTimeOffset.Now : null),
                     },
                 media.Duration
             );
@@ -243,6 +247,7 @@ public sealed partial class ClipLibrary
                     CutStart = null,
                     CutEnd = null,
                     Cut = false,
+                    WholeClipRecycled = null,
                     Shrunk = false,
                     Words = null,
                 },

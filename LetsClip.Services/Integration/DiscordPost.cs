@@ -46,27 +46,39 @@ public static partial class DiscordPost
             : "Discord";
     }
 
-    public static async Task<string?> PostAsync(
+    public static async Task<(bool TooBig, string? Problem)> PostAsync(
         string webhook,
         string file,
-        string message,
+        string? message,
+        Action<double> sent,
         CancellationToken token
     )
     {
-        // The File, Its Name The Message, Null When Posted
+        // The File, With The Clip's Name When It Has One
+        var size = Formatter.FormatSize(new FileInfo(file).Length);
         try
         {
-            await using var stream = File.OpenRead(file);
             using var content = new MultipartFormDataContent();
-            content.Add(
-                new StringContent(
-                    JsonSerializer.Serialize(new { content = message }),
-                    Encoding.UTF8,
-                    "application/json"
-                ),
-                "payload_json"
-            );
-            var attached = new StreamContent(stream);
+            if (message is not null)
+            {
+                // A Name Typed With @everyone Never Pings Anyone
+                content.Add(
+                    new StringContent(
+                        JsonSerializer.Serialize(
+                            new
+                            {
+                                content = message,
+                                allowed_mentions = new { parse = Array.Empty<string>() },
+                            }
+                        ),
+                        Encoding.UTF8,
+                        "application/json"
+                    ),
+                    "payload_json"
+                );
+            }
+
+            var attached = new Upload(file, sent);
             attached.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             content.Add(attached, "files[0]", Path.GetFileName(file));
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{webhook}?wait=true")
@@ -75,26 +87,76 @@ public static partial class DiscordPost
             };
             request.Headers.UserAgent.ParseAdd(AppInfo.DisplayName);
             using var response = await s_client.SendAsync(request, token);
-            s_logger.Info(
-                $"Posted {Path.GetFileName(file)} To Discord, {(int)response.StatusCode}, {Formatter.FormatSize(stream.Length)}"
+            if (response.IsSuccessStatusCode)
+            {
+                s_logger.Info($"Posted {Path.GetFileName(file)} To Discord, {size}");
+                return (false, null);
+            }
+
+            s_logger.Warn(
+                $"Failed To Post {Path.GetFileName(file)} To Discord, {(int)response.StatusCode}, {size}"
             );
             return response.StatusCode switch
             {
-                _ when response.IsSuccessStatusCode => null,
-                HttpStatusCode.RequestEntityTooLarge =>
-                    "Too big for this Discord server, export it for a smaller plan",
-                HttpStatusCode.NotFound or HttpStatusCode.Unauthorized =>
-                    "The Discord channel's link stopped working, connect it again in Settings",
-                HttpStatusCode.TooManyRequests => "Discord asked to wait, try again in a moment",
-                _ => "Discord did not take the clip, try again",
+                HttpStatusCode.RequestEntityTooLarge => (true, "Too big for this Discord server"),
+                HttpStatusCode.NotFound or HttpStatusCode.Unauthorized => (
+                    false,
+                    "The Discord channel's link stopped working, connect it again in Settings"
+                ),
+                HttpStatusCode.TooManyRequests => (
+                    false,
+                    "Discord asked to wait, try again in a moment"
+                ),
+                _ => (false, "Discord did not take the clip, try again"),
             };
         }
         catch (Exception exception)
-            when (exception is HttpRequestException or IOException or TaskCanceledException)
+            when (exception is HttpRequestException or IOException
+                || (exception is TaskCanceledException && !token.IsCancellationRequested)
+            )
         {
             // Offline Or Slow, Nothing Was Posted
-            s_logger.Warn($"Failed To Post To Discord {exception.GetType().Name}");
-            return "Discord could not be reached, try again";
+            s_logger.Warn(
+                $"Failed To Post {Path.GetFileName(file)} To Discord {exception.GetType().Name}, {size}"
+            );
+            return (false, "Discord could not be reached, try again");
+        }
+    }
+
+    private sealed class Upload(string file, Action<double> sent) : HttpContent
+    {
+        protected override async Task SerializeToStreamAsync(
+            Stream stream,
+            TransportContext? context,
+            CancellationToken cancellationToken
+        )
+        {
+            // Read In Pieces, Each Whole Percent Reported
+            await using var source = File.OpenRead(file);
+            var buffer = new byte[81920];
+            var (done, shown) = (0L, -1L);
+            int read;
+            while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                await stream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                done += read;
+                if (done * 100 / source.Length is var percent && percent != shown)
+                {
+                    shown = percent;
+                    sent(percent / 100.0);
+                }
+            }
+        }
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            return SerializeToStreamAsync(stream, context, CancellationToken.None);
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = new FileInfo(file).Length;
+            return true;
         }
     }
 

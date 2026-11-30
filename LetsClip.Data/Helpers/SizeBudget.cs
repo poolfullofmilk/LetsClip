@@ -50,6 +50,18 @@ public static class SizeBudget
         (240, 15, 0.042),
     ];
 
+    // The Plans Fit For Discord Offers
+    public static readonly DiscordPlan[] Plans =
+    [
+        DiscordPlan.Free,
+        DiscordPlan.NitroBasic,
+        DiscordPlan.Nitro,
+    ];
+
+    // What A Server Takes Through A Link, Boosts Raise It
+    public const double ServerLimit = 20;
+    public static readonly double[] ServerLimits = [ServerLimit, 50, 100, 1000];
+
     static SizeBudget()
     {
         Debug.Assert(SelfTestPasses());
@@ -83,10 +95,10 @@ public static class SizeBudget
         return LimitOf(plan) is { } limit ? Formatter.FormatSize((long)(limit * 1_000_000)) : null;
     }
 
-    public static bool KeepsClip(DiscordPlan plan, double seconds, double bytesPerSecond)
+    public static bool KeepsClip(double? megabytes, double seconds, double bytesPerSecond)
     {
         // Off, Or Already Small Enough, Is An Exact Copy
-        return LimitOf(plan) is not { } limit
+        return megabytes is not { } limit
             || (seconds + KeyframeSeconds) * bytesPerSecond <= limit * 1_000_000;
     }
 
@@ -373,11 +385,11 @@ public static class SizeBudget
             && LimitOf(DiscordPlan.Free) == 20
             && LimitOf(DiscordPlan.NitroBasic) == 50
             && LimitOf(DiscordPlan.Nitro) == 1000
-            && KeepsClip(DiscordPlan.Off, 3600, 40_000_000)
-            && KeepsClip(DiscordPlan.Free, 10, 1_000_000)
-            && !KeepsClip(DiscordPlan.Free, 30, 1_000_000)
-            && KeepsClip(DiscordPlan.NitroBasic, 30, 1_000_000)
-            && !KeepsClip(DiscordPlan.NitroBasic, 60, 1_000_000)
-            && KeepsClip(DiscordPlan.Nitro, 60, 1_000_000);
+            && KeepsClip(null, 3600, 40_000_000)
+            && KeepsClip(20, 10, 1_000_000)
+            && !KeepsClip(20, 30, 1_000_000)
+            && KeepsClip(50, 30, 1_000_000)
+            && !KeepsClip(50, 60, 1_000_000)
+            && KeepsClip(1000, 60, 1_000_000);
     }
 }

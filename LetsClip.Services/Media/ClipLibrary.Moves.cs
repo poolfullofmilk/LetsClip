@@ -9,11 +9,10 @@ public sealed partial class ClipLibrary
     public static async Task<string> RenameAsync(string path, string? title)
     {
         // The File Carries The Name, So Shared Copies Do Too
-        var metadata =
-            MetadataOf(path) ?? throw new InvalidDataException("The clip could not be read");
+        var metadata = MetadataOf(path)
+            ?? throw new InvalidDataException("The clip could not be read");
         var folder = Path.GetDirectoryName(path)!;
-        var stem =
-            ClipNames.FileSafe(title)
+        var stem = ClipNames.FileSafe(title)
             ?? ClipNames.For(
                 ClipNames.SourceOf(metadata.Game, metadata.Monitor),
                 metadata.RecordedAt
@@ -148,15 +147,13 @@ public sealed partial class ClipLibrary
         // An Export Renamed On Arrival Stays Its Clip's Export
         foreach (var clip in renamed.Count > 0 ? arrived : [])
         {
-            UpdateMetadata(
-                clip,
-                stored =>
-                    stored.Export is { } name && renamed.TryGetValue(name, out var now)
-                        ? stored with
-                        {
-                            Export = now,
-                        }
-                        : stored
+            UpdateMetadata(clip, stored =>
+                stored.Export is { } name && renamed.TryGetValue(name, out var now)
+                    ? stored with
+                    {
+                        Export = now,
+                    }
+                    : stored
             );
         }
 

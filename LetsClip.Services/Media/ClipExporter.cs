@@ -9,7 +9,7 @@ namespace LetsClip.Services.Media;
 public sealed record ExportRequest(
     string SourcePath,
     TrimRange Range,
-    DiscordPlan Plan,
+    double? Limit,
     double FrameRate,
     int? AudioTrack,
     string ExportsFolder,
@@ -19,19 +19,43 @@ public sealed record ExportRequest(
     IReadOnlyList<SoundPick>? Balance = null,
     long CropBytes = 0,
     string? SoundName = null,
-    Func<int, int, string, CaptionTrack>? Captions = null
+    DiscordSend? Send = null
 )
 {
     // Sound Parts Mixed Anew, Each At Its Own Level
     public bool IsBalanced => AudioTrack == 0 && Balance is { Count: > 1 };
 }
 
+public sealed record DiscordSend(
+    string Webhook,
+    string? Message,
+    double Limit,
+    ExportRequest? Smaller = null,
+    bool Itself = false,
+    bool Trial = false
+);
+
+public sealed record ExportChoice(
+    ClipInfo Clip,
+    MediaInfo Media,
+    TrimRange Range,
+    SoundMix Mix,
+    bool Video,
+    CropBox? Crop,
+    string Folder
+);
+
 public sealed record ExportProgress(string Phase, double Fraction);
 
 public sealed class ExportException(string message) : Exception(message);
 
-// Neither Means The Clip Itself Already Fits
-public sealed record DiscordCopy(ExportRequest? Request, string? Problem);
+// Itself Means The Clip's Own File Already Fits
+public sealed record DiscordCopy(
+    ExportRequest? Request,
+    string? Problem,
+    bool Itself = false,
+    double Megabytes = 0
+);
 
 public static partial class ClipExporter
 {
@@ -51,8 +75,12 @@ public static partial class ClipExporter
     // AMF Shows Progress Within A Second, A Silent Start Hung
     private static readonly TimeSpan s_hardwareStart = TimeSpan.FromSeconds(5);
 
-    private const string TooSmallMessage =
-        "Too long for this Discord plan, pick a shorter selection";
+    // A Copy As It Is, Never Shrunk For A Limit
+    private const double UnlimitedMegabytes = 1_000_000;
+
+    private const string ServerName = "this Discord server";
+
+    private const string TooSmallMessage = "Too long for Discord's limit, pick a shorter selection";
 
     private const string RejectedMessage = "The exported file did not check out, nothing was kept";
 
@@ -271,21 +299,12 @@ public static partial class ClipExporter
         );
     }
 
-    public static DiscordCopy ForDiscord(
-        ClipInfo clip,
-        MediaInfo media,
-        TrimRange range,
-        DiscordPlan plan,
-        SoundMix mix,
-        bool video,
-        string folder,
-        CropBox? crop
-    )
+    public static DiscordCopy ForDiscord(ExportChoice choice, double limit, string name)
     {
         // The Editor's Rules From A Card, Crop And Balance Included
+        var (clip, media, range, mix, video, crop, folder) = choice;
         var (track, balance) = SoundOf(media, mix);
         var keepsVideo = KeepsVideo(media, video, mix);
-        var limit = SizeBudget.LimitOf(plan) ?? double.MaxValue;
         var cropped = keepsVideo && crop is { } box && box.Changes(media.Width, media.Height);
         var balanced = balance is not null;
         var copied = CopyBytes(clip.SizeBytes, media, range, track is null ? 0 : 1, keepsVideo);
@@ -297,7 +316,7 @@ public static partial class ClipExporter
             ? CropBytes(clip.SizeBytes, media, range, crop!, track is not null)
             : 0;
 
-        // A Crop Fitting The Plan Exports Like Off, Floor Included
+        // A Crop Fitting The Limit Exports Like Off, Floor Included
         var offShape = new ExportShape(
             range.Length,
             frameWidth,
@@ -312,10 +331,8 @@ public static partial class ClipExporter
         var everyTrack = media.HasSeparateTracks
             ? track == 0 && !balanced
             : track is not null == media.HasAudio;
-        if (!cropped && !planned && keepsVideo && everyTrack && !range.CutsShort(media.Duration))
-        {
-            return new(null, null);
-        }
+        var itself =
+            !cropped && !planned && keepsVideo && everyTrack && !range.CutsShort(media.Duration);
 
         var frameRate = FrameRateOf(media, planned);
         var (width, height) = planned
@@ -329,11 +346,12 @@ public static partial class ClipExporter
             track is not null,
             keepsVideo
         );
-        if (planned && SizeBudget.Plan(limit, shape).Verdict == BudgetVerdict.TooSmall)
+        var budget = planned ? SizeBudget.Plan(limit, shape) : null;
+        if (budget?.Verdict == BudgetVerdict.TooSmall)
         {
             return new(
                 null,
-                $"Too long for {SizeBudget.NameOf(plan)}, which fits about {Formatter.FormatDuration(SizeBudget.LongestSeconds(limit, shape))}, open it to pick a shorter selection"
+                $"Too long for {name}, which fits about {Formatter.FormatDuration(SizeBudget.LongestSeconds(limit, shape))}, pick a shorter selection"
             );
         }
 
@@ -341,27 +359,154 @@ public static partial class ClipExporter
             new ExportRequest(
                 clip.Path,
                 range,
-                planned ? plan : DiscordPlan.Off,
+                planned ? limit : null,
                 frameRate,
                 track,
                 folder,
-                CopyWhenDone: true,
                 Crop: cropped ? crop : null,
                 Video: keepsVideo,
                 Balance: balance,
                 CropBytes: cropBytes,
                 SoundName: SoundNameOf(media, mix)
             ),
-            null
+            null,
+            itself,
+            (budget?.TargetBytes ?? weighed) / 1e6
         );
+    }
+
+    public static DiscordCopy ToChannel(
+        ExportChoice choice,
+        string webhook,
+        string? message,
+        double limit,
+        double? refused
+    )
+    {
+        // Full Quality First, Then Smaller Down To One That Went
+        var full = ForDiscord(choice, UnlimitedMegabytes, ServerName);
+        List<DiscordCopy> tries = [];
+        if (full.Request is not null && !(full.Megabytes >= refused))
+        {
+            tries.Add(full);
+        }
+
+        foreach (var size in SizeBudget.ServerLimits.Reverse())
+        {
+            if (size >= full.Megabytes || size >= refused)
+            {
+                continue;
+            }
+
+            if (ForDiscord(choice, size, ServerName) is { Request: not null } smaller)
+            {
+                tries.Add(smaller with { Megabytes = size });
+            }
+
+            // A Size That Went Before Needs Nothing Behind It
+            if (size <= limit)
+            {
+                break;
+            }
+        }
+
+        // Even The Smallest Size Was Refused Or Cannot Hold It
+        if (tries.Count == 0)
+        {
+            return
+                ForDiscord(choice, SizeBudget.ServerLimit, ServerName) is { Problem: { } problem }
+                ? new(null, problem)
+                : new(null, "Too big for this Discord server");
+        }
+
+        // Built From The Smallest Up, Each Holding The Next Smaller
+        ExportRequest? next = null;
+        for (var index = tries.Count - 1; index >= 0; index--)
+        {
+            var copy = tries[index];
+            next = copy.Request! with
+            {
+                Send = new DiscordSend(
+                    webhook,
+                    message,
+                    copy.Megabytes,
+                    next,
+                    copy.Itself,
+                    Trial: copy.Megabytes > limit
+                ),
+            };
+        }
+
+        return new(next, null);
     }
 
     private static bool SelfTestPasses()
     {
+        // A 60 MB Minute Goes Whole, Then 50, Then 20
+        var media = new MediaInfo(60, "h264", "yuv420p", 1920, 1080, 60, "aac", null, 1);
+        var clip = new ClipInfo(
+            "Clip.mp4",
+            "Clip.mp4",
+            DateTimeOffset.UnixEpoch,
+            60,
+            60_000_000,
+            null,
+            null,
+            null,
+            false,
+            1920,
+            1080,
+            60,
+            null,
+            DateTime.UnixEpoch,
+            false,
+            null
+        );
+        var choice = new ExportChoice(
+            clip,
+            media,
+            TrimRange.Whole(60),
+            new SoundMix(),
+            true,
+            null,
+            "Exports"
+        );
+        var sent = ToChannel(choice, "Hook", null, 20, null).Request;
+        var refused = ToChannel(choice, "Hook", null, 20, 50).Request;
+        var boosted = ToChannel(choice, "Hook", null, 50, null).Request;
+        var small = ToChannel(
+            choice with
+            {
+                Clip = clip with { SizeBytes = 10_000_000 },
+            },
+            "Hook",
+            null,
+            20,
+            null
+        ).Request;
+
         // Quick Sync's Measured Miss, 51.4 Then 50.7 MB For 47.5
         var first = NextBitrate([(10_000_000, 51_400_000)], 47_500_000);
         var second = NextBitrate([(10_000_000, 51_400_000), (first, 50_700_000)], 47_500_000);
-        return Math.Abs(first - (10_000_000 * 47.5 / 51.4 * 0.97)) < 1
+        return sent
+                is {
+                    Limit: null,
+                    Send:
+                    {
+                        Limit: 60,
+                        Trial: true,
+                        Itself: true,
+                        Smaller:
+                        {
+                            Limit: 50,
+                            Send: { Trial: true, Smaller.Send: { Limit: 20, Trial: false } },
+                        },
+                    },
+                }
+            && boosted is { Send: { Limit: 60, Smaller.Send: { Limit: 50, Smaller: null } } }
+            && refused is { Limit: 20, Send: { Limit: 20, Smaller: null } }
+            && small is { Limit: null, Send: { Itself: true, Smaller: null } }
+            && Math.Abs(first - (10_000_000 * 47.5 / 51.4 * 0.97)) < 1
             && second < first * 0.75
             && second >= first / 2
             && NextBitrate([(10_000_000, 30_000_000), (9_000_000, 31_000_000)], 20_000_000)

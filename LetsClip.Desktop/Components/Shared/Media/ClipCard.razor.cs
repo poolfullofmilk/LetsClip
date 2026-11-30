@@ -9,13 +9,6 @@ namespace LetsClip.Desktop.Components.Shared.Media;
 
 public partial class ClipCard
 {
-    private static readonly DiscordPlan[] s_plans =
-    [
-        DiscordPlan.Free,
-        DiscordPlan.NitroBasic,
-        DiscordPlan.Nitro,
-    ];
-
     [Parameter]
     public required ClipInfo Clip { get; set; }
 
@@ -52,8 +45,19 @@ public partial class ClipCard
     [Parameter]
     public EventCallback Delete { get; set; }
 
+    // The Plan Picked In Settings
     [Parameter]
-    public EventCallback<DiscordPlan> CopyForDiscord { get; set; }
+    public DiscordPlan Plan { get; set; }
+
+    [Parameter]
+    public EventCallback FitForDiscord { get; set; }
+
+    // A Discord Channel Is Connected
+    [Parameter]
+    public bool CanUpload { get; set; }
+
+    [Parameter]
+    public EventCallback Upload { get; set; }
 
     [Inject]
     public required ISnackbar Snackbar { get; set; }
@@ -90,14 +94,23 @@ public partial class ClipCard
         (IsNew ? "New, " : "")
         + string.Join(", ", Facts.Select(fact => $"{fact.Label} {fact.Value}"));
 
-    private bool Changes(DiscordPlan plan)
-    {
-        // A Fitting Plan Only Copies, Sound Alone Becomes Opus
-        return SoundOnly || Clip.SizeBytes > SizeBudget.LimitOf(plan) * 1_000_000;
-    }
+    // Fitting Its Plan Already, It Would Only Copy
+    private bool Fits => !SoundOnly && Clip.SizeBytes <= SizeBudget.LimitOf(Plan) * 1_000_000;
 
     private object Shown =>
-        (Clip, IsNew, Query, Time, CardStyle, Exporting, MakingPicture, SoundOnly, _menuBuilt);
+        (
+            Clip,
+            IsNew,
+            Query,
+            Time,
+            CardStyle,
+            Exporting,
+            MakingPicture,
+            SoundOnly,
+            Plan,
+            CanUpload,
+            _menuBuilt
+        );
 
     private void BuildMenu(MouseEventArgs click)
     {

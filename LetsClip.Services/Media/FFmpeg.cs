@@ -91,8 +91,7 @@ public static partial class FFmpeg
         }
 
         var starting = Stopwatch.GetTimestamp();
-        var process =
-            Process.Start(startInfo.WithoutWebView())
+        var process = Process.Start(startInfo.WithoutWebView())
             ?? throw new InvalidOperationException($"Failed To Start {executable}");
         _ = AssignProcessToJobObject(s_job, process.Handle);
         if (gently)
@@ -182,19 +181,16 @@ public static partial class FFmpeg
             return "";
         }
 
-        var errorTask = ReadLinesAsync(
-            process.StandardError,
-            line =>
+        var errorTask = ReadLinesAsync(process.StandardError, line =>
+        {
+            // Progress Pairs Like progress=continue Are Never The Error
+            if (!string.IsNullOrWhiteSpace(line) && !IsProgress(line))
             {
-                // Progress Pairs Like progress=continue Are Never The Error
-                if (!string.IsNullOrWhiteSpace(line) && !IsProgress(line))
-                {
-                    lastError = line.Trim();
-                }
-
-                errorLine?.Invoke(line);
+                lastError = line.Trim();
             }
-        );
+
+            errorLine?.Invoke(line);
+        });
         try
         {
             try

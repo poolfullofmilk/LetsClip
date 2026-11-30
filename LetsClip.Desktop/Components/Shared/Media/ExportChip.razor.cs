@@ -23,9 +23,9 @@ public partial class ExportChip : IDisposable
     // The Cut Has No Percent, Waiting Exports Follow
     private string Text =>
         (
-            Exports.Progress.Phase == ExportRunner.CutPhase
-                ? ExportRunner.CutPhase
-                : $"Exporting {Exports.Progress.Fraction * 100:0}%"
+            Exports.Progress.Phase == ExportRunner.CutPhase ? ExportRunner.CutPhase
+            : Exports.Running?.Send is not null ? $"Uploading {Exports.Progress.Fraction * 100:0}%"
+            : $"Exporting {Exports.Progress.Fraction * 100:0}%"
         ) + (Exports.Waiting.Count > 0 ? $", {Exports.Waiting.Count} Waiting" : "");
 
     protected override void OnInitialized()
@@ -53,9 +53,21 @@ public partial class ExportChip : IDisposable
             return;
         }
 
+        // Uploaded, Whichever Page Shows
+        if (outcome.SentLimit is not null)
+        {
+            Snackbar.Add("Uploaded to Discord", Severity.Success);
+            return;
+        }
+
         if (outcome.File is not { } file)
         {
-            Snackbar.Add("Export cancelled, nothing was kept", Severity.Info);
+            Snackbar.Add(
+                outcome.Request.Send is null
+                    ? "Export cancelled, nothing was kept"
+                    : "Upload cancelled, nothing was uploaded",
+                Severity.Info
+            );
             return;
         }
 

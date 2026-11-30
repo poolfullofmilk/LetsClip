@@ -403,10 +403,9 @@ public partial class Clips : IDisposable
             : Formatter.FormatDateTime(clip.RecordedAt);
     }
 
-    private async Task CopyForDiscordAsync(ClipInfo clip, DiscordPlan plan)
+    private async Task<ExportChoice?> ChoiceOfAsync(ClipInfo clip)
     {
-        // The Kept Selection And Sound, On The Clipboard Once Ready
-        Controller.UpdateSettings(settings => settings with { ExportDiscordPlan = plan });
+        // The Kept Selection, Crop And Sound, As The Editor Exports
         MediaInfo? media;
         try
         {
@@ -422,7 +421,7 @@ public partial class Clips : IDisposable
         if (media is not { HasVideo: true, Duration: > 0 })
         {
             Snackbar.Add("The clip could not be read, it may be in use", Severity.Warning);
-            return;
+            return null;
         }
 
         var metadata = ClipLibrary.MetadataOf(clip.Path);
@@ -430,31 +429,81 @@ public partial class Clips : IDisposable
             ? TrimRange.Fit(start, end, media.Duration)
             : TrimRange.Whole(media.Duration);
         var settings = Controller.Settings;
-        var copy = ClipExporter.ForDiscord(
+        return new ExportChoice(
             clip,
             media,
             range,
-            plan,
             settings.ExportSound,
             settings.ExportVideo,
-            settings.ExportsDirectory,
-            metadata?.Box
+            metadata?.Box,
+            settings.ExportsDirectory
         );
+    }
+
+    private async Task FitForDiscordAsync(ClipInfo clip)
+    {
+        // The Kept Selection And Sound, On The Clipboard Once Ready
+        var plan = Controller.Settings.ExportDiscordPlan;
+        if (
+            SizeBudget.LimitOf(plan) is not { } limit
+            || await ChoiceOfAsync(clip) is not { } choice
+        )
+        {
+            return;
+        }
+
+        var copy = ClipExporter.ForDiscord(choice, limit, SizeBudget.NameOf(plan));
         if (copy.Problem is { } problem)
         {
             Snackbar.Add(problem, Severity.Warning);
         }
+        else if (copy.Itself)
+        {
+            DesktopShell.CopyFile(clip.Path, Snackbar);
+        }
         else if (copy.Request is { } request)
         {
             Snackbar.Add(
-                $"Exporting for {SizeBudget.NameOf(plan)}, copied once it is ready",
+                $"Fitting it for {SizeBudget.NameOf(plan)}, copied once it is ready",
                 Severity.Info
             );
+            _ = Controller.Exports.RunAsync(
+                request with
+                {
+                    CopyWhenDone = true,
+                },
+                saveCut: false,
+                keepOriginal: true
+            );
+        }
+    }
+
+    private async Task UploadAsync(ClipInfo clip)
+    {
+        // Its Kept Selection, Fitted To What The Channel Takes
+        var settings = Controller.Settings;
+        if (
+            settings.DiscordWebhook is not { } webhook
+            || await ChoiceOfAsync(clip) is not { } choice
+        )
+        {
+            return;
+        }
+
+        var send = ClipExporter.ToChannel(
+            choice,
+            webhook,
+            ClipLibrary.MetadataOf(clip.Path)?.Title,
+            settings.DiscordLimit,
+            settings.DiscordRefused
+        );
+        if (send.Request is { } request)
+        {
             _ = Controller.Exports.RunAsync(request, saveCut: false, keepOriginal: true);
         }
-        else
+        else if (send.Problem is { } problem)
         {
-            DesktopShell.CopyFile(clip.Path, Snackbar);
+            Snackbar.Add(problem, Severity.Warning);
         }
     }
 
@@ -467,8 +516,8 @@ public partial class Clips : IDisposable
     private static int CountOf(string source)
     {
         return s_clips?.Count(clip =>
-                clip.Source.Equals(source, StringComparison.OrdinalIgnoreCase)
-            )
+            clip.Source.Equals(source, StringComparison.OrdinalIgnoreCase)
+        )
             ?? 0;
     }
 

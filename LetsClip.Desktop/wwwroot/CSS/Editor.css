@@ -6,7 +6,7 @@
     /* Cut Start And End Fit 1m59,9s, Icon And Arrows */
     --trim-field-width: 150px;
     /* Both Fields, The Clock And Three Icon Buttons */
-    --controls-min-width: calc(2 * var(--trim-field-width) + 240px);
+    --controls-min-width: calc(2 * var(--trim-field-width) + 288px);
 }
 
 /* The Side Panel Takes What The Clip Or Controls Leave */

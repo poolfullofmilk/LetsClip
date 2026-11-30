@@ -49,8 +49,7 @@ public static partial class ClipExporter
     )
     {
         progress.Report(new ExportProgress("Reading Clip", 0));
-        var source =
-            await MediaProbe.ProbeAsync(request.SourcePath, token)
+        var source = await MediaProbe.ProbeAsync(request.SourcePath, token)
             ?? throw new ExportException("The clip could not be read, it may have moved");
         if (!source.HasVideo || !request.Range.IsValidFor(source.Duration))
         {
@@ -83,16 +82,12 @@ public static partial class ClipExporter
         // Game And Microphone Mixed Anew, Only From Their Own Tracks
         var balanced = request.IsBalanced && source.HasSeparateTracks;
 
-        // Captions Are Drawn Onto The Picture, So It Encodes
-        var captioned = video && request.Captions is not null;
-
         // Off, Or Small Enough, Copies Exactly, Sound Alone Only Off
         var copyRate = video ? sourceRate : SizeBudget.AudioBitsPerSecond / 8;
         if (
             !cropped
-            && !captioned
-            && (video || request.Plan == DiscordPlan.Off)
-            && SizeBudget.KeepsClip(request.Plan, duration, copyRate)
+            && (video || request.Limit is null)
+            && SizeBudget.KeepsClip(request.Limit, duration, copyRate)
             && await CopyAsync(request, track, video, balanced, progress, token) is { } copied
         )
         {
@@ -103,7 +98,7 @@ public static partial class ClipExporter
         }
 
         // A Plan Fits Its Box, Off Keeps The Frame
-        var limit = SizeBudget.LimitOf(request.Plan);
+        var limit = request.Limit;
         var (fullWidth, fullHeight) = limit is null
             ? (frameWidth, frameHeight)
             : OutputSize(frameWidth, frameHeight);
@@ -163,12 +158,6 @@ public static partial class ClipExporter
                 $"crop={frameWidth}:{frameHeight}:{cropLeft}:{cropTop},"
             )
             : "";
-        CaptionTrack? captions = null;
-        if (captioned)
-        {
-            progress.Report(new ExportProgress("Drawing Captions", 0));
-            captions = request.Captions!(width, height, workFolder);
-        }
         var job = new EncodeJob(
             request,
             temporary,
@@ -181,8 +170,7 @@ public static partial class ClipExporter
             budget.AudioBitsPerSecond,
             video,
             gain,
-            balanced,
-            captions
+            balanced
         );
         var encoding = Stopwatch.StartNew();
         try
@@ -273,7 +261,7 @@ public static partial class ClipExporter
                 }
             }
 
-            throw new ExportException("Could not fit this Discord plan, pick a shorter selection");
+            throw new ExportException("Could not fit Discord's limit, pick a shorter selection");
         }
         finally
         {
@@ -355,9 +343,7 @@ public static partial class ClipExporter
             }
 
             // The Plan's Limit Holds, Past It Encoding Takes Over
-            return
-                SizeBudget.LimitOf(request.Plan) is { } limit
-                && new FileInfo(temporary).Length > limit * 1_000_000
+            return request.Limit is { } limit && new FileInfo(temporary).Length > limit * 1_000_000
                 ? null
                 : Keep(request, temporary, video ? ".mp4" : ".m4a");
         }

@@ -348,60 +348,57 @@ public sealed class SegmentProcess
 
     private async Task ReadErrorsAsync()
     {
-        await FFmpeg.ReadLinesAsync(
-            Process.StandardError,
-            line =>
+        await FFmpeg.ReadLinesAsync(Process.StandardError, line =>
+        {
+            if (line.StartsWith("frame=", StringComparison.Ordinal))
             {
-                if (line.StartsWith("frame=", StringComparison.Ordinal))
-                {
-                    if (
-                        long.TryParse(
-                            line[6..],
-                            NumberStyles.None,
-                            CultureInfo.InvariantCulture,
-                            out var frames
-                        )
+                if (
+                    long.TryParse(
+                        line[6..],
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out var frames
                     )
-                    {
-                        CountFrames(frames);
-                    }
-
-                    return;
-                }
-
-                if (!line.StartsWith('[') || line.Contains("[info]", StringComparison.Ordinal))
+                )
                 {
-                    return;
+                    CountFrames(frames);
                 }
 
-                // Warnings Never End A Session, Repeats Are Counted
-                if (line.Contains("[warning]", StringComparison.Ordinal))
-                {
-                    if (line == _lastWarning && ++_warningRepeats % 100 != 0)
-                    {
-                        return;
-                    }
-
-                    s_logger.Debug(
-                        $"FFmpeg {_name} {line}{(line == _lastWarning ? $" ({_warningRepeats} Times)" : "")}"
-                    );
-                    if (line != _lastWarning)
-                    {
-                        (_lastWarning, _warningRepeats) = (line, 0);
-                    }
-
-                    return;
-                }
-
-                // Details, The Session's End Is Logged With Its Reason
-                LastError = CleanError(line);
-                WindowRefused |= line.Contains(
-                    "Failed to setup graphics capture",
-                    StringComparison.Ordinal
-                );
-                s_logger.Debug($"FFmpeg {_name} {line}");
+                return;
             }
-        );
+
+            if (!line.StartsWith('[') || line.Contains("[info]", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            // Warnings Never End A Session, Repeats Are Counted
+            if (line.Contains("[warning]", StringComparison.Ordinal))
+            {
+                if (line == _lastWarning && ++_warningRepeats % 100 != 0)
+                {
+                    return;
+                }
+
+                s_logger.Debug(
+                    $"FFmpeg {_name} {line}{(line == _lastWarning ? $" ({_warningRepeats} Times)" : "")}"
+                );
+                if (line != _lastWarning)
+                {
+                    (_lastWarning, _warningRepeats) = (line, 0);
+                }
+
+                return;
+            }
+
+            // Details, The Session's End Is Logged With Its Reason
+            LastError = CleanError(line);
+            WindowRefused |= line.Contains(
+                "Failed to setup graphics capture",
+                StringComparison.Ordinal
+            );
+            s_logger.Debug($"FFmpeg {_name} {line}");
+        });
     }
 
     private void CountFrames(long frames)

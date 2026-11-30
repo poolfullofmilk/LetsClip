@@ -34,14 +34,12 @@ public sealed class Transcriber(ClipLibrary library, Func<bool> gameRecords) : I
     private static readonly string s_engine = Path.Combine(s_folder, "whisper");
     private static readonly string s_ready = Path.Combine(s_folder, $"ready-{ZipHash[..12]}");
 
-    // One Recognition At A Time, The Editor's Ask Goes First
-    private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
     private readonly HashSet<string> _failed = [with(StringComparer.OrdinalIgnoreCase)];
     private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _broken;
 
-    // Each Clip Heard, So Searches And Captions Can Follow
+    // Each Clip Heard, So Searches Can Follow
     public event Action<string>? Transcribed;
 
     // An Old Processor Without AVX2 Runs Nothing Of It
@@ -98,7 +96,7 @@ public sealed class Transcriber(ClipLibrary library, Func<bool> gameRecords) : I
                         break;
                     }
 
-                    await TranscribeAsync(clip.Path, gently: true, token).ConfigureAwait(false);
+                    await TranscribeAsync(clip.Path, token).ConfigureAwait(false);
                 }
 
                 failing = false;
@@ -121,28 +119,12 @@ public sealed class Transcriber(ClipLibrary library, Func<bool> gameRecords) : I
         }
     }
 
-    public async Task<IReadOnlyList<SpokenWord>?> TranscribeNowAsync(
-        string path,
-        CancellationToken token
-    )
+    private async Task TranscribeAsync(string path, CancellationToken token)
     {
-        // The Editor Waits For These, At Full Speed
-        if (!CanRun || _broken || !await EnsureEngineAsync(token))
-        {
-            return null;
-        }
-
-        await TranscribeAsync(path, gently: false, token);
-        return ClipLibrary.MetadataOf(path)?.Words;
-    }
-
-    private async Task TranscribeAsync(string path, bool gently, CancellationToken token)
-    {
-        await _turn.WaitAsync(token).ConfigureAwait(false);
         var folder = CacheFolders.NewFolder();
         try
         {
-            // Heard Already While Waiting Its Turn
+            // Gone Or Heard Since The List Was Read
             var before = new FileInfo(path);
             if (!before.Exists || ClipLibrary.MetadataOf(path) is not { Words: null })
             {
@@ -155,7 +137,7 @@ public sealed class Transcriber(ClipLibrary library, Func<bool> gameRecords) : I
             {
                 var media = await MediaProbe.ProbeAsync(path, token).ConfigureAwait(false);
                 words = media is { HasAudio: true }
-                    ? await HearAsync(path, media, folder, gently, token).ConfigureAwait(false)
+                    ? await HearAsync(path, media, folder, token).ConfigureAwait(false)
                     : [];
             }
             catch (Exception exception) when (exception is TimeoutException or Win32Exception)
@@ -172,9 +154,13 @@ public sealed class Transcriber(ClipLibrary library, Func<bool> gameRecords) : I
                 return;
             }
 
-            // Only The Same File Takes What Was Heard From It
+            // Only The Same File Takes Its Words, Never Deleted Ones
             var after = new FileInfo(path);
-            if (after.Length != before.Length || after.LastWriteTimeUtc != before.LastWriteTimeUtc)
+            if (
+                !after.Exists
+                || after.Length != before.Length
+                || after.LastWriteTimeUtc != before.LastWriteTimeUtc
+            )
             {
                 return;
             }
@@ -188,7 +174,6 @@ public sealed class Transcriber(ClipLibrary library, Func<bool> gameRecords) : I
         finally
         {
             CacheFolders.Delete(folder);
-            _turn.Release();
         }
     }
 
@@ -196,7 +181,6 @@ public sealed class Transcriber(ClipLibrary library, Func<bool> gameRecords) : I
         string path,
         MediaInfo media,
         string folder,
-        bool gently,
         CancellationToken token
     )
     {
@@ -235,7 +219,7 @@ public sealed class Transcriber(ClipLibrary library, Func<bool> gameRecords) : I
             ],
             FFmpeg.CopyLimit(new FileInfo(path).Length),
             token,
-            gently: gently
+            gently: true
         );
         if (!extracted.Succeeded)
         {
@@ -243,7 +227,7 @@ public sealed class Transcriber(ClipLibrary library, Func<bool> gameRecords) : I
         }
 
         // Each Word Its Own Segment, Silence Skipped Before Hearing
-        var threads = Math.Max(2, Environment.ProcessorCount / (gently ? 2 : 1));
+        var threads = Math.Max(2, Environment.ProcessorCount / 2);
         var heard = await FFmpeg.RunAsync(
             Path.Combine(s_engine, "whisper-cli.exe"),
             [
@@ -268,7 +252,7 @@ public sealed class Transcriber(ClipLibrary library, Func<bool> gameRecords) : I
             ],
             TimeSpan.FromMinutes(10) + TimeSpan.FromSeconds(media.Duration * 3),
             token,
-            gently: gently
+            gently: true
         );
         var json = Path.Combine(folder, "speech.json");
         if (!heard.Succeeded || !File.Exists(json))
@@ -408,7 +392,6 @@ public sealed class Transcriber(ClipLibrary library, Func<bool> gameRecords) : I
         library.Changed -= OnLibraryChanged;
         _closing.Cancel();
         _closing.Dispose();
-        _turn.Dispose();
         GC.SuppressFinalize(this);
     }
 }

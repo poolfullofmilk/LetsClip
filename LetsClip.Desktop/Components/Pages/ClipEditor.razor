@@ -153,6 +153,12 @@ else
                                            OnCommit="@(end => PlaceAsync("end", end))"
                                            OnSet="@(() => MarkAsync("end"))"
                                            OnStep="@(direction => StepAsync("end", direction))" />
+                                @* Crop Button *@
+                                <IconButton Icon="@Icons.Material.Rounded.Crop"
+                                            Text="@(_cropping ? "Remove Crop" : "Crop")"
+                                            Color="@(_cropping ? Color.Info : Color.Default)"
+                                            Disabled="@(!CanCrop || !Editable)"
+                                            OnClick="ToggleCrop" />
                             </MudElement>
                             <MudElement HtmlTag="div"
                                         Class="control-line">

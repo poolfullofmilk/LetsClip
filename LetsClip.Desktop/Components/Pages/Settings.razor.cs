@@ -1,3 +1,4 @@
+using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Shared.Dialogs;
@@ -161,6 +162,11 @@ public partial class Settings : IDisposable
     private void SetDeleteOriginals(bool enabled)
     {
         Controller.UpdateSettings(settings => settings with { DeleteOriginals = enabled });
+    }
+
+    private void SetDiscordPlan(DiscordPlan plan)
+    {
+        Controller.UpdateSettings(settings => settings with { ExportDiscordPlan = plan });
     }
 
     private void SetNotifications(bool enabled)

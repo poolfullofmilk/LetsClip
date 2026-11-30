@@ -398,8 +398,7 @@ public sealed partial class ReplayRecorder : IDisposable
         }
 
         // The Saved Monitor Is Found By Device Path, Never Number
-        var monitor =
-            MonitorCatalog.Find(MonitorCatalog.Enumerate(), options.Monitor.DevicePath)
+        var monitor = MonitorCatalog.Find(MonitorCatalog.Enumerate(), options.Monitor.DevicePath)
             ?? throw new CaptureBlockedException(
                 $"{options.Monitor.FriendlyName} is not connected",
                 CaptureFix.Monitor
@@ -523,8 +522,7 @@ public sealed partial class ReplayRecorder : IDisposable
         }
 
         var exited = session.Video is { HasExited: true } video ? video : session.Audio;
-        var reason =
-            session.Video?.LastError
+        var reason = session.Video?.LastError
             ?? session.Audio?.LastError
             ?? $"the encoder exited with code {exited?.ExitCode}";
         await FailAsync(session, $"Recording stopped, {reason}");

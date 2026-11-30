@@ -72,14 +72,12 @@ public partial class CaptureChip : IDisposable
             ? Controller.Recorder.Status.Fix switch
             {
                 CaptureFix.Display => ("Open Display Settings", () => Open("ms-settings:display")),
-                CaptureFix.Storage => (
-                    "Open Storage Settings",
-                    () => Open("ms-settings:storagesense")
+                CaptureFix.Storage => ("Open Storage Settings", () =>
+                    Open("ms-settings:storagesense")
                 ),
                 CaptureFix.Monitor => ("Pick Another Monitor", OpenSettings),
-                CaptureFix.Reinstall => (
-                    "Download LetsClip Again",
-                    () => Open(AppInfo.LatestReleaseUrl)
+                CaptureFix.Reinstall => ("Download LetsClip Again", () =>
+                    Open(AppInfo.LatestReleaseUrl)
                 ),
                 _ => null,
             }

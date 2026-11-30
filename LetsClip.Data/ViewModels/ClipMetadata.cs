@@ -27,7 +27,8 @@ public sealed record ClipMetadata(
     double? CropSize = null,
     CropBox? CropArea = null,
     bool Shrunk = false,
-    SpokenWord[]? Words = null
+    SpokenWord[]? Words = null,
+    DateTimeOffset? WholeClipRecycled = null
 )
 {
     // Older Clips Kept A Shape, CropShape 2 Is Square

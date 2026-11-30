@@ -112,7 +112,7 @@ public static partial class CacheFolders
 
     // Six Digits Or More, Past A Million Segments Too
     [GeneratedRegex(
-        @"^((seg|aud)_\d{6,}\.ts|after\.mp4|speech\.(wav|json)|caption-\d{6}\.png|blank\.png|captions\.txt|join-(video|audio)\.ts|export-pass(-\d+)?\.log(\.mbtree)?(\.temp)?)$"
+        @"^((seg|aud)_\d{6,}\.ts|after\.mp4|speech\.(wav|json)|join-(video|audio)\.ts|export-pass(-\d+)?\.log(\.mbtree)?(\.temp)?)$"
     )]
     private static partial Regex OwnedFileName();
 

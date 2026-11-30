@@ -130,12 +130,9 @@ internal static partial class GameScanner
             var folderName = new DirectoryInfo(rootDirectory).Name;
 
             // The Exe Windows Saw Run Beats A Guess From Names
-            var executablePath =
-                played
-                    .Where(path => FilePaths.IsInside(path, rootDirectory))
-                    .MaxBy(path =>
-                        ScoreExecutable(Path.GetFileNameWithoutExtension(path), folderName)
-                    )
+            var executablePath = played
+                .Where(path => FilePaths.IsInside(path, rootDirectory))
+                .MaxBy(path => ScoreExecutable(Path.GetFileNameWithoutExtension(path), folderName))
                 ?? ResolveMainExecutable(rootDirectory, folderName);
             if (executablePath is null)
             {

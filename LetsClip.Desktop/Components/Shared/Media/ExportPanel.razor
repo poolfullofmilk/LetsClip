@@ -2,29 +2,6 @@
 <Panel Title="Details"
        Class="compact fade-in">
     @ChildContent
-    <SettingRow Title="Fit for Discord">
-        @* Discord Plan Select *@
-        <MudElement HtmlTag="div"
-                    Class="content-field">
-            <ChoiceSelect T="DiscordPlan"
-                          Value="Plan"
-                          ValueChanged="SetPlan"
-                          ToStringFunc="SizeBudget.NameOf"
-                          Disabled="@(IsExporting || Busy || !AnyPlanChanges)"
-                          RelativeWidth="@DropdownWidth.Adaptive"
-                          aria-label="Fit for Discord">
-                @foreach (var plan in Enum.GetValues<DiscordPlan>())
-                {
-                    <MudSelectItem T="DiscordPlan"
-                                   Value="plan"
-                                   Disabled="@(!Changes(plan))">
-                        <ItemLabel Text="@SizeBudget.NameOf(plan)"
-                                   Detail="@SizeBudget.LimitTextOf(plan)" />
-                    </MudSelectItem>
-                }
-            </ChoiceSelect>
-        </MudElement>
-    </SettingRow>
     <SettingRow Title="Video">
         @* Video Button *@
         <IconButton Icon="@(KeepsVideo ? Icons.Material.Rounded.Videocam : Icons.Material.Rounded.VideocamOff)"
@@ -65,28 +42,6 @@
                         OnClick="@(() => TogglePartAsync(AudioTracks.Game))" />
         </SettingRow>
     }
-    @if (Media.HasAudio)
-    {
-        <SettingRow Title="Captions"
-                    Switch="@(CaptionsOn && _words is not { Count: 0 })"
-                    SwitchChanged="SetCaptionsAsync"
-                    SwitchDisabled="CaptionsLocked">
-            @if (_hearing)
-            {
-                @* Hearing Spinner *@
-                <MudProgressCircular Color="Color.Info"
-                                     Size="Size.Small"
-                                     Indeterminate />
-            }
-            else if (CaptionsDetail is { } detail)
-            {
-                <MudText Typo="Typo.body2"
-                         Class="mud-text-secondary">
-                    @detail
-                </MudText>
-            }
-        </SettingRow>
-    }
     <SettingRow Title="Length">
         <ChangedValue Was="@Formatter.FormatDuration(Media.Duration)"
                       Value="@Formatter.FormatDuration(Range.Length)" />
@@ -118,11 +73,7 @@
 
     <MudStack Spacing="3"
               Class="pt-3 pb-4">
-        @if (IsTooLong)
-        {
-            <Notice Text="@TooLongText" />
-        }
-        else if (HintText is { } hint)
+        @if (HintText is { } hint)
         {
             <MudText Typo="Typo.caption"
                      Align="Align.Center"
@@ -153,33 +104,60 @@
                            FullWidth
                            Class="mt-2"
                            OnClick="Cancel">
-                    Cancel Export
+                    @(IsSending ? "Cancel Upload" : "Cancel")
                 </MudButton>
             </MudStack>
         }
         else
         {
-            <MudStack Row
-                      AlignItems="AlignItems.Center"
-                      Spacing="2">
-                @* Export Button *@
-                <MudButton Variant="Variant.Filled"
-                           Color="Color.Info"
-                           StartIcon="@(OnlyCopies ? Icons.Material.Rounded.ContentCopy : Icons.Material.Rounded.Movie)"
-                           Disabled="@(!CanExport)"
-                           Class="flex-grow-1"
-                           OnClick="ExportAsync">
-                    @ExportText
-                </MudButton>
-                @* Save Cut Button *@
-                <IconButton Icon="@Icons.Material.Rounded.Save"
-                            Text="Save Cut"
-                            Color="Color.Info"
-                            Filled
-                            Square
-                            Disabled="@(!CanSaveCut)"
-                            Busy="Cutting"
-                            OnClick="SaveCutAsync" />
+            <MudStack Spacing="2">
+                <MudStack Row
+                          AlignItems="AlignItems.Center"
+                          Spacing="2">
+                    @* Copy Button *@
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Info"
+                               StartIcon="@Icons.Material.Rounded.ContentCopy"
+                               Disabled="@(!CanExport)"
+                               Class="flex-grow-1"
+                               OnClick="ExportAsync">
+                        @ExportText
+                    </MudButton>
+                    @* Save Cut Button *@
+                    <IconButton Icon="@Icons.Material.Rounded.Save"
+                                Text="Save Cut"
+                                Color="Color.Info"
+                                Filled
+                                Square
+                                Disabled="@(!CanSaveCut)"
+                                Busy="Cutting"
+                                OnClick="SaveCutAsync" />
+                </MudStack>
+                <MudStack Row
+                          AlignItems="AlignItems.Center"
+                          Spacing="2">
+                    @* Fit For Discord Button *@
+                    <MudButton Variant="Variant.Filled"
+                               Size="Size.Small"
+                               StartIcon="@Icons.Material.Rounded.Compress"
+                               Disabled="@(!CanSend)"
+                               Class="flex-1"
+                               OnClick="FitAsync">
+                        Fit for Discord
+                    </MudButton>
+                    @if (Controller.Settings.DiscordWebhook is not null)
+                    {
+                        @* Upload Button *@
+                        <MudButton Variant="Variant.Filled"
+                                   Size="Size.Small"
+                                   StartIcon="@Icons.Material.Rounded.CloudUpload"
+                                   Disabled="@(!CanSend)"
+                                   Class="flex-1"
+                                   OnClick="UploadAsync">
+                            Upload
+                        </MudButton>
+                    }
+                </MudStack>
             </MudStack>
         }
 
@@ -259,16 +237,6 @@
                        OnClick="CopyFile">
                 Copy File
             </MudButton>
-            @if (Controller.Settings.DiscordWebhook is not null)
-            {
-                @* Post Button *@
-                <IconButton Icon="@Icons.Material.Rounded.Send"
-                            Text="Post to Discord"
-                            Filled
-                            Square
-                            Busy="_posting"
-                            OnClick="() => PostAsync(result)" />
-            }
             @* Show In Folder Button *@
             <IconButton Icon="@Icons.Material.Rounded.FolderOpen"
                         Text="Show in Folder"

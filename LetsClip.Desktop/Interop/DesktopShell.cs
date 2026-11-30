@@ -149,16 +149,13 @@ public sealed class DesktopShell
         }
 
         List<MonitorOverlay> drawn = [.. _overlays];
-        _ = Application.Current.Dispatcher.BeginInvoke(
-            DispatcherPriority.Background,
-            () =>
+        _ = Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            foreach (var overlay in drawn.Where(_overlays.Contains))
             {
-                foreach (var overlay in drawn.Where(_overlays.Contains))
-                {
-                    overlay.Opacity = 1;
-                }
+                overlay.Opacity = 1;
             }
-        );
+        });
     }
 
     public void HideMonitors()

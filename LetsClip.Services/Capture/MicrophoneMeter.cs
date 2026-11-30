@@ -45,8 +45,7 @@ public sealed class MicrophoneMeter : IDisposable
         try
         {
             // The Picked Microphone, Or The Default Like Recording Uses
-            var microphone =
-                AudioDevices.Find(_enumerator, deviceId)
+            var microphone = AudioDevices.Find(_enumerator, deviceId)
                 ?? _enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console);
 
             // The Windows Output, Where Clips Play In The Editor

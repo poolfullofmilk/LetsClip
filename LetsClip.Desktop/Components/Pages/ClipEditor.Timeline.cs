@@ -143,6 +143,21 @@ public partial class ClipEditor
         _panel?.ShowLive(null, new CropBox(left, top, width, height).Clamped());
     }
 
+    private void ToggleCrop()
+    {
+        // Turned Off, The Box And What It Kept Are Gone
+        _cropping = !_cropping;
+        _placeCrop = _cropping;
+        if (!_cropping && _crop is not null && _path is { } path)
+        {
+            _crop = null;
+            _ = Task.Run(() =>
+                ClipLibrary.UpdateMetadata(path, metadata => metadata.WithBox(null))
+            );
+            _panel?.ShowLive(null, null);
+        }
+    }
+
     private void OnStreamsChanged()
     {
         // A Crop Box Shown Again Is Placed Again
@@ -201,13 +216,14 @@ public partial class ClipEditor
         }
 
         var range = _range == TrimRange.Whole(_duration) ? (TrimRange?)null : _range;
-        Volatile.Write(
-            ref _pendingTrim,
-            () =>
-                ClipLibrary.UpdateMetadata(
-                    path,
-                    metadata => metadata with { TrimStart = range?.Start, TrimEnd = range?.End }
-                )
+        Volatile.Write(ref _pendingTrim, () =>
+            ClipLibrary.UpdateMetadata(path, metadata =>
+                metadata with
+                {
+                    TrimStart = range?.Start,
+                    TrimEnd = range?.End,
+                }
+            )
         );
         SaveSoon();
     }

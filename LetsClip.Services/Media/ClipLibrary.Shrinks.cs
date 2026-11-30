@@ -32,8 +32,7 @@ public sealed partial class ClipLibrary
     )
     {
         // HEVC At The Same Size, Rate And Frames, Sound Copied
-        var source =
-            await MediaProbe.ProbeAsync(path, token)
+        var source = await MediaProbe.ProbeAsync(path, token)
             ?? throw new InvalidDataException("The clip could not be read");
         var before = new FileInfo(path).Length;
         if (source.VideoCodec != "h264")
@@ -43,8 +42,7 @@ public sealed partial class ClipLibrary
             return 0;
         }
 
-        var encoder =
-            await HevcEncoderAsync(source, token)
+        var encoder = await HevcEncoderAsync(source, token)
             ?? throw new InvalidDataException("No graphics card can encode HEVC");
         var sound = source.AudioTrackCount * SizeBudget.AudioBitsPerSecond / 8 * source.Duration;
         var bitrate = Math.Max(1_000_000, (before - sound) * 8 / source.Duration * ShrinkShare);

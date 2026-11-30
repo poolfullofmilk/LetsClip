@@ -90,35 +90,6 @@ public partial class ExportPanel : IDisposable
 
     private ExportRunner Exports => Controller.Exports;
 
-    // The Saved Plan, Off While The Selection Already Fits
-    private DiscordPlan Plan =>
-        Changes(Controller.Settings.ExportDiscordPlan)
-            ? Controller.Settings.ExportDiscordPlan
-            : DiscordPlan.Off;
-
-    // Off Copies Exactly, A Crop Always Encodes
-    private bool KeepsClip => Plan == DiscordPlan.Off && !IsCropped && !Captioned;
-
-    // The Clip's Words, Null Until Heard, Empty For None
-    private IReadOnlyList<SpokenWord>? _words;
-    private bool _hearing;
-    private bool _wordsRead;
-
-    private bool CaptionsOn => Controller.Settings.ExportCaptions;
-
-    // Drawn Onto The Picture, So The Export Encodes
-    private bool Captioned => CaptionsOn && KeepsVideo && _words is { Count: > 0 };
-
-    // One Already On Can Always Be Turned Off
-    private bool CaptionsLocked =>
-        IsExporting || Busy || (!CaptionsOn && (!KeepsVideo || _words is { Count: 0 }));
-
-    private string? CaptionsDetail =>
-        _hearing ? null
-        : !KeepsVideo ? "Not Used"
-        : _words is { Count: 0 } ? "No Speech Heard"
-        : null;
-
     // A Crop That Changes The Frame, While A Picture Stays
     private bool IsCropped =>
         Crop is { } crop && KeepsVideo && crop.Changes(Media.Width, Media.Height);
@@ -132,22 +103,9 @@ public partial class ExportPanel : IDisposable
             ? (width, height)
             : (Media.Width, Media.Height);
 
-    private bool AnyPlanChanges =>
-        Enum.GetValues<DiscordPlan>().Any(plan => plan != DiscordPlan.Off && Changes(plan));
-
     // The Selection As The Size Budget Reads It
-    private ExportShape Shape
-    {
-        get
-        {
-            // A Plan Budgets Its Full Box, Off The Frame Itself
-            var (width, height) =
-                Plan == DiscordPlan.Off
-                    ? Frame
-                    : ClipExporter.OutputSize(Frame.Width, Frame.Height);
-            return new(Range.Length, width, height, FrameRate, WithAudio, KeepsVideo);
-        }
-    }
+    private ExportShape Shape =>
+        new(Range.Length, Frame.Width, Frame.Height, ClipFrameRate, WithAudio, KeepsVideo);
 
     private SoundMix Sound => Controller.Settings.ExportSound;
 
@@ -193,11 +151,8 @@ public partial class ExportPanel : IDisposable
     private readonly Dictionary<(int Tracks, bool Video), long> _copies = [];
     private TrimRange? _copiedRange;
 
-    // One Picked Track, What A Plan Weighs Against Its Limit
-    private long CopyBytes => CopyBytesOf(WithAudio ? 1 : 0);
-
     // What The Budget Was Last Worked Out For
-    private (DiscordPlan Plan, ExportShape Shape, long CropBytes)? _budgetFor;
+    private (ExportShape Shape, long CropBytes)? _budgetFor;
 
     private long CopyBytesOf(int tracks)
     {
@@ -253,27 +208,23 @@ public partial class ExportPanel : IDisposable
     private bool IsCut => Range.CutsShort(Media.Duration);
 
     // Off With Its Sound As Recorded, An Export Just Copies
+    // Its Own Frames And Sound, The Clip Itself Is Copied
     private bool OnlyCopies =>
-        KeepsClip
+        !IsCropped
         && KeepsVideo
         && !IsBalanced
         && (Media.HasSeparateTracks ? Track == 0 : WithAudio == Media.HasAudio);
 
-    // Once Exported, The Same Selection Reads Again
-    private string ExportText =>
-        OnlyCopies ? (IsCut ? "Save and Copy" : "Copy File")
-        : IsCut ? "Export and Save"
-        : ExportedFile is null ? "Export"
-        : "Export Again";
+    // Copied Either Way, A Crop Or Muted Sound Made First
+    private string ExportText => IsCut ? "Save and Copy" : "Copy File";
 
-    private bool CanExport =>
-        OnlyCopies
-            ? !Busy && (!IsCut || CanSaveCut)
-            : !IsExporting
-                && !Busy
-                && Range.IsValidFor(Media.Duration)
-                && !IsTooLong
-                && !(CaptionsOn && _hearing);
+    private bool CanExport => OnlyCopies ? !Busy && (!IsCut || CanSaveCut) : CanSend;
+
+    // Any Valid Selection Fits Discord Or Uploads
+    private bool CanSend => !IsExporting && !Busy && Range.IsValidFor(Media.Duration);
+
+    // This Clip's Job Is A Send, Exported Or Waiting
+    private bool IsSending => Exports.RequestOf(Clip.Path)?.Send is not null;
 
     private (int Width, int Height) OutputSize =>
         Budget is { } budget
@@ -282,34 +233,22 @@ public partial class ExportPanel : IDisposable
 
     private double ClipFrameRate => ClipExporter.FrameRateOf(Media, planned: false);
 
-    private double FrameRate => ClipExporter.FrameRateOf(Media, planned: Plan != DiscordPlan.Off);
-
     // Null For An Exact Copy, Crops Keep Bits Per Pixel
     private ExportBudget? Budget
     {
         get
         {
             // Every Row Reads It, Only New Inputs Work It Out
-            var key = (Plan, Shape, OffBytes);
+            var key = (Shape, CropBytes);
             if (key != _budgetFor)
             {
                 _budgetFor = key;
-                field =
-                    SizeBudget.LimitOf(key.Plan) is { } limit ? SizeBudget.Plan(limit, key.Shape)
-                    : IsCropped || Captioned ? SizeBudget.Keep(key.OffBytes / 1e6, key.Shape)
-                    : null;
+                field = IsCropped ? SizeBudget.Keep(key.CropBytes / 1e6, key.Shape) : null;
             }
 
             return field;
         }
     }
-
-    // What A Crop Weighs Under Off, None Without One
-    // What An Encode Under Off Weighs, Crop Or Frame
-    private long OffBytes =>
-        IsCropped ? CropBytes
-        : Captioned ? CopyBytesOf(WithAudio ? 1 : 0)
-        : 0;
 
     private long CropBytes =>
         IsCropped ? ClipExporter.CropBytes(Clip.SizeBytes, Media, Range, Crop!, WithAudio) : 0;
@@ -320,33 +259,27 @@ public partial class ExportPanel : IDisposable
             ? CopyBytesOf(CopiedTracks)
             : Math.Min(budget.TypicalBytes, IsCropped ? CropBytes : CopyBytesOf(CopiedTracks));
 
-    // Too Long Exports Nothing, So The Rows Show The Clip
     private string ClipSizeText => Formatter.FormatSize(Clip.SizeBytes);
 
-    private string ExportSizeText => IsTooLong ? ClipSizeText : Formatter.FormatSize(ExportBytes);
+    private string ExportSizeText => Formatter.FormatSize(ExportBytes);
 
     private string ClipResolutionText => Formatter.FormatResolution(Media.Width, Media.Height);
 
     // Sound Alone Has No Picture To Size
     private string ExportResolutionText =>
-        IsTooLong ? ClipResolutionText
-        : !KeepsVideo ? NoneText
-        : Formatter.FormatResolution(OutputSize.Width, OutputSize.Height);
+        !KeepsVideo ? NoneText : Formatter.FormatResolution(OutputSize.Width, OutputSize.Height);
 
     private string ClipFrameRateText => Formatter.FormatFrameRate(ClipFrameRate);
 
     // A Long Selection's Budget Can Lower The Frame Rate
-    private double ExportFrameRate => Math.Min(FrameRate, Budget?.FrameRate ?? FrameRate);
+    private double ExportFrameRate => Math.Min(ClipFrameRate, Budget?.FrameRate ?? ClipFrameRate);
 
     private string ExportFrameRateText =>
-        IsTooLong ? ClipFrameRateText
-        : !KeepsVideo ? NoneText
-        : Formatter.FormatFrameRate(ExportFrameRate);
+        !KeepsVideo ? NoneText : Formatter.FormatFrameRate(ExportFrameRate);
 
     // Encodes Take The Last Export's Pace, Copies A Moment
     private string ExportTimeText =>
-        IsTooLong ? "-"
-        : OnlyCopies && !IsCut ? NoneText
+        OnlyCopies && !IsCut ? NoneText
         : Budget is not null
             ? $"About {Formatter.FormatDuration(ClipExporter.EncodeSeconds((OutputSize.Width, OutputSize.Height, ExportFrameRate), ClipFrameRate, Range.Length, KeepsVideo, WithAudio))}"
         : $"About {Formatter.FormatDuration(ClipExporter.CopySeconds(ExportBytes))}";
@@ -369,8 +302,7 @@ public partial class ExportPanel : IDisposable
 
     // Copies Keep The Clip's Rate, Opus Its Sound's, Encodes Theirs
     private string BitrateText =>
-        IsTooLong ? ClipBitrateText
-        : Budget is not { } budget ? Formatter.FormatBitrate(CopyBitsPerSecond)
+        Budget is not { } budget ? Formatter.FormatBitrate(CopyBitsPerSecond)
         : !KeepsVideo
             ? Formatter.FormatBitrate(Math.Min(budget.AudioBitsPerSecond, SoundBitsPerSecond))
         : Formatter.FormatBitrate(ExportBytes * 8 / Range.Length);
@@ -387,34 +319,9 @@ public partial class ExportPanel : IDisposable
             ? packets.AudioBytesPerSecond * 8
             : SizeBudget.AudioBitsPerSecond;
 
-    // Off Keeps The Clip's Bits, Never Too Long Or Soft
-    private BudgetVerdict? Verdict => Plan == DiscordPlan.Off ? null : Budget?.Verdict;
-
-    private bool IsTooLong => Verdict == BudgetVerdict.TooSmall;
-
-    // Names What The Plan Fits And How To Fit More
-    private string TooLongText =>
-        $"Too long for {SizeBudget.NameOf(Plan)}, which fits about {Formatter.FormatDuration(SizeBudget.LongestSeconds(SizeBudget.LimitOf(Plan) ?? 0, Shape))}, pick a shorter selection{(KeepsVideo && WithAudio ? " or leave out the video" : "")}";
-
-    // A Waiting Turn Or A Soft Picture, Under The Rows
+    // A Waiting Turn, Under The Rows
     private string? HintText =>
-        OtherExporting && !OnlyCopies ? "Another clip is exporting, this one waits its turn"
-        : Verdict == BudgetVerdict.Soft
-            ? "Fast motion will look soft at this size, a shorter selection keeps it sharper"
-        : null;
-
-    // A Fitting Plan Copies Like Off, Sound Alone Becomes Opus
-    private bool Changes(DiscordPlan plan)
-    {
-        return SizeBudget.LimitOf(plan) is not { } limit
-            || !KeepsVideo
-            || (IsCropped ? CropBytes : CopyBytes) > limit * 1_000_000;
-    }
-
-    private void SetPlan(DiscordPlan plan)
-    {
-        Controller.UpdateSettings(settings => settings with { ExportDiscordPlan = plan });
-    }
+        OtherExporting ? "Another clip is exporting, this one waits its turn" : null;
 
     private async Task SetStreamsAsync(Func<UserSettings, UserSettings> change)
     {
@@ -518,25 +425,8 @@ public partial class ExportPanel : IDisposable
         }
     }
 
-    protected override async Task OnParametersSetAsync()
-    {
-        // Words Read Once, Heard Now When Captions Are Wanted
-        if (_wordsRead)
-        {
-            return;
-        }
-
-        _wordsRead = true;
-        _words = await Task.Run(() => ClipLibrary.MetadataOf(Clip.Path)?.Words);
-        if (CaptionsOn && _words is null && Media.HasAudio)
-        {
-            await HearAsync();
-        }
-    }
-
     protected override void OnInitialized()
     {
-        Controller.Transcripts.Transcribed += OnTranscribed;
         Exports.Changed += OnExportsChanged;
         Exports.Progressed += OnExportsChanged;
         Exports.Finished += OnExportFinished;
@@ -582,9 +472,8 @@ public partial class ExportPanel : IDisposable
 
         // Read Before A Rename Replaces This Panel
         var (cut, keepOriginal) = (IsCut, !Controller.Settings.DeleteOriginals);
-        var (range, plan, frameRate, track, video) = (Range, Plan, FrameRate, Track, KeepsVideo);
-        var (crop, cropBytes) = (IsCropped ? Crop : null, OffBytes);
-        var captions = Captioned && _words is { } words ? CaptionsOf(words, range) : null;
+        var (range, frameRate, track, video) = (Range, ClipFrameRate, Track, KeepsVideo);
+        var (crop, cropBytes) = (IsCropped ? Crop : null, CropBytes);
         var (balance, soundName) = (Picked.Balance, ClipExporter.SoundNameOf(Media, Sound));
         var folder = Controller.Settings.ExportsDirectory;
         if (await SettledPath() is not { } path)
@@ -592,22 +481,102 @@ public partial class ExportPanel : IDisposable
             return;
         }
 
-        // Runs On Past Leaving, The App Bar Shows It
+        // Made At Full Quality, Copied Once Ready, Even After Leaving
         var request = new ExportRequest(
             path,
             range,
-            plan,
+            null,
             frameRate,
             track,
             folder,
+            CopyWhenDone: true,
             Crop: crop,
             Video: video,
             Balance: balance,
-            Captions: captions,
             CropBytes: cropBytes,
             SoundName: soundName
         );
         _ = Exports.RunAsync(request, cut, keepOriginal);
+    }
+
+    private async Task<ExportChoice?> ChoiceAsync()
+    {
+        // Read Before A Rename Replaces This Panel
+        var (range, crop, settings) = (Range, IsCropped ? Crop : null, Controller.Settings);
+        if (await SettledPath() is not { } path)
+        {
+            return null;
+        }
+
+        return new ExportChoice(
+            Clip with
+            {
+                Path = path,
+            },
+            Media,
+            range,
+            settings.ExportSound,
+            settings.ExportVideo,
+            crop,
+            settings.ExportsDirectory
+        );
+    }
+
+    private async Task FitAsync()
+    {
+        // Smaller For The Discord Plan Picked In Settings, Then Copied
+        var plan = Controller.Settings.ExportDiscordPlan;
+        if (SizeBudget.LimitOf(plan) is not { } limit || await ChoiceAsync() is not { } choice)
+        {
+            return;
+        }
+
+        var copy = ClipExporter.ForDiscord(choice, limit, SizeBudget.NameOf(plan));
+        if (copy.Problem is { } problem)
+        {
+            Snackbar.Add(problem, Severity.Warning);
+        }
+        else if (copy.Itself)
+        {
+            DesktopShell.CopyFile(choice.Clip.Path, Snackbar);
+        }
+        else if (copy.Request is { } request)
+        {
+            _ = Exports.RunAsync(
+                request with
+                {
+                    CopyWhenDone = true,
+                },
+                saveCut: false,
+                keepOriginal: true
+            );
+        }
+    }
+
+    private async Task UploadAsync()
+    {
+        // Fitted To What The Channel Takes, Then Posted
+        var settings = Controller.Settings;
+        if (settings.DiscordWebhook is not { } webhook || await ChoiceAsync() is not { } choice)
+        {
+            return;
+        }
+
+        var send = ClipExporter.ToChannel(
+            choice,
+            webhook,
+            ClipLibrary.MetadataOf(choice.Clip.Path)?.Title,
+            settings.DiscordLimit,
+            settings.DiscordRefused
+        );
+        if (send.Request is { } request)
+        {
+            _ = Exports.RunAsync(request, saveCut: false, keepOriginal: true);
+        }
+        else if (send.Problem is { } problem)
+        {
+            Snackbar.Add(problem, Severity.Warning);
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -680,91 +649,6 @@ public partial class ExportPanel : IDisposable
         Exports.Cancel(Clip.Path);
     }
 
-    private bool _posting;
-
-    private async Task PostAsync(string file)
-    {
-        // To The Connected Channel, Named Like The Clip
-        if (_posting || Controller.Settings.DiscordWebhook is not { } webhook)
-        {
-            return;
-        }
-
-        _posting = true;
-        var problem = await Task.Run(() =>
-            DiscordPost.PostAsync(webhook, file, Clip.Title, CancellationToken.None)
-        );
-        _posting = false;
-        if (problem is null)
-        {
-            Snackbar.Add("Posted to Discord", Severity.Success);
-        }
-        else
-        {
-            Snackbar.Add(problem, Severity.Warning);
-        }
-    }
-
-    private static Func<int, int, string, CaptionTrack> CaptionsOf(
-        IReadOnlyList<SpokenWord> words,
-        TrimRange range
-    )
-    {
-        // Drawn At The Export's Own Size Once It Is Known
-        var frames = CaptionCards.Of(words, range);
-        return (width, height, folder) =>
-            CaptionPainter.Paint(frames, range.Length, width, height, folder);
-    }
-
-    private async Task SetCaptionsAsync(bool on)
-    {
-        Controller.UpdateSettings(settings => settings with { ExportCaptions = on });
-        if (on && _words is null)
-        {
-            await HearAsync();
-        }
-    }
-
-    private async Task HearAsync()
-    {
-        // Heard Now At Full Speed, The Rows Wait Meanwhile
-        if (_hearing)
-        {
-            return;
-        }
-
-        _hearing = true;
-        StateHasChanged();
-        var path = Clip.Path;
-        var words = await Task.Run(() =>
-            Controller.Transcripts.TranscribeNowAsync(path, CancellationToken.None)
-        );
-        _hearing = false;
-        if (words is null)
-        {
-            Snackbar.Add("The speech could not be heard, try again later", Severity.Warning);
-        }
-        else if (path == Clip.Path)
-        {
-            _words = words;
-        }
-
-        StateHasChanged();
-    }
-
-    private void OnTranscribed(string path)
-    {
-        // Heard In The Background While Shown
-        if (path == Clip.Path)
-        {
-            _ = InvokeAsync(() =>
-            {
-                _words = ClipLibrary.MetadataOf(path)?.Words;
-                StateHasChanged();
-            });
-        }
-    }
-
     private void CopyFile()
     {
         if (ExportedFile is { } file)
@@ -775,7 +659,6 @@ public partial class ExportPanel : IDisposable
 
     public void Dispose()
     {
-        Controller.Transcripts.Transcribed -= OnTranscribed;
         Exports.Changed -= OnExportsChanged;
         Exports.Progressed -= OnExportsChanged;
         Exports.Finished -= OnExportFinished;

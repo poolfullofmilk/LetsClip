@@ -1,4 +1,5 @@
 using LetsClip.Data.Helpers;
+using LetsClip.Services.Integration;
 using NLog;
 
 namespace LetsClip.Services.Media;
@@ -7,12 +8,16 @@ public sealed record ExportOutcome(
     ExportRequest Request,
     string? File,
     string? Problem,
-    bool SavedCut
+    bool SavedCut,
+    double? SentLimit = null,
+    double? RefusedLimit = null
 );
 
 public sealed class ExportRunner
 {
     public const string CutPhase = "Saving the Cut";
+
+    public const string SendPhase = "Uploading to Discord";
 
     private const string CutProblem = "Exported, but the clip could not be cut, it may be in use";
 
@@ -22,6 +27,9 @@ public sealed class ExportRunner
     // One At A Time, Exports Pressed Meanwhile Wait In Line
     private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly List<ExportRequest> _waiting = [];
+
+    // The Last File Made, Reused For The Same Selection
+    private (ExportRequest Request, DateTime Source, string File)? _made;
 
     // Started Or Ended, Pages Redraw
     public event Action? Changed;
@@ -48,7 +56,15 @@ public sealed class ExportRunner
 
     public bool IsExporting(string? path)
     {
-        return path is not null && (Running?.SourcePath == path || IsWaiting(path));
+        return RequestOf(path) is not null;
+    }
+
+    public ExportRequest? RequestOf(string? path)
+    {
+        // Running, Else Waiting In Line
+        return path is null ? null
+            : Running?.SourcePath == path ? Running
+            : _waiting.FirstOrDefault(request => request.SourcePath == path);
     }
 
     public bool IsWaiting(string? path)
@@ -99,11 +115,15 @@ public sealed class ExportRunner
         try
         {
             var token = _cancel.Token;
-            var file = await Task.Run(
-                () => ClipExporter.ExportAsync(request, progress, token),
-                token
-            );
-            outcome = outcome with { File = file };
+            if (request.Send is not null)
+            {
+                outcome = await SendAsync(request, progress, token);
+            }
+            else
+            {
+                outcome = outcome with { File = await MakeAsync(request, progress, token) };
+            }
+
             if (saveCut)
             {
                 Progress = new(CutPhase, 1);
@@ -142,9 +162,11 @@ public sealed class ExportRunner
         {
             // Remembered With Its Clip, Shown Again After A Restart
             Last = outcome;
-            ClipLibrary.UpdateMetadata(
-                request.SourcePath,
-                stored => stored with { Export = Path.GetFileName(exported) }
+            ClipLibrary.UpdateMetadata(request.SourcePath, stored =>
+                stored with
+                {
+                    Export = Path.GetFileName(exported),
+                }
             );
         }
 
@@ -170,6 +192,111 @@ public sealed class ExportRunner
         }
 
         _cancel?.Cancel();
+    }
+
+    private async Task<string> MakeAsync(
+        ExportRequest request,
+        IProgress<ExportProgress> progress,
+        CancellationToken token
+    )
+    {
+        // Made Moments Ago From The Same File, Never Made Twice
+        var plain = request with { Send = null, CopyWhenDone = false };
+        var source = File.GetLastWriteTimeUtc(request.SourcePath);
+        if (
+            _made is { } made
+            && made.Request == plain
+            && made.Source == source
+            && File.Exists(made.File)
+        )
+        {
+            return made.File;
+        }
+
+        var file = await Task.Run(() => ClipExporter.ExportAsync(request, progress, token), token);
+        _made = (plain, source, file);
+        return file;
+    }
+
+    private async Task<ExportOutcome> SendAsync(
+        ExportRequest request,
+        IProgress<ExportProgress> progress,
+        CancellationToken token
+    )
+    {
+        // Each Size Exported Then Posted, A Refused One Handing Over
+        var outcome = new ExportOutcome(request, null, null, false);
+        double? refused = null;
+        double? untaken = null;
+        var attempt = request;
+        while (attempt.Send is { } send)
+        {
+            var file = send.Itself ? null : await MakeAsync(attempt, progress, token);
+            progress.Report(new(SendPhase, 0));
+            (bool TooBig, string? Problem) posted;
+            try
+            {
+                posted = await Task.Run(
+                    () =>
+                        DiscordPost.PostAsync(
+                            send.Webhook,
+                            file ?? attempt.SourcePath,
+                            send.Message,
+                            fraction => progress.Report(new(SendPhase, fraction)),
+                            token
+                        ),
+                    token
+                );
+            }
+            catch (OperationCanceledException) when (file is not null)
+            {
+                // Cancelled Mid Upload, Its Export Goes Too
+                await FFmpeg.DeleteOutputAsync(file);
+                throw;
+            }
+
+            if (posted.Problem is null)
+            {
+                // Ponytail: A Trial Dropped Offline Reads As Refused Until Reconnected
+                return outcome with
+                {
+                    File = file,
+                    SentLimit = send.Limit,
+                    RefusedLimit = refused ?? untaken,
+                };
+            }
+
+            // Too Big Steps Down, Any Failure Only From A Trial
+            if (posted.TooBig)
+            {
+                refused = send.Limit;
+            }
+            else if (send.Trial)
+            {
+                untaken = send.Limit;
+            }
+
+            if (send.Smaller is not { } smaller || !(posted.TooBig || send.Trial))
+            {
+                return outcome with
+                {
+                    File = file,
+                    Problem = posted.Problem,
+                    RefusedLimit = refused,
+                };
+            }
+
+            // Made For This Upload Alone, The Smaller Takes Over
+            s_logger.Info($"Uploading Smaller, {send.Limit} MB Did Not Go Through");
+            if (file is not null)
+            {
+                await FFmpeg.DeleteOutputAsync(file);
+            }
+
+            attempt = smaller;
+        }
+
+        return outcome;
     }
 
     private async Task<ExportOutcome> CutAsync(ExportOutcome outcome, bool keepOriginal)

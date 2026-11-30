@@ -91,6 +91,27 @@
                                 Switch="Controller.Settings.Notifications"
                                 SwitchChanged="SetNotifications" />
                     <MudDivider />
+                    <SettingRow Title="Discord Plan">
+                        @* Discord Plan Select *@
+                        <FieldDetail Class="fixed-width"
+                                     Detail="@SizeBudget.LimitTextOf(Controller.Settings.ExportDiscordPlan)">
+                            <ChoiceSelect T="DiscordPlan"
+                                          Value="Controller.Settings.ExportDiscordPlan"
+                                          ValueChanged="SetDiscordPlan"
+                                          ToStringFunc="SizeBudget.NameOf"
+                                          aria-label="Discord Plan">
+                                @foreach (var plan in SizeBudget.Plans)
+                                {
+                                    <MudSelectItem T="DiscordPlan"
+                                                   Value="plan">
+                                        <ItemLabel Text="@SizeBudget.NameOf(plan)"
+                                                   Detail="@SizeBudget.LimitTextOf(plan)" />
+                                    </MudSelectItem>
+                                }
+                            </ChoiceSelect>
+                        </FieldDetail>
+                    </SettingRow>
+                    <MudDivider />
                     <SettingRow Title="Discord Channel">
                         @* Discord Channel *@
                         <DiscordChannel />

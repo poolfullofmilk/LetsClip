@@ -81,6 +81,9 @@ public partial class ClipEditor : IAsyncDisposable
 
     // The Export's Crop, Null Keeps The Whole Frame
     private CropBox? _crop;
+
+    // The Crop Button Shows The Box, Off Until Pressed
+    private bool _cropping;
     private bool _placeCrop;
 
     // Corners Size Freely, Sides Move One Edge
@@ -136,8 +139,10 @@ public partial class ClipEditor : IAsyncDisposable
     // A Cut Or Restore Swapping The File Locks Every Edit
     private bool Editable => _ready && !_swapping;
 
-    // Always Over The Picture While The Export Keeps One
-    private bool ShowsCrop =>
+    // Shown While Turned On And A Picture Is Kept
+    private bool ShowsCrop => _cropping && CanCrop;
+
+    private bool CanCrop =>
         _ready
         && _media is { } media
         && ClipExporter.KeepsVideo(
@@ -311,7 +316,7 @@ public partial class ClipEditor : IAsyncDisposable
         (_stripUrl, _duration, _range) = (loaded.StripUrl, loaded.Media.Duration, loaded.Range);
         ShowAfter(loaded.Extension, loaded.Media.HasAudio, loaded.Token);
         (_viewStart, _viewEnd) = (0, Total);
-        (_crop, _placeCrop) = (loaded.Crop, true);
+        (_crop, _cropping, _placeCrop) = (loaded.Crop, loaded.Crop is not null, true);
         _waveUrl = null;
         if (loaded.Media.HasAudio)
         {

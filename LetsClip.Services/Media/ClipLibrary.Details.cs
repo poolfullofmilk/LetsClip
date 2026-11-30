@@ -170,9 +170,12 @@ public sealed partial class ClipLibrary
             return metadata;
         }
 
-        UpdateMetadata(
-            file.FullName,
-            current => current with { Width = media.Width, Height = media.Height }
+        UpdateMetadata(file.FullName, current =>
+            current with
+            {
+                Width = media.Width,
+                Height = media.Height,
+            }
         );
         return metadata with { Width = media.Width, Height = media.Height };
     }

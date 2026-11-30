@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -35,7 +36,7 @@ public sealed record UserSettings(
     bool NoiseCancellation = true,
     string Hotkey = "F10",
     string? ClipsFolder = null,
-    DiscordPlan ExportDiscordPlan = DiscordPlan.Off,
+    DiscordPlan ExportDiscordPlan = DiscordPlan.Free,
     bool ExportAudio = true,
     bool ExportMicrophone = true,
     double ExportGameVolume = 1,
@@ -43,7 +44,6 @@ public sealed record UserSettings(
     bool ExportVideo = true,
     bool ExportVoice = true,
     double ExportVoiceVolume = 1,
-    bool ExportCaptions = false,
     bool DeleteOriginals = true,
     int DefaultsVersion = 0,
     ClipSort ClipSort = ClipSort.Newest,
@@ -55,7 +55,9 @@ public sealed record UserSettings(
     WindowBounds? Window = null,
     string[]? OfferedApps = null,
     string? DiscordWebhook = null,
-    string? DiscordChannel = null
+    string? DiscordChannel = null,
+    double DiscordLimit = SizeBudget.ServerLimit,
+    double? DiscordRefused = null
 )
 {
     // Raised When New Defaults Reach Existing Users Once
@@ -103,13 +105,17 @@ public sealed record UserSettings(
             ExportVoiceVolume
         );
 
+    static UserSettings()
+    {
+        Debug.Assert(SelfTestPasses());
+    }
+
     public static UserSettings Load()
     {
         try
         {
             var json = File.ReadAllText(s_filePath);
-            var settings =
-                JsonSerializer.Deserialize<UserSettings>(json)
+            var settings = JsonSerializer.Deserialize<UserSettings>(json)
                 ?? new UserSettings(DefaultsVersion: CurrentDefaults);
 
             if (settings.DefaultsVersion >= CurrentDefaults)
@@ -188,7 +194,6 @@ public sealed record UserSettings(
             ExportVideo = ExportVideo,
             ExportVoice = ExportVoice,
             ExportVoiceVolume = ExportVoiceVolume,
-            ExportCaptions = ExportCaptions,
             DefaultsVersion = DefaultsVersion,
             ClipSort = ClipSort,
             AttemptedUpdate = AttemptedUpdate,
@@ -200,6 +205,27 @@ public sealed record UserSettings(
             OfferedApps = OfferedApps,
             DiscordWebhook = DiscordWebhook,
             DiscordChannel = DiscordChannel,
+            DiscordLimit = DiscordLimit,
+            DiscordRefused = DiscordRefused,
+        };
+    }
+
+    public UserSettings WithDiscordAnswer(double? sent, double? refused)
+    {
+        // Taken Sizes Raise The Limit, Refused Ones Lower It
+        var limit = Math.Max(DiscordLimit, sent ?? 0);
+        if (refused <= limit)
+        {
+            limit = SizeBudget
+                .ServerLimits.Where(size => size < refused)
+                .DefaultIfEmpty(SizeBudget.ServerLimit)
+                .Max();
+        }
+
+        return this with
+        {
+            DiscordLimit = limit,
+            DiscordRefused = refused ?? DiscordRefused,
         };
     }
 
@@ -254,6 +280,17 @@ public sealed record UserSettings(
         }
     }
 
+    private static bool SelfTestPasses()
+    {
+        // Taken, Refused Above, At The Limit And At The Floor
+        var fresh = new UserSettings();
+        return fresh.WithDiscordAnswer(50, null) is { DiscordLimit: 50, DiscordRefused: null }
+            && fresh.WithDiscordAnswer(20, 50) is { DiscordLimit: 20, DiscordRefused: 50 }
+            && (fresh with { DiscordLimit = 50 }).WithDiscordAnswer(null, 50)
+                is { DiscordLimit: 20, DiscordRefused: 50 }
+            && fresh.WithDiscordAnswer(null, 20) is { DiscordLimit: 20, DiscordRefused: 20 };
+    }
+
     private UserSettings Normalized()
     {
         // Values From Disk Are Checked, Anything Odd Takes Its Default
@@ -266,47 +303,40 @@ public sealed record UserSettings(
             FrameRate = FrameRateChoices.Contains(FrameRate) ? FrameRate : defaults.FrameRate,
             Resolution = Resolution >= ResolutionChoices[0] ? Resolution : defaults.Resolution,
             Quality = Enum.IsDefined(Quality) ? Quality : defaults.Quality,
-            RemovedGames =
-                RemovedGames?.Where(key => !string.IsNullOrWhiteSpace(key)).ToArray() ?? [],
-            AddedGames =
-                AddedGames
-                    ?.Where(game =>
-                        !string.IsNullOrWhiteSpace(game?.Key)
-                        && !string.IsNullOrWhiteSpace(game.Name)
-                    )
-                    .DistinctBy(game => game.Key, StringComparer.OrdinalIgnoreCase)
-                    .ToArray()
+            RemovedGames = RemovedGames?.Where(key => !string.IsNullOrWhiteSpace(key)).ToArray()
                 ?? [],
-            GameSettings =
-                GameSettings
-                    ?.Where(game => !string.IsNullOrWhiteSpace(game?.Key))
-                    .Select(game =>
-                        game with
-                        {
-                            Seconds = ReplayChoices.Contains(game.Seconds ?? 0)
-                                ? game.Seconds
-                                : null,
-                            FrameRate = FrameRateChoices.Contains(game.FrameRate ?? 0)
-                                ? game.FrameRate
-                                : null,
-                            Resolution =
-                                game.Resolution >= ResolutionChoices[0] ? game.Resolution : null,
-                            Quality =
-                                game.Quality is { } quality && Enum.IsDefined(quality)
-                                    ? quality
-                                    : null,
-                        }
-                    )
-                    .Where(game => !game.IsDefault)
-                    .DistinctBy(game => game.Key, StringComparer.OrdinalIgnoreCase)
-                    .ToArray()
+            AddedGames = AddedGames
+                ?.Where(game =>
+                    !string.IsNullOrWhiteSpace(game?.Key) && !string.IsNullOrWhiteSpace(game.Name)
+                )
+                .DistinctBy(game => game.Key, StringComparer.OrdinalIgnoreCase)
+                .ToArray()
+                ?? [],
+            GameSettings = GameSettings
+                ?.Where(game => !string.IsNullOrWhiteSpace(game?.Key))
+                .Select(game =>
+                    game with
+                    {
+                        Seconds = ReplayChoices.Contains(game.Seconds ?? 0) ? game.Seconds : null,
+                        FrameRate = FrameRateChoices.Contains(game.FrameRate ?? 0)
+                            ? game.FrameRate
+                            : null,
+                        Resolution =
+                            game.Resolution >= ResolutionChoices[0] ? game.Resolution : null,
+                        Quality =
+                            game.Quality is { } quality && Enum.IsDefined(quality) ? quality : null,
+                    }
+                )
+                .Where(game => !game.IsDefault)
+                .DistinctBy(game => game.Key, StringComparer.OrdinalIgnoreCase)
+                .ToArray()
                 ?? [],
             ClipSort = Enum.IsDefined(ClipSort) ? ClipSort : defaults.ClipSort,
             SystemAudioDeviceId = SystemAudioDeviceId ?? "",
             MicrophoneDeviceId = MicrophoneDeviceId ?? "",
             Hotkey = HotkeyGesture.Parse(Hotkey).ToString(),
             ClipsFolder = Path.IsPathFullyQualified(ClipsFolder ?? "") ? ClipsFolder : null,
-            ExportDiscordPlan = Enum.IsDefined(ExportDiscordPlan)
+            ExportDiscordPlan = SizeBudget.Plans.Contains(ExportDiscordPlan)
                 ? ExportDiscordPlan
                 : defaults.ExportDiscordPlan,
             SaveSoundVolume = double.IsFinite(SaveSoundVolume)
@@ -332,6 +362,14 @@ public sealed record UserSettings(
             DiscordChannel = DiscordPost.WebhookOf(DiscordWebhook) is null
                 ? null
                 : DiscordChannel ?? "Discord",
+            DiscordLimit =
+                double.IsFinite(DiscordLimit) && DiscordLimit >= SizeBudget.ServerLimit
+                    ? DiscordLimit
+                    : defaults.DiscordLimit,
+            DiscordRefused =
+                DiscordRefused is { } refused && double.IsFinite(refused) && refused >= DiscordLimit
+                    ? refused
+                    : null,
             PlayerVolume = double.IsFinite(PlayerVolume)
                 ? Math.Clamp(Math.Round(PlayerVolume, 1), 0.1, 1)
                 : defaults.PlayerVolume,

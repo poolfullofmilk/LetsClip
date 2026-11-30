@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
 using LetsClip.Data.Helpers;
-using LetsClip.Data.ViewModels;
 
 namespace LetsClip.Services.Media;
 
@@ -148,8 +147,7 @@ public static partial class ClipExporter
         double AudioBitsPerSecond,
         bool Video,
         double Gain,
-        bool Balanced,
-        CaptionTrack? Captions
+        bool Balanced
     );
 
     private static async Task EncodeAsync(
@@ -184,28 +182,15 @@ public static partial class ClipExporter
             FFmpeg.Seconds(range.SeekStart),
             "-i",
             job.Request.SourcePath,
-            // The Captions' Pictures, Timed By Their Own List
-            .. job.Captions is { } captions
-                ? ["-f", "concat", "-i", captions.List]
-                : Array.Empty<string>(),
             "-t",
             FFmpeg.Seconds(range.Length),
         ];
-        IReadOnlyList<string> drawn = job.Captions is { } shown
-            ?
-            [
-                "-filter_complex",
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"[0:v:0]{filter}[base];[1:v]format=rgba[words];[base][words]overlay=0:{shown.Top}:eof_action=pass:format=auto,format=yuv420p[video]"
-                ),
-                "-map",
-                "[video]",
-            ]
-            : ["-map", "0:v:0", "-vf", filter];
         List<string> picture =
         [
-            .. drawn,
+            "-map",
+            "0:v:0",
+            "-vf",
+            filter,
             "-r",
             rate,
             "-fps_mode",
