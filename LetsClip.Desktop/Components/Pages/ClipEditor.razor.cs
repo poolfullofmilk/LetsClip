@@ -47,7 +47,7 @@ public partial class ClipEditor : IAsyncDisposable
     private ElementReference _timeline;
     private ElementReference _strip;
     private string? _drawnStrip;
-    private string? _waveUrl;
+    private string? _waveFile;
     private string? _drawnWave;
 
     private static int StripCells => ClipLibrary.StripCells;
@@ -97,7 +97,7 @@ public partial class ClipEditor : IAsyncDisposable
     private double _after;
     private string? _afterFolder;
     private string? _afterStripUrl;
-    private string? _afterWaveUrl;
+    private string? _afterWaveFile;
     private string? _drawnAfter;
 
     // The Timeline Reaches Past The Clip Over What Came After
@@ -310,7 +310,7 @@ public partial class ClipEditor : IAsyncDisposable
         (_stripUrl, _duration, _range) = (loaded.StripUrl, loaded.Media.Duration, loaded.Range);
         ShowAfter(loaded.Extension, loaded.Media.HasAudio, loaded.Token);
         (_crop, _cropping, _placeCrop) = (loaded.Crop, loaded.Crop is not null, true);
-        _waveUrl = null;
+        _waveFile = null;
         if (loaded.Media.HasAudio)
         {
             _ = LoadWaveAsync(loaded.Path, loaded.Media.Duration, loaded.Token);
@@ -362,10 +362,14 @@ public partial class ClipEditor : IAsyncDisposable
         }
 
         // The Sound's Outline Joins The Strip Whenever It Is Ready
-        if (_waveUrl != _drawnWave && _drawnStrip is not null && !string.IsNullOrEmpty(_strip.Id))
+        if (_waveFile != _drawnWave && _drawnStrip is not null && !string.IsNullOrEmpty(_strip.Id))
         {
-            (_drawnWave, _drawnAfter) = (_waveUrl, null);
-            await JavaScript.CallAsync("letsClip.showWave", _strip, _waveUrl);
+            (_drawnWave, _drawnAfter) = (_waveFile, null);
+            await JavaScript.CallAsync(
+                "letsClip.showWave",
+                _strip,
+                _waveFile is null ? null : ClipLibrary.ReadWave(_waveFile)
+            );
         }
 
         // What Came After Draws Past The Clip's End
@@ -376,7 +380,12 @@ public partial class ClipEditor : IAsyncDisposable
         )
         {
             _drawnAfter = _afterStripUrl;
-            await JavaScript.CallAsync("letsClip.showAfter", _strip, _afterStripUrl, _afterWaveUrl);
+            await JavaScript.CallAsync(
+                "letsClip.showAfter",
+                _strip,
+                _afterStripUrl,
+                _afterWaveFile is null ? null : ClipLibrary.ReadWave(_afterWaveFile)
+            );
         }
 
         // The Crop Box Lies Over The Picture Once Drawn
@@ -499,7 +508,7 @@ public partial class ClipEditor : IAsyncDisposable
             if (!token.IsCancellationRequested && strip is not null)
             {
                 _afterStripUrl = DesktopShell.ThumbnailUrl(strip);
-                _afterWaveUrl = wave is null ? null : DesktopShell.ThumbnailUrl(wave);
+                _afterWaveFile = wave;
                 await InvokeAsync(StateHasChanged);
             }
         }
@@ -520,7 +529,7 @@ public partial class ClipEditor : IAsyncDisposable
     private void DropAfter()
     {
         // The Pictures' Own Copy Of What Came After Goes
-        (_afterStripUrl, _afterWaveUrl, _drawnAfter, _after) = (null, null, null, 0);
+        (_afterStripUrl, _afterWaveFile, _drawnAfter, _after) = (null, null, null, 0);
         if (Interlocked.Exchange(ref _afterFolder, null) is { } folder)
         {
             CacheFolders.Delete(folder);
@@ -541,7 +550,7 @@ public partial class ClipEditor : IAsyncDisposable
         var wave = await Task.Run(() => ClipLibrary.EnsureWaveAsync(path, duration, token), token);
         if (!token.IsCancellationRequested)
         {
-            _waveUrl = wave is null ? null : DesktopShell.ThumbnailUrl(wave);
+            _waveFile = wave;
             await InvokeAsync(StateHasChanged);
         }
     }

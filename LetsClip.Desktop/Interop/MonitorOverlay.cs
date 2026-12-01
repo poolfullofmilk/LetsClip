@@ -4,7 +4,9 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Theming;
 using MudBlazor.Utilities;
@@ -32,8 +34,21 @@ public sealed partial class MonitorOverlay : Window
     private const double NameSize = 22;
     private static readonly FontFamily s_font = new("Segoe UI Variable Display, Segoe UI");
 
-    // A Toast Takes Only A Band Along The Top
-    private const int ToastBand = 200;
+    // A Small, Named Toast In A Band Along The Top
+    private const int ToastBand = 120;
+    private const double ToastSize = 15;
+    private const double ToastIconSize = 18;
+    private static readonly Lazy<ImageSource> s_appIcon = new(() =>
+    {
+        using var icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)!;
+        var source = Imaging.CreateBitmapSourceFromHIcon(
+            icon.Handle,
+            Int32Rect.Empty,
+            BitmapSizeOptions.FromEmptyOptions()
+        );
+        source.Freeze();
+        return source;
+    });
     private static readonly TimeSpan s_toastTime = TimeSpan.FromSeconds(2.5);
     private static readonly Duration s_fade = new(TimeSpan.FromMilliseconds(150));
 
@@ -74,16 +89,23 @@ public sealed partial class MonitorOverlay : Window
         bool hideFromCapture
     )
     {
-        // The Name Badge's Look, Faded In Over A Game
+        // LetsClip's Icon And Name First, So It Never Puzzles
         var palette = AppTheme.Custom.PaletteDark;
         var words = new TextBlock
         {
             FontFamily = s_font,
-            FontSize = NameSize,
+            FontSize = ToastSize,
             FontWeight = FontWeights.SemiBold,
-            Foreground = BrushOf(isWarning ? palette.Warning : palette.TextPrimary),
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = BrushOf(palette.TextSecondary),
         };
-        words.Inlines.Add(new System.Windows.Documents.Run(text));
+        words.Inlines.Add(new System.Windows.Documents.Run(AppInfo.DisplayName));
+        words.Inlines.Add(
+            new System.Windows.Documents.Run($"   {text}")
+            {
+                Foreground = BrushOf(isWarning ? palette.Warning : palette.TextPrimary),
+            }
+        );
         if (detail is not null)
         {
             words.Inlines.Add(
@@ -95,13 +117,35 @@ public sealed partial class MonitorOverlay : Window
             );
         }
 
+        var line = new StackPanel { Orientation = Orientation.Horizontal };
+        line.Children.Add(
+            new Image
+            {
+                Source = s_appIcon.Value,
+                Width = ToastIconSize,
+                Height = ToastIconSize,
+                Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+            }
+        );
+        line.Children.Add(words);
+
         var toast = new MonitorOverlay(
             monitor,
             Math.Min(ToastBand, monitor.Height),
             hideFromCapture
         )
         {
-            Content = Badge(words, palette.AppbarBackground),
+            Content = new Border
+            {
+                Child = line,
+                Background = BrushOf(palette.AppbarBackground),
+                CornerRadius = new CornerRadius(15),
+                Padding = new Thickness(14, 8, 16, 8),
+                Margin = new Thickness(0, 24, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Top,
+            },
             Opacity = 0,
         };
         toast.Show();

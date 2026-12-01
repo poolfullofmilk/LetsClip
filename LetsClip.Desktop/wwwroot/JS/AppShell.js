@@ -53,9 +53,6 @@ window.letsClip = (() => {
         listEnd.observe(last);
     };
 
-    // Scrolled Just Enough To Show The Whole Panel, Never Animated
-    const reveal = (id) => document.getElementById(id)?.scrollIntoView({ block: "nearest" });
-
     // While Picking A Hotkey Every Press Goes To The Page
     let stopKeys = () => {};
     const watchKeys = (dotnet) => {
@@ -80,5 +77,5 @@ window.letsClip = (() => {
         };
     };
 
-    return { transition, dragClips, watchEnd, restoreScroll, reveal, watchKeys, stopKeys: () => stopKeys() };
+    return { transition, dragClips, watchEnd, restoreScroll, watchKeys, stopKeys: () => stopKeys() };
 })();

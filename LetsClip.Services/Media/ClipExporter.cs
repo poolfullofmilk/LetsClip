@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
@@ -19,7 +22,9 @@ public sealed record ExportRequest(
     IReadOnlyList<SoundPick>? Balance = null,
     long CropBytes = 0,
     string? SoundName = null,
-    DiscordSend? Send = null
+    DiscordSend? Send = null,
+    string? Done = null,
+    CloudSend? Cloud = null
 )
 {
     // Sound Parts Mixed Anew, Each At Its Own Level
@@ -34,6 +39,9 @@ public sealed record DiscordSend(
     bool Itself = false,
     bool Trial = false
 );
+
+// Itself Uploads The Clip's Own File, Nothing Made
+public sealed record CloudSend(string Token, bool Itself);
 
 public sealed record ExportChoice(
     ClipInfo Clip,
@@ -77,7 +85,7 @@ public static partial class ClipExporter
     private static readonly TimeSpan s_hardwareStart = TimeSpan.FromSeconds(5);
 
     // A Copy As It Is, Never Shrunk For A Limit
-    private const double UnlimitedMegabytes = 1_000_000;
+    internal const double UnlimitedMegabytes = 1_000_000;
 
     // Past This No Server Takes A File, However Boosted
     private const double MostTrialMegabytes = 100;
@@ -301,6 +309,17 @@ public static partial class ClipExporter
                 ? SizeBudget.CopyBytes(packets, range, tracks, video)
                 : (long)estimate
         );
+    }
+
+    public static string KeyOf(ExportChoice choice, string? destination = null)
+    {
+        // The Selection As Chosen, Any Edit Or Cut Gives Another
+        var (clip, _, range, mix, video, crop, _) = choice;
+        var text = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{range.Start:0.000}|{range.End:0.000}|{mix}|{video}|{crop}|{clip.WrittenUtc.Ticks}|{destination}"
+        );
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
     }
 
     public static DiscordCopy ForDiscord(ExportChoice choice, double limit)

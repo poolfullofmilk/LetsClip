@@ -27,7 +27,11 @@ public sealed record ClipMetadata(
     double? CropSize = null,
     CropBox? CropArea = null,
     bool Shrunk = false,
-    DateTimeOffset? WholeClipRecycled = null
+    DateTimeOffset? WholeClipRecycled = null,
+    string? Fitted = null,
+    string? Uploaded = null,
+    string? Cloud = null,
+    string? CloudLink = null
 )
 {
     // Older Clips Kept A Shape, CropShape 2 Is Square

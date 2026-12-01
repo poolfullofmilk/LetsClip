@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using LetsClip.Data.Helpers;
 
 namespace LetsClip.Services.Media;
@@ -125,21 +126,172 @@ public sealed partial class ClipLibrary
         }
     }
 
-    public static Task<string?> EnsureWaveAsync(
+    public static async Task<string?> EnsureWaveAsync(
         string path,
         double duration,
         CancellationToken token
     )
     {
-        // Averaged Over Few Columns, Smooth However Long, Then Stretched
-        var graph =
-            $"[0:a:0]atrim=0:{FFmpeg.Seconds(duration)},aformat=channel_layouts=mono,showwavespic=s={WaveSize}:scale=sqrt:draw=full:filter=average:colors=white";
-        return RenderAsync(
-            PicturePathOf(path, WaveSuffix),
-            ["-i", path, "-filter_complex", graph, "-frames:v", "1", "-q:v", "3"],
-            TimeSpan.FromSeconds(60),
-            token
-        );
+        // The Same Columns However Long, So Every Clip Draws Alike
+        var target = PicturePathOf(path, WaveSuffix);
+        if (File.Exists(target))
+        {
+            return target;
+        }
+
+        var energy = $"{target}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            Directory.CreateDirectory(AppInfo.ThumbnailsDirectory);
+            var result = await FFmpeg.RunAsync(
+                FFmpeg.FFmpegPath,
+                [
+                    "-hide_banner",
+                    "-nostdin",
+                    "-loglevel",
+                    "error",
+                    "-y",
+                    "-i",
+                    path,
+                    "-map",
+                    "0:a:0",
+                    "-t",
+                    FFmpeg.Seconds(duration),
+                    "-af",
+                    $"aformat=channel_layouts=mono,aeval=val(0)*val(0),aresample={EnergyRate}",
+                    "-f",
+                    "f32le",
+                    energy,
+                ],
+                TimeSpan.FromSeconds(60),
+                token
+            );
+            if (!result.Succeeded || !File.Exists(energy))
+            {
+                return null;
+            }
+
+            var samples = MemoryMarshal.Cast<byte, float>(
+                await File.ReadAllBytesAsync(energy, token)
+            );
+            var columns = WaveColumnsOf(samples.ToArray(), WaveColumns);
+            var written = $"{energy}.txt";
+            await File.WriteAllTextAsync(
+                written,
+                string.Join(
+                    ' ',
+                    columns.Select(level => level.ToString("0.###", CultureInfo.InvariantCulture))
+                ),
+                token
+            );
+            File.Move(written, target, overwrite: true);
+            DeleteOlderPictures(target);
+            return target;
+        }
+        catch (Exception exception)
+            when (exception
+                    is IOException
+                        or UnauthorizedAccessException
+                        or TimeoutException
+                        or Win32Exception
+            )
+        {
+            // The Outline Only Decorates, Its Clip Shows Without It
+            s_logger.Warn($"Failed To Draw A Sound Outline {exception.GetType().Name}");
+            return null;
+        }
+        finally
+        {
+            TryDelete(energy);
+            TryDelete($"{energy}.txt");
+        }
+    }
+
+    public static double[] ReadWave(string file)
+    {
+        // A Damaged Outline Draws Nothing Rather Than Throwing
+        try
+        {
+            return
+            [
+                .. File.ReadAllText(file)
+                    .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(level => double.Parse(level, CultureInfo.InvariantCulture)),
+            ];
+        }
+        catch (Exception exception) when (exception is IOException or FormatException)
+        {
+            return [];
+        }
+    }
+
+    private static double[] WaveColumnsOf(float[] energy, int count)
+    {
+        // Decibels Per Column, Mapped Below The Loudest
+        var columns = new double[count];
+        if (energy.Length == 0)
+        {
+            return columns;
+        }
+
+        for (var column = 0; column < count; column++)
+        {
+            var from = column * energy.Length / count;
+            var to = Math.Max(from + 1, (column + 1) * energy.Length / count);
+            var sum = 0.0;
+            for (var index = from; index < to && index < energy.Length; index++)
+            {
+                sum += Math.Max(energy[index], 0);
+            }
+
+            columns[column] = 10 * Math.Log10(Math.Max(sum / (to - from), 1e-12));
+        }
+
+        var top = columns.Max();
+        if (top < SilentDecibels)
+        {
+            return new double[count];
+        }
+
+        for (var column = 0; column < count; column++)
+        {
+            columns[column] = Math.Clamp(
+                (columns[column] - top + WaveRangeDecibels) / WaveRangeDecibels,
+                0,
+                1
+            );
+        }
+
+        // Two Soft Passes Round Every Edge, Loudest Fills The Band
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var before = (double[])columns.Clone();
+            for (var column = 0; column < count; column++)
+            {
+                var left = before[Math.Max(column - 1, 0)];
+                var right = before[Math.Min(column + 1, count - 1)];
+                columns[column] = (left + (2 * before[column]) + right) / 4;
+            }
+        }
+
+        var loudest = columns.Max();
+        return loudest > 0 ? [.. columns.Select(level => level / loudest)] : columns;
+    }
+
+    private static bool WaveSelfTestPasses()
+    {
+        // Silence Stays Flat, A Loud Middle Peaks There, Columns Fixed
+        var silent = WaveColumnsOf(new float[500], 10);
+        var energy = new float[1000];
+        Array.Fill(energy, 0.25f, 450, 100);
+        var middle = WaveColumnsOf(energy, 10);
+        return silent.Length == 10
+            && silent.All(level => level == 0)
+            && middle.Length == 10
+            && Math.Abs(middle.Max() - 1) < 1e-9
+            && (middle[4] == middle.Max() || middle[5] == middle.Max())
+            && middle[0] < middle[4]
+            && WaveColumnsOf([], 5).Length == 5;
     }
 
     private static string KindOf(string picture)

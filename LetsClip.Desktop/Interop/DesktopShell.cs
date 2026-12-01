@@ -249,7 +249,11 @@ public sealed class DesktopShell
         return $"https://{ThumbnailsHost}/{name}";
     }
 
-    public static void CopyFile(string path, ISnackbar snackbar)
+    public static void CopyFile(
+        string path,
+        ISnackbar snackbar,
+        string copied = "Copied, paste it anywhere with Ctrl+V"
+    )
     {
         if (!File.Exists(path))
         {
@@ -261,7 +265,7 @@ public sealed class DesktopShell
         var data = new Forms.DataObject();
         data.SetFileDropList([path]);
         data.SetData("Preferred DropEffect", new MemoryStream(BitConverter.GetBytes(1)));
-        Copy(data, "Copied, paste it anywhere with Ctrl+V", snackbar);
+        Copy(data, copied, snackbar);
     }
 
     public static void Copy(object data, string copied, ISnackbar snackbar)

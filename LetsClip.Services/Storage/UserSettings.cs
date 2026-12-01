@@ -56,7 +56,10 @@ public sealed record UserSettings(
     string? DiscordWebhook = null,
     string? DiscordChannel = null,
     double DiscordLimit = SizeBudget.ServerLimit,
-    double? DiscordRefused = null
+    double? DiscordRefused = null,
+    string? DiscordChannelUrl = null,
+    string? CloudToken = null,
+    string? CloudUser = null
 )
 {
     // Raised When New Defaults Reach Existing Users Once
@@ -205,6 +208,9 @@ public sealed record UserSettings(
             DiscordChannel = DiscordChannel,
             DiscordLimit = DiscordLimit,
             DiscordRefused = DiscordRefused,
+            DiscordChannelUrl = DiscordChannelUrl,
+            CloudToken = CloudToken,
+            CloudUser = CloudUser,
         };
     }
 
@@ -233,8 +239,12 @@ public sealed record UserSettings(
 
     public UserSettings ForLog()
     {
-        // A Webhook's Token Never Reaches The Log
-        return this with { DiscordWebhook = DiscordWebhook is null ? null : "Set" };
+        // A Webhook's Or The Cloud's Token Never Reaches The Log
+        return this with
+        {
+            DiscordWebhook = DiscordWebhook is null ? null : "Set",
+            CloudToken = CloudToken is null ? null : "Set",
+        };
     }
 
     public IEnumerable<string> ChangesFrom(UserSettings before)
@@ -252,8 +262,8 @@ public sealed record UserSettings(
             if (old != now)
             {
                 // A Webhook's Token Never Reaches The Log
-                yield return property.Name == nameof(DiscordWebhook)
-                    ? $"{property.Name} {(DiscordWebhook is null ? "Removed" : "Set")}"
+                yield return property.Name is nameof(DiscordWebhook) or nameof(CloudToken)
+                    ? $"{property.Name} {(property.GetValue(this) is null ? "Removed" : "Set")}"
                     : $"{property.Name} {old} -> {now}";
             }
         }

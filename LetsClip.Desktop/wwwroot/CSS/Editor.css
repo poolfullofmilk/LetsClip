@@ -311,7 +311,7 @@
     box-shadow: var(--mud-elevation-4);
 }
 
-/* An Export's Picture Or Sound Tile Beside Its Name */
+/* A Clip's Picture Beside Its Name In The Shrink List */
 .export-picture {
     width: 72px;
     aspect-ratio: 16 / 9;
@@ -324,16 +324,6 @@
     img.export-picture {
         box-shadow: var(--mud-elevation-1);
     }
-
-.export-text {
-    flex: 1 1 0;
-    min-width: 0;
-}
-
-/* An Export's Name Breaks Between Words, Never Inside A Time */
-.file-name > span {
-    white-space: nowrap;
-}
 
 /* Thumbnails In A Track, Handles Outside The Kept Part */
 .timeline {

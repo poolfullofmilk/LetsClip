@@ -37,11 +37,18 @@ public sealed partial class ClipLibrary : IDisposable
     private static readonly TimeSpan s_replaceRetry = TimeSpan.FromSeconds(1);
     private static readonly string s_stripSuffix = $".strip{StripCells}.jpg";
 
-    // The Sound's Outline, Drawn Under The Strip Once Per File
-    private const string WaveSuffix = ".smooth.jpg";
+    // The Sound's Loudness Over Even Columns, Drawn By The Page
+    private const string WaveSuffix = ".outline.txt";
+    private const int WaveColumns = 160;
 
-    // Few Columns Average Long Stretches, The Page Smooths The Rest
-    private const string WaveSize = "400x64";
+    // Squared Loudness, Averaged Fifty Times A Second
+    private const int EnergyRate = 50;
+
+    // The Loudest Fills The Band, This Far Below Reads Flat
+    private const double WaveRangeDecibels = 30;
+
+    // Loudest Under This Means Silent, Drawn Flat
+    private const double SilentDecibels = -70;
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
@@ -322,11 +329,12 @@ public sealed partial class ClipLibrary : IDisposable
             file.LastWriteTimeUtc,
             metadata.IsEdited,
             File.Exists(export) ? export : null,
-            metadata.Shrunk
+            metadata.Shrunk,
+            metadata.CloudLink
         );
     }
 
-    private static string? ExportPathOf(string clip, string? export)
+    public static string? ExportPathOf(string clip, string? export)
     {
         // The Last Export Is Remembered By Its Name In Exports
         return export is null

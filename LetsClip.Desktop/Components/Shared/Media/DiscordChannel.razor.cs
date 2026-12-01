@@ -44,10 +44,10 @@ public partial class DiscordChannel
         }
 
         Connecting = true;
-        string? name = null;
+        (string Name, string? Channel)? named = null;
         try
         {
-            name = await Task.Run(() => DiscordPost.NameOfAsync(webhook, CancellationToken.None));
+            named = await Task.Run(() => DiscordPost.NameOfAsync(webhook, CancellationToken.None));
         }
         catch (Exception exception)
             when (exception is HttpRequestException or TaskCanceledException or JsonException)
@@ -59,7 +59,7 @@ public partial class DiscordChannel
             Connecting = false;
         }
 
-        if (name is null)
+        if (named is not var (name, channel))
         {
             Snackbar.Add("This link did not work, copy it again from Discord", Severity.Warning);
             return;
@@ -70,6 +70,7 @@ public partial class DiscordChannel
             {
                 DiscordWebhook = webhook,
                 DiscordChannel = name,
+                DiscordChannelUrl = channel,
                 DiscordLimit = SizeBudget.ServerLimit,
                 DiscordRefused = null,
             }
@@ -85,6 +86,7 @@ public partial class DiscordChannel
             {
                 DiscordWebhook = null,
                 DiscordChannel = null,
+                DiscordChannelUrl = null,
                 DiscordLimit = SizeBudget.ServerLimit,
                 DiscordRefused = null,
             }

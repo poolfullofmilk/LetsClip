@@ -5,6 +5,7 @@ using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
+using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -84,15 +85,6 @@ public partial class Clips : IDisposable
 
     // A Lone Source Has Nothing To Pick Between
     private static bool OneSource => Games.Count < 2;
-
-    // Video Left Out With Sound Kept, Discord Gets Opus
-    private bool SoundOnly =>
-        !Controller.Settings.ExportVideo
-        && (
-            Controller.Settings.ExportAudio
-            || Controller.Settings.ExportMicrophone
-            || Controller.Settings.ExportVoice
-        );
 
     // Sorted By Time, Clips Sit Under Day, Week Or Month
     private bool IsGrouped => Controller.Settings.ClipSort is ClipSort.Newest or ClipSort.Oldest;
@@ -418,25 +410,6 @@ public partial class Clips : IDisposable
         );
     }
 
-    private async Task FitForDiscordAsync(ClipInfo clip)
-    {
-        // The Kept Selection And Sound, On The Clipboard Once Ready
-        if (await ChoiceOfAsync(clip) is not { } choice)
-        {
-            return;
-        }
-
-        var (itself, say) = Controller.Exports.Fit(choice);
-        if (itself)
-        {
-            DesktopShell.CopyFile(clip.Path, Snackbar);
-        }
-        else if (say is not null)
-        {
-            Snackbar.Add(say, Severity.Warning);
-        }
-    }
-
     private async Task UploadAsync(ClipInfo clip)
     {
         // Its Kept Selection, As It Is Or Fitted
@@ -460,6 +433,29 @@ public partial class Clips : IDisposable
             ) is
             { } say
         )
+        {
+            Snackbar.Add(say, Severity.Warning);
+        }
+    }
+
+    private async Task CloudAsync(ClipInfo clip)
+    {
+        // Its Link Again, Else Its Kept Selection At Full Quality
+        if (clip.CloudLink is { } link)
+        {
+            DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
+            return;
+        }
+
+        if (
+            Controller.Settings.CloudToken is not { } token
+            || await ChoiceOfAsync(clip) is not { } choice
+        )
+        {
+            return;
+        }
+
+        if (Controller.Exports.Cloud(choice, token) is { } say)
         {
             Snackbar.Add(say, Severity.Warning);
         }

@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
@@ -8,7 +7,6 @@ using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
 using LetsClip.Services.Storage;
 using Microsoft.AspNetCore.Components;
-using Microsoft.JSInterop;
 using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
@@ -62,11 +60,6 @@ public partial class ExportPanel : IDisposable
     [Inject]
     public required ISnackbar Snackbar { get; set; }
 
-    [Inject]
-    public required IJSRuntime JavaScript { get; set; }
-
-    private bool _revealResult;
-
     // Mid Drag The Page's Range Or Box, Drawn Here Alone
     private TrimRange? _liveRange;
 
@@ -80,13 +73,9 @@ public partial class ExportPanel : IDisposable
 
     private bool CanSaveCut => CanCut && Range.CutsShort(Media.Duration);
 
-    // The Shown Export's Facts And Lost Sound, Read Once
-    private string? _shownExport;
-    private string _exportFacts = NoFacts;
-    private IReadOnlyList<(string Icon, string Text)> _leftOut = [];
-
-    // Holds The Facts Line's Height Until They Are Read
-    private const string NoFacts = " ";
+    // What Was Fitted, Uploaded Or Put In The Cloud
+    private ClipMetadata? _marks;
+    private bool FittedFileThere { get; set; }
 
     private ExportRunner Exports => Controller.Exports;
 
@@ -196,15 +185,6 @@ public partial class ExportPanel : IDisposable
         : Exports.IsWaiting(Clip.Path) ? new("Waiting for Another Export", 0)
         : Exports.Progress;
 
-    // This Clip's Newest Export, Kept Past Leaving And Restarts
-    private string? ExportedFile =>
-        Exports.Last is { File: { } file } last
-        && last.Request.SourcePath == Clip.Path
-        && File.Exists(file)
-            ? file
-        : Clip.Export is { } remembered && File.Exists(remembered) ? remembered
-        : null;
-
     private bool IsCut => Range.CutsShort(Media.Duration);
 
     // Off With Its Sound As Recorded, An Export Just Copies
@@ -222,6 +202,44 @@ public partial class ExportPanel : IDisposable
 
     // Any Valid Selection Fits Discord Or Uploads
     private bool CanSend => !IsExporting && !Busy && Range.IsValidFor(Media.Duration);
+
+    // The Selection As Exports Read It, Keyed When Done
+    private ExportChoice CurrentChoice()
+    {
+        return new(
+            Clip,
+            Media,
+            Range,
+            Sound,
+            Controller.Settings.ExportVideo,
+            IsCropped ? Crop : null,
+            Controller.Settings.ExportsDirectory
+        );
+    }
+
+    private string Key => ClipExporter.KeyOf(CurrentChoice());
+
+    private bool IsFitted => FittedFileThere && _marks?.Fitted == Key;
+
+    // Already Under 20 MB, Nothing To Fit
+    private bool FitsAlready => KeepsVideo && ExportBytes <= SizeBudget.ServerLimit * 1_000_000;
+
+    private bool CanFit => CanSend && (IsFitted || !FitsAlready);
+
+    private bool IsUploaded =>
+        Controller.Settings.DiscordWebhook is { } webhook
+        && _marks?.Uploaded == ClipExporter.KeyOf(CurrentChoice(), webhook);
+
+    private string? CloudLink => _marks?.Cloud == Key ? _marks.CloudLink : null;
+
+    private bool CloudFits => CloudUpload.Fits(Range.Length);
+
+    private bool CanCloud => CloudLink is not null || (CanSend && CloudFits);
+
+    private string CloudText =>
+        CloudLink is not null ? "Copy Cloud Link"
+        : CloudFits ? "Upload to Cloud"
+        : "Cloud Takes Up to 30s";
 
     // This Clip's Job Is A Send, Exported Or Waiting
     private bool IsSending => Exports.RequestOf(Clip.Path)?.Send is not null;
@@ -295,18 +313,6 @@ public partial class ExportPanel : IDisposable
     }
 
     private string ClipBitrateText => Formatter.FormatBitrate(ClipBitsPerSecond);
-
-    private static string[] WordsOf(string file)
-    {
-        // Breaks Only Between Words, Never Inside A Time
-        return Path.GetFileName(file).Split(' ');
-    }
-
-    private static bool IsSoundOnly(string file)
-    {
-        // Sound Alone Is Named .ogg Or .m4a, Pictures .mp4
-        return !file.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase);
-    }
 
     // Copies Keep The Clip's Rate, Opus Its Sound's, Encodes Theirs
     private string BitrateText =>
@@ -435,6 +441,7 @@ public partial class ExportPanel : IDisposable
 
     protected override void OnInitialized()
     {
+        ReadMarks();
         Exports.Changed += OnExportsChanged;
         Exports.Progressed += OnExportsChanged;
         Exports.Finished += OnExportFinished;
@@ -449,10 +456,32 @@ public partial class ExportPanel : IDisposable
     {
         _ = InvokeAsync(() =>
         {
-            // A Short Window Scrolls The Side Panel To The Export
-            _revealResult = outcome.File is not null && outcome.Request.SourcePath == Clip.Path;
+            // What Finished Shows Done Here
+            ReadMarks();
             StateHasChanged();
         });
+    }
+
+    protected override void OnParametersSet()
+    {
+        // Another Clip Or A Cut, Its Own Marks
+        if (_marks is null || _markedPath != Clip.Path || _markedWrite != Clip.WrittenUtc)
+        {
+            ReadMarks();
+        }
+    }
+
+    private string? _markedPath;
+    private DateTime _markedWrite;
+
+    private void ReadMarks()
+    {
+        (_markedPath, _markedWrite) = (Clip.Path, Clip.WrittenUtc);
+        _marks = ClipLibrary.MetadataOf(Clip.Path);
+        FittedFileThere =
+            _marks is { Fitted: not null, Export: { } name }
+            && ClipLibrary.ExportPathOf(Clip.Path, name) is { } file
+            && File.Exists(file);
     }
 
     private async Task CopyAsync()
@@ -538,10 +567,10 @@ public partial class ExportPanel : IDisposable
             return;
         }
 
-        var (itself, say) = Exports.Fit(choice);
-        if (itself)
+        var (copyNow, say) = Exports.Fit(choice);
+        if (copyNow is not null)
         {
-            DesktopShell.CopyFile(choice.Clip.Path, Snackbar);
+            DesktopShell.CopyFile(copyNow, Snackbar, FittedText);
         }
         else if (say is not null)
         {
@@ -574,82 +603,34 @@ public partial class ExportPanel : IDisposable
         }
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    private const string FittedText = "Fitted for Discord and copied, paste it anywhere";
+
+    private async Task CloudAsync()
     {
-        if (_revealResult)
+        // Uploaded Before, Its Link Is Copied Again
+        if (CloudLink is { } link)
         {
-            _revealResult = false;
-            await JavaScript.CallAsync("letsClip.reveal", "exported");
+            DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
+            return;
         }
 
-        // The Shown Export's Facts, Read From Its Own File Once
-        if (ExportedFile != _shownExport)
+        if (
+            Controller.Settings.CloudToken is not { } token
+            || await ChoiceAsync() is not { } choice
+        )
         {
-            _shownExport = ExportedFile;
-            (_exportFacts, _leftOut) = _shownExport is { } file
-                ? await FactsOfAsync(file)
-                : (NoFacts, []);
-            StateHasChanged();
-        }
-    }
-
-    private async Task<(
-        string Facts,
-        IReadOnlyList<(string Icon, string Text)> LeftOut
-    )> FactsOfAsync(string file)
-    {
-        try
-        {
-            var size = Formatter.FormatSize(new FileInfo(file).Length);
-            var export = await Task.Run(() => MediaProbe.ProbeAsync(file, CancellationToken.None));
-            var facts =
-                IsSoundOnly(file) ? $"{size} · Sound Only"
-                : export is null ? size
-                : $"{size} · {Formatter.FormatResolution(export.Width, export.Height)} · {Formatter.FormatFrameRate(export.FrameRate)}";
-            return (facts, export is null ? [] : LeftOutOf(export));
-        }
-        catch (Exception exception)
-            when (exception is TimeoutException or Win32Exception or IOException)
-        {
-            // An Unreadable Export Shows Only Its Name
-            return (NoFacts, []);
-        }
-    }
-
-    private List<(string Icon, string Text)> LeftOutOf(MediaInfo export)
-    {
-        // What The Export Left Out Of The Sound, Each Part
-        if (Media.HasAudio && !export.HasAudio)
-        {
-            return [(Icons.Material.Rounded.VolumeOff, "No Sound")];
+            return;
         }
 
-        return AudioTracks.PartsOf(export.AudioName) is { } held
-            ?
-            [
-                .. ShownParts
-                    .Where(part => !held.Contains(part))
-                    .Select(part =>
-                        (
-                            PartIcon(part, false) ?? Icons.Material.Rounded.VolumeOff,
-                            part == AudioTracks.Game ? "No Game Audio" : $"No {part}"
-                        )
-                    ),
-            ]
-            : [];
+        if (Exports.Cloud(choice, token) is { } say)
+        {
+            Snackbar.Add(say, Severity.Warning);
+        }
     }
 
     private void Cancel()
     {
         Exports.Cancel(Clip.Path);
-    }
-
-    private void CopyFile()
-    {
-        if (ExportedFile is { } file)
-        {
-            DesktopShell.CopyFile(file, Snackbar);
-        }
     }
 
     public void Dispose()

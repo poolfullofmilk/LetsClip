@@ -127,11 +127,12 @@
                         @ExportText
                     </MudButton>
                     @* Fit For Discord Button *@
-                    <IconButton Icon="@Icons.Material.Rounded.Compress"
-                                Text="Fit for Discord"
+                    <IconButton Icon="@(IsFitted ? Icons.Material.Rounded.TaskAlt : Icons.Material.Rounded.Compress)"
+                                Text="@(IsFitted ? "Fitted for Discord, Copy Again" : "Fit for Discord")"
+                                Color="@(IsFitted ? Color.Success : Color.Default)"
                                 Filled
                                 Square
-                                Disabled="@(!CanSend)"
+                                Disabled="@(!CanFit)"
                                 OnClick="FitAsync" />
                     @* Save Cut Button *@
                     <IconButton Icon="@Icons.Material.Rounded.Save"
@@ -145,13 +146,24 @@
                 </MudStack>
                 @if (Controller.Settings.DiscordWebhook is not null)
                 {
-                    @* Upload Button *@
+                    @* Upload To Discord Button *@
                     <MudButton Variant="Variant.Filled"
-                               StartIcon="@Icons.Material.Rounded.CloudUpload"
+                               StartIcon="@(IsUploaded ? Icons.Material.Rounded.TaskAlt : Icons.Material.Rounded.Send)"
                                Disabled="@(!CanSend)"
                                FullWidth
                                OnClick="UploadAsync">
-                        Upload
+                        @(IsUploaded ? "Uploaded to Discord" : "Upload to Discord")
+                    </MudButton>
+                }
+                @if (Controller.Settings.CloudToken is not null)
+                {
+                    @* Upload To Cloud Button *@
+                    <MudButton Variant="Variant.Filled"
+                               StartIcon="@(CloudLink is null ? Icons.Material.Rounded.CloudUpload : Icons.Material.Rounded.Link)"
+                               Disabled="@(!CanCloud)"
+                               FullWidth
+                               OnClick="CloudAsync">
+                        @CloudText
                     </MudButton>
                 }
             </MudStack>
@@ -160,85 +172,3 @@
     </MudStack>
 </Panel>
 
-@if (ExportedFile is { } result)
-{
-    @* Exported Panel *@
-    <Panel Title="Exported"
-           Id="exported"
-           Class="compact fade-in mt-6">
-        @* Exported File *@
-        <MudStack Row
-                  AlignItems="AlignItems.Center"
-                  Spacing="3"
-                  Class="py-2">
-            @if (IsSoundOnly(result) || Clip.ThumbnailPath is null)
-            {
-                <MudElement HtmlTag="div"
-                            Class="export-picture d-flex align-center justify-center">
-                    <MudIcon Icon="@(IsSoundOnly(result) ? Icons.Material.Rounded.VolumeUp : Icons.Material.Rounded.Movie)"
-                             Class="mud-text-secondary" />
-                </MudElement>
-            }
-            else
-            {
-                <MudImage Src="@DesktopShell.ThumbnailUrl(Clip.ThumbnailPath)"
-                          Alt="@Path.GetFileName(result)"
-                          Class="export-picture"
-                          draggable="false" />
-            }
-            <MudElement HtmlTag="div"
-                        Class="export-text">
-                <MudText Typo="Typo.subtitle2"
-                         Class="two-lines file-name">
-                    @foreach (var word in WordsOf(result))
-                    {
-                        @(" ")
-                        <MudElement HtmlTag="span">@word</MudElement>
-                    }
-                </MudText>
-                <MudText Typo="Typo.caption"
-                         Class="mud-text-secondary">
-                    @_exportFacts
-                </MudText>
-            </MudElement>
-        </MudStack>
-        @if (_leftOut.Count > 0)
-        {
-            <MudStack Row
-                      Spacing="2"
-                      Class="appear pt-1">
-                @foreach (var leftOut in _leftOut)
-                {
-                    @* Left Out Chip *@
-                    <MudChip T="string"
-                             Icon="@leftOut.Icon"
-                             IconColor="Color.Error"
-                             Size="Size.Small"
-                             Variant="Variant.Text"
-                             Class="ma-0">
-                        @leftOut.Text
-                    </MudChip>
-                }
-            </MudStack>
-        }
-        <MudStack Row
-                  AlignItems="AlignItems.Center"
-                  Spacing="2"
-                  Class="pt-3 pb-4">
-            @* Copy File Button *@
-            <MudButton Variant="Variant.Filled"
-                       Color="Color.Info"
-                       StartIcon="@Icons.Material.Rounded.ContentCopy"
-                       Class="flex-grow-1"
-                       OnClick="CopyFile">
-                Copy File
-            </MudButton>
-            @* Show In Folder Button *@
-            <IconButton Icon="@Icons.Material.Rounded.FolderOpen"
-                        Text="Show in Folder"
-                        Filled
-                        Square
-                        OnClick="() => Explorer.ShowFile(result)" />
-        </MudStack>
-    </Panel>
-}

@@ -1,6 +1,7 @@
 using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
+using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
@@ -61,52 +62,31 @@ public partial class ExportChip : IDisposable
             return;
         }
 
+        // Its Link On The Clipboard, Any Page
+        if (outcome.Link is { } link)
+        {
+            DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
+            return;
+        }
+
         if (outcome.File is not { } file)
         {
             Snackbar.Add(
-                outcome.Request.Send is null ? "Export cancelled" : "Upload cancelled",
+                outcome.Request.Send is null && outcome.Request.Cloud is null
+                    ? "Export cancelled"
+                    : "Upload cancelled",
                 Severity.Info
             );
             return;
         }
 
-        // Copy For Discord Ends On The Clipboard, Any Page
-        if (outcome.Request.CopyWhenDone)
-        {
-            DesktopShell.CopyFile(file, Snackbar);
-            return;
-        }
-
-        // Its Own Editor Shows The Export, Elsewhere A Snackbar Does
-        if (IsShowing(outcome.Request.SourcePath))
-        {
-            return;
-        }
-
-        Snackbar.Add(
-            outcome.SavedCut ? "Exported and saved the cut" : "Exported",
-            Severity.Success,
-            options =>
-            {
-                // A Button Alone Would Keep It Open Until Pressed
-                options.RequireInteraction = false;
-                options.Action = "Copy File";
-                options.OnClick = _ =>
-                {
-                    DesktopShell.CopyFile(file, Snackbar);
-                    return Task.CompletedTask;
-                };
-            }
-        );
-    }
-
-    private bool IsShowing(string path)
-    {
-        // Compared Unescaped, Brackets In A Name Escape Either Way
-        return string.Equals(
-            Uri.UnescapeDataString(Navigation.ToBaseRelativePath(Navigation.Uri)),
-            Uri.UnescapeDataString(Clips.EditorOf(path)),
-            StringComparison.OrdinalIgnoreCase
+        // Every Export Ends On The Clipboard, Any Page
+        DesktopShell.CopyFile(
+            file,
+            Snackbar,
+            outcome.Request.Limit is null
+                ? "Copied, paste it anywhere with Ctrl+V"
+                : "Fitted for Discord and copied, paste it anywhere"
         );
     }
 

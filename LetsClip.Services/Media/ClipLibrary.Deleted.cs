@@ -27,6 +27,7 @@ public sealed partial class ClipLibrary
     static ClipLibrary()
     {
         Debug.Assert(RecycleBinSelfTestPasses());
+        Debug.Assert(WaveSelfTestPasses());
     }
 
     public static bool RecycleClip(string path)

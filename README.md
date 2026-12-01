@@ -6,7 +6,7 @@
 - Keeps the last moments of your game, app or monitor, saved with one key
 - Finds your games by itself and records just their window and sound
 - Cleans your microphone of background noise, on a track of its own
-- Trims and crops without losing quality, or fits a clip under the 20 MB every Discord server takes
+- Trims and crops without losing quality, or fits a clip under 20 MB and uploads it straight to a Discord channel
 - Updates itself in the background
 
 ## Quick start

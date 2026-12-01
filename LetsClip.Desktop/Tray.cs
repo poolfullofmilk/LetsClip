@@ -463,8 +463,13 @@ public sealed class Tray
             }
         );
         s_logger.Info($"Offered To Record {app.Name}, It Filled A Monitor For 2 Minutes");
+        // Over A Full Screen Game The Toast, Else The Balloon
         var title = $"{app.Name} is Not Recorded";
-        _ = ToastInGame(title, "Add it from LetsClip's notification");
+        if (ToastInGame(title, "Add it in Games and Apps"))
+        {
+            return;
+        }
+
         _balloonClick = () => RecordFromNowOn(app);
         TrayBalloon.ShowQuiet(_icon, BalloonMilliseconds, title, "Click to record it from now on");
     }
@@ -501,13 +506,17 @@ public sealed class Tray
     private void NotifyExported(ExportOutcome outcome)
     {
         // Hidden Meanwhile, The Tray Says How It Ended
-        if (_window.IsVisible || outcome is { File: null, Problem: null, SentLimit: null })
+        if (
+            _window.IsVisible
+            || outcome is { File: null, Problem: null, SentLimit: null, Link: null }
+        )
         {
             return;
         }
 
         var path = outcome.Request.SourcePath;
-        var sending = outcome.Request.Send is not null;
+        var sending = outcome.Request.Send is not null || outcome.Request.Cloud is not null;
+        var where = outcome.Request.Cloud is null ? "Discord" : "Cloud";
         if (outcome.Problem is { } problem && (outcome.File is null || sending))
         {
             ShowBalloon(sending ? "Upload Failed" : "Export Failed", problem, () =>
@@ -520,7 +529,7 @@ public sealed class Tray
         TrayBalloon.ShowQuiet(
             _icon,
             BalloonMilliseconds,
-            sending ? "Uploaded to Discord" : "Clip Exported",
+            sending ? $"Uploaded to {where}" : "Clip Exported",
             outcome.Problem
                 ?? (sending ? "Click to open the clip" : "Click to open it and copy the file")
         );

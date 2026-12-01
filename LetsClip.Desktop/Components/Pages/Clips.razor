@@ -217,13 +217,13 @@
                                   CardStyle="@CardStyle(clip)"
                                   Exporting="@Controller.Exports.IsExporting(clip.Path)"
                                   MakingPicture="@(clip.ThumbnailPath is null && Controller.Library.IsMakingPictures)"
-                                  SoundOnly="@SoundOnly"
                                   Open="() => Open(clip)"
                                   Rename="() => RenameAsync(clip)"
                                   Delete="() => DeleteAsync(clip)"
-                                  FitForDiscord="() => FitForDiscordAsync(clip)"
                                   CanUpload="@(Controller.Settings.DiscordWebhook is not null)"
-                                  Upload="() => UploadAsync(clip)" />
+                                  Upload="() => UploadAsync(clip)"
+                                  CanCloud="@(Controller.Settings.CloudToken is not null)"
+                                  Cloud="() => CloudAsync(clip)" />
                     }
                 </MudElement>
             }

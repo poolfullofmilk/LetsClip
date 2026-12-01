@@ -29,7 +29,10 @@ public static partial class DiscordPost
         return WebhookLink().IsMatch(trimmed) ? trimmed : null;
     }
 
-    public static async Task<string?> NameOfAsync(string webhook, CancellationToken token)
+    public static async Task<(string Name, string? Channel)?> NameOfAsync(
+        string webhook,
+        CancellationToken token
+    )
     {
         // The Webhook's Own Name, Null When Discord Refuses It
         using var request = new HttpRequestMessage(HttpMethod.Get, webhook);
@@ -41,10 +44,18 @@ public static partial class DiscordPost
             return null;
         }
 
+        // Discord Names No Channel, Its Link Opens It Instead
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
-        return json.RootElement.TryGetProperty("name", out var name)
-            ? name.GetString() ?? "Discord"
-            : "Discord";
+        var root = json.RootElement;
+        var name = root.TryGetProperty("name", out var named) ? named.GetString() : null;
+        var channel =
+            root.TryGetProperty("guild_id", out var guild)
+            && root.TryGetProperty("channel_id", out var room)
+            && guild.GetString() is { } guildId
+            && room.GetString() is { } roomId
+                ? $"https://discord.com/channels/{guildId}/{roomId}"
+                : null;
+        return (name ?? "Discord", channel);
     }
 
     public static async Task<(PostAnswer Answer, TimeSpan? Wait)> PostAsync(
@@ -122,7 +133,7 @@ public static partial class DiscordPost
         }
     }
 
-    private sealed class Upload(string file, Action<double> sent) : HttpContent
+    internal sealed class Upload(string file, Action<double> sent) : HttpContent
     {
         protected override async Task SerializeToStreamAsync(
             Stream stream,

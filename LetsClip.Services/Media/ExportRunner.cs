@@ -12,7 +12,8 @@ public sealed record ExportOutcome(
     string? Problem,
     bool SavedCut,
     double? SentLimit = null,
-    double? RefusedLimit = null
+    double? RefusedLimit = null,
+    string? Link = null
 );
 
 public sealed class ExportRunner
@@ -22,6 +23,13 @@ public sealed class ExportRunner
     public const string SendPhase = "Uploading to Discord";
 
     public const string FitPhase = "Fitting for Discord";
+
+    public const string CloudPhase = "Uploading to Cloud";
+
+    // What A Job Finishes, Remembered With Its Selection's Key
+    private const string FitMark = "fit:";
+    private const string DiscordMark = "discord:";
+    private const string CloudMark = "cloud:";
 
     private const string MakePhase = "Exporting";
 
@@ -154,6 +162,10 @@ public sealed class ExportRunner
             {
                 outcome = await SendAsync(request, progress, token);
             }
+            else if (request.Cloud is { } cloud)
+            {
+                outcome = await CloudAsync(request, cloud, progress, token);
+            }
             else
             {
                 var phase = request.Limit is null ? MakePhase : FitPhase;
@@ -205,6 +217,29 @@ public sealed class ExportRunner
                 stored with
                 {
                     Export = Path.GetFileName(exported),
+                    Fitted = KeyMarked(request.Done, FitMark),
+                }
+            );
+        }
+
+        // Uploaded Selections Read Done Until They Change
+        if (outcome.SentLimit is not null && KeyMarked(request.Done, DiscordMark) is { } sent)
+        {
+            ClipLibrary.UpdateMetadata(request.SourcePath, stored =>
+                stored with
+                {
+                    Uploaded = sent,
+                }
+            );
+        }
+
+        if (outcome.Link is { } link && KeyMarked(request.Done, CloudMark) is { } stored)
+        {
+            ClipLibrary.UpdateMetadata(request.SourcePath, metadata =>
+                metadata with
+                {
+                    Cloud = stored,
+                    CloudLink = link,
                 }
             );
         }
@@ -213,29 +248,82 @@ public sealed class ExportRunner
         Finished?.Invoke(outcome);
     }
 
-    public (bool Itself, string? Say) Fit(ExportChoice choice)
+    public (string? CopyNow, string? Say) Fit(ExportChoice choice)
     {
+        // Fitted Before, Its File Is Copied Again
+        var key = ClipExporter.KeyOf(choice);
+        if (FittedFile(choice.Clip.Path, key) is { } fitted)
+        {
+            return (fitted, null);
+        }
+
         // Under 20 MB, What Every Server Takes, Copied Once Ready
         var copy = ClipExporter.ForDiscord(choice, SizeBudget.ServerLimit);
         if (copy.Problem is { } problem)
         {
-            return (false, problem);
+            return (null, problem);
         }
 
         if (copy.Itself)
         {
-            return (true, null);
+            return (choice.Clip.Path, null);
         }
 
         _ = RunAsync(
             copy.Request! with
             {
                 CopyWhenDone = true,
+                Done = FitMark + key,
             },
             saveCut: false,
             keepOriginal: true
         );
-        return (false, copy.Warning);
+        return (null, copy.Warning);
+    }
+
+    public static string? FittedFile(string path, string key)
+    {
+        // The Last Export, When It Was This Selection's Fit
+        return
+            ClipLibrary.MetadataOf(path) is { Fitted: { } fitted, Export: { } name }
+            && fitted == key
+            && ClipLibrary.ExportPathOf(path, name) is { } file
+            && File.Exists(file)
+            ? file
+            : null;
+    }
+
+    public string? Cloud(ExportChoice choice, string token)
+    {
+        // Full Quality, Its Link Copied Once There
+        if (!CloudUpload.Fits(choice.Range.Length))
+        {
+            return CloudUpload.TooLong;
+        }
+
+        var copy = ClipExporter.ForDiscord(choice, ClipExporter.UnlimitedMegabytes);
+        if (copy.Request is not { } request)
+        {
+            return copy.Problem;
+        }
+
+        _ = RunAsync(
+            request with
+            {
+                Cloud = new CloudSend(token, copy.Itself),
+                Done = CloudMark + ClipExporter.KeyOf(choice),
+            },
+            saveCut: false,
+            keepOriginal: true
+        );
+        return null;
+    }
+
+    private static string? KeyMarked(string? done, string mark)
+    {
+        return done?.StartsWith(mark, StringComparison.Ordinal) == true
+            ? done[mark.Length..]
+            : null;
     }
 
     public string? Upload(
@@ -250,7 +338,14 @@ public sealed class ExportRunner
         var send = ClipExporter.ToChannel(choice, webhook, message, limit, refused);
         if (send.Request is { } request)
         {
-            _ = RunAsync(request, saveCut: false, keepOriginal: true);
+            _ = RunAsync(
+                request with
+                {
+                    Done = DiscordMark + ClipExporter.KeyOf(choice, webhook),
+                },
+                saveCut: false,
+                keepOriginal: true
+            );
         }
 
         return send.Problem ?? send.Warning;
@@ -283,7 +378,7 @@ public sealed class ExportRunner
     )
     {
         // Made Moments Ago From The Same File, Never Made Twice
-        var plain = request with { Send = null, CopyWhenDone = false };
+        var plain = request with { Send = null, CopyWhenDone = false, Done = null, Cloud = null };
         var source = File.GetLastWriteTimeUtc(request.SourcePath);
         if (
             _made is { } made
@@ -392,6 +487,30 @@ public sealed class ExportRunner
         }
 
         return outcome;
+    }
+
+    private async Task<ExportOutcome> CloudAsync(
+        ExportRequest request,
+        CloudSend cloud,
+        IProgress<ExportProgress> progress,
+        CancellationToken token
+    )
+    {
+        // Made At Full Quality Unless The Clip Itself Goes
+        var uploading = new Phased(progress, CloudPhase);
+        var file = cloud.Itself ? null : await MakeAsync(request, uploading, token);
+        uploading.Report(new(CloudPhase, 0));
+        var (link, problem) = await Task.Run(
+            () =>
+                CloudUpload.UploadAsync(
+                    cloud.Token,
+                    file ?? request.SourcePath,
+                    fraction => uploading.Report(new(CloudPhase, fraction)),
+                    token
+                ),
+            token
+        );
+        return new ExportOutcome(request, file, problem, false, Link: link);
     }
 
     private static async Task<PostAnswer> PostWithRetriesAsync(

@@ -32,8 +32,6 @@ public partial class ClipCard
     public bool MakingPicture { get; set; }
 
     // Video Off, Discord Exports Keep The Sound Alone
-    [Parameter]
-    public bool SoundOnly { get; set; }
 
     [Parameter]
     public EventCallback Open { get; set; }
@@ -44,15 +42,19 @@ public partial class ClipCard
     [Parameter]
     public EventCallback Delete { get; set; }
 
-    [Parameter]
-    public EventCallback FitForDiscord { get; set; }
-
     // A Discord Channel Is Connected
     [Parameter]
     public bool CanUpload { get; set; }
 
     [Parameter]
     public EventCallback Upload { get; set; }
+
+    // Signed In To The Cloud
+    [Parameter]
+    public bool CanCloud { get; set; }
+
+    [Parameter]
+    public EventCallback Cloud { get; set; }
 
     [Inject]
     public required ISnackbar Snackbar { get; set; }
@@ -89,14 +91,6 @@ public partial class ClipCard
         (IsNew ? "New, " : "")
         + string.Join(", ", Facts.Select(fact => $"{fact.Label} {fact.Value}"));
 
-    // Fit For Discord Aims Under What Every Server Takes
-    private static readonly string s_limitText = Formatter.FormatSize(
-        (long)(SizeBudget.ServerLimit * 1_000_000)
-    );
-
-    // Fitting Already, It Would Only Copy
-    private bool Fits => !SoundOnly && Clip.SizeBytes <= SizeBudget.ServerLimit * 1_000_000;
-
     private object Shown =>
         (
             Clip,
@@ -106,8 +100,8 @@ public partial class ClipCard
             CardStyle,
             Exporting,
             MakingPicture,
-            SoundOnly,
             CanUpload,
+            CanCloud,
             _menuBuilt
         );
 

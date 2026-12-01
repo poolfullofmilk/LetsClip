@@ -18,7 +18,8 @@ public partial class RenameDialog
 
     protected override void OnInitialized()
     {
-        _name = Clip.CustomTitle ?? "";
+        // The Name It Shows, Selected To Type Over
+        _name = Clip.Title;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -27,6 +28,7 @@ public partial class RenameDialog
         if (firstRender && _field is { } field)
         {
             await field.FocusAsync();
+            await field.SelectAsync();
         }
     }
 

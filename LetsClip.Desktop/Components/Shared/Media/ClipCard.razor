@@ -97,20 +97,21 @@
                                          Label="Copy Export"
                                          OnClick="() => DesktopShell.CopyFile(export, Snackbar)" />
                         }
-                        @* Fit For Discord *@
-                        <MudMenuItem Icon="@Icons.Material.Rounded.Compress"
-                                     Disabled="@(Exporting || Fits)"
-                                     OnClick="() => FitForDiscord.InvokeAsync()">
-                            <ItemLabel Text="Fit for Discord"
-                                       Detail="@s_limitText" />
-                        </MudMenuItem>
                         @if (CanUpload)
                         {
-                            @* Upload *@
-                            <MudMenuItem Icon="@Icons.Material.Rounded.CloudUpload"
-                                         Label="Upload"
+                            @* Upload To Discord *@
+                            <MudMenuItem Icon="@Icons.Material.Rounded.Send"
+                                         Label="Upload to Discord"
                                          Disabled="Exporting"
                                          OnClick="() => Upload.InvokeAsync()" />
+                        }
+                        @if (CanCloud)
+                        {
+                            @* Upload To Cloud *@
+                            <MudMenuItem Icon="@(Clip.CloudLink is null ? Icons.Material.Rounded.CloudUpload : Icons.Material.Rounded.Link)"
+                                         Label="@(Clip.CloudLink is null ? "Upload to Cloud" : "Copy Cloud Link")"
+                                         Disabled="@(Exporting && Clip.CloudLink is null)"
+                                         OnClick="() => Cloud.InvokeAsync()" />
                         }
                         <MudDivider />
                         @* Rename Clip *@

@@ -347,8 +347,8 @@ Object.assign(
             }
 
             // The Sound Across The Strip's Middle, Timed Between The Handles
-            const wave = canvas.waveImage;
-            if (!wave?.naturalWidth) return;
+            const wave = canvas.wave;
+            if (!wave?.length) return;
             const band = Math.round(canvas.height * 0.55);
             const top = Math.round((canvas.height - band) / 2);
             const side = Math.round(pad * devicePixelRatio);
@@ -359,31 +359,40 @@ Object.assign(
             context.fillStyle = shade;
             context.fillRect(0, top, canvas.width, band);
 
-            // White Lightens, The Picture's Black Leaves The Frames Alone
-            context.globalCompositeOperation = "screen";
-            context.globalAlpha = 0.7;
+            // One Soft White Outline, Mirrored Around The Middle
+            context.fillStyle = "rgba(255, 255, 255, 0.62)";
             const across = canvas.width - 2 * side;
+            const middle = top + band / 2;
             if (view && length) {
-                // Each Outline Where The Shown Window Holds It, Stretched
-                drawPart(context, wave, 0, length, view, side, top, across, band);
-                drawPart(context, canvas.afterWave, length, length + state.after, view, side, top, across, band);
-            } else context.drawImage(wave, side, top, across, band);
-            context.globalAlpha = 1;
-            context.globalCompositeOperation = "source-over";
+                drawWave(context, wave, 0, length, view, side, across, middle, band / 2);
+                drawWave(context, canvas.afterWave, length, length + state.after, view, side, across, middle, band / 2);
+            } else drawWave(context, wave, 0, 1, { start: 0, end: 1 }, side, across, middle, band / 2);
         };
-        // An Outline Of A Span, Cut To The Shown Window
-        const drawPart = (context, image, from, to, view, side, top, across, band) => {
-            const start = Math.max(from, view.start);
-            const end = Math.min(to, view.end);
-            if (!image?.naturalWidth || end <= start) return;
-            const scale = image.naturalWidth / (to - from);
+        // A Span's Columns As One Rounded, Curved Shape
+        const drawWave = (context, levels, from, to, view, side, across, middle, half) => {
+            if (!levels?.length || to <= from) return;
             const shown = view.end - view.start;
-            context.drawImage(image, (start - from) * scale, 0, (end - start) * scale, image.naturalHeight, side + ((start - view.start) / shown) * across, top, ((end - start) / shown) * across, band);
+            const x = (time) => side + ((time - view.start) / shown) * across;
+            const step = (to - from) / levels.length;
+            // Ends Taper To The Middle, Never A Hard Edge
+            const points = [[x(from), 0], ...levels.map((level, index) => [x(from + (index + 0.5) * step), Math.max(level, 0.04) * half]), [x(to), 0]];
+            context.beginPath();
+            context.moveTo(points[0][0], middle);
+            for (const sign of [-1, 1]) {
+                const path = sign < 0 ? points : [...points].reverse();
+                for (let index = 1; index < path.length; index++) {
+                    const [px, py] = path[index - 1];
+                    const [cx, cy] = path[index];
+                    context.quadraticCurveTo(px, middle + sign * py, (px + cx) / 2, middle + sign * ((py + cy) / 2));
+                }
+            }
+            context.closePath();
+            context.fill();
         };
         const stripSizes = new ResizeObserver((entries) => entries.forEach((entry) => paintStrip(entry.target)));
         addEventListener("resize", () => strips.forEach(paintStrip));
         const showStrip = (canvas) => {
-            canvas.waveImage = null;
+            canvas.wave = null;
             canvas.afterImage = null;
             canvas.afterWave = null;
             const image = new Image();
@@ -394,17 +403,13 @@ Object.assign(
             stripSizes.observe(canvas);
         };
 
-        const showWave = (canvas, url) => {
-            canvas.waveImage = null;
-            if (!url) return paintStrip(canvas);
-            const wave = new Image();
-            wave.onload = () => canvas.waveImage === wave && paintStrip(canvas);
-            wave.src = url;
-            canvas.waveImage = wave;
+        const showWave = (canvas, levels) => {
+            canvas.wave = levels;
+            paintStrip(canvas);
         };
 
         // What Followed The Clip, Its Frames And Outline Beyond
-        const showAfter = (canvas, stripUrl, waveUrl) => {
+        const showAfter = (canvas, stripUrl, levels) => {
             canvas.afterImage = null;
             canvas.afterWave = null;
             if (!stripUrl) return paintStrip(canvas);
@@ -412,11 +417,7 @@ Object.assign(
             image.onload = () => canvas.afterImage === image && paintStrip(canvas);
             image.src = stripUrl;
             canvas.afterImage = image;
-            if (!waveUrl) return;
-            const wave = new Image();
-            wave.onload = () => canvas.afterWave === wave && paintStrip(canvas);
-            wave.src = waveUrl;
-            canvas.afterWave = wave;
+            canvas.afterWave = levels;
         };
 
         // A Typed Or Marked Point Moves Like A Drag

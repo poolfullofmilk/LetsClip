@@ -3,10 +3,27 @@
             Class="d-flex align-center justify-end gap-2">
     @if (Controller.Settings.DiscordChannel is { } channel)
     {
-        <MudText Typo="Typo.body2"
-                 Class="mud-text-secondary ellipsis">
-            @channel
-        </MudText>
+        @if (Controller.Settings.DiscordChannelUrl is { } link)
+        {
+            @* Channel Chip *@
+            <Tooltip Text="Open in Discord">
+                <MudChip T="string"
+                         Icon="@Icons.Material.Rounded.Tag"
+                         Size="Size.Small"
+                         Variant="Variant.Text"
+                         Class="ma-0 action-chip"
+                         OnClick="() => Explorer.Open(link)">
+                    @channel
+                </MudChip>
+            </Tooltip>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2"
+                     Class="mud-text-secondary ellipsis">
+                @channel
+            </MudText>
+        }
         @* Disconnect Button *@
         <IconButton Icon="@Icons.Material.Rounded.LinkOff"
                     Text="Disconnect Discord"
