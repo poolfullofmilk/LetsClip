@@ -27,4 +27,4 @@
 ## Technical details
 - .NET 11, WPF, Blazor and MudBlazor in one self-contained exe
 - Its own slim FFmpeg build records and exports on your graphics card (AMD, NVIDIA or Intel), and its own whisper.cpp build hears speech
-- GPL-3.0, see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)
+- MIT, see [LICENSE.txt](LICENSE.txt); the bundled FFmpeg build stays GPL, see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)

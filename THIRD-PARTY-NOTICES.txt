@@ -1,5 +1,7 @@
-LetsClip is licensed under the GNU General Public License v3.0 (LICENSE.txt).
-It bundles or uses the following third-party software.
+LetsClip is licensed under the MIT License (LICENSE.txt), except
+LetsClip.Desktop\FFmpeg\scale_d3d11.patch, a change to FFmpeg that stays
+under FFmpeg's own licence. It bundles or uses the following third-party
+software.
 
 ----------------------------------------------------------------------
 
