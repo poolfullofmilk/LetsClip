@@ -27,7 +27,6 @@ public sealed record ClipMetadata(
     double? CropSize = null,
     CropBox? CropArea = null,
     bool Shrunk = false,
-    SpokenWord[]? Words = null,
     DateTimeOffset? WholeClipRecycled = null
 )
 {

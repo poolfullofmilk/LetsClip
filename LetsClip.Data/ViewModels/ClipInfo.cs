@@ -19,8 +19,7 @@ public sealed record ClipInfo(
     DateTime WrittenUtc,
     bool IsEdited,
     string? Export,
-    bool IsShrunk = false,
-    string? Transcript = null
+    bool IsShrunk = false
 )
 {
     public string Source => ClipNames.SourceOf(Game, Monitor);

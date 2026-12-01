@@ -36,7 +36,6 @@ public sealed record UserSettings(
     bool NoiseCancellation = true,
     string Hotkey = "F10",
     string? ClipsFolder = null,
-    DiscordPlan ExportDiscordPlan = DiscordPlan.Free,
     bool ExportAudio = true,
     bool ExportMicrophone = true,
     double ExportGameVolume = 1,
@@ -186,7 +185,6 @@ public sealed record UserSettings(
             RemovedGames = RemovedGames,
             AddedGames = AddedGames,
             GameSettings = GameSettings,
-            ExportDiscordPlan = ExportDiscordPlan,
             ExportAudio = ExportAudio,
             ExportMicrophone = ExportMicrophone,
             ExportGameVolume = ExportGameVolume,
@@ -216,10 +214,14 @@ public sealed record UserSettings(
         var limit = Math.Max(DiscordLimit, sent ?? 0);
         if (refused <= limit)
         {
-            limit = SizeBudget
-                .ServerLimits.Where(size => size < refused)
-                .DefaultIfEmpty(SizeBudget.ServerLimit)
-                .Max();
+            // What Went Through Instead, Else The Size Below The Refusal
+            limit =
+                sent < refused
+                    ? sent.Value
+                    : SizeBudget
+                        .ServerLimits.Where(size => size < refused)
+                        .DefaultIfEmpty(SizeBudget.ServerLimit)
+                        .Max();
         }
 
         return this with
@@ -288,7 +290,9 @@ public sealed record UserSettings(
             && fresh.WithDiscordAnswer(20, 50) is { DiscordLimit: 20, DiscordRefused: 50 }
             && (fresh with { DiscordLimit = 50 }).WithDiscordAnswer(null, 50)
                 is { DiscordLimit: 20, DiscordRefused: 50 }
-            && fresh.WithDiscordAnswer(null, 20) is { DiscordLimit: 20, DiscordRefused: 20 };
+            && fresh.WithDiscordAnswer(null, 20) is { DiscordLimit: 20, DiscordRefused: 20 }
+            && (fresh with { DiscordLimit = 60 }).WithDiscordAnswer(20, 50.5)
+                is { DiscordLimit: 20, DiscordRefused: 50.5 };
     }
 
     private UserSettings Normalized()
@@ -336,9 +340,6 @@ public sealed record UserSettings(
             MicrophoneDeviceId = MicrophoneDeviceId ?? "",
             Hotkey = HotkeyGesture.Parse(Hotkey).ToString(),
             ClipsFolder = Path.IsPathFullyQualified(ClipsFolder ?? "") ? ClipsFolder : null,
-            ExportDiscordPlan = SizeBudget.Plans.Contains(ExportDiscordPlan)
-                ? ExportDiscordPlan
-                : defaults.ExportDiscordPlan,
             SaveSoundVolume = double.IsFinite(SaveSoundVolume)
                 ? Math.Clamp(Math.Round(SaveSoundVolume, 1), 0.1, 1)
                 : defaults.SaveSoundVolume,

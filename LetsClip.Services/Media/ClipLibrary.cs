@@ -38,15 +38,10 @@ public sealed partial class ClipLibrary : IDisposable
     private static readonly string s_stripSuffix = $".strip{StripCells}.jpg";
 
     // The Sound's Outline, Drawn Under The Strip Once Per File
-    private const string WaveSuffix = ".mix.jpg";
+    private const string WaveSuffix = ".smooth.jpg";
 
-    // A Zoomed Timeline's Window, Only The Newest Kept Per Clip
-    private const string ZoomMark = ".zoom-";
-    private const string ZoomWaveMark = ".zoommix-";
-    private const string WaveSize = "1600x64";
-
-    // Decoded Before A Zoomed Window, An Exact Seek Shifts
-    private const double WaveLead = 2;
+    // Few Columns Average Long Stretches, The Page Smooths The Rest
+    private const string WaveSize = "400x64";
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
@@ -327,8 +322,7 @@ public sealed partial class ClipLibrary : IDisposable
             file.LastWriteTimeUtc,
             metadata.IsEdited,
             File.Exists(export) ? export : null,
-            metadata.Shrunk,
-            metadata.Words is { } words ? string.Join(' ', words.Select(word => word.Text)) : null
+            metadata.Shrunk
         );
     }
 

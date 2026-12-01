@@ -170,7 +170,8 @@ public static partial class ClipExporter
             budget.AudioBitsPerSecond,
             video,
             gain,
-            balanced
+            balanced,
+            FrameRateOf(source, planned: false)
         );
         var encoding = Stopwatch.StartNew();
         try
@@ -189,12 +190,12 @@ public static partial class ClipExporter
                     attempts++;
                     try
                     {
-                        await EncodeAsync(job, encoder, bitrate, attempts, progress, token);
+                        await EncodeAsync(job, encoder, bitrate, progress, token);
                     }
-                    catch (ExportException exception) when (encoder.IsHardware && !restarted)
+                    catch (ExportException) when (encoder.IsHardware && !restarted)
                     {
                         // AMF Can Fail Starting Right After Another Session
-                        s_logger.Warn($"Restarted Export With {encoder.Name}, {exception.Message}");
+                        s_logger.Warn($"Restarted The Export With {encoder.Name} After It Failed");
                         restarted = true;
                         attempt--;
                         continue;
@@ -247,7 +248,7 @@ public static partial class ClipExporter
                             : encoder.IsHevc ? "HEVC"
                             : "H.264";
                         s_logger.Info(
-                            $"Exported {Path.GetFileName(finalPath)} At {Formatter.FormatSize(size)} As {codec}{(video ? $" With {encoder.Name}" : "")}, Sound {gain:+0.0;-0.0;0} dB, In {attempts} Attempts And {started.Elapsed.TotalSeconds:0.0} s"
+                            $"Exported {Path.GetFileName(finalPath)} At {Formatter.FormatSize(size)} As {codec}{(video ? $" With {encoder.Name}" : "")}, Sound {gain:+0.0;-0.0;0} dB, In {attempts} {(attempts == 1 ? "Attempt" : "Attempts")} And {started.Elapsed.TotalSeconds:0.0} s"
                         );
                         return finalPath;
                     }
@@ -261,7 +262,7 @@ public static partial class ClipExporter
                 }
             }
 
-            throw new ExportException("Could not fit Discord's limit, pick a shorter selection");
+            throw new ExportException("Could not make it smaller, try again");
         }
         finally
         {

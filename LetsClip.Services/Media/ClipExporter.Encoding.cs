@@ -147,14 +147,14 @@ public static partial class ClipExporter
         double AudioBitsPerSecond,
         bool Video,
         double Gain,
-        bool Balanced
+        bool Balanced,
+        double SourceRate
     );
 
     private static async Task EncodeAsync(
         EncodeJob job,
         VideoEncoder encoder,
         double bitrate,
-        int attempt,
         IProgress<ExportProgress> progress,
         CancellationToken token
     )
@@ -162,9 +162,11 @@ public static partial class ClipExporter
         // Cuts At Any Frame Re-Encode From The Original Clip
         var range = job.Request.Range;
         var rate = job.FrameRate.ToString(CultureInfo.InvariantCulture);
+        // Frames Dropped First, So Fewer Are Scaled For Nothing
+        var thinned = job.FrameRate < job.SourceRate - 0.5 ? $"fps={rate}:round=up," : "";
         var filter = string.Create(
             CultureInfo.InvariantCulture,
-            $"{job.Crop}scale={job.Width}:{job.Height}:force_original_aspect_ratio=decrease:flags=lanczos,pad={job.Width}:{job.Height}:-1:-1:color=black,setsar=1,format=yuv420p"
+            $"{thinned}{job.Crop}scale={job.Width}:{job.Height}:force_original_aspect_ratio=decrease:flags=lanczos,pad={job.Width}:{job.Height}:-1:-1:color=black,setsar=1,format=yuv420p"
         );
 
         // A Hair Early, So The Start Frame Itself Is Kept
@@ -233,14 +235,13 @@ public static partial class ClipExporter
                 ? ["-movflags", "+faststart", "-f", "mp4", job.Output]
                 : ["-f", "ogg", job.Output]
         );
-        var label = attempt == 1 ? "" : $"Try {attempt}, ";
         if (!job.Video)
         {
             // AAC Lands Its Bitrate In One Pass
             await RunPassAsync(
                 [.. input, .. output],
                 range.Length,
-                $"{label}Encoding",
+                "Encoding",
                 0,
                 1,
                 progress,
@@ -254,7 +255,7 @@ public static partial class ClipExporter
             await RunPassAsync(
                 [.. input, .. picture, .. output],
                 range.Length,
-                $"{label}Encoding on {encoder.Name}",
+                "Encoding",
                 0,
                 1,
                 progress,
@@ -280,7 +281,7 @@ public static partial class ClipExporter
                 "NUL",
             ],
             range.Length,
-            $"{label}Analysing",
+            "Encoding",
             0,
             0.5,
             progress,
@@ -289,7 +290,7 @@ public static partial class ClipExporter
         await RunPassAsync(
             [.. input, .. picture, "-passlogfile", passLog, "-pass", "2", .. output],
             range.Length,
-            $"{label}Encoding",
+            "Encoding",
             0.5,
             0.5,
             progress,
@@ -424,6 +425,8 @@ public static partial class ClipExporter
 
         if (!result.Succeeded)
         {
+            // The Exit Code Tells A Crash From A Refusal
+            s_logger.Warn($"An Encoding Pass Ended With 0x{result.ExitCode:X8}");
             throw new ExportException(
                 result.LastError.Contains("No space", StringComparison.OrdinalIgnoreCase)
                     ? "The disk is full, free some space and try again"

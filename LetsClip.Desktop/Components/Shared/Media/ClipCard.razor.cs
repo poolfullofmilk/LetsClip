@@ -1,4 +1,3 @@
-using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using Microsoft.AspNetCore.Components;
@@ -45,10 +44,6 @@ public partial class ClipCard
     [Parameter]
     public EventCallback Delete { get; set; }
 
-    // The Plan Picked In Settings
-    [Parameter]
-    public DiscordPlan Plan { get; set; }
-
     [Parameter]
     public EventCallback FitForDiscord { get; set; }
 
@@ -94,8 +89,13 @@ public partial class ClipCard
         (IsNew ? "New, " : "")
         + string.Join(", ", Facts.Select(fact => $"{fact.Label} {fact.Value}"));
 
-    // Fitting Its Plan Already, It Would Only Copy
-    private bool Fits => !SoundOnly && Clip.SizeBytes <= SizeBudget.LimitOf(Plan) * 1_000_000;
+    // Fit For Discord Aims Under What Every Server Takes
+    private static readonly string s_limitText = Formatter.FormatSize(
+        (long)(SizeBudget.ServerLimit * 1_000_000)
+    );
+
+    // Fitting Already, It Would Only Copy
+    private bool Fits => !SoundOnly && Clip.SizeBytes <= SizeBudget.ServerLimit * 1_000_000;
 
     private object Shown =>
         (
@@ -107,7 +107,6 @@ public partial class ClipCard
             Exporting,
             MakingPicture,
             SoundOnly,
-            Plan,
             CanUpload,
             _menuBuilt
         );

@@ -311,11 +311,6 @@
     box-shadow: var(--mud-elevation-4);
 }
 
-/* Its Zoom Hint Goes Once The Timeline Is Used */
-body:has(.timeline-track[data-used]) .mud-tooltip.timeline-tip {
-    display: none;
-}
-
 /* An Export's Picture Or Sound Tile Beside Its Name */
 .export-picture {
     width: 72px;
@@ -432,10 +427,6 @@ body:has(.timeline-track[data-used]) .mud-tooltip.timeline-tip {
         visibility: hidden;
     }
 
-    .timeline-handle[data-grabbed] {
-        outline: none !important;
-    }
-
     /* Rounded Like The Frame, For The Focus Ring */
     .timeline-handle[data-handle="start"] {
         margin-left: calc(-1 * var(--handle-width));
@@ -460,17 +451,6 @@ body:has(.timeline-track[data-used]) .mud-tooltip.timeline-tip {
     }
 
 /* The Playhead Draws Over The Handles */
-/* A Zoomed Timeline Shows Where Its Window Sits */
-.timeline-zoom {
-    position: absolute;
-    z-index: 1;
-    bottom: 0;
-    height: var(--grip-width);
-    border-radius: var(--radius-pill);
-    background-color: var(--grip);
-    pointer-events: none;
-}
-
 .timeline-playhead {
     position: absolute;
     z-index: 1;

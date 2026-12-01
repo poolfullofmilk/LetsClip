@@ -83,7 +83,6 @@ public sealed partial class ClipLibrary
                         CutEnd = recycled ? null : earlierStart + range.End,
                         ForeignOriginal = false,
                         Cut = true,
-                        Words = null,
                         WholeClipRecycled = inBin?.DeletedAt
                             ?? (recycled ? DateTimeOffset.Now : null),
                     },
@@ -249,7 +248,6 @@ public sealed partial class ClipLibrary
                     Cut = false,
                     WholeClipRecycled = null,
                     Shrunk = false,
-                    Words = null,
                 },
             media?.Duration ?? metadata.Duration
         );

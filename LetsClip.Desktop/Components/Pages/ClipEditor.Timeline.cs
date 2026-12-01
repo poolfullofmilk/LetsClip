@@ -71,54 +71,6 @@ public partial class ClipEditor
     }
 
     [JSInvokable]
-    public async Task OnView(double start, double end)
-    {
-        // Settled After The Wheel, Blazor Draws The Same Window
-        (_viewStart, _viewEnd) = (start, end);
-        StateHasChanged();
-        if (_path is not { } path || end - start >= Total - 0.001 || start >= _duration - 1)
-        {
-            return;
-        }
-
-        // A Zoomed Window Gets Its Own Strip, The Newest Wins
-        var zoom = ++_zooms;
-        var (duration, token) = (_duration, _lifetime?.Token ?? CancellationToken.None);
-        var window = new TrimRange(start, Math.Min(end, _duration));
-        try
-        {
-            // The Strip And The Outline Are Made Side By Side
-            var making = Task.Run(
-                () => ClipLibrary.EnsureStripAsync(path, duration, token, window),
-                token
-            );
-            var wave =
-                _media?.HasAudio == true
-                    ? await Task.Run(
-                        () => ClipLibrary.EnsureWaveAsync(path, duration, token, window),
-                        token
-                    )
-                    : null;
-            var strip = await making;
-            if (zoom == _zooms && strip is not null && !string.IsNullOrEmpty(_strip.Id))
-            {
-                await JavaScript.CallAsync(
-                    "letsClip.showZoom",
-                    _strip,
-                    DesktopShell.ThumbnailUrl(strip),
-                    wave is null ? null : DesktopShell.ThumbnailUrl(wave),
-                    window.Start,
-                    window.End
-                );
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // The Stretched Whole Clip Strip Stays
-        }
-    }
-
-    [JSInvokable]
     public void OnCrop(double left, double top, double width, double height)
     {
         // Moved Or Sized In The Page, Remembered With The Clip
@@ -247,24 +199,14 @@ public partial class ClipEditor
 
     private string Percent(double seconds)
     {
-        // Over The Shown Window, Like The Page Script Paints
-        var span = _viewEnd - _viewStart;
-        var share = span > 0 ? Math.Clamp((seconds - _viewStart) / span, 0, 1) : 0;
+        // Over The Whole Timeline, Like The Page Script Paints
+        var share = Total > 0 ? Math.Clamp(seconds / Total, 0, 1) : 0;
         return $"round({Exact(share * 100)}%, var(--device-pixel))";
     }
 
-    // A Zoomed Window's Place In The Whole Clip
-    private string ZoomStyle =>
-        Total <= 0 || _viewEnd - _viewStart >= Total - 0.001
-            ? "display:none"
-            : $"left:{Exact(_viewStart / Total * 100)}%; width:{Exact((_viewEnd - _viewStart) / Total * 100)}%";
-
     private string HandleStyle(double seconds)
     {
-        // A Point Outside A Zoomed Window Hides
-        return seconds < _viewStart - 1e-6 || seconds > _viewEnd + 1e-6
-            ? $"left:{Percent(seconds)}; visibility:hidden"
-            : $"left:{Percent(seconds)}";
+        return $"left:{Percent(seconds)}";
     }
 
     private static string Exact(double value)

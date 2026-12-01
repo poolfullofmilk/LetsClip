@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using NLog;
 
@@ -46,7 +47,7 @@ public static partial class DiscordPost
             : "Discord";
     }
 
-    public static async Task<(bool TooBig, string? Problem)> PostAsync(
+    public static async Task<(PostAnswer Answer, TimeSpan? Wait)> PostAsync(
         string webhook,
         string file,
         string? message,
@@ -90,7 +91,7 @@ public static partial class DiscordPost
             if (response.IsSuccessStatusCode)
             {
                 s_logger.Info($"Posted {Path.GetFileName(file)} To Discord, {size}");
-                return (false, null);
+                return (PostAnswer.Sent, null);
             }
 
             s_logger.Warn(
@@ -98,16 +99,14 @@ public static partial class DiscordPost
             );
             return response.StatusCode switch
             {
-                HttpStatusCode.RequestEntityTooLarge => (true, "Too big for this Discord server"),
-                HttpStatusCode.NotFound or HttpStatusCode.Unauthorized => (
-                    false,
-                    "The Discord channel's link stopped working, connect it again in Settings"
-                ),
+                HttpStatusCode.RequestEntityTooLarge => (PostAnswer.TooBig, null),
+                HttpStatusCode.NotFound or HttpStatusCode.Unauthorized => (PostAnswer.Gone, null),
                 HttpStatusCode.TooManyRequests => (
-                    false,
-                    "Discord asked to wait, try again in a moment"
+                    PostAnswer.Busy,
+                    response.Headers.RetryAfter?.Delta
                 ),
-                _ => (false, "Discord did not take the clip, try again"),
+                >= HttpStatusCode.InternalServerError => (PostAnswer.Busy, null),
+                _ => (PostAnswer.Refused, null),
             };
         }
         catch (Exception exception)
@@ -119,7 +118,7 @@ public static partial class DiscordPost
             s_logger.Warn(
                 $"Failed To Post {Path.GetFileName(file)} To Discord {exception.GetType().Name}, {size}"
             );
-            return (false, "Discord could not be reached, try again");
+            return (PostAnswer.Busy, null);
         }
     }
 

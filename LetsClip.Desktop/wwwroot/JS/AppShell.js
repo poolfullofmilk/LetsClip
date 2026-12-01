@@ -15,11 +15,16 @@ window.letsClip = (() => {
         scope.startViewTransition(change).ready.catch(() => {});
     };
 
-    // Each Page Remembers Its Scroll, Clips Comes Back There
+    // Each Page Remembers Its Scroll, Its Header Shadowed Once Scrolled
+    // A Scroll Driven Animation Stalled Precision Trackpads For Seconds
     const scrolled = new Map();
     document.addEventListener(
         "scroll",
-        (event) => event.target instanceof Element && event.target.classList.contains("page-scroll") && scrolled.set(location.pathname, event.target.scrollTop),
+        (event) => {
+            if (!(event.target instanceof Element) || !event.target.classList.contains("page-scroll")) return;
+            scrolled.set(location.pathname, event.target.scrollTop);
+            event.target.closest(".scroll-header")?.toggleAttribute("data-scrolled", event.target.scrollTop > 0);
+        },
         true
     );
     const restoreScroll = () => {

@@ -54,7 +54,8 @@ public sealed record DiscordCopy(
     ExportRequest? Request,
     string? Problem,
     bool Itself = false,
-    double Megabytes = 0
+    double Megabytes = 0,
+    string? Warning = null
 );
 
 public static partial class ClipExporter
@@ -78,7 +79,10 @@ public static partial class ClipExporter
     // A Copy As It Is, Never Shrunk For A Limit
     private const double UnlimitedMegabytes = 1_000_000;
 
-    private const string ServerName = "this Discord server";
+    // Past This No Server Takes A File, However Boosted
+    private const double MostTrialMegabytes = 100;
+
+    private const string BlurryWarning = "This is long for Discord, it will look very blurry";
 
     private const string TooSmallMessage = "Too long for Discord's limit, pick a shorter selection";
 
@@ -154,7 +158,7 @@ public static partial class ClipExporter
         return Rounded((StartSeconds / 2) + (bytes / CopyBytesPerSecond));
     }
 
-    private static double Rounded(double seconds)
+    internal static double Rounded(double seconds)
     {
         // Whole Seconds, Then Fives, Then Tens
         return seconds < 10 ? Math.Max(1, Math.Round(seconds))
@@ -299,7 +303,7 @@ public static partial class ClipExporter
         );
     }
 
-    public static DiscordCopy ForDiscord(ExportChoice choice, double limit, string name)
+    public static DiscordCopy ForDiscord(ExportChoice choice, double limit)
     {
         // The Editor's Rules From A Card, Crop And Balance Included
         var (clip, media, range, mix, video, crop, folder) = choice;
@@ -349,10 +353,10 @@ public static partial class ClipExporter
         var budget = planned ? SizeBudget.Plan(limit, shape) : null;
         if (budget?.Verdict == BudgetVerdict.TooSmall)
         {
-            return new(
-                null,
-                $"Too long for {name}, which fits about {Formatter.FormatDuration(SizeBudget.LongestSeconds(limit, shape))}, pick a shorter selection"
-            );
+            // Whole Minutes Past A Minute, Whole Seconds Under One
+            var longest = SizeBudget.LongestSeconds(limit, shape);
+            var shown = longest >= 60 ? Math.Floor(longest / 60) * 60 : Math.Floor(longest);
+            return new(null, $"Too long for Discord, about {Formatter.FormatDuration(shown)} fit");
         }
 
         return new(
@@ -371,7 +375,8 @@ public static partial class ClipExporter
             ),
             null,
             itself,
-            (budget?.TargetBytes ?? weighed) / 1e6
+            (itself ? clip.SizeBytes : budget?.TargetBytes ?? weighed) / 1e6,
+            budget?.Verdict == BudgetVerdict.Blurry ? BlurryWarning : null
         );
     }
 
@@ -383,66 +388,63 @@ public static partial class ClipExporter
         double? refused
     )
     {
-        // Full Quality First, Then Smaller Down To One That Went
-        var full = ForDiscord(choice, UnlimitedMegabytes, ServerName);
-        List<DiscordCopy> tries = [];
-        if (full.Request is not null && !(full.Megabytes >= refused))
+        // The Selection As It Is First, When Nothing Must Encode
+        var asIs = ForDiscord(choice, UnlimitedMegabytes)
+            is { Request: { Limit: null, Crop: null } } whole
+            ? whole
+            : null;
+        var trial =
+            asIs is not null
+            && asIs.Megabytes > limit
+            && asIs.Megabytes <= MostTrialMegabytes
+            && !(asIs.Megabytes >= refused);
+        List<(DiscordCopy Copy, bool Trial)> tries = [];
+        if (asIs is not null && (asIs.Megabytes <= limit || trial))
         {
-            tries.Add(full);
+            tries.Add((asIs, trial));
         }
 
-        foreach (var size in SizeBudget.ServerLimits.Reverse())
+        // Then One Fit For What The Channel Took, Floor Behind
+        var fitted = ForDiscord(choice, limit);
+        if (tries is [] || trial)
         {
-            if (size >= full.Megabytes || size >= refused)
+            if (fitted.Problem is not null)
             {
-                continue;
+                return fitted;
             }
 
-            if (ForDiscord(choice, size, ServerName) is { Request: not null } smaller)
-            {
-                tries.Add(smaller with { Megabytes = size });
-            }
-
-            // A Size That Went Before Needs Nothing Behind It
-            if (size <= limit)
-            {
-                break;
-            }
+            tries.Add((fitted with { Megabytes = limit }, false));
         }
 
-        // Even The Smallest Size Was Refused Or Cannot Hold It
-        if (tries.Count == 0)
+        var floorNeeded = tries[^1].Copy.Megabytes > SizeBudget.ServerLimit;
+        if (
+            floorNeeded && ForDiscord(choice, SizeBudget.ServerLimit) is { Request: not null } floor
+        )
         {
-            return
-                ForDiscord(choice, SizeBudget.ServerLimit, ServerName) is { Problem: { } problem }
-                ? new(null, problem)
-                : new(null, "Too big for this Discord server");
+            tries.Add((floor with { Megabytes = SizeBudget.ServerLimit }, false));
         }
 
         // Built From The Smallest Up, Each Holding The Next Smaller
         ExportRequest? next = null;
         for (var index = tries.Count - 1; index >= 0; index--)
         {
-            var copy = tries[index];
+            var (copy, trying) = tries[index];
             next = copy.Request! with
             {
-                Send = new DiscordSend(
-                    webhook,
-                    message,
-                    copy.Megabytes,
-                    next,
-                    copy.Itself,
-                    Trial: copy.Megabytes > limit
-                ),
+                Send = new DiscordSend(webhook, message, copy.Megabytes, next, copy.Itself, trying),
             };
         }
 
-        return new(next, null);
+        return new(
+            next,
+            null,
+            Warning: tries.Exists(entry => entry.Copy.Warning is not null) ? BlurryWarning : null
+        );
     }
 
     private static bool SelfTestPasses()
     {
-        // A 60 MB Minute Goes Whole, Then 50, Then 20
+        // A 60 MB Minute Goes Whole, Then 20 Or 50
         var media = new MediaInfo(60, "h264", "yuv420p", 1920, 1080, 60, "aac", null, 1);
         var clip = new ClipInfo(
             "Clip.mp4",
@@ -496,15 +498,19 @@ public static partial class ClipExporter
                         Limit: 60,
                         Trial: true,
                         Itself: true,
-                        Smaller:
-                        {
-                            Limit: 50,
-                            Send: { Trial: true, Smaller.Send: { Limit: 20, Trial: false } },
-                        },
+                        Smaller.Send: { Limit: 20, Trial: false, Smaller: null }
                     },
                 }
-            && boosted is { Send: { Limit: 60, Smaller.Send: { Limit: 50, Smaller: null } } }
-            && refused is { Limit: 20, Send: { Limit: 20, Smaller: null } }
+            && boosted
+                is {
+                    Send:
+                    {
+                        Limit: 60,
+                        Trial: true,
+                        Smaller.Send: { Limit: 50, Smaller.Send: { Limit: 20, Smaller: null } }
+                    }
+                }
+            && refused is { Limit: 20, Send: { Limit: 20, Trial: false, Smaller: null } }
             && small is { Limit: null, Send: { Itself: true, Smaller: null } }
             && Math.Abs(first - (10_000_000 * 47.5 / 51.4 * 0.97)) < 1
             && second < first * 0.75

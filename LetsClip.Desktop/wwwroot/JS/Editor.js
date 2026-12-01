@@ -31,8 +31,6 @@ Object.assign(
                 video.currentTime = Math.max(0, state.stopAt - inside);
             }
             const time = video.currentTime;
-            // Playing Past A Zoomed Window Turns The Page
-            if (!video.paused && outside(time)) follow(time);
             playhead.style.left = percent(time);
             playhead.style.visibility = outside(time) ? "hidden" : "";
             const now = performance.now();
@@ -62,7 +60,7 @@ Object.assign(
             // One Signal Takes Every Listener Off On Detach
             const listening = new AbortController();
             const { signal } = listening;
-            state = { video, playhead, timeline, dotnet, separator, bounds, listening, duration: length, after, view: { start: 0, end: length + after }, viewTimer: 0, reported: 0, sent: -1, paused: true, stopAt: null, frame: 0, drag: null, live: { busy: false, next: null } };
+            state = { video, playhead, timeline, dotnet, separator, bounds, listening, duration: length, after, view: { start: 0, end: length + after }, reported: 0, sent: -1, paused: true, stopAt: null, frame: 0, drag: null, live: { busy: false, next: null } };
             // Points Saved Before Snapping Move Onto Their Frames
             const range = { start, end };
             setEdge(range, "start", start);
@@ -98,8 +96,6 @@ Object.assign(
             timeline.addEventListener("pointermove", move, { signal });
             timeline.addEventListener("pointerup", up, { signal });
             timeline.addEventListener("pointercancel", up, { signal });
-            timeline.addEventListener("keydown", key, { signal });
-            timeline.addEventListener("wheel", wheel, { signal, passive: false });
             for (const name of wakers) video.addEventListener(name, kick, { signal });
             kick();
         };
@@ -249,23 +245,6 @@ Object.assign(
 
         const commit = (range) => settle("OnRange", range.start, range.end);
 
-        // Arrows Step 0.1 s, Shift 1 s, Held Keys Build
-        const key = (event) => {
-            const handle = event.target instanceof Element ? event.target.closest("[data-handle]") : null;
-            if (!state || !handle) return;
-            const edge = handle.dataset.handle;
-            const range = readRange();
-            const jump = event.shiftKey ? 1 : step;
-            const time = { ArrowLeft: range[edge] - jump, ArrowDown: range[edge] - jump, ArrowRight: range[edge] + jump, ArrowUp: range[edge] + jump, Home: 0, End: duration() }[event.key];
-            if (time === undefined) return;
-            event.preventDefault();
-            delete handle.dataset.grabbed;
-            setEdge(range, edge, time);
-            paint(range);
-            showEdge(range, edge);
-            commit(range);
-        };
-
         // Unclamped, So A Handle Grabbed Anywhere Reaches Both Ends
         const timeAt = (event) => {
             const bounds = state.timeline.getBoundingClientRect();
@@ -273,56 +252,9 @@ Object.assign(
             return start + ((event.clientX - bounds.left) / bounds.width) * (end - start);
         };
 
-        // The Wheel Zooms Around The Pointer, Shift Or Sideways Pans
-        const wheel = (event) => {
-            if (!state) return;
-            event.preventDefault();
-            used();
-            const { view } = state;
-            const span = view.end - view.start;
-            if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
-                const delta = event.deltaX || event.deltaY;
-                return setView(view.start + (delta / state.timeline.clientWidth) * span, span);
-            }
-            // Down To A Sixtieth Of The Clip, Never Below Five
-            const whole = state.duration + state.after;
-            const smallest = Math.min(whole, Math.max(5, whole / 60));
-            const next = Math.min(whole, Math.max(smallest, span * (event.deltaY < 0 ? 2 / 3 : 3 / 2)));
-            if (next === span) return;
-            const anchor = timeAt(event);
-            setView(anchor - ((anchor - view.start) * next) / span, next);
-        };
-
-        // Painted At Once, Blazor Told Once It Settles
-        const setView = (start, shown) => {
-            const from = Math.min(Math.max(0, start), span() - shown);
-            state.view = { start: from, end: from + shown };
-            paint(readRange());
-            const time = state.video.currentTime;
-            state.playhead.style.left = percent(time);
-            state.playhead.style.visibility = outside(time) ? "hidden" : "";
-            strips.forEach(paintStrip);
-            // A Bar Shows Where The Window Sits In The Clip
-            const bar = state.timeline.querySelector(".timeline-zoom");
-            bar.style.display = shown >= span() - 0.001 ? "none" : "";
-            bar.style.left = `${(from / span()) * 100}%`;
-            bar.style.width = `${(shown / span()) * 100}%`;
-            clearTimeout(state.viewTimer);
-            state.viewTimer = setTimeout(() => state?.dotnet.invokeMethodAsync("OnView", state.view.start, state.view.end).catch(() => {}), 250);
-        };
-
-        const follow = (time) => {
-            const span = state.view.end - state.view.start;
-            setView(time - span / 10, span);
-        };
-
-        // Once Used, The Timeline's Zoom Hint Stays Away
-        const used = () => (state.timeline.dataset.used = "");
-
         // A Handle Drags From Where It Was Grabbed, Else Seeks
         const down = (event) => {
             if (!state || event.button !== 0) return;
-            used();
             const handle = event.target instanceof Element ? event.target.closest("[data-handle]") : null;
             state.drag = handle ? handle.dataset.handle : "seek";
             state.range = readRange();
@@ -332,12 +264,7 @@ Object.assign(
             event.preventDefault();
             if (!handle) {
                 state.video.currentTime = clamp(timeAt(event));
-                return;
             }
-            // Focused For Arrow Keys, Ringed Only After A Key
-            handle.dataset.grabbed = "";
-            handle.addEventListener("blur", () => delete handle.dataset.grabbed, { once: true });
-            handle.focus();
         };
 
         const apply = (time) => {
@@ -395,11 +322,9 @@ Object.assign(
             const pad = parseFloat(getComputedStyle(canvas.parentElement).paddingLeft) || 0;
             const cells = Number(canvas.dataset.cells);
             const cellWidth = image.naturalWidth / cells;
-            // Zoomed, Each Tile Is A Moment Of The Shown Window
+            // Each Tile Is A Moment Of The Whole Timeline
             const view = state?.view;
             const length = state?.duration;
-            const zoom = canvas.zoom;
-            const zoomed = view && zoom?.image.naturalWidth && (!zoom.wave || zoom.wave.naturalWidth) && zoom.start <= view.start + 0.001 && zoom.end >= view.end - 0.001 ? zoom : null;
             const count = Math.max(1, Math.round(width / ((height * cellWidth) / image.naturalHeight)));
             canvas.width = Math.round(width * devicePixelRatio);
             canvas.height = Math.round(height * devicePixelRatio);
@@ -412,8 +337,8 @@ Object.assign(
                 const time = view && length ? view.start + share * (view.end - view.start) : share;
                 // Past The Clip's End, What Followed Has Its Frames
                 const later = view && length && time > length && canvas.afterImage?.naturalWidth ? canvas.afterImage : null;
-                const source = later ?? (zoomed ? zoomed.image : image);
-                const fraction = later ? (time - length) / state.after : zoomed ? (time - zoomed.start) / (zoomed.end - zoomed.start) : view && length ? time / length : share;
+                const source = later ?? image;
+                const fraction = later ? (time - length) / state.after : view && length ? time / length : share;
                 const cell = Math.min(cells - 1, Math.max(0, Math.floor(fraction * cells)));
                 const sourceWidth = source.naturalWidth / cells;
                 const left = Math.round((index * canvas.width) / count);
@@ -438,8 +363,7 @@ Object.assign(
             context.globalCompositeOperation = "screen";
             context.globalAlpha = 0.7;
             const across = canvas.width - 2 * side;
-            if (zoomed?.wave) context.drawImage(zoomed.wave, side, top, across, band);
-            else if (view && length) {
+            if (view && length) {
                 // Each Outline Where The Shown Window Holds It, Stretched
                 drawPart(context, wave, 0, length, view, side, top, across, band);
                 drawPart(context, canvas.afterWave, length, length + state.after, view, side, top, across, band);
@@ -460,7 +384,6 @@ Object.assign(
         addEventListener("resize", () => strips.forEach(paintStrip));
         const showStrip = (canvas) => {
             canvas.waveImage = null;
-            canvas.zoom = null;
             canvas.afterImage = null;
             canvas.afterWave = null;
             const image = new Image();
@@ -494,19 +417,6 @@ Object.assign(
             wave.onload = () => canvas.afterWave === wave && paintStrip(canvas);
             wave.src = waveUrl;
             canvas.afterWave = wave;
-        };
-
-        // A Zoomed Window's Strip And Outline, Drawn Once Loaded
-        const showZoom = (canvas, stripUrl, waveUrl, start, end) => {
-            const zoom = { start, end, image: new Image(), wave: waveUrl ? new Image() : null };
-            const loaded = () => canvas.zoom === zoom && paintStrip(canvas);
-            zoom.image.onload = loaded;
-            zoom.image.src = stripUrl;
-            if (zoom.wave) {
-                zoom.wave.onload = loaded;
-                zoom.wave.src = waveUrl;
-            }
-            canvas.zoom = zoom;
         };
 
         // A Typed Or Marked Point Moves Like A Drag
@@ -654,6 +564,6 @@ Object.assign(
             frame.addEventListener("pointercancel", done, { signal: dragged.signal, once: true });
         };
 
-        return { attach, detach, play, pause, place, stepEdge, mark, showStrip, showWave, showAfter, setVolume, fullScreen, placeCrop, showZoom };
+        return { attach, detach, play, pause, place, stepEdge, mark, showStrip, showWave, showAfter, setVolume, fullScreen, placeCrop };
     })()
 );

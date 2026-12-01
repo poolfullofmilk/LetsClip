@@ -279,12 +279,20 @@ public partial class ExportPanel : IDisposable
 
     // Encodes Take The Last Export's Pace, Copies A Moment
     private string ExportTimeText =>
-        OnlyCopies && !IsCut ? NoneText
-        : Budget is not null
+        Budget is not null
             ? $"About {Formatter.FormatDuration(ClipExporter.EncodeSeconds((OutputSize.Width, OutputSize.Height, ExportFrameRate), ClipFrameRate, Range.Length, KeepsVideo, WithAudio))}"
-        : $"About {Formatter.FormatDuration(ClipExporter.CopySeconds(ExportBytes))}";
+            : $"About {Formatter.FormatDuration(ClipExporter.CopySeconds(ExportBytes))}";
 
     private const string NoneText = "None";
+
+    private string ProgressText(ExportProgress progress)
+    {
+        // The Percent, Then The Time Left Once Its Pace Shows
+        var percent = $"{progress.Fraction * 100:0}%";
+        return Exports.LeftText is { } left && !Exports.IsWaiting(Clip.Path)
+            ? $"{percent} · {left}"
+            : percent;
+    }
 
     private string ClipBitrateText => Formatter.FormatBitrate(ClipBitsPerSecond);
 
@@ -524,58 +532,45 @@ public partial class ExportPanel : IDisposable
 
     private async Task FitAsync()
     {
-        // Smaller For The Discord Plan Picked In Settings, Then Copied
-        var plan = Controller.Settings.ExportDiscordPlan;
-        if (SizeBudget.LimitOf(plan) is not { } limit || await ChoiceAsync() is not { } choice)
+        // Under 20 MB, Then Copied
+        if (await ChoiceAsync() is not { } choice)
         {
             return;
         }
 
-        var copy = ClipExporter.ForDiscord(choice, limit, SizeBudget.NameOf(plan));
-        if (copy.Problem is { } problem)
-        {
-            Snackbar.Add(problem, Severity.Warning);
-        }
-        else if (copy.Itself)
+        var (itself, say) = Exports.Fit(choice);
+        if (itself)
         {
             DesktopShell.CopyFile(choice.Clip.Path, Snackbar);
         }
-        else if (copy.Request is { } request)
+        else if (say is not null)
         {
-            _ = Exports.RunAsync(
-                request with
-                {
-                    CopyWhenDone = true,
-                },
-                saveCut: false,
-                keepOriginal: true
-            );
+            Snackbar.Add(say, Severity.Warning);
         }
     }
 
     private async Task UploadAsync()
     {
-        // Fitted To What The Channel Takes, Then Posted
+        // As It Is Or Fitted To The Channel, Then Posted
         var settings = Controller.Settings;
         if (settings.DiscordWebhook is not { } webhook || await ChoiceAsync() is not { } choice)
         {
             return;
         }
 
-        var send = ClipExporter.ToChannel(
-            choice,
-            webhook,
-            ClipLibrary.MetadataOf(choice.Clip.Path)?.Title,
-            settings.DiscordLimit,
-            settings.DiscordRefused
-        );
-        if (send.Request is { } request)
+        var title = ClipLibrary.MetadataOf(choice.Clip.Path)?.Title;
+        if (
+            Exports.Upload(
+                choice,
+                webhook,
+                title,
+                settings.DiscordLimit,
+                settings.DiscordRefused
+            ) is
+            { } say
+        )
         {
-            _ = Exports.RunAsync(request, saveCut: false, keepOriginal: true);
-        }
-        else if (send.Problem is { } problem)
-        {
-            Snackbar.Add(problem, Severity.Warning);
+            Snackbar.Add(say, Severity.Warning);
         }
     }
 

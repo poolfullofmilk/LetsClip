@@ -182,15 +182,9 @@
     padding: 8px calc(var(--page-gutter) - var(--scrollbar-width)) var(--page-bottom) 16px;
     overflow-y: auto;
     scrollbar-gutter: stable;
-    scroll-timeline: --page-scroll block;
 }
 
-/* Its Header Is A Bar, Shadowed Once Content Passes Under */
-.scroll-header {
-    timeline-scope: --page-scroll;
-}
-
-    /* Into Both Gutters, With Room Under Its Buttons */
+/* Into Both Gutters, With Room Under Its Buttons */
     .scroll-header > .header-row {
         position: relative;
         margin-inline: -16px calc(-1 * var(--page-gutter));
@@ -210,15 +204,12 @@
             box-shadow: var(--mud-elevation-4);
             opacity: 0;
             pointer-events: none;
-            animation: bar-shadow linear both;
-            animation-timeline: --page-scroll;
-            animation-range: 0 16px;
+            transition: opacity var(--quick);
         }
 
-@keyframes bar-shadow {
-    to {
-        opacity: 1;
-    }
+/* Shadowed Once Content Passes Under, Set By The Page Script */
+.scroll-header[data-scrolled] > .header-row::after {
+    opacity: 1;
 }
 
 /* Dialog Tables Scroll Inside A Box Rounded Like Fields */

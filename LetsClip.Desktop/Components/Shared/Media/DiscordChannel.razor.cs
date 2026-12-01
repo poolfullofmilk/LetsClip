@@ -25,10 +25,6 @@ public partial class DiscordChannel
     // A Discord Shaped Link, Never Checked Twice At Once
     private bool CanConnect => !Connecting && DiscordPost.WebhookOf(_link) is not null;
 
-    // What Sends Fit, Raised Once The Server Took More
-    private string LimitText =>
-        Formatter.FormatSize((long)(Controller.Settings.DiscordLimit * 1_000_000));
-
     private void Open()
     {
         (_link, _open) = (null, true);

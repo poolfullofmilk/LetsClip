@@ -64,12 +64,15 @@
                       Value="@BitrateText"
                       Prefix="About" />
     </SettingRow>
-    <SettingRow Title="Export Time">
-        <MudText Typo="Typo.body2"
-                 Class="mud-text-secondary">
-            @ExportTimeText
-        </MudText>
-    </SettingRow>
+    @if (!OnlyCopies)
+    {
+        <SettingRow Title="Export Time">
+            <MudText Typo="Typo.body2"
+                     Class="mud-text-secondary">
+                @ExportTimeText
+            </MudText>
+        </SettingRow>
+    }
 
     <MudStack Spacing="3"
               Class="pt-3 pb-4">
@@ -91,7 +94,7 @@
                     <MudText Typo="Typo.body2">@progress.Phase</MudText>
                     <MudText Typo="Typo.body2"
                              Class="mud-text-secondary">
-                        @($"{progress.Fraction * 100:0}%")
+                        @ProgressText(progress)
                     </MudText>
                 </MudStack>
                 <MudProgressLinear Color="Color.Info"
@@ -123,6 +126,13 @@
                                OnClick="ExportAsync">
                         @ExportText
                     </MudButton>
+                    @* Fit For Discord Button *@
+                    <IconButton Icon="@Icons.Material.Rounded.Compress"
+                                Text="Fit for Discord"
+                                Filled
+                                Square
+                                Disabled="@(!CanSend)"
+                                OnClick="FitAsync" />
                     @* Save Cut Button *@
                     <IconButton Icon="@Icons.Material.Rounded.Save"
                                 Text="Save Cut"
@@ -133,31 +143,17 @@
                                 Busy="Cutting"
                                 OnClick="SaveCutAsync" />
                 </MudStack>
-                <MudStack Row
-                          AlignItems="AlignItems.Center"
-                          Spacing="2">
-                    @* Fit For Discord Button *@
+                @if (Controller.Settings.DiscordWebhook is not null)
+                {
+                    @* Upload Button *@
                     <MudButton Variant="Variant.Filled"
-                               Size="Size.Small"
-                               StartIcon="@Icons.Material.Rounded.Compress"
+                               StartIcon="@Icons.Material.Rounded.CloudUpload"
                                Disabled="@(!CanSend)"
-                               Class="flex-1"
-                               OnClick="FitAsync">
-                        Fit for Discord
+                               FullWidth
+                               OnClick="UploadAsync">
+                        Upload
                     </MudButton>
-                    @if (Controller.Settings.DiscordWebhook is not null)
-                    {
-                        @* Upload Button *@
-                        <MudButton Variant="Variant.Filled"
-                                   Size="Size.Small"
-                                   StartIcon="@Icons.Material.Rounded.CloudUpload"
-                                   Disabled="@(!CanSend)"
-                                   Class="flex-1"
-                                   OnClick="UploadAsync">
-                            Upload
-                        </MudButton>
-                    }
-                </MudStack>
+                }
             </MudStack>
         }
 

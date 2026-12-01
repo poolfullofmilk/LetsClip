@@ -135,6 +135,12 @@ public partial class MainWindow : Window
 
     public void ShowFromTray()
     {
+        // WPF Refuses An Unactivated Maximized Show, A Sandbox's Too
+        if (WindowState == WindowState.Maximized)
+        {
+            ShowActivated = true;
+        }
+
         Show();
         if (WindowState == WindowState.Minimized)
         {

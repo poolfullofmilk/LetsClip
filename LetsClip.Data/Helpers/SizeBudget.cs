@@ -50,49 +50,16 @@ public static class SizeBudget
         (240, 15, 0.042),
     ];
 
-    // The Plans Fit For Discord Offers
-    public static readonly DiscordPlan[] Plans =
-    [
-        DiscordPlan.Free,
-        DiscordPlan.NitroBasic,
-        DiscordPlan.Nitro,
-    ];
-
     // What A Server Takes Through A Link, Boosts Raise It
     public const double ServerLimit = 20;
-    public static readonly double[] ServerLimits = [ServerLimit, 50, 100, 1000];
+    public static readonly double[] ServerLimits = [ServerLimit, 50, 100];
+
+    // Past The Last Rung, A Blurry Picture Down To This
+    private const double LeastBlurryVideoBitsPerSecond = 12_000;
 
     static SizeBudget()
     {
         Debug.Assert(SelfTestPasses());
-    }
-
-    public static double? LimitOf(DiscordPlan plan)
-    {
-        // Decimal Megabytes, Safe For Either Reading Of Discord's Limit
-        return plan switch
-        {
-            DiscordPlan.Free => 20,
-            DiscordPlan.NitroBasic => 50,
-            DiscordPlan.Nitro => 1000,
-            _ => null,
-        };
-    }
-
-    public static string NameOf(DiscordPlan plan)
-    {
-        return plan switch
-        {
-            DiscordPlan.Free => "Free",
-            DiscordPlan.NitroBasic => "Nitro Basic",
-            DiscordPlan.Nitro => "Nitro",
-            _ => "Off",
-        };
-    }
-
-    public static string? LimitTextOf(DiscordPlan plan)
-    {
-        return LimitOf(plan) is { } limit ? Formatter.FormatSize((long)(limit * 1_000_000)) : null;
     }
 
     public static bool KeepsClip(double? megabytes, double seconds, double bytesPerSecond)
@@ -209,10 +176,10 @@ public static class SizeBudget
 
     public static double LongestSeconds(double megabytes, ExportShape clip)
     {
-        // The Plan Solved For Length At Its Lowest Rung
-        var floor = s_rungs[^1];
-        var frameRate = clip.HasVideo ? Math.Min(floor.FrameRate, clip.FrameRate) : 0;
-        var video = clip.HasVideo ? LeastVideoOf(floor, clip.FrameRate) : 0;
+        // The Plan Solved For Length At Its Blurriest Picture
+        var (_, floorRate, _) = s_rungs[^1];
+        var frameRate = clip.HasVideo ? Math.Min(floorRate, clip.FrameRate) : 0;
+        var video = clip.HasVideo ? LeastBlurryVideoBitsPerSecond : 0;
         var audio = clip.HasAudio ? LeastAudioBitsPerSecond : 0;
         var index = IndexBitsPerSecond(frameRate, clip.HasAudio);
         return Math.Floor(UsableBits(megabytes) / (video + audio + index) * 10) / 10;
@@ -257,7 +224,8 @@ public static class SizeBudget
         var fits = video >= LeastVideoOf(picked, frameRate);
         var bitsPerPixel = video / Math.Max(1, clip.Width * clip.Height * frameRate);
         var verdict =
-            !fits || (clip.HasAudio && audio < LeastAudioBitsPerSecond) ? BudgetVerdict.TooSmall
+            video < LeastBlurryVideoBitsPerSecond ? BudgetVerdict.TooSmall
+            : !fits ? BudgetVerdict.Blurry
             : bitsPerPixel < GoodBitsPerPixel ? BudgetVerdict.Soft
             : BudgetVerdict.Good;
         return new ExportBudget(
@@ -381,10 +349,7 @@ public static class SizeBudget
             ).Lines == FullLines
             && Plan(0.05, clip with { Seconds = 10 }).Verdict == BudgetVerdict.TooSmall
             && Plan(20, clip with { Seconds = 0 }).Verdict == BudgetVerdict.TooSmall
-            && LimitOf(DiscordPlan.Off) is null
-            && LimitOf(DiscordPlan.Free) == 20
-            && LimitOf(DiscordPlan.NitroBasic) == 50
-            && LimitOf(DiscordPlan.Nitro) == 1000
+            && Plan(20, clip with { Seconds = 2400 }).Verdict == BudgetVerdict.Blurry
             && KeepsClip(null, 3600, 40_000_000)
             && KeepsClip(20, 10, 1_000_000)
             && !KeepsClip(20, 30, 1_000_000)

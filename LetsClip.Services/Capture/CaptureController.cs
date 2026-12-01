@@ -77,10 +77,6 @@ public sealed class CaptureController : IDisposable
         RefreshMonitors();
         _ = ScanGamesAsync();
 
-        // Speech Is Heard While No Game Records
-        Transcripts = new Transcriber(Library, () =>
-            Recorder.Status.State == CaptureState.Recording && Recorder.Options?.GameWindow is not 0
-        );
         Exports.Finished += LearnDiscordLimit;
     }
 
@@ -114,8 +110,6 @@ public sealed class CaptureController : IDisposable
     public GameWatcher Games { get; } = new();
 
     public ExportRunner Exports { get; } = new();
-
-    public Transcriber Transcripts { get; }
 
     public IReadOnlyList<MonitorInfo> Monitors { get; private set; } = [];
 
@@ -445,8 +439,27 @@ public sealed class CaptureController : IDisposable
             _ = Task.Run(WarmUpEncoderAsync);
         }
 
-        Transcripts.Start();
+        _ = Task.Run(DeleteSpeechEngine);
         return StepAsync(null);
+    }
+
+    private static void DeleteSpeechEngine()
+    {
+        // Ponytail: Speech Search Went In v2.0.30, Drop After Some Releases
+        try
+        {
+            var folder = Path.Combine(AppInfo.LocalDirectory, "Whisper");
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+                s_logger.Info("Deleted The Speech Engine Speech Search Left Behind");
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A Locked File Waits For The Next Start
+            s_logger.Warn($"Failed To Delete The Speech Engine {exception.GetType().Name}");
+        }
     }
 
     private async Task WarmUpEncoderAsync()
@@ -813,7 +826,6 @@ public sealed class CaptureController : IDisposable
     {
         _closing.Cancel();
         Games.Dispose();
-        Transcripts.Dispose();
         Recorder.Dispose();
         Library.Dispose();
         GC.SuppressFinalize(this);

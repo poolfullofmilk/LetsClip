@@ -37,13 +37,11 @@ public sealed partial class ClipLibrary
     public static Task<string?> EnsureStripAsync(
         string path,
         double duration,
-        CancellationToken token,
-        TrimRange? window = null
+        CancellationToken token
     )
     {
         // One Seek Per Cell, Twice As Fast As Decoding All
-        var from = window?.Start ?? 0;
-        var step = (window?.Length ?? Math.Max(duration - 1, 0.5)) / StripCells;
+        var step = Math.Max(duration - 1, 0.5) / StripCells;
         var cells = Enumerable.Range(0, StripCells).ToList();
         var inputs = cells.SelectMany(cell =>
             new[]
@@ -54,7 +52,7 @@ public sealed partial class ClipLibrary
                 "-skip_frame",
                 "nokey",
                 "-ss",
-                FFmpeg.Seconds(from + (cell * step)),
+                FFmpeg.Seconds(cell * step),
                 "-i",
                 path,
             }
@@ -70,10 +68,7 @@ public sealed partial class ClipLibrary
         var stack =
             string.Concat(cells.Select(cell => $"[c{cell}]")) + $"hstack=inputs={StripCells}";
         return RenderAsync(
-            PicturePathOf(
-                path,
-                window is { } zoomed ? WindowSuffix(ZoomMark, zoomed) : s_stripSuffix
-            ),
+            PicturePathOf(path, s_stripSuffix),
             [.. inputs, "-filter_complex", graph + stack, "-frames:v", "1", "-q:v", "5"],
             TimeSpan.FromSeconds(60),
             token
@@ -133,33 +128,17 @@ public sealed partial class ClipLibrary
     public static Task<string?> EnsureWaveAsync(
         string path,
         double duration,
-        CancellationToken token,
-        TrimRange? window = null
+        CancellationToken token
     )
     {
-        // White On Black, The Page Lays It Over The Strip
-        var (from, to) = window is { } zoomed ? (zoomed.Start, zoomed.End) : (0, duration);
-
-        // A Late Window Seeks Just Before, The Trim Stays Exact
-        var seek = from > WaveLead ? from - WaveLead : 0;
-        IReadOnlyList<string> input = seek > 0 ? ["-ss", FFmpeg.Seconds(seek)] : [];
-
-        // One Outline Of The Mix, Every Track Together
+        // Averaged Over Few Columns, Smooth However Long, Then Stretched
         var graph =
-            $"[0:a:0]atrim={FFmpeg.Seconds(from - seek)}:{FFmpeg.Seconds(to - seek)},showwavespic=s={WaveSize}:scale=sqrt:draw=full:filter=peak:colors=white";
+            $"[0:a:0]atrim=0:{FFmpeg.Seconds(duration)},aformat=channel_layouts=mono,showwavespic=s={WaveSize}:scale=sqrt:draw=full:filter=average:colors=white";
         return RenderAsync(
-            PicturePathOf(path, window is { } part ? WindowSuffix(ZoomWaveMark, part) : WaveSuffix),
-            [.. input, "-i", path, "-filter_complex", graph, "-frames:v", "1", "-q:v", "3"],
+            PicturePathOf(path, WaveSuffix),
+            ["-i", path, "-filter_complex", graph, "-frames:v", "1", "-q:v", "3"],
             TimeSpan.FromSeconds(60),
             token
-        );
-    }
-
-    private static string WindowSuffix(string mark, TrimRange window)
-    {
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"{mark}{window.Start:0.###}-{window.End:0.###}.jpg"
         );
     }
 
@@ -167,8 +146,6 @@ public sealed partial class ClipLibrary
     {
         return picture.EndsWith(s_stripSuffix, StringComparison.Ordinal) ? s_stripSuffix
             : picture.EndsWith(WaveSuffix, StringComparison.Ordinal) ? WaveSuffix
-            : picture.Contains(ZoomWaveMark, StringComparison.Ordinal) ? ZoomWaveMark
-            : picture.Contains(ZoomMark, StringComparison.Ordinal) ? ZoomMark
             : ThumbnailSuffix;
     }
 

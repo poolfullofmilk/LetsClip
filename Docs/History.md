@@ -2,6 +2,19 @@
 
 Every dated round, newest first: what changed, the owner's picks, what was measured and why. The other files in `Docs` hold the current rules and what LetsClip does now; this one keeps the reasons and numbers behind them, so search it for a name or a number rather than reading it whole. A new round adds its own day at the top.
 
+## 1 December 2026
+
+### Speech Search Gone, No Keys Or Wheel, Uploads Direct Then 20 MB, And The Laptop's Handoff
+
+- The owner's words, after a mistimed shutdown of his PC the day before: `proceed with literally EVERYTHING I sent now and yesterday`. That was the laptop's handoff (`HANDOFF.zip`: a trackpad stall, Upload spending 28 minutes on a 54 minute meeting, Export Time reading None, an FFmpeg crash) and his own asks: remove speech search entirely, `I don't like any kind of hotkeys or stuff done with the keyboard` and the timeline's scrolling, a smoother waveform for hour long clips, `I don't get the point of the "Discord Plan" row`, no Too Long error but a warning that it will look blurry, the card's menu more logical, and research on a Discord login and on uploading to LetsWatch. His security questions about pairing went to LetsControl's own session. The handoff's design questions took its recommended answers: buttons A, a plain Upload, the time left, Export Time only while encoding, no hardware decoding, no login.
+- Speech search: `Transcriber`, `SpokenWord`, `Build-Whisper.ps1`, the `Words` in details and their search went; a start deletes the downloaded engine once. FFmpeg's `wav` can go at its next rebuild.
+- The timeline takes no wheel and no keys: zooming, its bar, hint and strips went, and the handles lost their arrows and focus. Checked over CDP: five wheel turns moved nothing and no handle is focusable. The waveform averages over 400 columns (`filter=average`), mono, where it drew 1600 columns of peaks.
+- The trackpad: the header shadow's scroll-driven animation stalled DirectManipulation for one to two seconds per scroll; a `data-scrolled` flag set by the scroll listener replaced it. Measured on Settings: opacity 0 at the top, 1 after 1 and 200 px, 0 again at the top. The owner checks his trackpad by hand.
+- Upload, through a local stand-in and a harness on `ExportRunner`: a 12 MB clip posted once as it is; a 50.5 MB clip on a 20 MiB server was refused whole, then fitted to 17.3 MB and posted, 50.5 remembered; pressed again it went straight to the fit, reusing the file; on a 50 MiB server it went whole once; a 137.6 MB clip skipped the trial; a trimmed 7.6 MB cut went losslessly; a crop and a sound only selection fitted once; one dropped final post was retried and taken, three gave `Discord could not be reached, try again`; a 429 waited and went; a 404 and a 400 gave their sentences with no retry; a dropped trial counted as refused; a cancel mid fit left no temporary file; boosts lost (limit 60, server 20) came back to 20; a 35 minute clip warned `This is long for Discord, it will look very blurry`, fitted 18.5 MB in 35 s and posted.
+- fps first, on a 2 minute 1080p60 selection to 640 x 360 with AMF: 15 FPS 3.4 to 2.2 s, 30 FPS 4.1 to 3.7 s, frame counts equal, first frames identical with `round=up` (the plain `fps` filter started a frame later).
+- The handoff's small things: a crash restart logs the exit code in hex, `In 1 Attempt`, the trial counts every track of a whole clip, sizes in log lines are formatted, a maximized sandbox shows from the tray, and laptop sessions test on its left screen.
+- Research, not built: a Discord login can only be OAuth2's `webhook.incoming` (Discord's own screen picks the server and channel, PKCE without a secret), and no scope lists channels without a bot, so the pasted link stays; uploading to LetsWatch would need Blob storage, a token only he holds, and a share page with `og:video` for Discord's player.
+
 ## 30 November 2026
 
 ### Release: v2.0.29

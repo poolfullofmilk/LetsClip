@@ -202,13 +202,7 @@ public sealed partial class ReplayRecorder
         var kept = trimStart > 0 ? trimStart : (double?)null;
         await ClipLibrary.ReplacedAsync(
             path,
-            stored =>
-                stored with
-                {
-                    TrimStart = kept,
-                    TrimEnd = kept is null ? null : duration,
-                    Words = null,
-                },
+            stored => stored with { TrimStart = kept, TrimEnd = kept is null ? null : duration },
             duration
         );
         extension.End = end;

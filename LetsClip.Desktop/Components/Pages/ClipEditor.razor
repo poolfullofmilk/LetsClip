@@ -186,10 +186,8 @@ else
                         </MudElement>
 
                         @* Timeline *@
-                        <Tooltip Text="Scroll to Zoom, Shift and Scroll to Pan"
-                                 Delay="TimelineTipDelay"
-                                 Class="timeline-tip"
-                                 RootClass="timeline-lift d-block">
+                        <MudElement HtmlTag="div"
+                                    Class="timeline-lift d-block">
                             <MudElement HtmlTag="div"
                                         Class="@(_ready ? "timeline" : "timeline loading")">
                                 @if (_stripUrl is { } strip)
@@ -224,15 +222,11 @@ else
                                                 HtmlTag="div"
                                                 Class="timeline-playhead"
                                                 Style="left:0" />
-                                    <MudElement HtmlTag="div"
-                                                Class="timeline-zoom"
-                                                Style="@ZoomStyle" />
                                     @* Start Handle *@
                                     <MudElement HtmlTag="div"
                                                 Class="timeline-handle"
                                                 Style="@HandleStyle(_range.Start)"
                                                 role="slider"
-                                                tabindex="0"
                                                 data-handle="start"
                                                 data-time="@Exact(_range.Start)"
                                                 aria-label="Cut Start"
@@ -245,7 +239,6 @@ else
                                                 Class="timeline-handle"
                                                 Style="@HandleStyle(_range.End)"
                                                 role="slider"
-                                                tabindex="0"
                                                 data-handle="end"
                                                 data-time="@Exact(_range.End)"
                                                 aria-label="Cut End"
@@ -255,7 +248,7 @@ else
                                                 aria-valuetext="@Formatter.FormatDuration(_range.End)" />
                                 </MudElement>
                             </MudElement>
-                        </Tooltip>
+                        </MudElement>
 
                     </MudStack>
                 </MudPaper>

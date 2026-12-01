@@ -57,9 +57,6 @@ public partial class Clips : IDisposable
     // Names Or Games Containing This, Kept Like The Filter
     private static string? s_query;
 
-    // Speech Heard Since The List Was Last Read
-    private static bool s_heard;
-
     // A Game Picked Elsewhere Starts At The Top
     private static bool s_fromTop;
 
@@ -151,7 +148,6 @@ public partial class Clips : IDisposable
 
         // Saves List At Once, The Watcher Covers Explorer
         Controller.Library.Changed += OnLibraryChanged;
-        Controller.Transcripts.Transcribed += OnTranscribed;
         Controller.Library.PicturesDone += OnPicturesDone;
         Controller.Library.PictureMade += OnPictureMade;
         Controller.Exports.Changed += OnExportsChanged;
@@ -225,7 +221,6 @@ public partial class Clips : IDisposable
         }
 
         var load = ++_loads;
-        s_heard = false;
         var token = _closing.Token;
         try
         {
@@ -346,34 +341,17 @@ public partial class Clips : IDisposable
 
     private static bool Matches(ClipInfo clip)
     {
-        // The Name, The File, The Game Or What Was Said
+        // The Name, The File Or The Game
         var query = s_query?.Trim();
         return string.IsNullOrEmpty(query)
             || clip.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)
             || clip.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-            || clip.Source.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-            || clip.Transcript?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true;
+            || clip.Source.Contains(query, StringComparison.CurrentCultureIgnoreCase);
     }
 
-    private async Task SearchAsync(string? query)
+    private Task SearchAsync(string? query)
     {
-        await ChangeAsync(() => s_query = query, fromTop: true);
-
-        // Words Heard Since The List Was Read Join The Search
-        if (s_heard)
-        {
-            await LoadAsync();
-        }
-    }
-
-    private void OnTranscribed(string path)
-    {
-        // A Search Shown Now Finds What Was Just Heard
-        s_heard = true;
-        if (IsSearched)
-        {
-            _ = InvokeAsync(LoadAsync);
-        }
+        return ChangeAsync(() => s_query = query, fromTop: true);
     }
 
     private static string? CardStyle(ClipInfo clip)
@@ -443,44 +421,25 @@ public partial class Clips : IDisposable
     private async Task FitForDiscordAsync(ClipInfo clip)
     {
         // The Kept Selection And Sound, On The Clipboard Once Ready
-        var plan = Controller.Settings.ExportDiscordPlan;
-        if (
-            SizeBudget.LimitOf(plan) is not { } limit
-            || await ChoiceOfAsync(clip) is not { } choice
-        )
+        if (await ChoiceOfAsync(clip) is not { } choice)
         {
             return;
         }
 
-        var copy = ClipExporter.ForDiscord(choice, limit, SizeBudget.NameOf(plan));
-        if (copy.Problem is { } problem)
-        {
-            Snackbar.Add(problem, Severity.Warning);
-        }
-        else if (copy.Itself)
+        var (itself, say) = Controller.Exports.Fit(choice);
+        if (itself)
         {
             DesktopShell.CopyFile(clip.Path, Snackbar);
         }
-        else if (copy.Request is { } request)
+        else if (say is not null)
         {
-            Snackbar.Add(
-                $"Fitting it for {SizeBudget.NameOf(plan)}, copied once it is ready",
-                Severity.Info
-            );
-            _ = Controller.Exports.RunAsync(
-                request with
-                {
-                    CopyWhenDone = true,
-                },
-                saveCut: false,
-                keepOriginal: true
-            );
+            Snackbar.Add(say, Severity.Warning);
         }
     }
 
     private async Task UploadAsync(ClipInfo clip)
     {
-        // Its Kept Selection, Fitted To What The Channel Takes
+        // Its Kept Selection, As It Is Or Fitted
         var settings = Controller.Settings;
         if (
             settings.DiscordWebhook is not { } webhook
@@ -490,20 +449,19 @@ public partial class Clips : IDisposable
             return;
         }
 
-        var send = ClipExporter.ToChannel(
-            choice,
-            webhook,
-            ClipLibrary.MetadataOf(clip.Path)?.Title,
-            settings.DiscordLimit,
-            settings.DiscordRefused
-        );
-        if (send.Request is { } request)
+        var title = ClipLibrary.MetadataOf(clip.Path)?.Title;
+        if (
+            Controller.Exports.Upload(
+                choice,
+                webhook,
+                title,
+                settings.DiscordLimit,
+                settings.DiscordRefused
+            ) is
+            { } say
+        )
         {
-            _ = Controller.Exports.RunAsync(request, saveCut: false, keepOriginal: true);
-        }
-        else if (send.Problem is { } problem)
-        {
-            Snackbar.Add(problem, Severity.Warning);
+            Snackbar.Add(say, Severity.Warning);
         }
     }
 
@@ -725,7 +683,6 @@ public partial class Clips : IDisposable
         Controller.Changed -= OnControllerChanged;
         DeleteUndone -= OnLibraryChanged;
         Controller.Library.Changed -= OnLibraryChanged;
-        Controller.Transcripts.Transcribed -= OnTranscribed;
         Controller.Library.PicturesDone -= OnPicturesDone;
         Controller.Library.PictureMade -= OnPictureMade;
         Controller.Exports.Changed -= OnExportsChanged;

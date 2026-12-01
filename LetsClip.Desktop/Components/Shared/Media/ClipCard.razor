@@ -86,21 +86,23 @@
                              Dense
                              AnchorOrigin="Origin.BottomRight"
                              TransformOrigin="Origin.TopRight">
-                        @* Rename Clip *@
-                        <MudMenuItem Icon="@Icons.Material.Rounded.DriveFileRenameOutline"
-                                     Label="Rename"
-                                     Disabled="Exporting"
-                                     OnClick="Rename" />
                         @* Copy File *@
                         <MudMenuItem Icon="@Icons.Material.Rounded.ContentCopy"
                                      Label="Copy File"
                                      OnClick="() => DesktopShell.CopyFile(Clip.Path, Snackbar)" />
+                        @if (Clip.Export is { } export)
+                        {
+                            @* Copy Export *@
+                            <MudMenuItem Icon="@Icons.Material.Rounded.IosShare"
+                                         Label="Copy Export"
+                                         OnClick="() => DesktopShell.CopyFile(export, Snackbar)" />
+                        }
                         @* Fit For Discord *@
                         <MudMenuItem Icon="@Icons.Material.Rounded.Compress"
                                      Disabled="@(Exporting || Fits)"
                                      OnClick="() => FitForDiscord.InvokeAsync()">
                             <ItemLabel Text="Fit for Discord"
-                                       Detail="@SizeBudget.LimitTextOf(Plan)" />
+                                       Detail="@s_limitText" />
                         </MudMenuItem>
                         @if (CanUpload)
                         {
@@ -110,13 +112,12 @@
                                          Disabled="Exporting"
                                          OnClick="() => Upload.InvokeAsync()" />
                         }
-                        @if (Clip.Export is { } export)
-                        {
-                            @* Copy Export *@
-                            <MudMenuItem Icon="@Icons.Material.Rounded.IosShare"
-                                         Label="Copy Export"
-                                         OnClick="() => DesktopShell.CopyFile(export, Snackbar)" />
-                        }
+                        <MudDivider />
+                        @* Rename Clip *@
+                        <MudMenuItem Icon="@Icons.Material.Rounded.DriveFileRenameOutline"
+                                     Label="Rename"
+                                     Disabled="Exporting"
+                                     OnClick="Rename" />
                         @* Show In Folder *@
                         <MudMenuItem Icon="@Icons.Material.Rounded.FolderOpen"
                                      Label="Show in Folder"

@@ -24,8 +24,9 @@ public partial class ExportChip : IDisposable
     private string Text =>
         (
             Exports.Progress.Phase == ExportRunner.CutPhase ? ExportRunner.CutPhase
-            : Exports.Running?.Send is not null ? $"Uploading {Exports.Progress.Fraction * 100:0}%"
-            : $"Exporting {Exports.Progress.Fraction * 100:0}%"
+            : Exports.LeftText is { } left
+                ? $"{Exports.Progress.Phase} {Exports.Progress.Fraction * 100:0}% · {left}"
+            : $"{Exports.Progress.Phase} {Exports.Progress.Fraction * 100:0}%"
         ) + (Exports.Waiting.Count > 0 ? $", {Exports.Waiting.Count} Waiting" : "");
 
     protected override void OnInitialized()
@@ -63,9 +64,7 @@ public partial class ExportChip : IDisposable
         if (outcome.File is not { } file)
         {
             Snackbar.Add(
-                outcome.Request.Send is null
-                    ? "Export cancelled, nothing was kept"
-                    : "Upload cancelled, nothing was uploaded",
+                outcome.Request.Send is null ? "Export cancelled" : "Upload cancelled",
                 Severity.Info
             );
             return;

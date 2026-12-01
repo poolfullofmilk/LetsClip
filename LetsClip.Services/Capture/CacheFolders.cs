@@ -112,7 +112,7 @@ public static partial class CacheFolders
 
     // Six Digits Or More, Past A Million Segments Too
     [GeneratedRegex(
-        @"^((seg|aud)_\d{6,}\.ts|after\.mp4|speech\.(wav|json)|join-(video|audio)\.ts|export-pass(-\d+)?\.log(\.mbtree)?(\.temp)?)$"
+        @"^((seg|aud)_\d{6,}\.ts|after\.mp4|join-(video|audio)\.ts|export-pass(-\d+)?\.log(\.mbtree)?(\.temp)?)$"
     )]
     private static partial Regex OwnedFileName();
 
@@ -131,7 +131,6 @@ public static partial class CacheFolders
             && IsOwnedFile("seg_1000000.ts")
             && IsOwnedFile("join-video.ts")
             && IsOwnedFile(AfterFile)
-            && IsOwnedFile("speech.wav")
             && !IsOwnedFile("seg_12345.ts")
             && IsOwnedFile("export-pass-0.log.mbtree")
             && !IsOwnedFile("clip.mp4")

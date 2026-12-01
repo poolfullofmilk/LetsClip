@@ -92,9 +92,6 @@ public partial class ClipEditor : IAsyncDisposable
     // Mid Drag Only Its Numbers Follow
     private ExportPanel? _panel;
 
-    // The Timeline's Hint Waits, Trimming Never Meets It At Once
-    private const double TimelineTipDelay = 1000;
-
     // Just Saved, What Came After Can Still Join It
     private ClipExtension? _extension;
     private double _after;
@@ -107,9 +104,6 @@ public partial class ClipEditor : IAsyncDisposable
     private double Total => _duration + _after;
 
     // The Timeline's Shown Window, The Whole Clip Unless Zoomed
-    private double _viewStart;
-    private double _viewEnd;
-    private int _zooms;
     private Timer? _saveTimer;
     private MudTextField<string>? _titleField;
     private string _titleText = "";
@@ -315,7 +309,6 @@ public partial class ClipEditor : IAsyncDisposable
         Controller.Exports.Editor = (loaded.Path, CutHereAsync);
         (_stripUrl, _duration, _range) = (loaded.StripUrl, loaded.Media.Duration, loaded.Range);
         ShowAfter(loaded.Extension, loaded.Media.HasAudio, loaded.Token);
-        (_viewStart, _viewEnd) = (0, Total);
         (_crop, _cropping, _placeCrop) = (loaded.Crop, loaded.Crop is not null, true);
         _waveUrl = null;
         if (loaded.Media.HasAudio)

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Services.Integration;
 using NLog;
@@ -18,6 +20,13 @@ public sealed class ExportRunner
     public const string CutPhase = "Saving the Cut";
 
     public const string SendPhase = "Uploading to Discord";
+
+    public const string FitPhase = "Fitting for Discord";
+
+    private const string MakePhase = "Exporting";
+
+    // Passing Trouble Is Posted Again, Up To This Many Times
+    private const int PostAttempts = 3;
 
     private const string CutProblem = "Exported, but the clip could not be cut, it may be in use";
 
@@ -42,6 +51,21 @@ public sealed class ExportRunner
     public ExportRequest? Running { get; private set; }
 
     public ExportProgress Progress { get; private set; } = new("Starting", 0);
+
+    private long _phaseStarted = Stopwatch.GetTimestamp();
+
+    // How Long The Phase Has Left, Once Its Pace Shows
+    public string? LeftText
+    {
+        get
+        {
+            var elapsed = Stopwatch.GetElapsedTime(_phaseStarted).TotalSeconds;
+            var fraction = Progress.Fraction;
+            return elapsed < 3 || fraction < 0.02 || fraction >= 1
+                ? null
+                : $"About {Formatter.FormatDuration(ClipExporter.Rounded(elapsed * (1 - fraction) / fraction))} Left";
+        }
+    }
 
     // The Newest File, Its Clip Shows It Again
     public ExportOutcome? Last { get; private set; }
@@ -106,8 +130,19 @@ public sealed class ExportRunner
         Changed?.Invoke();
 
         // Reports Land Where The Export Started, The UI Thread
+        // Within A Phase The Bar Never Goes Back
         var progress = new Progress<ExportProgress>(report =>
         {
+            if (report.Phase == Progress.Phase && report.Fraction <= Progress.Fraction)
+            {
+                return;
+            }
+
+            if (report.Phase != Progress.Phase)
+            {
+                _phaseStarted = Stopwatch.GetTimestamp();
+            }
+
             Progress = report;
             Progressed?.Invoke();
         });
@@ -121,7 +156,11 @@ public sealed class ExportRunner
             }
             else
             {
-                outcome = outcome with { File = await MakeAsync(request, progress, token) };
+                var phase = request.Limit is null ? MakePhase : FitPhase;
+                outcome = outcome with
+                {
+                    File = await MakeAsync(request, new Phased(progress, phase), token),
+                };
             }
 
             if (saveCut)
@@ -174,6 +213,49 @@ public sealed class ExportRunner
         Finished?.Invoke(outcome);
     }
 
+    public (bool Itself, string? Say) Fit(ExportChoice choice)
+    {
+        // Under 20 MB, What Every Server Takes, Copied Once Ready
+        var copy = ClipExporter.ForDiscord(choice, SizeBudget.ServerLimit);
+        if (copy.Problem is { } problem)
+        {
+            return (false, problem);
+        }
+
+        if (copy.Itself)
+        {
+            return (true, null);
+        }
+
+        _ = RunAsync(
+            copy.Request! with
+            {
+                CopyWhenDone = true,
+            },
+            saveCut: false,
+            keepOriginal: true
+        );
+        return (false, copy.Warning);
+    }
+
+    public string? Upload(
+        ExportChoice choice,
+        string webhook,
+        string? message,
+        double limit,
+        double? refused
+    )
+    {
+        // As It Is Where It Can, Else Fitted
+        var send = ClipExporter.ToChannel(choice, webhook, message, limit, refused);
+        if (send.Request is { } request)
+        {
+            _ = RunAsync(request, saveCut: false, keepOriginal: true);
+        }
+
+        return send.Problem ?? send.Warning;
+    }
+
     public void Cancel(string? path = null)
     {
         // A Waiting Clip Leaves The Line, No Path Stops All
@@ -224,38 +306,42 @@ public sealed class ExportRunner
         CancellationToken token
     )
     {
-        // Each Size Exported Then Posted, A Refused One Handing Over
+        // Each Size Made Then Posted, A Refused One Handing Over
         var outcome = new ExportOutcome(request, null, null, false);
+        var uploading = new Phased(progress, SendPhase);
         double? refused = null;
         double? untaken = null;
         var attempt = request;
         while (attempt.Send is { } send)
         {
-            var file = send.Itself ? null : await MakeAsync(attempt, progress, token);
-            progress.Report(new(SendPhase, 0));
-            (bool TooBig, string? Problem) posted;
+            var file = send.Itself
+                ? null
+                : await MakeAsync(
+                    attempt,
+                    attempt is { Limit: null, Crop: null }
+                        ? uploading
+                        : new Phased(progress, FitPhase),
+                    token
+                );
+            uploading.Report(new(SendPhase, 0));
+            PostAnswer answer;
             try
             {
-                posted = await Task.Run(
-                    () =>
-                        DiscordPost.PostAsync(
-                            send.Webhook,
-                            file ?? attempt.SourcePath,
-                            send.Message,
-                            fraction => progress.Report(new(SendPhase, fraction)),
-                            token
-                        ),
+                answer = await PostWithRetriesAsync(
+                    send,
+                    file ?? attempt.SourcePath,
+                    uploading,
                     token
                 );
             }
             catch (OperationCanceledException) when (file is not null)
             {
-                // Cancelled Mid Upload, Its Export Goes Too
+                // Cancelled Mid Upload, Its File Goes Too
                 await FFmpeg.DeleteOutputAsync(file);
                 throw;
             }
 
-            if (posted.Problem is null)
+            if (answer == PostAnswer.Sent)
             {
                 // Ponytail: A Trial Dropped Offline Reads As Refused Until Reconnected
                 return outcome with
@@ -267,7 +353,7 @@ public sealed class ExportRunner
             }
 
             // Too Big Steps Down, Any Failure Only From A Trial
-            if (posted.TooBig)
+            if (answer == PostAnswer.TooBig)
             {
                 refused = send.Limit;
             }
@@ -276,18 +362,27 @@ public sealed class ExportRunner
                 untaken = send.Limit;
             }
 
-            if (send.Smaller is not { } smaller || !(posted.TooBig || send.Trial))
+            var steps = answer == PostAnswer.TooBig || (send.Trial && answer == PostAnswer.Busy);
+            if (send.Smaller is not { } smaller || !steps)
             {
                 return outcome with
                 {
                     File = file,
-                    Problem = posted.Problem,
+                    Problem = answer switch
+                    {
+                        PostAnswer.Busy => "Discord could not be reached, try again",
+                        PostAnswer.Gone =>
+                            "The Discord link stopped working, connect it again in Settings",
+                        _ => "Discord did not take the clip",
+                    },
                     RefusedLimit = refused,
                 };
             }
 
             // Made For This Upload Alone, The Smaller Takes Over
-            s_logger.Info($"Uploading Smaller, {send.Limit} MB Did Not Go Through");
+            s_logger.Info(
+                $"Uploading Smaller, {Formatter.FormatSize((long)(send.Limit * 1_000_000))} Did Not Go Through"
+            );
             if (file is not null)
             {
                 await FFmpeg.DeleteOutputAsync(file);
@@ -297,6 +392,46 @@ public sealed class ExportRunner
         }
 
         return outcome;
+    }
+
+    private static async Task<PostAnswer> PostWithRetriesAsync(
+        DiscordSend send,
+        string file,
+        IProgress<ExportProgress> progress,
+        CancellationToken token
+    )
+    {
+        // A Final Post Retries Passing Trouble Thrice, A Trial Never
+        for (var attempt = 1; ; attempt++)
+        {
+            var (answer, wait) = await Task.Run(
+                () =>
+                    DiscordPost.PostAsync(
+                        send.Webhook,
+                        file,
+                        send.Message,
+                        fraction => progress.Report(new(SendPhase, fraction)),
+                        token
+                    ),
+                token
+            );
+            if (answer != PostAnswer.Busy || send.Trial || attempt == PostAttempts)
+            {
+                return answer;
+            }
+
+            await Task.Delay(wait ?? TimeSpan.FromSeconds(2 * attempt), token);
+        }
+    }
+
+    // A Job's Own Words, Never An Encoder's Or A Try's
+    private sealed class Phased(IProgress<ExportProgress> inner, string phase)
+        : IProgress<ExportProgress>
+    {
+        public void Report(ExportProgress value)
+        {
+            inner.Report(value with { Phase = phase });
+        }
     }
 
     private async Task<ExportOutcome> CutAsync(ExportOutcome outcome, bool keepOriginal)

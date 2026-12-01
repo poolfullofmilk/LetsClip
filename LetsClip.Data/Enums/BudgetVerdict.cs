@@ -4,5 +4,6 @@ public enum BudgetVerdict
 {
     Good,
     Soft,
+    Blurry,
     TooSmall,
 }
