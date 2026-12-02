@@ -66,6 +66,8 @@ public partial class ClipEditor : IAsyncDisposable
     // A Clip Or File Is Changing Behind The Held Frame
     private bool _swapping;
     private bool _cutting;
+
+    private ExportProgress? _saving;
     private bool _restoring;
     private bool _stripLoading;
     private LoadedClip? _loaded;
@@ -145,7 +147,16 @@ public partial class ClipEditor : IAsyncDisposable
 
     private void OnExportsChanged()
     {
-        _ = InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(() =>
+        {
+            // An Upload Just Done Shows Its Link Here
+            if (_clip is { } clip && _path is { } path)
+            {
+                _clip = clip with { CloudLink = ClipLibrary.MetadataOf(path)?.CloudLink };
+            }
+
+            StateHasChanged();
+        });
     }
 
     protected override async Task OnParametersSetAsync()

@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
+using LetsClip.Services.Media;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
@@ -61,6 +63,38 @@ public partial class CloudAccount
             }
         );
         Snackbar.Add("Connected, clips up to 30s can go to the cloud", Severity.Success);
+    }
+
+    public static async Task<bool> RemoveClipAsync(
+        IDialogService dialogs,
+        ISnackbar snackbar,
+        CaptureController controller,
+        string path,
+        string link
+    )
+    {
+        // Asked First, Shared Links Stop Working, The Clip Stays Here
+        if (
+            controller.Settings.CloudToken is not { } token
+            || !await YesNoDialog.ConfirmAsync(
+                dialogs,
+                "Remove From Cloud",
+                "Links already shared stop working, the clip stays on this PC"
+            )
+        )
+        {
+            return false;
+        }
+
+        if (await CloudUpload.RemoveAsync(token, link) is { } problem)
+        {
+            snackbar.Add(problem, Severity.Warning);
+            return false;
+        }
+
+        ClipLibrary.UpdateMetadata(path, metadata => metadata with { CloudLink = null });
+        snackbar.Add("Removed from the cloud, the clip stays here", Severity.Success);
+        return true;
     }
 
     private void Disconnect()

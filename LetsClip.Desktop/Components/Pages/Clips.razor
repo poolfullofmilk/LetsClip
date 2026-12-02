@@ -222,7 +222,8 @@
                                   CanUpload="@(Controller.Settings.DiscordWebhook is not null)"
                                   Upload="() => UploadAsync(clip)"
                                   CanCloud="@(Controller.Settings.CloudToken is not null)"
-                                  Cloud="() => CloudAsync(clip)" />
+                                  Cloud="() => CloudAsync(clip)"
+                                  RemoveCloud="() => RemoveCloudAsync(clip)" />
                     }
                 </MudElement>
             }

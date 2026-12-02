@@ -31,8 +31,6 @@ public partial class ClipCard
     [Parameter]
     public bool MakingPicture { get; set; }
 
-    // Video Off, Discord Exports Keep The Sound Alone
-
     [Parameter]
     public EventCallback Open { get; set; }
 
@@ -55,6 +53,9 @@ public partial class ClipCard
 
     [Parameter]
     public EventCallback Cloud { get; set; }
+
+    [Parameter]
+    public EventCallback RemoveCloud { get; set; }
 
     [Inject]
     public required ISnackbar Snackbar { get; set; }

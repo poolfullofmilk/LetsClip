@@ -143,7 +143,9 @@
     display: none !important;
 }
 
+/* A Label Never Breaks Over Two Lines */
 .mud-button-root {
+    white-space: nowrap;
     transition: background-color var(--quick), color var(--quick), opacity var(--quick);
 }
 

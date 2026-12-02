@@ -1,7 +1,10 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
+using LetsClip.Data.ViewModels;
 using LetsClip.Services.Integration;
+using LetsClip.Services.Storage;
 using NLog;
 
 namespace LetsClip.Services.Media;
@@ -19,6 +22,8 @@ public sealed class ExportRunner
 {
     public const string CutPhase = "Saving the Cut";
 
+    public const string CropPhase = "Saving the Crop";
+
     public const string SendPhase = "Uploading to Discord";
 
     public const string FitPhase = "Fitting for Discord";
@@ -26,9 +31,6 @@ public sealed class ExportRunner
     public const string CloudPhase = "Uploading to Cloud";
 
     // What A Job Finishes, Remembered With Its Selection's Key
-    private const string FitMark = "fit:";
-    private const string DiscordMark = "discord:";
-    private const string CloudMark = "cloud:";
 
     private const string MakePhase = "Exporting";
 
@@ -78,7 +80,7 @@ public sealed class ExportRunner
     public ExportOutcome? Last { get; private set; }
 
     // The Open Editor Cuts Its Clip, It Holds The File
-    public (string Path, Func<TrimRange, Task<bool>> Cut)? Editor { get; set; }
+    public (string Path, Func<TrimRange, CropBox?, Task<bool>> Cut)? Editor { get; set; }
 
     public IReadOnlyList<ExportRequest> Waiting => _waiting;
 
@@ -112,7 +114,11 @@ public sealed class ExportRunner
         }
     }
 
-    public async Task RunAsync(ExportRequest request, bool saveCut, bool keepOriginal)
+    public async Task RunAsync(
+        ExportRequest request,
+        bool saveCut = false,
+        bool keepOriginal = true
+    )
     {
         // A Clip Already In Line Is Not Added Twice
         if (IsExporting(request.SourcePath))
@@ -176,7 +182,7 @@ public sealed class ExportRunner
 
             if (saveCut)
             {
-                Progress = new(CutPhase, 1);
+                Progress = new(request.Crop is null ? CutPhase : CropPhase, 1);
                 Progressed?.Invoke();
                 outcome = await CutAsync(outcome, keepOriginal);
             }
@@ -216,13 +222,13 @@ public sealed class ExportRunner
                 stored with
                 {
                     Export = Path.GetFileName(exported),
-                    Fitted = KeyMarked(request.Done, FitMark),
+                    Fitted = request.Send is null ? request.Done : null,
                 }
             );
         }
 
         // Uploaded Selections Read Done Until They Change
-        if (outcome.SentLimit is not null && KeyMarked(request.Done, DiscordMark) is { } sent)
+        if (outcome.SentLimit is not null && request.Done is { } sent)
         {
             ClipLibrary.UpdateMetadata(request.SourcePath, stored =>
                 stored with
@@ -232,12 +238,12 @@ public sealed class ExportRunner
             );
         }
 
-        if (outcome.Link is { } link && KeyMarked(request.Done, CloudMark) is { } stored)
+        // One Cloud Copy Per Clip, Its Link Kept Until Removed
+        if (outcome.Link is { } link && request.Cloud is not null)
         {
             ClipLibrary.UpdateMetadata(request.SourcePath, metadata =>
                 metadata with
                 {
-                    Cloud = stored,
                     CloudLink = link,
                 }
             );
@@ -268,15 +274,7 @@ public sealed class ExportRunner
             return (choice.Clip.Path, null);
         }
 
-        _ = RunAsync(
-            copy.Request! with
-            {
-                CopyWhenDone = true,
-                Done = FitMark + key,
-            },
-            saveCut: false,
-            keepOriginal: true
-        );
+        _ = RunAsync(copy.Request! with { CopyWhenDone = true, Done = key });
         return (null, copy.Warning);
     }
 
@@ -300,51 +298,40 @@ public sealed class ExportRunner
             return CloudUpload.TooLong;
         }
 
+        // One Copy Per Clip, A List Read Before Its Upload Adds None
+        if (ClipLibrary.MetadataOf(choice.Clip.Path)?.CloudLink is not null)
+        {
+            return CloudUpload.AlreadyThere;
+        }
+
         var copy = ClipExporter.ForDiscord(choice, ClipExporter.UnlimitedMegabytes);
         if (copy.Request is not { } request)
         {
             return copy.Problem;
         }
 
-        _ = RunAsync(
-            request with
-            {
-                Cloud = new CloudSend(token, copy.Itself),
-                Done = CloudMark + ClipExporter.KeyOf(choice),
-            },
-            saveCut: false,
-            keepOriginal: true
-        );
+        _ = RunAsync(request with { Cloud = new CloudSend(token, copy.Itself) });
         return null;
     }
 
-    private static string? KeyMarked(string? done, string mark)
+    public string? Upload(ExportChoice choice, UserSettings settings)
     {
-        return done?.StartsWith(mark, StringComparison.Ordinal) == true
-            ? done[mark.Length..]
-            : null;
-    }
+        // As It Is Where It Can, Else Fitted, Named As The Clip
+        if (settings.DiscordWebhook is not { } webhook)
+        {
+            return null;
+        }
 
-    public string? Upload(
-        ExportChoice choice,
-        string webhook,
-        string? message,
-        double limit,
-        double? refused
-    )
-    {
-        // As It Is Where It Can, Else Fitted
-        var send = ClipExporter.ToChannel(choice, webhook, message, limit, refused);
+        var send = ClipExporter.ToChannel(
+            choice,
+            webhook,
+            ClipLibrary.MetadataOf(choice.Clip.Path)?.Title,
+            settings.DiscordLimit,
+            settings.DiscordRefused
+        );
         if (send.Request is { } request)
         {
-            _ = RunAsync(
-                request with
-                {
-                    Done = DiscordMark + ClipExporter.KeyOf(choice, webhook),
-                },
-                saveCut: false,
-                keepOriginal: true
-            );
+            _ = RunAsync(request with { Done = ClipExporter.KeyOf(choice, webhook) });
         }
 
         return send.Problem ?? send.Warning;
@@ -559,7 +546,7 @@ public sealed class ExportRunner
         // The Open Editor Releases The File And Reports Itself
         if (Editor is { } editor && editor.Path == request.SourcePath)
         {
-            await editor.Cut(request.Range);
+            await editor.Cut(request.Range, request.Crop);
             return outcome;
         }
 
@@ -570,6 +557,8 @@ public sealed class ExportRunner
                     request.SourcePath,
                     request.Range,
                     keepOriginal,
+                    request.Crop,
+                    null,
                     CancellationToken.None
                 )
             );
@@ -581,6 +570,8 @@ public sealed class ExportRunner
                         or UnauthorizedAccessException
                         or InvalidDataException
                         or TimeoutException
+                        or Win32Exception
+                        or ExportException
             )
         {
             s_logger.Warn(

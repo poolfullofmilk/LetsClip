@@ -24,7 +24,8 @@ public static class Explorer
 
     public static void Open(string target)
     {
-        // A File Or Link In Its Default App, Through Explorer
+        // A File Or Link In Its Default App, Explorer Cuts It At 260
+        Debug.Assert(target.Length < 260, "Explorer Cuts A Longer Link");
         Start(new ProcessStartInfo("explorer.exe", $"\"{target}\""));
     }
 

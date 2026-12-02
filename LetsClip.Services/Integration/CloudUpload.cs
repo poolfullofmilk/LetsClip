@@ -22,6 +22,8 @@ public static class CloudUpload
 
     public const string CopiedText = "Link copied, paste it anywhere with Ctrl+V";
 
+    public const string AlreadyThere = "This clip is in the cloud already, Copy Link shares it";
+
     public static bool Fits(double seconds)
     {
         // A Frame Over Still Counts As 30 Seconds
@@ -32,7 +34,10 @@ public static class CloudUpload
 
     private const string Unreachable = "The cloud could not be reached, try again";
 
-    private const string Refused = "The cloud refused the clip";
+    private const string Refused = "The cloud refused, check the account in Settings";
+
+    // The Storage Answers In This Version's Words
+    private const string StorageVersion = "2021-08-06";
 
     // The Owner's Tenant And The LetsClip App Registered In It
     private const string Tenant = "59163363-79db-4c9d-a5d8-7babebfec208";
@@ -78,6 +83,8 @@ public static class CloudUpload
 
     private static readonly TimeSpan s_signInTime = TimeSpan.FromMinutes(5);
 
+    private static readonly TimeSpan s_requestTime = TimeSpan.FromSeconds(2);
+
     private sealed record Tokens(
         string? AccessToken,
         string? RefreshToken,
@@ -119,11 +126,14 @@ public static class CloudUpload
         var challenge = Base64Url.EncodeToString(
             SHA256.HashData(Encoding.ASCII.GetBytes(verifier))
         );
-        s_signInPage =
+        var microsoft =
             $"{s_login}/{Tenant}/oauth2/v2.0/authorize?client_id={ClientId}&response_type=code"
             + $"&redirect_uri={Uri.EscapeDataString(redirect)}&scope={Uri.EscapeDataString(Scope)}"
             + $"&state={state}&code_challenge={challenge}&code_challenge_method=S256"
             + "&prompt=select_account";
+
+        // Explorer Cuts A Link At 260 Characters, This Port Sends It On
+        s_signInPage = $"{redirect}/";
         open(s_signInPage);
         using var waiting = new CancellationTokenSource(s_signInTime);
         try
@@ -132,11 +142,46 @@ public static class CloudUpload
             {
                 using var client = await listener.AcceptTcpClientAsync(waiting.Token);
                 await using var stream = client.GetStream();
-                var query = QueryOf(await RequestLineAsync(stream, waiting.Token));
+
+                // A Browser's Spare Connection Says Nothing, Dropped Soon
+                using var reading = CancellationTokenSource.CreateLinkedTokenSource(waiting.Token);
+                reading.CancelAfter(s_requestTime);
+                string line;
+                try
+                {
+                    line = await RequestLineAsync(stream, reading.Token);
+                }
+                catch (Exception exception)
+                    when (exception is IOException
+                        || (
+                            exception is OperationCanceledException
+                            && !waiting.IsCancellationRequested
+                        )
+                    )
+                {
+                    continue;
+                }
+
+                if (line.StartsWith("GET / ", StringComparison.Ordinal))
+                {
+                    await AnswerAsync(stream, "Opening Microsoft", waiting.Token, microsoft);
+                    continue;
+                }
+
+                var query = QueryOf(line);
                 if (query?["state"] != state)
                 {
                     await AnswerAsync(stream, "Nothing to do here", waiting.Token);
                     continue;
+                }
+
+                if (query["error"] is { } error)
+                {
+                    // Microsoft Refused, Said At Once Rather Than In 5 Minutes
+                    var reason = query["error_description"]?.Split('\n')[0].Trim() ?? error;
+                    await AnswerAsync(stream, $"Signing in failed: {reason}", waiting.Token);
+                    s_logger.Warn($"Failed To Sign In To The Cloud, {reason}");
+                    return null;
                 }
 
                 var signedIn = query["code"] is { Length: > 0 } code
@@ -152,7 +197,7 @@ public static class CloudUpload
                 s_logger.Info(
                     signedIn is { } account
                         ? $"Signed In To The Cloud As {account.Name}"
-                        : $"Failed To Sign In To The Cloud, {query["error"] ?? "No Key"}"
+                        : "Failed To Sign In To The Cloud, No Key"
                 );
                 return signedIn;
             }
@@ -218,20 +263,9 @@ public static class CloudUpload
         var size = Formatter.FormatSize(new FileInfo(file).Length);
         try
         {
-            var tokens = await TokensAsync(
-                [new("grant_type", "refresh_token"), new("refresh_token", token)],
-                cancel
-            );
-            if (tokens is not { AccessToken: { } access })
+            if (await AccessAsync(token, cancel) is not { } access)
             {
-                s_logger.Warn($"Failed To Upload To The Cloud, {tokens?.Error ?? "No Key"}");
-                Renewed?.Invoke(token, null);
                 return (null, SignInAgain);
-            }
-
-            if (tokens.RefreshToken is { } renewed)
-            {
-                Renewed?.Invoke(token, renewed);
             }
 
             var name = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
@@ -242,7 +276,7 @@ public static class CloudUpload
             };
             put.Headers.Authorization = new AuthenticationHeaderValue("Bearer", access);
             put.Headers.Add("x-ms-blob-type", "BlockBlob");
-            put.Headers.Add("x-ms-version", "2021-08-06");
+            put.Headers.Add("x-ms-version", StorageVersion);
             put.Content.Headers.ContentType = new MediaTypeHeaderValue(MediaTypeOf(file));
             using var stored = await s_client.SendAsync(put, cancel);
             if (!stored.IsSuccessStatusCode)
@@ -267,6 +301,67 @@ public static class CloudUpload
             s_logger.Warn($"Failed To Upload To The Cloud {exception.GetType().Name}");
             return (null, Unreachable);
         }
+    }
+
+    public static async Task<string?> RemoveAsync(string token, string link)
+    {
+        // Gone From Storage, Already Gone Counts, The Clip Stays Here
+        // A Link Elsewhere Is Not Ours To Delete, Only Forgotten
+        if (!link.StartsWith($"{s_storage}/clips/", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        try
+        {
+            if (await AccessAsync(token, CancellationToken.None) is not { } access)
+            {
+                return SignInAgain;
+            }
+
+            using var delete = new HttpRequestMessage(HttpMethod.Delete, link);
+            delete.Headers.Authorization = new AuthenticationHeaderValue("Bearer", access);
+            delete.Headers.Add("x-ms-version", StorageVersion);
+            using var answer = await s_client.SendAsync(delete);
+            if (!answer.IsSuccessStatusCode && answer.StatusCode != HttpStatusCode.NotFound)
+            {
+                s_logger.Warn($"Failed To Remove A Clip From The Cloud, {(int)answer.StatusCode}");
+                return answer.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+                    ? Refused
+                    : Unreachable;
+            }
+
+            s_logger.Info($"Removed {Path.GetFileName(new Uri(link).LocalPath)} From The Cloud");
+            return null;
+        }
+        catch (Exception exception)
+            when (exception is HttpRequestException or JsonException or TaskCanceledException)
+        {
+            s_logger.Warn($"Failed To Remove A Clip From The Cloud {exception.GetType().Name}");
+            return Unreachable;
+        }
+    }
+
+    private static async Task<string?> AccessAsync(string token, CancellationToken cancel)
+    {
+        // The Lasting Key Buys A Storage Key, Renewed Or Signed Out
+        var tokens = await TokensAsync(
+            [new("grant_type", "refresh_token"), new("refresh_token", token)],
+            cancel
+        );
+        if (tokens is not { AccessToken: { } access })
+        {
+            s_logger.Warn($"Failed To Reach The Cloud, {tokens?.Error ?? "No Key"}");
+            Renewed?.Invoke(token, null);
+            return null;
+        }
+
+        if (tokens.RefreshToken is { } renewed)
+        {
+            Renewed?.Invoke(token, renewed);
+        }
+
+        return access;
     }
 
     private static string NameOf(string? idToken)
@@ -326,16 +421,28 @@ public static class CloudUpload
             : null;
     }
 
-    private static async Task AnswerAsync(Stream stream, string text, CancellationToken token)
+    private static async Task AnswerAsync(
+        Stream stream,
+        string text,
+        CancellationToken token,
+        string? moveTo = null
+    )
     {
         var page =
-            $"<!doctype html><meta charset=utf-8><title>LetsClip</title><body style=\"background:#202020;color:#e0e0e0;font:16px 'Segoe UI',sans-serif;display:grid;place-items:center;height:100vh;margin:0\">{text}</body>";
+            $"<!doctype html><meta charset=utf-8><title>LetsClip</title><body style=\"background:#202020;color:#e0e0e0;font:16px 'Segoe UI',sans-serif;display:grid;place-items:center;height:100vh;margin:0\">{WebUtility.HtmlEncode(text)}</body>";
         var body = Encoding.UTF8.GetBytes(page);
         var head = Encoding.ASCII.GetBytes(
-            $"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"
+            $"HTTP/1.1 {(moveTo is null ? "200 OK" : $"302 Found\r\nLocation: {moveTo}")}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"
         );
-        await stream.WriteAsync(head, token);
-        await stream.WriteAsync(body, token);
+        try
+        {
+            await stream.WriteAsync(head, token);
+            await stream.WriteAsync(body, token);
+        }
+        catch (IOException)
+        {
+            // The Tab Closed First, What It Brought Still Counts
+        }
     }
 
     private static bool SelfTestPasses()

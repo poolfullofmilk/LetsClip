@@ -111,6 +111,13 @@
                                          Label="@(Clip.CloudLink is null ? "Upload to Cloud" : "Copy Cloud Link")"
                                          Disabled="@(Exporting && Clip.CloudLink is null)"
                                          OnClick="() => Cloud.InvokeAsync()" />
+                            @if (Clip.CloudLink is not null)
+                            {
+                                @* Remove From Cloud *@
+                                <MudMenuItem Icon="@Icons.Material.Rounded.CloudOff"
+                                             Label="Remove From Cloud"
+                                             OnClick="() => RemoveCloud.InvokeAsync()" />
+                            }
                         }
                         <MudDivider />
                         @* Rename Clip *@

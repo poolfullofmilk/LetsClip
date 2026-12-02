@@ -26,9 +26,9 @@ public partial class ExportPanel : IDisposable
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
-    // A Shorter Selection Is Also Cut Into The Clip
+    // A Shorter Selection Or A Crop Is Saved Into The Clip
     [Parameter]
-    public required Func<string, TrimRange, Task<bool>> SaveCut { get; set; }
+    public required Func<string, TrimRange, CropBox?, Task<bool>> SaveCut { get; set; }
 
     // The Clip's File Once A Typed Name Reached It
     [Parameter]
@@ -46,11 +46,15 @@ public partial class ExportPanel : IDisposable
     [Parameter]
     public bool Cutting { get; set; }
 
+    // A Crop Being Saved, Shown Like An Export
+    [Parameter]
+    public ExportProgress? Saving { get; set; }
+
     // The Crop's Place And Size, Null Keeps The Whole Frame
     [Parameter]
     public CropBox? KeptCrop { get; set; }
 
-    // Video, Game Audio Or Microphone Kept Or Left Out
+    // Video, The Game, Voice Chat Or Microphone Kept Or Left Out
     [Parameter]
     public EventCallback StreamsChanged { get; set; }
 
@@ -71,7 +75,12 @@ public partial class ExportPanel : IDisposable
         set;
     }
 
-    private bool CanSaveCut => CanCut && Range.CutsShort(Media.Duration);
+    private bool CanSaveCut => CanCut && (Range.CutsShort(Media.Duration) || IsCropped);
+
+    private string SaveCutText =>
+        !IsCropped ? "Save Cut"
+        : IsCut ? "Save Cut and Crop"
+        : "Save Crop";
 
     // What Was Fitted, Uploaded Or Put In The Cloud
     private ClipMetadata? _marks;
@@ -174,7 +183,8 @@ public partial class ExportPanel : IDisposable
     private bool OtherExporting => Exports.Running is not null && !IsExporting;
 
     private ExportProgress? ShownProgress =>
-        !IsExporting ? null
+        Saving is not null ? Saving
+        : !IsExporting ? null
         : Exports.IsWaiting(Clip.Path) ? new("Waiting for Another Export", 0)
         : Exports.Progress;
 
@@ -223,7 +233,8 @@ public partial class ExportPanel : IDisposable
         Controller.Settings.DiscordWebhook is { } webhook
         && _marks?.Uploaded == ClipExporter.KeyOf(CurrentChoice(), webhook);
 
-    private string? CloudLink => _marks?.Cloud == Key ? _marks.CloudLink : null;
+    // One Cloud Copy Per Clip, Whatever Was Picked Since
+    private string? CloudLink => Clip.CloudLink;
 
     private bool CloudFits => CloudUpload.Fits(Range.Length);
 
@@ -310,7 +321,7 @@ public partial class ExportPanel : IDisposable
     {
         // The Percent, Then The Time Left Once Its Pace Shows
         var percent = $"{progress.Fraction * 100:0}%";
-        return Exports.LeftText is { } left && !Exports.IsWaiting(Clip.Path)
+        return Exports.LeftText is { } left && IsExporting && !Exports.IsWaiting(Clip.Path)
             ? $"{percent} · {left}"
             : percent;
     }
@@ -377,7 +388,16 @@ public partial class ExportPanel : IDisposable
 
     private string VolumeText(string part)
     {
-        var name = part == AudioTracks.Game ? "Game Audio" : part;
+        // Named For What It Holds, The Game Or App, Or Whole Windows
+        var name = part switch
+        {
+            AudioTracks.Voice => "Discord and Other Voice Chat",
+            // Without Voice Chat Apart, Its Track Holds All Of Windows
+            AudioTracks.Game when ShownParts.Contains(AudioTracks.Voice) && Clip.Game is { } game =>
+                game,
+            AudioTracks.Game => "System Audio",
+            _ => part,
+        };
         return Sound.Keeps(part) ? $"Mute {name}" : $"Unmute {name}";
     }
 
@@ -435,10 +455,10 @@ public partial class ExportPanel : IDisposable
 
     private async Task SaveCutAsync()
     {
-        var range = Range;
+        var (range, crop) = (Range, IsCropped ? Crop : null);
         if (await SettledPath() is { } path)
         {
-            await SaveCut(path, range);
+            await SaveCut(path, range, crop);
         }
     }
 
@@ -501,7 +521,7 @@ public partial class ExportPanel : IDisposable
             return;
         }
 
-        if (!cut || await SaveCut(path, range))
+        if (!cut || await SaveCut(path, range, null))
         {
             DesktopShell.CopyFile(path, Snackbar);
         }
@@ -589,22 +609,9 @@ public partial class ExportPanel : IDisposable
     private async Task UploadAsync()
     {
         // As It Is Or Fitted To The Channel, Then Posted
-        var settings = Controller.Settings;
-        if (settings.DiscordWebhook is not { } webhook || await ChoiceAsync() is not { } choice)
-        {
-            return;
-        }
-
-        var title = ClipLibrary.MetadataOf(choice.Clip.Path)?.Title;
         if (
-            Exports.Upload(
-                choice,
-                webhook,
-                title,
-                settings.DiscordLimit,
-                settings.DiscordRefused
-            ) is
-            { } say
+            await ChoiceAsync() is { } choice
+            && Exports.Upload(choice, Controller.Settings) is { } say
         )
         {
             Snackbar.Add(say, Severity.Warning);
@@ -625,8 +632,8 @@ public partial class ExportPanel : IDisposable
         // Saved First, The Cut Clip Uploads Once It Shows Here
         if (IsCut)
         {
-            var (range, written) = (Range, Clip.WrittenUtc);
-            if (await SettledPath() is not { } path || !await SaveCut(path, range))
+            var (range, crop, written) = (Range, IsCropped ? Crop : null, Clip.WrittenUtc);
+            if (await SettledPath() is not { } path || !await SaveCut(path, range, crop))
             {
                 return;
             }

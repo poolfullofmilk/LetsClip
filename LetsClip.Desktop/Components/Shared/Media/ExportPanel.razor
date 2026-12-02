@@ -92,14 +92,17 @@
                 <ProgressRow Text="@progress.Phase"
                              Detail="@ProgressText(progress)"
                              Value="@(progress.Fraction * 100)" />
-                @* Cancel Button *@
-                <MudButton Variant="Variant.Filled"
-                           Color="Color.Error"
-                           FullWidth
-                           Class="mt-2"
-                           OnClick="Cancel">
-                    @(IsSending ? "Cancel Upload" : "Cancel")
-                </MudButton>
+                @if (Saving is null)
+                {
+                    @* Cancel Button *@
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Error"
+                               FullWidth
+                               Class="mt-2"
+                               OnClick="Cancel">
+                        @(IsSending ? "Cancel Upload" : "Cancel")
+                    </MudButton>
+                }
             </MudStack>
         }
         else
@@ -127,7 +130,7 @@
                                 OnClick="FitAsync" />
                     @* Save Cut Button *@
                     <IconButton Icon="@Icons.Material.Rounded.Save"
-                                Text="Save Cut"
+                                Text="@SaveCutText"
                                 Color="Color.Info"
                                 Filled
                                 Square

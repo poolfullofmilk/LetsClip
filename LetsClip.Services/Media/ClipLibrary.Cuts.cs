@@ -30,6 +30,8 @@ public sealed partial class ClipLibrary
         string path,
         TrimRange range,
         bool keepOriginal,
+        CropBox? crop,
+        IProgress<double>? progress,
         CancellationToken token
     )
     {
@@ -38,10 +40,11 @@ public sealed partial class ClipLibrary
         var temporary = PartialPathIn(Path.GetDirectoryName(path) ?? "");
         try
         {
-            if (
-                await CopyRangeAsync(path, range, ["-map", "0"], temporary, token)
-                is not { HasVideo: true, Duration: > 0 } media
-            )
+            // Lossless, Unless A Crop Asks For The Picture Anew
+            var made = crop is null
+                ? await CopyRangeAsync(path, range, ["-map", "0"], temporary, token)
+                : await ReencodeAsync(path, range, crop, temporary, progress, token);
+            if (made is not { HasVideo: true, Duration: > 0 } media)
             {
                 throw new IOException("Failed To Cut The Clip");
             }
@@ -49,33 +52,22 @@ public sealed partial class ClipLibrary
             // The First Cut Sets The Clip Aside, Later Ones Replace
             var original = OwnedOriginalOf(path);
             var inBin =
-                original is null && !keepOriginal && metadata.Cut ? RecycledOriginalOf(path) : null;
+                original is null && !keepOriginal && (metadata.Cut || metadata.Shrunk)
+                    ? RecycledOriginalOf(path)
+                    : null;
             var earlierStart = original is null ? 0 : metadata.CutStart ?? 0;
-            await ReplaceWhileBusyAsync(() =>
-            {
-                if (original is null && inBin is null)
-                {
-                    KeepFullClip(path, temporary);
-                }
-                else
-                {
-                    File.Move(temporary, path, overwrite: true);
-                }
-            });
-
-            // Not Kept, To The Bin Unless Locked Or Already There
-            var originalPath = original ?? OriginalPathOf(path);
-            var recycled = inBin is not null || (!keepOriginal && Recycle(originalPath));
-            if (recycled && inBin is null)
-            {
-                RemoveEmptyFolder(Path.GetDirectoryName(originalPath)!);
-            }
+            var recycled = await ReplaceLikeCutAsync(
+                path,
+                temporary,
+                keepOriginal,
+                inBin is not null
+            );
 
             // Restore Needs The Cut In The Original's Own Time
             await ReplacedAsync(
                 path,
                 stored =>
-                    stored with
+                    (crop is null ? stored : stored.WithBox(null)) with
                     {
                         TrimStart = null,
                         TrimEnd = null,
@@ -85,11 +77,13 @@ public sealed partial class ClipLibrary
                         Cut = true,
                         WholeClipRecycled = inBin?.DeletedAt
                             ?? (recycled ? DateTimeOffset.Now : null),
+                        Width = media.Width,
+                        Height = media.Height,
                     },
                 media.Duration
             );
             s_logger.Info(
-                $"Cut {Path.GetFileName(path)} To {Formatter.FormatDuration(range.Start)} Through {Formatter.FormatDuration(range.End)}, {Formatter.FormatDuration(media.Duration)} Kept Losslessly"
+                $"Cut {Path.GetFileName(path)} To {Formatter.FormatDuration(range.Start)} Through {Formatter.FormatDuration(range.End)}, {Formatter.FormatDuration(media.Duration)} Kept {(crop is null ? "Losslessly" : $"Cropped To {media.Width} × {media.Height}")}"
             );
             return recycled;
         }
@@ -248,6 +242,8 @@ public sealed partial class ClipLibrary
                     Cut = false,
                     WholeClipRecycled = null,
                     Shrunk = false,
+                    Width = media?.Width ?? stored.Width,
+                    Height = media?.Height ?? stored.Height,
                 },
             media?.Duration ?? metadata.Duration
         );

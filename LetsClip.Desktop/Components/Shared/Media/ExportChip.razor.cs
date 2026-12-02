@@ -21,10 +21,11 @@ public partial class ExportChip : IDisposable
 
     private ExportRunner Exports => Controller.Exports;
 
-    // The Cut Has No Percent, Waiting Exports Follow
+    // A Cut Or Crop Shows No Percent Here, Waiting Exports Follow
     private string Text =>
         (
-            Exports.Progress.Phase == ExportRunner.CutPhase ? ExportRunner.CutPhase
+            Exports.Progress.Phase is ExportRunner.CutPhase or ExportRunner.CropPhase
+                ? Exports.Progress.Phase
             : Exports.LeftText is { } left
                 ? $"{Exports.Progress.Phase} {Exports.Progress.Fraction * 100:0}% · {left}"
             : $"{Exports.Progress.Phase} {Exports.Progress.Fraction * 100:0}%"

@@ -3,6 +3,7 @@ using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Shared.Dialogs;
+using LetsClip.Desktop.Components.Shared.Media;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
@@ -413,25 +414,9 @@ public partial class Clips : IDisposable
     private async Task UploadAsync(ClipInfo clip)
     {
         // Its Kept Selection, As It Is Or Fitted
-        var settings = Controller.Settings;
         if (
-            settings.DiscordWebhook is not { } webhook
-            || await ChoiceOfAsync(clip) is not { } choice
-        )
-        {
-            return;
-        }
-
-        var title = ClipLibrary.MetadataOf(clip.Path)?.Title;
-        if (
-            Controller.Exports.Upload(
-                choice,
-                webhook,
-                title,
-                settings.DiscordLimit,
-                settings.DiscordRefused
-            ) is
-            { } say
+            await ChoiceOfAsync(clip) is { } choice
+            && Controller.Exports.Upload(choice, Controller.Settings) is { } say
         )
         {
             Snackbar.Add(say, Severity.Warning);
@@ -458,6 +443,23 @@ public partial class Clips : IDisposable
         if (Controller.Exports.Cloud(choice, token) is { } say)
         {
             Snackbar.Add(say, Severity.Warning);
+        }
+    }
+
+    private async Task RemoveCloudAsync(ClipInfo clip)
+    {
+        if (
+            clip.CloudLink is { } link
+            && await CloudAccount.RemoveClipAsync(
+                DialogService,
+                Snackbar,
+                Controller,
+                clip.Path,
+                link
+            )
+        )
+        {
+            await LoadAsync();
         }
     }
 

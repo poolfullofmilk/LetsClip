@@ -54,6 +54,14 @@ else
                             Busy="_restoring"
                             OnClick="RestoreOriginalAsync" />
             }
+            @if (_clip?.CloudLink is not null && Controller.Settings.CloudToken is not null)
+            {
+                @* Remove From Cloud Button *@
+                <IconButton Icon="@Icons.Material.Rounded.CloudOff"
+                            Text="Remove From Cloud"
+                            Disabled="@(Exporting || _swapping)"
+                            OnClick="RemoveCloudAsync" />
+            }
             @* Show In Folder Button *@
             <IconButton Icon="@Icons.Material.Rounded.FolderOpen"
                         Text="Show in Folder"
@@ -267,6 +275,7 @@ else
                                  SettledPath="SettledPathAsync"
                                  CanCut="@(Editable && !Exporting)"
                                  Cutting="_cutting"
+                                 Saving="_saving"
                                  Busy="_swapping"
                                  KeptRange="_range"
                                  KeptCrop="_crop"

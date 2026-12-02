@@ -1,4 +1,8 @@
+using System.ComponentModel;
 using LetsClip.Data.Helpers;
+using LetsClip.Data.ViewModels;
+using LetsClip.Desktop.Components.Shared.Dialogs;
+using LetsClip.Desktop.Components.Shared.Media;
 using LetsClip.Services.Media;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -65,15 +69,15 @@ public partial class ClipEditor
     #endregion
 
     #region Cut And Restore
-    private Task<bool> CutHereAsync(TrimRange range)
+    private Task<bool> CutHereAsync(TrimRange range, CropBox? crop)
     {
         // An Export That Ended Here Cuts Through The Player
-        return _path is { } path ? SaveCutAsync(path, range) : Task.FromResult(false);
+        return _path is { } path ? SaveCutAsync(path, range, crop) : Task.FromResult(false);
     }
 
-    private async Task<bool> SaveCutAsync(string path, TrimRange range)
+    private async Task<bool> SaveCutAsync(string path, TrimRange range, CropBox? crop)
     {
-        // Cut To The Kept Part, The Original Kept If Asked
+        // Cut To The Kept Part And Crop, The Original Kept If Asked
         if (path != _path)
         {
             return false;
@@ -82,6 +86,14 @@ public partial class ClipEditor
         var keepOriginal = !Controller.Settings.DeleteOriginals;
         var recycled = false;
         _cutting = true;
+
+        // A Crop Encodes Anew, Its Progress Shown Meanwhile
+        _saving = crop is null ? null : new(ExportRunner.CropPhase, 0);
+        var progress = new Progress<double>(fraction =>
+        {
+            _saving = _saving is null ? null : new(ExportRunner.CropPhase, fraction);
+            StateHasChanged();
+        });
         StateHasChanged();
         var cut = await ReplaceFileAsync(async () =>
         {
@@ -89,19 +101,25 @@ public partial class ClipEditor
                 path,
                 range,
                 keepOriginal,
+                crop,
+                progress,
                 CancellationToken.None
             );
             return path;
         });
-        _cutting = false;
+        (_cutting, _saving) = (false, null);
         StateHasChanged();
         if (cut)
         {
             // Either Way The Whole Clip Can Come Back
+            var saved =
+                crop is null ? "the cut"
+                : range.CutsShort(_media?.Duration ?? 0) ? "the cut and crop"
+                : "the crop";
             Snackbar.Add(
                 recycled
-                    ? "Saved the cut, the whole clip is in the Recycle Bin"
-                    : "Saved the cut, Restore Original brings back the whole clip",
+                    ? $"Saved {saved}, the whole clip is in the Recycle Bin"
+                    : $"Saved {saved}, Restore Original brings back the whole clip",
                 Severity.Success
             );
         }
@@ -111,7 +129,14 @@ public partial class ClipEditor
 
     private async Task RestoreOriginalAsync()
     {
-        if (await SettledPathAsync() is not { } path)
+        // Asked First, Every Cut And Crop Saved Since Goes
+        if (
+            !await YesNoDialog.ConfirmAsync(
+                DialogService,
+                "Restore Original",
+                "The whole clip comes back as it was recorded"
+            ) || await SettledPathAsync() is not { } path
+        )
         {
             return;
         }
@@ -138,6 +163,20 @@ public partial class ClipEditor
         if (restored)
         {
             Snackbar.Add("Restored the whole clip", Severity.Success);
+        }
+    }
+
+    private async Task RemoveCloudAsync()
+    {
+        // Gone From The Cloud, The Clip Stays Here
+        if (
+            _clip?.CloudLink is { } link
+            && _path is { } path
+            && await CloudAccount.RemoveClipAsync(DialogService, Snackbar, Controller, path, link)
+            && _clip is { } clip
+        )
+        {
+            _clip = clip with { CloudLink = null };
         }
     }
 
@@ -181,6 +220,8 @@ public partial class ClipEditor
                         or UnauthorizedAccessException
                         or InvalidDataException
                         or TimeoutException
+                        or Win32Exception
+                        or ExportException
             )
         {
             s_logger.Warn($"Failed To Replace {_loadedName} {exception.GetType().Name}");

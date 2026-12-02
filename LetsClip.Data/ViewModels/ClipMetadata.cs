@@ -30,7 +30,6 @@ public sealed record ClipMetadata(
     DateTimeOffset? WholeClipRecycled = null,
     string? Fitted = null,
     string? Uploaded = null,
-    string? Cloud = null,
     string? CloudLink = null
 )
 {
