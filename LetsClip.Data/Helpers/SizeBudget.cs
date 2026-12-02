@@ -75,14 +75,27 @@ public static class SizeBudget
         return 8 * IndexBytesPerPacket * (frameRate + (hasAudio ? AudioPacketsPerSecond : 0));
     }
 
-    private static double SoundBytesPerSecond(PacketMap packets, bool video)
+    public static double TrackBytesPerSecond(PacketMap packets, int track)
+    {
+        // The Mix First, Each Part At Its Own Measured Rate
+        return track > 0 && packets.PartBytesPerSecond is { } parts && track <= parts.Length
+            ? parts[track - 1]
+            : packets.AudioBytesPerSecond;
+    }
+
+    private static double SoundBytesPerSecond(PacketMap packets, int track, bool video)
     {
         // The Sound's Packets And Their Index Entries
         var index = video ? IndexBytesPerPacket : SoundOnlyIndexBytesPerPacket;
-        return packets.AudioBytesPerSecond + (index * packets.AudioPacketsPerSecond);
+        return TrackBytesPerSecond(packets, track) + (index * packets.AudioPacketsPerSecond);
     }
 
-    public static long CopyBytes(PacketMap packets, TrimRange range, int tracks, bool video = true)
+    public static long CopyBytes(
+        PacketMap packets,
+        TrimRange range,
+        IReadOnlyList<int> tracks,
+        bool video = true
+    )
     {
         // A Copy Runs From The Keyframe Before Its Seek
         var times = packets.Times;
@@ -105,7 +118,8 @@ public static class SizeBudget
         // The Sound Is Copied From That Keyframe On Too
         var lead = times.Length > 0 ? Math.Max(0, seek - times[first]) : 0;
 
-        var sound = tracks * (range.Length + lead) * SoundBytesPerSecond(packets, video);
+        var sound =
+            (range.Length + lead) * tracks.Sum(track => SoundBytesPerSecond(packets, track, video));
         var pictures = video ? bytes + (IndexBytesPerPacket * count) : 0;
         return pictures + (long)Math.Round(sound, MidpointRounding.AwayFromZero) + HeaderBytes;
     }
@@ -269,15 +283,18 @@ public static class SizeBudget
             [.. Enumerable.Repeat(100L, 10)],
             [0, 5],
             50,
-            2
+            2,
+            [10]
         );
         var copies =
-            CopyBytes(packets, new TrimRange(0.6, 0.8), 0) == 300 + (3 * 12) + HeaderBytes
-            && CopyBytes(packets, new TrimRange(0.5, 0.8), 0) == 800 + (8 * 12) + HeaderBytes
-            && CopyBytes(packets, new TrimRange(0, 1), 1)
+            CopyBytes(packets, new TrimRange(0.6, 0.8), []) == 300 + (3 * 12) + HeaderBytes
+            && CopyBytes(packets, new TrimRange(0.5, 0.8), []) == 800 + (8 * 12) + HeaderBytes
+            && CopyBytes(packets, new TrimRange(0, 1), [0])
                 == 1000 + (10 * 12) + 50 + 24 + HeaderBytes
-            && CopyBytes(packets, new TrimRange(0.6, 0.8), 1) == 300 + (3 * 12) + 22 + HeaderBytes
-            && CopyBytes(packets, new TrimRange(0.6, 0.8), 1, video: false) == 17 + HeaderBytes
+            && CopyBytes(packets, new TrimRange(0, 1), [0, 1])
+                == 1000 + (10 * 12) + 50 + 24 + 10 + 24 + HeaderBytes
+            && CopyBytes(packets, new TrimRange(0.6, 0.8), [0]) == 300 + (3 * 12) + 22 + HeaderBytes
+            && CopyBytes(packets, new TrimRange(0.6, 0.8), [0], video: false) == 17 + HeaderBytes
             && PictureBytes(packets, new TrimRange(0.6, 0.8)) == 200
             && PictureBytes(packets, new TrimRange(0, 1)) == 1000
             && PictureBytes(packets, new TrimRange(0.92, 0.98)) == 100;

@@ -28,13 +28,8 @@ public sealed partial class ClipLibrary
             : ClipSaver.UniquePath(folder, stem);
         if (target != path)
         {
-            var original = OwnedOriginalOf(path);
             await ReplaceWhileBusyAsync(() => File.Move(path, target));
             MoveDetails(path, target);
-            if (original is not null)
-            {
-                MoveOriginal(original, target);
-            }
 
             s_logger.Info($"Renamed {Path.GetFileName(path)} To {Path.GetFileName(target)}");
         }
@@ -79,7 +74,7 @@ public sealed partial class ClipLibrary
         IProgress<(long Moved, long Total)> progress
     )
     {
-        // Clips With Their Originals And Details, Then Exports, Never Overwriting
+        // Clips With Their Details, Then Exports, Never Overwriting
         var exportsFrom = Path.Combine(from, ExportsFolder);
         var exportsTo = Path.Combine(to, ExportsFolder);
         var total = BytesToMove(from);
@@ -101,13 +96,8 @@ public sealed partial class ClipLibrary
                 try
                 {
                     var target = ClipSaver.UniquePath(to, Path.GetFileNameWithoutExtension(clip));
-                    var original = OwnedOriginalOf(clip);
                     await MoveFileAsync(clip, target, Moved);
                     MoveDetails(clip, target);
-                    if (original is not null)
-                    {
-                        await MoveFileAsync(original, OriginalPathOf(target), Moved);
-                    }
 
                     arrived.Add(target);
                 }
@@ -119,6 +109,12 @@ public sealed partial class ClipLibrary
                     s_logger.Warn($"Failed To Move A Clip {exception.GetType().Name}");
                 }
             }
+        }
+
+        // Clips Kept Only In The Cloud Bring Their Cards Along
+        foreach (var (clip, _) in CloudOnlyIn(from))
+        {
+            MoveDetails(clip, ClipSaver.UniquePath(to, Path.GetFileNameWithoutExtension(clip)));
         }
 
         Dictionary<string, string> renamed = [with(StringComparer.OrdinalIgnoreCase)];
@@ -158,7 +154,7 @@ public sealed partial class ClipLibrary
         }
 
         // Only Emptied Folders Go, Anything Else Stays
-        RemoveEmptyFolder(Path.Combine(from, OriginalsFolder));
+        RecycleSetAside(from, to);
         RemoveEmptyFolder(Path.Combine(from, DetailsFolder));
         RemoveEmptyFolder(exportsFrom);
         RemoveEmptyFolder(from);
@@ -170,12 +166,8 @@ public sealed partial class ClipLibrary
 
     public static long BytesToMove(string from)
     {
-        // Clips, Their Kept Originals And The Exports
-        return ClipsIn(from)
-                .Sum(clip =>
-                    new FileInfo(clip).Length
-                    + (OwnedOriginalOf(clip) is { } kept ? new FileInfo(kept).Length : 0)
-                )
+        // Clips And The Exports
+        return ClipsIn(from).Sum(clip => new FileInfo(clip).Length)
             + ClipsIn(Path.Combine(from, ExportsFolder), exports: true)
                 .Sum(export => new FileInfo(export).Length);
     }
@@ -232,11 +224,6 @@ public sealed partial class ClipLibrary
         // The Same Drive Renames At Once, Another Copies With Progress
         var length = new FileInfo(source).Length;
         var folder = Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        if (folder.Name == OriginalsFolder)
-        {
-            folder.Attributes |= FileAttributes.Hidden;
-        }
-
         if (
             string.Equals(
                 Path.GetPathRoot(Path.GetFullPath(source)),
@@ -311,8 +298,16 @@ public sealed partial class ClipLibrary
         {
             if (ReadStored(from) is { } stored)
             {
-                WriteMetadata(to, stored);
-                DeleteDetails(from);
+                // A Cloud Card's Details Move Without Its File
+                if (File.Exists(to))
+                {
+                    WriteMetadata(to, stored);
+                    DeleteDetails(from);
+                }
+                else if (WriteJson(MetadataPathOf(to), stored))
+                {
+                    DeleteDetails(from);
+                }
             }
         }
 
@@ -341,23 +336,5 @@ public sealed partial class ClipLibrary
                 // A Missing Picture Is Made Again
             }
         }
-    }
-
-    private static void MoveOriginal(string original, string clip)
-    {
-        // Beside Its Clip's New Name, A Stale One Set Aside
-        var target = OriginalPathOf(clip);
-        if (File.Exists(target))
-        {
-            File.Move(
-                target,
-                ClipSaver.UniquePath(
-                    Path.GetDirectoryName(target)!,
-                    Path.GetFileNameWithoutExtension(target)
-                )
-            );
-        }
-
-        File.Move(original, target);
     }
 }

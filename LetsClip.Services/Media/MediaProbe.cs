@@ -93,6 +93,7 @@ public static class MediaProbe
         List<(double Time, long Size, bool Key)> frames = [];
         long audioBytes = 0;
         var audioPackets = 0;
+        var partBytes = new long[probed.PartIndexes.Length];
         var limit = s_timeout + TimeSpan.FromSeconds(file.Length / ListingBytesPerSecond);
         try
         {
@@ -126,11 +127,18 @@ public static class MediaProbe
                         audioBytes += packet.Size;
                         audioPackets++;
                     }
+                    else if (
+                        Array.IndexOf(probed.PartIndexes, packet.Stream) is var part and >= 0
+                        && packet.Time >= 0
+                    )
+                    {
+                        partBytes[part] += packet.Size;
+                    }
                 }
             );
             if (result.Succeeded)
             {
-                return MapOf(frames, audioBytes, audioPackets, probed.Seconds);
+                return MapOf(frames, audioBytes, audioPackets, partBytes, probed.Seconds);
             }
 
             s_logger.Warn($"Failed To List The Packets Of {file.Name}, {result.LastError}");
@@ -262,6 +270,7 @@ public static class MediaProbe
             ),
             video?.Index,
             audio?.Index,
+            [.. tracks.Skip(1).Select(track => track.Index)],
             format.Duration
         );
     }
@@ -270,6 +279,7 @@ public static class MediaProbe
         List<(double Time, long Size, bool Key)> packets,
         long audioBytes,
         int audioPackets,
+        long[] partBytes,
         double duration
     )
     {
@@ -286,7 +296,8 @@ public static class MediaProbe
             [.. frames.Select(frame => frame.Size)],
             [.. Enumerable.Range(0, frames.Length).Where(index => frames[index].Key)],
             audioBytes / seconds,
-            audioPackets / seconds
+            audioPackets / seconds,
+            [.. partBytes.Select(bytes => bytes / seconds)]
         );
     }
 
@@ -315,7 +326,13 @@ public static class MediaProbe
     }
 
     // The Clip As Read, And What Its Packet Listing Needs
-    private sealed record Probed(MediaInfo Media, int? VideoIndex, int? AudioIndex, double Seconds);
+    private sealed record Probed(
+        MediaInfo Media,
+        int? VideoIndex,
+        int? AudioIndex,
+        int[] PartIndexes,
+        double Seconds
+    );
 
     private sealed record Probe(ProbeFormat? Format, ProbeStream[]? Streams);
 

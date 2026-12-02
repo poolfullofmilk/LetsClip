@@ -9,30 +9,74 @@ public sealed partial class ClipLibrary
 {
     private static Task<string?> ThumbnailAsync(string path, double duration)
     {
-        // The Keyframe Two Seconds Before The Press, One Frame Decoded
-        // Passed Through, So A Still Window's Last Frame Still Counts
         return RenderAsync(
             PicturePathOf(path, ThumbnailSuffix),
-            [
-                "-noaccurate_seek",
-                "-skip_frame",
-                "nokey",
-                "-ss",
-                FFmpeg.Seconds(Math.Max(duration / 2, duration - 2)),
-                "-i",
-                path,
-                "-frames:v",
-                "1",
-                "-fps_mode",
-                "passthrough",
-                "-vf",
-                "scale=480:-2",
-                "-q:v",
-                "4",
-            ],
+            [.. StillOf(path, duration), "-vf", "scale=480:-2", "-q:v", "4"],
             TimeSpan.FromSeconds(30),
             CancellationToken.None
         );
+    }
+
+    public static async Task<string?> PosterAsync(string path, double duration)
+    {
+        // The Card's Moment At Full Size, A Cloud Link's Preview
+        var poster = Path.Combine(
+            AppInfo.ThumbnailsDirectory,
+            $"poster-{Guid.NewGuid():N}.tmp.jpg"
+        );
+        try
+        {
+            Directory.CreateDirectory(AppInfo.ThumbnailsDirectory);
+            var result = await FFmpeg.RunAsync(
+                FFmpeg.FFmpegPath,
+                [
+                    "-hide_banner",
+                    "-nostdin",
+                    "-loglevel",
+                    "error",
+                    "-y",
+                    .. StillOf(path, duration),
+                    "-q:v",
+                    "3",
+                    poster,
+                ],
+                TimeSpan.FromSeconds(30),
+                CancellationToken.None
+            );
+            return result.Succeeded && File.Exists(poster) ? poster : null;
+        }
+        catch (Exception exception)
+            when (exception
+                    is IOException
+                        or UnauthorizedAccessException
+                        or TimeoutException
+                        or Win32Exception
+            )
+        {
+            // A Link Without A Still Still Plays
+            s_logger.Warn($"Failed To Make A Poster {exception.GetType().Name}");
+            return null;
+        }
+    }
+
+    private static string[] StillOf(string path, double duration)
+    {
+        // The Keyframe Two Seconds Before The Press, One Frame Decoded
+        // Passed Through, So A Still Window's Last Frame Still Counts
+        return
+        [
+            "-noaccurate_seek",
+            "-skip_frame",
+            "nokey",
+            "-ss",
+            FFmpeg.Seconds(Math.Max(duration / 2, duration - 2)),
+            "-i",
+            path,
+            "-frames:v",
+            "1",
+            "-fps_mode",
+            "passthrough",
+        ];
     }
 
     public static Task<string?> EnsureStripAsync(
@@ -331,10 +375,16 @@ public sealed partial class ClipLibrary
     private static string PicturePathOf(FileInfo file, string suffix)
     {
         // Named By The File's Generation, Replaced Files Get New Ones
-        var generation = file.Exists ? $"-{file.Length:x}-{file.LastWriteTimeUtc.Ticks:x}" : "";
+        return file.Exists
+            ? PicturePathOf(file.FullName, file.Length, file.LastWriteTimeUtc, suffix)
+            : Path.Combine(AppInfo.ThumbnailsDirectory, FilePaths.KeyOf(file.FullName) + suffix);
+    }
+
+    private static string PicturePathOf(string path, long size, DateTime written, string suffix)
+    {
         return Path.Combine(
             AppInfo.ThumbnailsDirectory,
-            $"{FilePaths.KeyOf(file.FullName)}{generation}{suffix}"
+            $"{FilePaths.KeyOf(path)}-{size:x}-{written.Ticks:x}{suffix}"
         );
     }
 

@@ -96,8 +96,8 @@
 /* The Crop, The Part An Export Keeps, Over The Picture */
 .crop-box {
     position: absolute;
-    overflow: hidden;
-    border-radius: var(--radius-inner);
+    /* A Pixel Wider, The Frame Hides The Picture's Rim */
+    clip-path: inset(calc(-1 * var(--device-pixel)) round calc(var(--radius-inner) + var(--device-pixel)));
     pointer-events: none;
     transition: opacity var(--fade), visibility var(--fade);
 }
@@ -113,11 +113,12 @@
     position: absolute;
     top: calc(100% * var(--crop-top));
     left: calc(100% * var(--crop-left));
-    width: calc(100% * var(--crop-width));
-    height: calc(100% * var(--crop-height));
+    width: calc(100% * var(--crop-width) + 2 * var(--device-pixel));
+    height: calc(100% * var(--crop-height) + 2 * var(--device-pixel));
+    margin: calc(-1 * var(--device-pixel));
     overflow: hidden;
-    border-radius: var(--radius-inner);
-    box-shadow: var(--picture-shadow), 0 0 0 200vmax var(--shade);
+    border-radius: calc(var(--radius-inner) + var(--device-pixel));
+    box-shadow: var(--edge-shadow), 0 0 0 200vmax var(--shade);
     cursor: grab;
     pointer-events: auto;
     touch-action: none;
@@ -132,21 +133,21 @@
     .crop-frame::before {
         content: "";
         position: absolute;
-        inset: var(--bar-width);
+        inset: calc(var(--bar-width) + var(--device-pixel));
         border-radius: var(--radius-thumb);
-        box-shadow: 0 0 0 100px var(--grabber), inset var(--picture-shadow);
+        box-shadow: 0 0 0 100px var(--grabber), var(--edge-shadow-inset);
         pointer-events: none;
     }
 
 /* An L In Each Corner, Dragged To Size The Box */
 .crop-grip {
     --arm: round(14px, var(--device-pixel));
-    --inset: calc(var(--bar-width) + var(--grip-gap));
+    --inset: calc(var(--bar-width) + var(--device-pixel) + var(--grip-gap));
     position: absolute;
     box-sizing: content-box;
     width: var(--arm);
     height: var(--arm);
-    filter: drop-shadow(var(--grip-shadow));
+    filter: var(--edge-filter);
 }
 
     /* Pills Like The Trim Grip, Two Meet In Each Corner */
@@ -381,7 +382,7 @@
     margin-left: calc(-1 * var(--handle-width));
     padding: var(--bar-width) var(--handle-width);
     border-radius: var(--radius-inner);
-    box-shadow: var(--picture-shadow);
+    box-shadow: var(--edge-shadow);
     overflow: hidden;
     pointer-events: none;
 }
@@ -392,7 +393,7 @@
         position: absolute;
         inset: var(--bar-width) var(--handle-width);
         border-radius: var(--radius-thumb);
-        box-shadow: 0 0 0 100px var(--grabber), inset var(--picture-shadow);
+        box-shadow: 0 0 0 100px var(--grabber), var(--edge-shadow-inset);
     }
 
 /* Each Handle's Inner Edge On The Frame Is The Time */
@@ -425,7 +426,7 @@
         margin: auto;
         border-radius: var(--radius-pill);
         background-color: var(--grip);
-        box-shadow: var(--grip-shadow);
+        box-shadow: var(--edge-shadow);
     }
 
 /* The Playhead Draws Over The Handles */

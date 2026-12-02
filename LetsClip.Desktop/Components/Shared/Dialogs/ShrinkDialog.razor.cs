@@ -42,12 +42,6 @@ public partial class ShrinkDialog : IDisposable
         );
     }
 
-    // Where The Originals Go Follows Delete Originals When Cutting
-    private string NoteText =>
-        Controller.Settings.DeleteOriginals
-            ? "Picked clips become HEVC at about two fifths of their size with no visible change, the originals go to the Recycle Bin"
-            : "Picked clips become HEVC at about two fifths of their size with no visible change, the originals stay in Kept Originals";
-
     private string AllIcon =>
         _picked.Count == 0 ? Icons.Material.Rounded.CheckBoxOutlineBlank
         : _picked.Count == _rows?.Count ? Icons.Material.Rounded.CheckBox
@@ -132,7 +126,6 @@ public partial class ShrinkDialog : IDisposable
     {
         // One Clip At A Time, Until Done Or Cancelled
         var picked = _rows?.Where(clip => _picked.Contains(clip.Path)).ToList() ?? [];
-        var keepOriginal = !Controller.Settings.DeleteOriginals;
         _cancel = new CancellationTokenSource();
         var token = _cancel.Token;
         await MudDialog.SetOptionsAsync(MudDialog.Options with { CloseOnEscapeKey = false });
@@ -155,7 +148,7 @@ public partial class ShrinkDialog : IDisposable
                     StateHasChanged();
                 });
                 saved += await Task.Run(
-                    () => ClipLibrary.ShrinkAsync(clip.Path, keepOriginal, progress, token),
+                    () => ClipLibrary.ShrinkAsync(clip.Path, progress, token),
                     token
                 );
                 shrunk++;
@@ -183,7 +176,7 @@ public partial class ShrinkDialog : IDisposable
         _running = null;
         MudDialog.Close();
         Snackbar.Add(
-            $"Shrank {shrunk} {(shrunk == 1 ? "clip" : "clips")} by {Formatter.FormatSize(saved)}{(failed > 0 ? $", {failed} could not be shrunk" : "")}{(keepOriginal ? "" : ", the originals are in the Recycle Bin")}",
+            $"Shrank {shrunk} {(shrunk == 1 ? "clip" : "clips")} by {Formatter.FormatSize(saved)}{(failed > 0 ? $", {failed} could not be shrunk" : "")}",
             failed > 0 ? Severity.Warning : Severity.Success
         );
     }

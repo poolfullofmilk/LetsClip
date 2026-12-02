@@ -6,8 +6,8 @@
           data-keyclick
           aria-label="@($"Open {Clip.Title}")"
           aria-description="@Description"
-          draggable="true"
-          data-file="@Clip.Path"
+          draggable="@(Clip.IsCloudOnly ? "false" : "true")"
+          data-file="@(Clip.IsCloudOnly ? null : Clip.Path)"
           Style="@CardStyle"
           @onclick="Open">
     <MudElement HtmlTag="div"
@@ -31,7 +31,7 @@
         }
         <MudElement HtmlTag="div"
                     Class="clip-preview"
-                    data-clip="@DesktopShell.ClipUrl(Clip)" />
+                    data-clip="@(Clip is { IsCloudOnly: true, CloudLink: { } link } ? CloudUpload.VideoOf(link) : DesktopShell.ClipUrl(Clip))" />
         @* Top Chips *@
         <MudElement HtmlTag="div"
                     Class="clip-top-chips">
@@ -51,15 +51,29 @@
         @* Picture Chips *@
         <MudElement HtmlTag="div"
                     Class="clip-chips">
-            @foreach (var text in (string[])[Time, Formatter.FormatDuration(Clip.Duration)])
+            @if (Clip.CloudLink is not null)
             {
+                @* Cloud Chip *@
                 <MudChip T="string"
+                         Icon="@Icons.Material.Rounded.Cloud"
                          Size="Size.Small"
                          Variant="Variant.Filled"
                          Color="Color.Dark">
-                    @text
+                    Cloud
                 </MudChip>
             }
+            <MudElement HtmlTag="div"
+                        Class="clip-chip-row">
+                @foreach (var text in (string[])[Formatter.FormatDuration(Clip.Duration), Time])
+                {
+                    <MudChip T="string"
+                             Size="Size.Small"
+                             Variant="Variant.Filled"
+                             Color="Color.Dark">
+                        @text
+                    </MudChip>
+                }
+            </MudElement>
         </MudElement>
     </MudElement>
     <MudStack Row
@@ -85,50 +99,68 @@
                              Dense
                              AnchorOrigin="Origin.BottomRight"
                              TransformOrigin="Origin.TopRight">
-                        @* Copy File *@
-                        <MudMenuItem Icon="@Icons.Material.Rounded.ContentCopy"
-                                     Label="Copy File"
-                                     OnClick="() => DesktopShell.CopyFile(Clip.Path, Snackbar)" />
-                        @if (Clip.Export is { } export)
+                        @if (Clip.IsCloudOnly)
                         {
-                            @* Copy Export *@
-                            <MudMenuItem Icon="@Icons.Material.Rounded.IosShare"
-                                         Label="Copy Export"
-                                         OnClick="() => DesktopShell.CopyFile(export, Snackbar)" />
-                        }
-                        @if (CanUpload)
-                        {
-                            @* Upload To Discord *@
-                            <MudMenuItem Icon="@Icons.Material.Rounded.Send"
-                                         Label="Upload to Discord"
-                                         Disabled="Exporting"
-                                         OnClick="() => Upload.InvokeAsync()" />
-                        }
-                        @if (CanCloud)
-                        {
-                            @* Upload To Cloud *@
-                            <MudMenuItem Icon="@(Clip.CloudLink is null ? Icons.Material.Rounded.CloudUpload : Icons.Material.Rounded.Link)"
-                                         Label="@(Clip.CloudLink is null ? "Upload to Cloud" : "Copy Cloud Link")"
-                                         Disabled="@(Exporting && Clip.CloudLink is null)"
+                            @* Copy Cloud Link *@
+                            <MudMenuItem Icon="@Icons.Material.Rounded.Link"
+                                         Label="Copy Cloud Link"
                                          OnClick="() => Cloud.InvokeAsync()" />
+                            @* Download To PC *@
+                            <MudMenuItem Icon="@Icons.Material.Rounded.Download"
+                                         Label="Download to PC"
+                                         OnClick="() => Download.InvokeAsync()" />
+                        }
+                        else
+                        {
+                            @* Copy File *@
+                            <MudMenuItem Icon="@Icons.Material.Rounded.ContentCopy"
+                                         Label="Copy File"
+                                         OnClick="() => DesktopShell.CopyFile(Clip.Path, Snackbar)" />
+                            @if (Clip.Export is { } export)
+                            {
+                                @* Copy Export *@
+                                <MudMenuItem Icon="@Icons.Material.Rounded.IosShare"
+                                             Label="Copy Export"
+                                             OnClick="() => DesktopShell.CopyFile(export, Snackbar)" />
+                            }
+                            @if (HasChannel)
+                            {
+                                @* Upload To Discord *@
+                                <MudMenuItem Icon="@Icons.Material.Rounded.Send"
+                                             Label="Upload to Discord"
+                                             Disabled="Exporting"
+                                             OnClick="() => Discord.InvokeAsync()" />
+                            }
                             @if (Clip.CloudLink is not null)
                             {
+                                @* Copy Cloud Link *@
+                                <MudMenuItem Icon="@Icons.Material.Rounded.Link"
+                                             Label="Copy Cloud Link"
+                                             OnClick="() => Cloud.InvokeAsync()" />
                                 @* Remove From Cloud *@
                                 <MudMenuItem Icon="@Icons.Material.Rounded.CloudOff"
                                              Label="Remove From Cloud"
                                              OnClick="() => RemoveCloud.InvokeAsync()" />
                             }
+                            else if (CanCloud)
+                            {
+                                @* Upload To Cloud *@
+                                <MudMenuItem Icon="@Icons.Material.Rounded.CloudUpload"
+                                             Label="@CloudText"
+                                             Disabled="@(Exporting || !CloudUpload.Fits(Clip.Duration))"
+                                             OnClick="() => Cloud.InvokeAsync()" />
+                            }
+                            <MudDivider />
+                            @* Rename Clip *@
+                            <MudMenuItem Icon="@Icons.Material.Rounded.DriveFileRenameOutline"
+                                         Label="Rename"
+                                         Disabled="Exporting"
+                                         OnClick="Rename" />
+                            @* Show In Folder *@
+                            <MudMenuItem Icon="@Icons.Material.Rounded.FolderOpen"
+                                         Label="Show in Folder"
+                                         OnClick="() => Explorer.ShowFile(Clip.Path)" />
                         }
-                        <MudDivider />
-                        @* Rename Clip *@
-                        <MudMenuItem Icon="@Icons.Material.Rounded.DriveFileRenameOutline"
-                                     Label="Rename"
-                                     Disabled="Exporting"
-                                     OnClick="Rename" />
-                        @* Show In Folder *@
-                        <MudMenuItem Icon="@Icons.Material.Rounded.FolderOpen"
-                                     Label="Show in Folder"
-                                     OnClick="() => Explorer.ShowFile(Clip.Path)" />
                         @* Details Menu *@
                         <MudMenu StartIcon="@AppTheme.InfoIcon"
                                  Label="Details"
@@ -147,11 +179,11 @@
                         </MudMenu>
                         <MudDivider />
                         @* Delete Clip *@
-                        <MudMenuItem Icon="@Icons.Material.Rounded.Delete"
+                        <MudMenuItem Icon="@(Clip.IsCloudOnly ? Icons.Material.Rounded.CloudOff : Icons.Material.Rounded.Delete)"
                                      IconColor="Color.Error"
-                                     Label="Delete Clip"
+                                     Label="@(Clip.IsCloudOnly ? "Remove From Cloud" : "Delete Clip")"
                                      Disabled="Exporting"
-                                     OnClick="Delete" />
+                                     OnClick="@(Clip.IsCloudOnly ? RemoveCloud : Delete)" />
                     </MudMenu>
                 }
                 else

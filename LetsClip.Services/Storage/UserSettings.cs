@@ -43,7 +43,6 @@ public sealed record UserSettings(
     bool ExportVideo = true,
     bool ExportVoice = true,
     double ExportVoiceVolume = 1,
-    bool DeleteOriginals = true,
     int DefaultsVersion = 0,
     ClipSort ClipSort = ClipSort.Newest,
     string? AttemptedUpdate = null,
@@ -154,7 +153,6 @@ public sealed record UserSettings(
                     Microphone = defaults.Microphone,
                     MicrophoneVolume = defaults.MicrophoneVolume,
                     NoiseCancellation = defaults.NoiseCancellation,
-                    DeleteOriginals = defaults.DeleteOriginals,
                 };
             }
 

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
@@ -69,17 +70,28 @@ public partial class CloudAccount
         IDialogService dialogs,
         ISnackbar snackbar,
         CaptureController controller,
-        string path,
-        string link
+        ClipInfo clip
     )
     {
-        // Asked First, Shared Links Stop Working, The Clip Stays Here
+        if (clip.CloudLink is not { } link)
+        {
+            return false;
+        }
+
+        if (controller.Settings.CloudToken is not { } token)
+        {
+            snackbar.Add("Sign in to the cloud in Settings first", Severity.Warning);
+            return false;
+        }
+
+        // Asked First, Shared Links Stop Working, A Clip Here Stays
         if (
-            controller.Settings.CloudToken is not { } token
-            || !await YesNoDialog.ConfirmAsync(
+            !await YesNoDialog.ConfirmAsync(
                 dialogs,
                 "Remove From Cloud",
-                "Links already shared stop working, the clip stays on this PC"
+                clip.IsCloudOnly
+                    ? "The clip is only in the cloud, so it is gone for good and shared links stop working"
+                    : "Links already shared stop working, the clip stays on this PC"
             )
         )
         {
@@ -92,7 +104,14 @@ public partial class CloudAccount
             return false;
         }
 
-        ClipLibrary.UpdateMetadata(path, metadata => metadata with { CloudLink = null });
+        if (clip.IsCloudOnly)
+        {
+            ClipLibrary.Forget(clip.Path);
+            snackbar.Add("Removed from the cloud", Severity.Success);
+            return true;
+        }
+
+        ClipLibrary.UpdateMetadata(clip.Path, metadata => metadata with { CloudLink = null });
         snackbar.Add("Removed from the cloud, the clip stays here", Severity.Success);
         return true;
     }

@@ -249,11 +249,7 @@ public sealed class DesktopShell
         return $"https://{ThumbnailsHost}/{name}";
     }
 
-    public static void CopyFile(
-        string path,
-        ISnackbar snackbar,
-        string copied = "Copied, paste it anywhere with Ctrl+V"
-    )
+    public static void CopyFile(string path, ISnackbar snackbar)
     {
         if (!File.Exists(path))
         {
@@ -265,20 +261,32 @@ public sealed class DesktopShell
         var data = new Forms.DataObject();
         data.SetFileDropList([path]);
         data.SetData("Preferred DropEffect", new MemoryStream(BitConverter.GetBytes(1)));
-        Copy(data, copied, snackbar);
+        Copy(data, "Copied, paste it anywhere with Ctrl+V", snackbar);
     }
 
     public static void Copy(object data, string copied, ISnackbar snackbar)
+    {
+        if (TryCopy(data))
+        {
+            snackbar.Add(copied, Severity.Success);
+        }
+        else
+        {
+            snackbar.Add("The clipboard is busy, try again", Severity.Warning);
+        }
+    }
+
+    public static bool TryCopy(object data)
     {
         try
         {
             // Five Tries 50 ms Apart, Another App May Hold It
             Forms.Clipboard.SetDataObject(data, true, 5, 50);
-            snackbar.Add(copied, Severity.Success);
+            return true;
         }
         catch (ExternalException)
         {
-            snackbar.Add("The clipboard is busy, try again", Severity.Warning);
+            return false;
         }
     }
 

@@ -144,10 +144,12 @@ mark {
     background-color: var(--inset-fill);
 }
 
+    /* A Picture Made Later Fades In Like Everything Else */
     .clip-thumb img {
         width: 100%;
         height: 100%;
         display: block;
+        animation: fade-in var(--fade);
     }
 
         /* Hidden Under Its Preview, Or Its Corners Rim The Video */
@@ -156,14 +158,21 @@ mark {
             transition: visibility 0s var(--fade-time);
         }
 
-    /* The Source Top Right, Time And Length Together Bottom Right */
+    /* Length And Time Bottom Right, Cloud Chip Above */
     .clip-thumb .clip-chips {
         position: absolute;
         right: 8px;
         bottom: 8px;
         display: flex;
+        flex-direction: column;
+        align-items: flex-end;
         gap: 8px;
     }
+
+        .clip-thumb .clip-chip-row {
+            display: flex;
+            gap: 8px;
+        }
 
     /* New Left, The Source Right, Along The Top */
     .clip-thumb .clip-top-chips {

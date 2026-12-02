@@ -62,7 +62,8 @@ public sealed record CropBox(double Left, double Top, double Width, double Heigh
 
     private static int EvenDown(double value, int smallest = 2)
     {
-        return Math.Max(smallest, (int)Math.Round(value, 6) / 2 * 2);
+        // A Twentieth Of A Pixel Short Still Counts Whole
+        return Math.Max(smallest, (int)Math.Round(value, 1) / 2 * 2);
     }
 
     private static bool SelfTestPasses()
@@ -78,6 +79,7 @@ public sealed record CropBox(double Left, double Top, double Width, double Heigh
             && OfShape(1, 0.5, 1, 1, 1080, 1920).PixelsOf(1080, 1920) == (1080, 1080, 0, 840)
             && OfShape(9 / 16.0, 1, 1, 0.5, 1920, 1080).PixelsOf(1920, 1080)
                 == (302, 540, 1618, 540)
+            && new CropBox(0.25, 0.25, 0.75, 0.74999).PixelsOf(1920, 1080) == (1440, 810, 480, 270)
             && new CropBox(0.3, 0.2, 0.5, 0.5).PixelsOf(1920, 1080).Width
                 == new CropBox(0.31, 0.21, 0.5, 0.5).PixelsOf(1920, 1080).Width;
     }

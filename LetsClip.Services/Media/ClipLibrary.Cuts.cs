@@ -8,35 +8,19 @@ namespace LetsClip.Services.Media;
 
 public sealed partial class ClipLibrary
 {
-    private static string? OwnedOriginalOf(string path)
-    {
-        // A Replaced Clip's Old Backup Is Left Where It Is
-        var original = OriginalPathOf(path);
-        return File.Exists(original) && MetadataOf(path) is { ForeignOriginal: false }
-            ? original
-            : null;
-    }
-
-    public static string OriginalPathOf(string path)
-    {
-        return Path.Combine(
-            Path.GetDirectoryName(path) ?? "",
-            OriginalsFolder,
-            Path.GetFileName(path)
-        );
-    }
-
-    public static async Task<bool> CutAsync(
+    public static async Task CutAsync(
         string path,
         TrimRange range,
-        bool keepOriginal,
         CropBox? crop,
         IProgress<double>? progress,
         CancellationToken token
     )
     {
-        var metadata = MetadataOf(path)
-            ?? throw new InvalidDataException("The clip could not be read");
+        if (MetadataOf(path) is null)
+        {
+            throw new InvalidDataException("The clip could not be read");
+        }
+
         var temporary = PartialPathIn(Path.GetDirectoryName(path) ?? "");
         try
         {
@@ -49,34 +33,19 @@ public sealed partial class ClipLibrary
                 throw new IOException("Failed To Cut The Clip");
             }
 
-            // The First Cut Sets The Clip Aside, Later Ones Replace
-            var original = OwnedOriginalOf(path);
-            var inBin =
-                original is null && !keepOriginal && (metadata.Cut || metadata.Shrunk)
-                    ? RecycledOriginalOf(path)
-                    : null;
-            var earlierStart = original is null ? 0 : metadata.CutStart ?? 0;
-            var recycled = await ReplaceLikeCutAsync(
-                path,
-                temporary,
-                keepOriginal,
-                inBin is not null
-            );
-
-            // Restore Needs The Cut In The Original's Own Time
+            var left = await ReplaceClipAsync(path, temporary);
             await ReplacedAsync(
                 path,
                 stored =>
-                    (crop is null ? stored : stored.WithBox(null)) with
+                    (
+                        crop is null
+                            ? Remembering(stored, left)
+                            : Remembering(stored, left).WithBox(null)
+                    ) with
                     {
                         TrimStart = null,
                         TrimEnd = null,
-                        CutStart = recycled ? null : earlierStart + range.Start,
-                        CutEnd = recycled ? null : earlierStart + range.End,
-                        ForeignOriginal = false,
                         Cut = true,
-                        WholeClipRecycled = inBin?.DeletedAt
-                            ?? (recycled ? DateTimeOffset.Now : null),
                         Width = media.Width,
                         Height = media.Height,
                     },
@@ -85,7 +54,6 @@ public sealed partial class ClipLibrary
             s_logger.Info(
                 $"Cut {Path.GetFileName(path)} To {Formatter.FormatDuration(range.Start)} Through {Formatter.FormatDuration(range.End)}, {Formatter.FormatDuration(media.Duration)} Kept {(crop is null ? "Losslessly" : $"Cropped To {media.Width} × {media.Height}")}"
             );
-            return recycled;
         }
         finally
         {
@@ -184,115 +152,160 @@ public sealed partial class ClipLibrary
         }
     }
 
-    private static void KeepFullClip(string path, string temporary)
+    public static string? WholeClipOf(string path)
     {
-        // A Stale Backup Is Set Aside, Never Overwritten
-        var original = OriginalPathOf(path);
-        var folder = Directory.CreateDirectory(Path.GetDirectoryName(original)!);
-        folder.Attributes |= FileAttributes.Hidden;
-        if (File.Exists(original))
+        // The Bin's Recorded Clip, Found By Place And Time
+        if (MetadataOf(path) is not { } metadata || !(metadata.Cut || metadata.Shrunk))
         {
-            var stem = Path.GetFileNameWithoutExtension(original);
-            File.Move(original, ClipSaver.UniquePath(folder.FullName, stem));
+            return null;
         }
 
-        // One Step, The Source Always Keeps A Name
+        var whole = metadata.WholeClip
+            ?? Path.Combine(
+                Path.GetDirectoryName(path) ?? "",
+                OriginalsFolder,
+                Path.GetFileName(path)
+            );
+        // Every Save Sends A File Here, So Stamps Match Closely
+        var (left, gap) = metadata.WholeClipRecycled is { } stamped
+            ? (stamped, s_stampGap)
+            : (new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero), s_companionGap);
+        return Nearest(RecycledFrom(Path.GetDirectoryName(whole)!), whole, left, gap)?.Info;
+    }
+
+    public static async Task RestoreAsync(string path, string wholeClip)
+    {
+        // The Recorded Clip Swaps Back, The Cut To The Bin
+        if (MetadataOf(path) is not { CloudLink: null } metadata)
+        {
+            throw new InvalidDataException("Only a clip outside the cloud restores");
+        }
+
+        var temporary = PartialPathIn(Path.GetDirectoryName(path) ?? "");
         try
         {
-            File.Replace(temporary, path, original);
-        }
-        catch (IOException) when (!File.Exists(path) && File.Exists(original))
-        {
-            File.Move(original, path);
-            throw;
-        }
-    }
-
-    public static async Task RestoreAsync(string path)
-    {
-        // The Full Clip Comes Back, Its Handles On The Cut
-        if (OwnedOriginalOf(path) is not { } original || MetadataOf(path) is not { } metadata)
-        {
-            throw new InvalidDataException("This clip has no original of its own");
-        }
-
-        await ReplaceWhileBusyAsync(() => File.Move(original, path, overwrite: true));
-        RemoveEmptyFolder(Path.GetDirectoryName(original)!);
-
-        // Past Here The Clip Is Back, Only Its Details Follow
-        MediaInfo? media = null;
-        try
-        {
-            media = await MediaProbe.ProbeAsync(path, CancellationToken.None);
-        }
-        catch (Exception exception) when (exception is TimeoutException or Win32Exception)
-        {
-            s_logger.Warn($"Failed To Probe A Restored Clip {exception.GetType().Name}");
-        }
-
-        await ReplacedAsync(
-            path,
-            stored =>
-                stored with
-                {
-                    TrimStart = stored.CutStart,
-                    TrimEnd = stored.CutEnd,
-                    CutStart = null,
-                    CutEnd = null,
-                    Cut = false,
-                    WholeClipRecycled = null,
-                    Shrunk = false,
-                    Width = media?.Width ?? stored.Width,
-                    Height = media?.Height ?? stored.Height,
-                },
-            media?.Duration ?? metadata.Duration
-        );
-        s_logger.Info($"Restored The Original Of {Path.GetFileName(path)}");
-    }
-
-    public static long OriginalsSizeOf(string folder)
-    {
-        // Every Kept Original, Stale Ones Set Aside Too
-        return OriginalsIn(folder).Sum(file => file.Length);
-    }
-
-    public static long DeleteOriginals(string folder)
-    {
-        // Cut Clips Stay, Only Their Way Back Goes
-        var freed = 0L;
-        foreach (var original in OriginalsIn(folder))
-        {
+            Unrecycle(wholeClip, temporary);
+            _ = SHUpdateRecycleBinIcon();
+            MediaInfo? media = null;
             try
             {
-                var length = original.Length;
-                original.Delete();
-                freed += length;
+                media = await MediaProbe.ProbeAsync(temporary, CancellationToken.None);
             }
-            catch (Exception exception)
-                when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (exception is TimeoutException or Win32Exception)
             {
-                // One In Use Stays, The Next Delete Takes It
-                s_logger.Warn($"Failed To Delete An Original {exception.GetType().Name}");
+                s_logger.Warn($"Failed To Probe A Restored Clip {exception.GetType().Name}");
+            }
+
+            _ = await ReplaceClipAsync(path, temporary);
+            await ReplacedAsync(
+                path,
+                stored =>
+                    stored with
+                    {
+                        TrimStart = null,
+                        TrimEnd = null,
+                        Cut = false,
+                        Shrunk = false,
+                        WholeClip = null,
+                        WholeClipRecycled = null,
+                        Width = media?.Width ?? stored.Width,
+                        Height = media?.Height ?? stored.Height,
+                    },
+                media?.Duration ?? metadata.Duration
+            );
+            s_logger.Info($"Restored The Whole Clip Of {Path.GetFileName(path)}");
+        }
+        finally
+        {
+            // A Failed Swap Sends It Back, Still Found There
+            if (File.Exists(temporary) && Recycle(temporary))
+            {
+                UpdateMetadata(path, stored =>
+                    stored with
+                    {
+                        WholeClip = temporary,
+                        WholeClipRecycled = DateTimeOffset.Now,
+                    }
+                );
+            }
+        }
+    }
+
+    private static ClipMetadata Remembering(
+        ClipMetadata stored,
+        (string Path, DateTimeOffset At)? left
+    )
+    {
+        // Only The Recorded Clip, Not A Later Save's File
+        return left is { } whole && stored is { Cut: false, Shrunk: false }
+            ? stored with
+            {
+                WholeClip = whole.Path,
+                WholeClipRecycled = whole.At,
+            }
+            : stored;
+    }
+
+    private static async Task<(string Path, DateTimeOffset At)?> ReplaceClipAsync(
+        string path,
+        string temporary
+    )
+    {
+        // Set Aside In One Step, Then To The Bin
+        var aside = Path.Combine(
+            Path.GetDirectoryName(path) ?? "",
+            OriginalsFolder,
+            Path.GetFileName(path)
+        );
+        var folder = Directory.CreateDirectory(Path.GetDirectoryName(aside)!);
+        folder.Attributes |= FileAttributes.Hidden;
+        if (File.Exists(aside))
+        {
+            File.Move(
+                aside,
+                ClipSaver.UniquePath(folder.FullName, Path.GetFileNameWithoutExtension(aside))
+            );
+        }
+
+        await ReplaceWhileBusyAsync(() =>
+        {
+            // One Step, The Source Always Keeps A Name
+            try
+            {
+                File.Replace(temporary, path, aside);
+            }
+            catch (IOException) when (!File.Exists(path) && File.Exists(aside))
+            {
+                File.Move(aside, path);
+                throw;
+            }
+        });
+        (string, DateTimeOffset)? left = Recycle(aside) ? (aside, DateTimeOffset.Now) : null;
+        RecycleSetAside(Path.GetDirectoryName(path) ?? "");
+        return left;
+    }
+
+    private static void RecycleSetAside(string folder, string? clipsFolder = null)
+    {
+        // Leftovers, And Older Versions' Kept Originals, Restorable From The Bin
+        foreach (var file in FilesIn(Path.Combine(folder, OriginalsFolder), "*"))
+        {
+            var clip = Path.Combine(clipsFolder ?? folder, Path.GetFileName(file));
+            if (Recycle(file) && File.Exists(clip))
+            {
+                UpdateMetadata(clip, stored =>
+                    stored.WholeClipRecycled is null && (stored.Cut || stored.Shrunk)
+                        ? stored with
+                        {
+                            WholeClip = file,
+                            WholeClipRecycled = DateTimeOffset.Now,
+                        }
+                        : stored
+                );
             }
         }
 
         RemoveEmptyFolder(Path.Combine(folder, OriginalsFolder));
-        s_logger.Info($"Deleted The Kept Originals, {Formatter.FormatSize(freed)} Freed");
-        return freed;
-    }
-
-    private static List<FileInfo> OriginalsIn(string folder)
-    {
-        var originals = new DirectoryInfo(Path.Combine(folder, OriginalsFolder));
-        try
-        {
-            return originals.Exists ? [.. originals.EnumerateFiles("*.mp4")] : [];
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // An Unreadable Folder Counts As None
-            return [];
-        }
     }
 
     private static void RemoveEmptyFolder(string folder)
@@ -350,7 +363,7 @@ public sealed partial class ClipLibrary
     {
         try
         {
-            // Clips, Exports And Originals, A Root's System Folders Skipped
+            // Clips And Exports, A Root's System Folders Skipped
             var options = new EnumerationOptions
             {
                 RecurseSubdirectories = true,

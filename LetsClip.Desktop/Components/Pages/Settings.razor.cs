@@ -55,8 +55,7 @@ public partial class Settings : IDisposable
     private Hotkey? _pendingKey;
     private string? _keysHint;
     private (long Used, long Free)? _space;
-    private long? _originalsBytes;
-    private bool _listingOriginals;
+    private bool _measured;
     private bool? _canShrink;
 
     private string? SpaceText =>
@@ -154,9 +153,8 @@ public partial class Settings : IDisposable
     {
         // Walks The Folder, Off The UI Thread
         var folder = Controller.Settings.ClipsDirectory;
-        (_space, _originalsBytes) = await Task.Run(() =>
-            (ClipLibrary.SpaceOf(folder), ClipLibrary.OriginalsSizeOf(folder))
-        );
+        _space = await Task.Run(() => ClipLibrary.SpaceOf(folder));
+        _measured = true;
 
         // Shrink Clips Is Greyed While No Clip Would Be Listed
         if (Controller.HasHardwareEncoder)
@@ -166,52 +164,9 @@ public partial class Settings : IDisposable
         }
     }
 
-    private void SetDeleteOriginals(bool enabled)
-    {
-        Controller.UpdateSettings(settings => settings with { DeleteOriginals = enabled });
-    }
-
     private void SetNotifications(bool enabled)
     {
         Controller.UpdateSettings(settings => settings with { Notifications = enabled });
-    }
-
-    private async Task DeleteOriginalsAsync()
-    {
-        // Names The Clips That Lose Their Way Back
-        var folder = Controller.Settings.ClipsDirectory;
-        _listingOriginals = true;
-        IReadOnlyList<ClipInfo> listed;
-        try
-        {
-            listed = await Task.Run(() => Controller.Library.ListAsync(CancellationToken.None));
-        }
-        finally
-        {
-            _listingOriginals = false;
-        }
-
-        List<ClipInfo> clips = [.. listed.Where(clip => clip.HasOriginal)];
-        if (
-            !await YesNoDialog.ConfirmAsync(
-                DialogService,
-                "Delete Kept Originals",
-                clips.Count > 0
-                    ? "These cut clips can no longer be restored"
-                    : "Cut clips can no longer be restored",
-                clips: clips
-            )
-        )
-        {
-            return;
-        }
-
-        var freed = await Task.Run(() => ClipLibrary.DeleteOriginals(folder));
-        Snackbar.Add(
-            $"Deleted the kept originals, {Formatter.FormatSize(freed)} freed",
-            Severity.Success
-        );
-        await MeasureSpaceAsync();
     }
 
     #region Audio Devices

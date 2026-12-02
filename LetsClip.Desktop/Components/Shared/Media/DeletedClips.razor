@@ -37,7 +37,7 @@
                                 </MudText>
                                 <MudText Typo="Typo.caption"
                                          Class="mud-text-secondary ellipsis">
-                                    @DetailOf(clip)
+                                    @Formatter.FormatDateTime(clip.RecordedAt)
                                 </MudText>
                             </MudStack>
                             @* Restore Button *@

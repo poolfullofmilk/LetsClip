@@ -26,7 +26,6 @@ public sealed partial class ClipLibrary
 
     public static async Task<long> ShrinkAsync(
         string path,
-        bool keepOriginal,
         IProgress<double> progress,
         CancellationToken token
     )
@@ -58,10 +57,10 @@ public sealed partial class ClipLibrary
                 throw new InvalidDataException("The shrunk clip did not check out");
             }
 
-            await ReplaceLikeCutAsync(path, temporary, keepOriginal);
+            var left = await ReplaceClipAsync(path, temporary);
             await ReplacedAsync(
                 path,
-                stored => stored with { Shrunk = true, ForeignOriginal = false },
+                stored => Remembering(stored, left) with { Shrunk = true },
                 output.Duration
             );
             s_logger.Info(
@@ -186,41 +185,5 @@ public sealed partial class ClipLibrary
             token
         );
         return await MediaProbe.ProbeAsync(output, token);
-    }
-
-    private static async Task<bool> ReplaceLikeCutAsync(
-        string path,
-        string temporary,
-        bool keepOriginal,
-        bool inBin = false
-    )
-    {
-        // The Whole Clip Aside Once, Recycled Unless Kept Or Already There
-        var original = OwnedOriginalOf(path);
-        await ReplaceWhileBusyAsync(() =>
-        {
-            if (original is null && !inBin)
-            {
-                KeepFullClip(path, temporary);
-            }
-            else
-            {
-                File.Move(temporary, path, overwrite: true);
-            }
-        });
-
-        if (inBin)
-        {
-            return true;
-        }
-
-        var originalPath = original ?? OriginalPathOf(path);
-        var recycled = !keepOriginal && Recycle(originalPath);
-        if (recycled)
-        {
-            RemoveEmptyFolder(Path.GetDirectoryName(originalPath)!);
-        }
-
-        return recycled;
     }
 }

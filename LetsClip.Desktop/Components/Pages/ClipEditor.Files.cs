@@ -68,7 +68,7 @@ public partial class ClipEditor
     }
     #endregion
 
-    #region Cut And Restore
+    #region Cuts And Restore
     private Task<bool> CutHereAsync(TrimRange range, CropBox? crop)
     {
         // An Export That Ended Here Cuts Through The Player
@@ -77,14 +77,12 @@ public partial class ClipEditor
 
     private async Task<bool> SaveCutAsync(string path, TrimRange range, CropBox? crop)
     {
-        // Cut To The Kept Part And Crop, The Original Kept If Asked
+        // Cut And Crop, The Whole Clip To The Bin
         if (path != _path)
         {
             return false;
         }
 
-        var keepOriginal = !Controller.Settings.DeleteOriginals;
-        var recycled = false;
         _cutting = true;
 
         // A Crop Encodes Anew, Its Progress Shown Meanwhile
@@ -97,31 +95,18 @@ public partial class ClipEditor
         StateHasChanged();
         var cut = await ReplaceFileAsync(async () =>
         {
-            recycled = await ClipLibrary.CutAsync(
-                path,
-                range,
-                keepOriginal,
-                crop,
-                progress,
-                CancellationToken.None
-            );
+            await ClipLibrary.CutAsync(path, range, crop, progress, CancellationToken.None);
             return path;
         });
         (_cutting, _saving) = (false, null);
         StateHasChanged();
         if (cut)
         {
-            // Either Way The Whole Clip Can Come Back
             var saved =
                 crop is null ? "the cut"
                 : range.CutsShort(_media?.Duration ?? 0) ? "the cut and crop"
                 : "the crop";
-            Snackbar.Add(
-                recycled
-                    ? $"Saved {saved}, the whole clip is in the Recycle Bin"
-                    : $"Saved {saved}, Restore Original brings back the whole clip",
-                Severity.Success
-            );
+            Snackbar.Add($"Saved {saved}", Severity.Success);
         }
 
         return cut;
@@ -129,34 +114,24 @@ public partial class ClipEditor
 
     private async Task RestoreOriginalAsync()
     {
-        // Asked First, Every Cut And Crop Saved Since Goes
+        // Asked First, Every Saved Cut Goes To The Bin
         if (
-            !await YesNoDialog.ConfirmAsync(
+            _wholeClip is not { } wholeClip
+            || !await YesNoDialog.ConfirmAsync(
                 DialogService,
                 "Restore Original",
-                "The whole clip comes back as it was recorded"
-            ) || await SettledPathAsync() is not { } path
+                "The whole clip comes back from the Recycle Bin as it was recorded"
+            )
+            || await SettledPathAsync() is not { } path
         )
         {
             return;
         }
 
-        // A Whole Clip In The Recycle Bin Comes Back First
         _restoring = true;
-        var recycled = _recycledOriginal;
         var restored = await ReplaceFileAsync(async () =>
         {
-            if (recycled is not null)
-            {
-                ClipLibrary.Restore(
-                    recycled with
-                    {
-                        OriginalPath = ClipLibrary.OriginalPathOf(path),
-                    }
-                );
-            }
-
-            await ClipLibrary.RestoreAsync(path);
+            await ClipLibrary.RestoreAsync(path, wholeClip);
             return path;
         });
         _restoring = false;
@@ -170,10 +145,17 @@ public partial class ClipEditor
     {
         // Gone From The Cloud, The Clip Stays Here
         if (
-            _clip?.CloudLink is { } link
+            _clip is { CloudLink: not null } clip
             && _path is { } path
-            && await CloudAccount.RemoveClipAsync(DialogService, Snackbar, Controller, path, link)
-            && _clip is { } clip
+            && await CloudAccount.RemoveClipAsync(
+                DialogService,
+                Snackbar,
+                Controller,
+                clip with
+                {
+                    Path = path,
+                }
+            )
         )
         {
             _clip = clip with { CloudLink = null };

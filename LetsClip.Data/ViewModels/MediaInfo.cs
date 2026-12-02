@@ -22,6 +22,18 @@ public sealed record MediaInfo(
 
     public bool HasSeparateTracks => Parts.Count > 0;
 
+    // Silent AAC Spends About 290 Bytes A Second
+    private const double QuietBytesPerSecond = 750;
+
+    // Parts That Hold Sound, A Silent Voice Chat Left Out
+    public IReadOnlyList<string> HeardParts =>
+        Packets?.PartBytesPerSecond is { } rates
+        && rates.Length == Parts.Count
+        && Parts.Where((_, index) => rates[index] >= QuietBytesPerSecond).ToList()
+            is { Count: > 0 } heard
+            ? heard
+            : Parts;
+
     public int? TrackOf(string stem)
     {
         // The Mix Plays First, Each Part Follows In Its Order

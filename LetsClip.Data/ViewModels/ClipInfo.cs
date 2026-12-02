@@ -11,7 +11,6 @@ public sealed record ClipInfo(
     string? ThumbnailPath,
     string? CustomTitle,
     string? Game,
-    bool HasOriginal,
     int Width,
     int Height,
     int FrameRate,
@@ -20,7 +19,8 @@ public sealed record ClipInfo(
     bool IsEdited,
     string? Export,
     bool IsShrunk = false,
-    string? CloudLink = null
+    string? CloudLink = null,
+    bool IsCloudOnly = false
 )
 {
     public string Source => ClipNames.SourceOf(Game, Monitor);

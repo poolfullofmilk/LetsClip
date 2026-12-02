@@ -1,5 +1,6 @@
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Services.Integration;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
@@ -42,10 +43,10 @@ public partial class ClipCard
 
     // A Discord Channel Is Connected
     [Parameter]
-    public bool CanUpload { get; set; }
+    public bool HasChannel { get; set; }
 
     [Parameter]
-    public EventCallback Upload { get; set; }
+    public EventCallback Discord { get; set; }
 
     // Signed In To The Cloud
     [Parameter]
@@ -56,6 +57,9 @@ public partial class ClipCard
 
     [Parameter]
     public EventCallback RemoveCloud { get; set; }
+
+    [Parameter]
+    public EventCallback Download { get; set; }
 
     [Inject]
     public required ISnackbar Snackbar { get; set; }
@@ -87,6 +91,9 @@ public partial class ClipCard
         }
     }
 
+    private string CloudText =>
+        CloudUpload.Fits(Clip.Duration) ? "Upload to Cloud" : "Cloud Takes Up to 30s";
+
     // Screen Readers Hear The New Chip Too
     private string Description =>
         (IsNew ? "New, " : "")
@@ -101,7 +108,7 @@ public partial class ClipCard
             CardStyle,
             Exporting,
             MakingPicture,
-            CanUpload,
+            HasChannel,
             CanCloud,
             _menuBuilt
         );

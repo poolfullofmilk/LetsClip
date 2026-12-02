@@ -5,6 +5,5 @@ public sealed record DeletedClip(
     string OriginalPath,
     DateTimeOffset DeletedAt,
     string Title,
-    DateTimeOffset RecordedAt,
-    bool IsWholeClip
+    DateTimeOffset RecordedAt
 );

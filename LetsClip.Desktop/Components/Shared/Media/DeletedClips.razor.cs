@@ -39,13 +39,6 @@ public partial class DeletedClips
         _open = false;
     }
 
-    private static string DetailOf(DeletedClip clip)
-    {
-        // Every Row Says When It Was Recorded, Whole Clips Too
-        var recorded = Formatter.FormatDateTime(clip.RecordedAt);
-        return clip.IsWholeClip ? $"Whole Clip · {recorded}" : recorded;
-    }
-
     private async Task RestoreAsync(IReadOnlyList<DeletedClip> clips)
     {
         // One At A Time, The Watcher Brings Cards Back

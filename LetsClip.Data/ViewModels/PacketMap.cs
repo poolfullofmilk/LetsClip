@@ -5,5 +5,7 @@ public sealed record PacketMap(
     long[] Sizes,
     int[] Keys,
     double AudioBytesPerSecond,
-    double AudioPacketsPerSecond
+    double AudioPacketsPerSecond,
+    // Each Part Track's Sound, In The Order Of Its Parts
+    double[]? PartBytesPerSecond = null
 );

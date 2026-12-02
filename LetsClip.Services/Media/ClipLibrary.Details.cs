@@ -25,7 +25,7 @@ public sealed partial class ClipLibrary
         }
     }
 
-    private static void Forget(string path)
+    public static void Forget(string path)
     {
         // A Deleted Clip Takes Its Pictures And Metadata With It
         if (Directory.Exists(AppInfo.ThumbnailsDirectory))
@@ -42,7 +42,7 @@ public sealed partial class ClipLibrary
     private static void SweepLeftovers(string folder, string[] paths)
     {
         // Details And Pictures Of Clips Deleted While LetsClip Was Closed
-        var kept = KeysOf(paths);
+        var kept = KeysOf([.. paths, .. CloudOnlyIn(folder).Select(clip => clip.Path)]);
         var details = LeftDetails(folder, kept);
         var pictures = FilesIn(AppInfo.ThumbnailsDirectory, "*.jpg")
             .Select(Path.GetFileName)
@@ -60,6 +60,7 @@ public sealed partial class ClipLibrary
         }
 
         RemoveEmptyFolder(s_legacyDetailsDirectory);
+        RecycleSetAside(folder);
         if (details.Count + pictures.Count > 0)
         {
             s_logger.Info(
@@ -85,6 +86,23 @@ public sealed partial class ClipLibrary
         return orphans;
     }
 
+    private static List<(string Path, ClipMetadata Stored)> CloudOnlyIn(string folder)
+    {
+        // Clips Moved To The Cloud, Their Details Left Behind
+        return
+        [
+            .. FilesIn(Path.Combine(folder, DetailsFolder), "*.json")
+                .Select(file =>
+                    (
+                        Path: Path.Combine(folder, Path.GetFileNameWithoutExtension(file)),
+                        Stored: ReadJson(file)
+                    )
+                )
+                .Where(clip => clip.Stored is { CloudLink: not null } && !File.Exists(clip.Path))
+                .Select(clip => (clip.Path, clip.Stored!)),
+        ];
+    }
+
     private static HashSet<string> KeysOf(string[] paths)
     {
         return paths
@@ -100,6 +118,7 @@ public sealed partial class ClipLibrary
             .. FilesIn(Path.Combine(folder, DetailsFolder), "*.json")
                 .Where(file =>
                     !File.Exists(Path.Combine(folder, Path.GetFileNameWithoutExtension(file)))
+                    && ReadJson(file)?.CloudLink is null
                 )
                 .Concat(
                     FilesIn(s_legacyDetailsDirectory, "*.json")
@@ -151,8 +170,7 @@ public sealed partial class ClipLibrary
             file.LastWriteTimeUtc,
             (int)Math.Round(media.FrameRate),
             Width: media.Width,
-            Height: media.Height,
-            ForeignOriginal: File.Exists(OriginalPathOf(file.FullName))
+            Height: media.Height
         );
         WriteMetadata(file.FullName, metadata);
         return metadata;

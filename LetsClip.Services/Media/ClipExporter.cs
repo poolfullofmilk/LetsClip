@@ -16,7 +16,6 @@ public sealed record ExportRequest(
     double FrameRate,
     int? AudioTrack,
     string ExportsFolder,
-    bool CopyWhenDone = false,
     CropBox? Crop = null,
     bool Video = true,
     IReadOnlyList<SoundPick>? Balance = null,
@@ -40,8 +39,8 @@ public sealed record DiscordSend(
     bool Trial = false
 );
 
-// Itself Uploads The Clip's Own File, Nothing Made
-public sealed record CloudSend(string Token, bool Itself);
+// The Clip's Own File Goes Up, Then Leaves The PC
+public sealed record CloudSend(string Token);
 
 public sealed record ExportChoice(
     ClipInfo Clip,
@@ -254,7 +253,8 @@ public static partial class ClipExporter
             return (mix.Game ? 0 : null, null);
         }
 
-        var kept = media.Parts.Where(mix.Keeps).ToList();
+        // A Silent Part Changes Nothing, Kept Or Not
+        var kept = media.HeardParts.Where(mix.Keeps).ToList();
         var picks = kept.Select(stem => new SoundPick(
                 media.TrackOf(stem)!.Value,
                 mix.LevelOf(stem)
@@ -264,7 +264,7 @@ public static partial class ClipExporter
         {
             0 => (null, null),
             1 => (picks[0].Track, null),
-            _ when kept.Count == media.Parts.Count && picks.All(pick => pick.Volume == 1) => (
+            _ when kept.Count == media.HeardParts.Count && picks.All(pick => pick.Volume == 1) => (
                 0,
                 null
             ),
@@ -275,7 +275,7 @@ public static partial class ClipExporter
     public static string? SoundNameOf(MediaInfo media, SoundMix mix)
     {
         // Named For Its Parts, So Exported Says What Left
-        var kept = media.Parts.Where(mix.Keeps).ToList();
+        var kept = media.HeardParts.Where(mix.Keeps).ToList();
         return kept.Count > 0 ? AudioTracks.MixOf(kept) : null;
     }
 
@@ -289,12 +289,12 @@ public static partial class ClipExporter
         long clipBytes,
         MediaInfo media,
         TrimRange range,
-        int tracks,
+        IReadOnlyList<int> tracks,
         bool video = true
     )
     {
         // The Whole Clip Is The File, A Part Never More
-        if (video && !range.CutsShort(media.Duration) && tracks == media.AudioTrackCount)
+        if (video && !range.CutsShort(media.Duration) && tracks.Count == media.AudioTrackCount)
         {
             return clipBytes;
         }
@@ -302,7 +302,7 @@ public static partial class ClipExporter
         // Without Packets, A Share Of The File Or Usual Sound
         var estimate = video
             ? clipBytes * range.Length / media.Duration
-            : tracks * range.Length * SizeBudget.AudioBitsPerSecond / 8;
+            : tracks.Count * range.Length * SizeBudget.AudioBitsPerSecond / 8;
         return Math.Min(
             clipBytes,
             media.Packets is { } packets
@@ -330,7 +330,13 @@ public static partial class ClipExporter
         var keepsVideo = KeepsVideo(media, video, mix);
         var cropped = keepsVideo && crop is { } box && box.Changes(media.Width, media.Height);
         var balanced = balance is not null;
-        var copied = CopyBytes(clip.SizeBytes, media, range, track is null ? 0 : 1, keepsVideo);
+        var copied = CopyBytes(
+            clip.SizeBytes,
+            media,
+            range,
+            track is { } kept ? [kept] : [],
+            keepsVideo
+        );
 
         var (frameWidth, frameHeight, _, _) = cropped
             ? crop!.PixelsOf(media.Width, media.Height)
@@ -474,7 +480,6 @@ public static partial class ClipExporter
             null,
             null,
             null,
-            false,
             1920,
             1080,
             60,

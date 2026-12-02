@@ -1,7 +1,6 @@
 using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
-using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
@@ -63,10 +62,25 @@ public partial class ExportChip : IDisposable
             return;
         }
 
-        // Its Link On The Clipboard, Any Page
-        if (outcome.Link is { } link)
+        // Moved To The Cloud, Link Copied, The File Recycled
+        if (outcome.Link is { } moved)
         {
-            DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
+            var path = outcome.Request.SourcePath;
+            if (
+                Uri.UnescapeDataString(Navigation.ToBaseRelativePath(Navigation.Uri))
+                == Uri.UnescapeDataString(Clips.EditorOf(path))
+            )
+            {
+                Navigation.NavigateTo(Clips.Route);
+            }
+
+            Clips.DeleteLater(
+                path,
+                Snackbar,
+                DesktopShell.TryCopy(moved)
+                    ? "Uploaded to the cloud and removed here, link copied"
+                    : "Uploaded to the cloud and removed here, Copy Cloud Link shares it"
+            );
             return;
         }
 
@@ -82,13 +96,7 @@ public partial class ExportChip : IDisposable
         }
 
         // Every Export Ends On The Clipboard, Any Page
-        DesktopShell.CopyFile(
-            file,
-            Snackbar,
-            outcome.Request.Limit is null
-                ? "Copied, paste it anywhere with Ctrl+V"
-                : "Fitted for Discord and copied, paste it anywhere"
-        );
+        DesktopShell.CopyFile(file, Snackbar);
     }
 
     private void Show()

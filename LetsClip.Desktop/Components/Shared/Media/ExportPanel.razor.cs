@@ -1,6 +1,7 @@
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
@@ -64,6 +65,9 @@ public partial class ExportPanel : IDisposable
     [Inject]
     public required ISnackbar Snackbar { get; set; }
 
+    [Inject]
+    public required IDialogService DialogService { get; set; }
+
     // Mid Drag The Page's Range Or Box, Drawn Here Alone
     private TrimRange? _liveRange;
 
@@ -82,9 +86,8 @@ public partial class ExportPanel : IDisposable
         : IsCut ? "Save Cut and Crop"
         : "Save Crop";
 
-    // What Was Fitted, Uploaded Or Put In The Cloud
+    // What Was Uploaded
     private ClipMetadata? _marks;
-    private bool FittedFileThere { get; set; }
 
     private ExportRunner Exports => Controller.Exports;
 
@@ -123,48 +126,55 @@ public partial class ExportPanel : IDisposable
         AudioTracks.Microphone,
     ];
 
-    private IEnumerable<string> ShownParts => s_partOrder.Where(part => Media.Parts.Contains(part));
+    // Only Parts That Hold Sound, Silent Voice Chat Hidden
+    private IEnumerable<string> ShownParts =>
+        s_partOrder.Where(part => Media.HeardParts.Contains(part));
 
     private bool WithAudio => Track is not null;
 
+    private IReadOnlyList<int> AllTracks => [.. Enumerable.Range(0, Media.AudioTrackCount)];
+
     // The Clip Itself Keeps Every Track, An Export One
-    private int CopiedTracks =>
-        OnlyCopies ? Media.AudioTrackCount
-        : WithAudio ? 1
-        : 0;
+    private IReadOnlyList<int> CopiedTracks =>
+        OnlyCopies ? AllTracks
+        : Track is { } track ? [track]
+        : [];
 
     // What Plays, Never A Cut's Hidden Pre-Roll, Unlisted The File's
     private double ClipBitsPerSecond =>
         Media.Packets is { } packets
-            ? 8
-                * (
-                    (
-                        SizeBudget.PictureBytes(packets, TrimRange.Whole(Media.Duration))
-                        / Media.Duration
-                    ) + (Media.AudioTrackCount * packets.AudioBytesPerSecond)
-                )
+            ? (
+                8
+                * SizeBudget.PictureBytes(packets, TrimRange.Whole(Media.Duration))
+                / Media.Duration
+            ) + SoundBitsOf(AllTracks)
             : Clip.SizeBytes * 8 / Media.Duration;
 
     // A Copy's Packets, Weighed Once Per Range, Sound And Picture
-    private readonly Dictionary<(int Tracks, bool Video), long> _copies = [];
-    private TrimRange? _copiedRange;
+    private readonly Dictionary<(string Tracks, bool Video), long> _copies = [];
+    private (TrimRange Range, MediaInfo Media)? _copiedFrom;
 
     // What The Budget Was Last Worked Out For
     private (ExportShape Shape, long CropBytes)? _budgetFor;
 
-    private long CopyBytesOf(int tracks)
+    private long CopyBytesOf(IReadOnlyList<int> tracks)
     {
-        // Weighed From The Packets Once Per Range And Streams
-        if (_copiedRange != Range)
+        // Weighed Once Per Range, Streams And File
+        if (
+            _copiedFrom is not ({ } range, { } media)
+            || range != Range
+            || !ReferenceEquals(media, Media)
+        )
         {
-            _copiedRange = Range;
+            _copiedFrom = (Range, Media);
             _copies.Clear();
         }
 
-        if (!_copies.TryGetValue((tracks, KeepsVideo), out var bytes))
+        var key = (string.Join(',', tracks), KeepsVideo);
+        if (!_copies.TryGetValue(key, out var bytes))
         {
             bytes = ClipExporter.CopyBytes(Clip.SizeBytes, Media, Range, tracks, KeepsVideo);
-            _copies[(tracks, KeepsVideo)] = bytes;
+            _copies[key] = bytes;
         }
 
         return bytes;
@@ -220,27 +230,27 @@ public partial class ExportPanel : IDisposable
         );
     }
 
-    private string Key => ClipExporter.KeyOf(CurrentChoice());
-
-    private bool IsFitted => FittedFileThere && _marks?.Fitted == Key;
-
-    // Already Under 20 MB, Nothing To Fit
-    private bool FitsAlready => KeepsVideo && ExportBytes <= SizeBudget.ServerLimit * 1_000_000;
-
-    private bool CanFit => CanSend && (IsFitted || !FitsAlready);
-
-    private bool IsUploaded =>
+    // The Connected Channel Gets It, Fitted When Too Big
+    private bool IsSentToDiscord =>
         Controller.Settings.DiscordWebhook is { } webhook
         && _marks?.Uploaded == ClipExporter.KeyOf(CurrentChoice(), webhook);
+
+    private string DiscordText =>
+        Controller.Settings.CloudToken is null ? "Upload to Discord" : "Discord";
+
+    private string DiscordTip =>
+        IsSentToDiscord ? "Uploaded to Discord, Upload Again" : "Upload to Discord";
 
     // One Cloud Copy Per Clip, Whatever Was Picked Since
     private string? CloudLink => Clip.CloudLink;
 
     private bool CloudFits => CloudUpload.Fits(Range.Length);
 
-    // A Cut Selection Is Saved First, Then The Clip Goes Up Whole
+    // A Cut Or Crop Is Saved Before The Upload
+    private bool SavesFirst => IsCut || IsCropped;
+
     private bool CanCloud =>
-        CloudLink is not null || (CanSend && CloudFits && (!IsCut || CanSaveCut));
+        CloudLink is not null || (CanSend && CloudFits && (!SavesFirst || CanSaveCut));
 
     private string CloudText =>
         CloudLink is not null ? "Copy Link"
@@ -249,7 +259,7 @@ public partial class ExportPanel : IDisposable
 
     private string CloudTip =>
         CloudLink is not null ? "Copy the Cloud Link"
-        : IsCut ? "Save the Cut, Then Upload It to the Cloud"
+        : SavesFirst ? $"{SaveCutText}, Then Upload to the Cloud"
         : "Upload to the Cloud";
 
     // Set While A Cut Saves, The Whole New Clip Then Uploads
@@ -332,20 +342,22 @@ public partial class ExportPanel : IDisposable
     private string BitrateText =>
         Budget is not { } budget ? Formatter.FormatBitrate(CopyBitsPerSecond)
         : !KeepsVideo
-            ? Formatter.FormatBitrate(Math.Min(budget.AudioBitsPerSecond, SoundBitsPerSecond))
+            ? Formatter.FormatBitrate(
+                Math.Min(budget.AudioBitsPerSecond, SoundBitsOf([Track ?? 0]))
+            )
         : Formatter.FormatBitrate(ExportBytes * 8 / Range.Length);
 
     // The Whole Clip's Rate, Less Each Stream Left Out
     private double CopyBitsPerSecond =>
         !KeepsVideo
-            ? SoundBitsPerSecond * CopiedTracks
-            : ClipBitsPerSecond - ((Media.AudioTrackCount - CopiedTracks) * SoundBitsPerSecond);
+            ? SoundBitsOf(CopiedTracks)
+            : ClipBitsPerSecond - SoundBitsOf(AllTracks) + SoundBitsOf(CopiedTracks);
 
-    // One Track's Measured Sound, The Usual Rate Unmeasured
-    private double SoundBitsPerSecond =>
+    // Each Track's Measured Sound, The Usual Rate Unmeasured
+    private double SoundBitsOf(IReadOnlyList<int> tracks) =>
         Media.Packets is { } packets
-            ? packets.AudioBytesPerSecond * 8
-            : SizeBudget.AudioBitsPerSecond;
+            ? 8 * tracks.Sum(track => SizeBudget.TrackBytesPerSecond(packets, track))
+            : tracks.Count * SizeBudget.AudioBitsPerSecond;
 
     // A Waiting Turn, Under The Rows
     private string? HintText =>
@@ -393,8 +405,8 @@ public partial class ExportPanel : IDisposable
         {
             AudioTracks.Voice => "Discord and Other Voice Chat",
             // Without Voice Chat Apart, Its Track Holds All Of Windows
-            AudioTracks.Game when ShownParts.Contains(AudioTracks.Voice) && Clip.Game is { } game =>
-                game,
+            AudioTracks.Game
+                when Media.Parts.Contains(AudioTracks.Voice) && Clip.Game is { } game => game,
             AudioTracks.Game => "System Audio",
             _ => part,
         };
@@ -456,10 +468,20 @@ public partial class ExportPanel : IDisposable
     private async Task SaveCutAsync()
     {
         var (range, crop) = (Range, IsCropped ? Crop : null);
-        if (await SettledPath() is { } path)
+        if (await ConfirmSaveAsync() && await SettledPath() is { } path)
         {
             await SaveCut(path, range, crop);
         }
+    }
+
+    private Task<bool> ConfirmSaveAsync()
+    {
+        // The Rest Goes To The Bin, Where Restore Finds It
+        return YesNoDialog.ConfirmAsync(
+            DialogService,
+            SaveCutText,
+            "The clip keeps only what is selected, the rest goes to the Recycle Bin"
+        );
     }
 
     protected override void OnInitialized()
@@ -506,10 +528,6 @@ public partial class ExportPanel : IDisposable
     {
         (_markedPath, _markedWrite) = (Clip.Path, Clip.WrittenUtc);
         _marks = ClipLibrary.MetadataOf(Clip.Path);
-        FittedFileThere =
-            _marks is { Fitted: not null, Export: { } name }
-            && ClipLibrary.ExportPathOf(Clip.Path, name) is { } file
-            && File.Exists(file);
     }
 
     private async Task CopyAsync()
@@ -521,7 +539,7 @@ public partial class ExportPanel : IDisposable
             return;
         }
 
-        if (!cut || await SaveCut(path, range, null))
+        if (!cut || (await ConfirmSaveAsync() && await SaveCut(path, range, null)))
         {
             DesktopShell.CopyFile(path, Snackbar);
         }
@@ -536,12 +554,12 @@ public partial class ExportPanel : IDisposable
         }
 
         // Read Before A Rename Replaces This Panel
-        var (cut, keepOriginal) = (IsCut, !Controller.Settings.DeleteOriginals);
+        var cut = IsCut;
         var (range, frameRate, track, video) = (Range, ClipFrameRate, Track, KeepsVideo);
         var (crop, cropBytes) = (IsCropped ? Crop : null, CropBytes);
         var (balance, soundName) = (Picked.Balance, ClipExporter.SoundNameOf(Media, Sound));
         var folder = Controller.Settings.ExportsDirectory;
-        if (await SettledPath() is not { } path)
+        if ((cut && !await ConfirmSaveAsync()) || await SettledPath() is not { } path)
         {
             return;
         }
@@ -554,14 +572,13 @@ public partial class ExportPanel : IDisposable
             frameRate,
             track,
             folder,
-            CopyWhenDone: true,
             Crop: crop,
             Video: video,
             Balance: balance,
             CropBytes: cropBytes,
             SoundName: soundName
         );
-        _ = Exports.RunAsync(request, cut, keepOriginal);
+        _ = Exports.RunAsync(request, cut);
     }
 
     private async Task<ExportChoice?> ChoiceAsync()
@@ -587,38 +604,27 @@ public partial class ExportPanel : IDisposable
         );
     }
 
-    private async Task FitAsync()
+    private async Task DiscordAsync()
     {
-        // Under 20 MB, Then Copied
-        if (await ChoiceAsync() is not { } choice)
+        if (await ChoiceAsync() is { } choice)
         {
-            return;
-        }
-
-        var (copyNow, say) = Exports.Fit(choice);
-        if (copyNow is not null)
-        {
-            DesktopShell.CopyFile(copyNow, Snackbar, FittedText);
-        }
-        else if (say is not null)
-        {
-            Snackbar.Add(say, Severity.Warning);
+            SendToDiscord(Exports, choice, Controller.Settings, Snackbar);
         }
     }
 
-    private async Task UploadAsync()
+    public static void SendToDiscord(
+        ExportRunner exports,
+        ExportChoice choice,
+        UserSettings settings,
+        ISnackbar snackbar
+    )
     {
-        // As It Is Or Fitted To The Channel, Then Posted
-        if (
-            await ChoiceAsync() is { } choice
-            && Exports.Upload(choice, Controller.Settings) is { } say
-        )
+        // As It Is Or Fitted, Any Warning Said At Once
+        if (exports.Discord(choice, settings) is { } say)
         {
-            Snackbar.Add(say, Severity.Warning);
+            snackbar.Add(say, Severity.Warning);
         }
     }
-
-    private const string FittedText = "Fitted for Discord and copied, paste it anywhere";
 
     private async Task CloudAsync()
     {
@@ -630,10 +636,14 @@ public partial class ExportPanel : IDisposable
         }
 
         // Saved First, The Cut Clip Uploads Once It Shows Here
-        if (IsCut)
+        if (SavesFirst)
         {
             var (range, crop, written) = (Range, IsCropped ? Crop : null, Clip.WrittenUtc);
-            if (await SettledPath() is not { } path || !await SaveCut(path, range, crop))
+            if (
+                !await ConfirmSaveAsync()
+                || await SettledPath() is not { } path
+                || !await SaveCut(path, range, crop)
+            )
             {
                 return;
             }
@@ -646,15 +656,12 @@ public partial class ExportPanel : IDisposable
             }
         }
 
+        var seconds = Clip.Duration;
         if (
-            Controller.Settings.CloudToken is not { } token
-            || await ChoiceAsync() is not { } choice
+            Controller.Settings.CloudToken is { } token
+            && await SettledPath() is { } settled
+            && Exports.Cloud(settled, seconds, token) is { } say
         )
-        {
-            return;
-        }
-
-        if (Exports.Cloud(choice, token) is { } say)
         {
             Snackbar.Add(say, Severity.Warning);
         }

@@ -47,6 +47,9 @@ public partial class Clips : IDisposable
     // The Last List, So Coming Back Never Shows A Spinner
     private static IReadOnlyList<ClipInfo>? s_clips;
 
+    // Pictures Made Before The First List Showed
+    private static readonly Dictionary<string, string> s_earlyPictures = [];
+
     // Cards Drawn Before, So Coming Back Lands In Place
     private static int s_cards = BatchSize;
 
@@ -160,17 +163,44 @@ public partial class Clips : IDisposable
         _ = InvokeAsync(() =>
         {
             // Only That Card Changes, No Reload
-            if (s_clips is { } clips)
+            if (s_clips is not { } clips)
             {
-                s_clips =
-                [
-                    .. clips.Select(clip =>
-                        clip.Path == path ? clip with { ThumbnailPath = picture } : clip
-                    ),
-                ];
-                StateHasChanged();
+                s_earlyPictures[path] = picture;
+                return;
             }
+
+            s_clips =
+            [
+                .. clips.Select(clip =>
+                    clip.Path == path ? clip with { ThumbnailPath = picture } : clip
+                ),
+            ];
+            StateHasChanged();
         });
+    }
+
+    private static IReadOnlyList<ClipInfo> WithEarlyPictures(IReadOnlyList<ClipInfo> clips)
+    {
+        // The First Start Paints Before Its List Lands
+        if (s_earlyPictures.Count == 0)
+        {
+            return clips;
+        }
+
+        IReadOnlyList<ClipInfo> pictured =
+        [
+            .. clips.Select(clip =>
+                clip.ThumbnailPath is null
+                && s_earlyPictures.TryGetValue(clip.Path, out var picture)
+                    ? clip with
+                    {
+                        ThumbnailPath = picture,
+                    }
+                    : clip
+            ),
+        ];
+        s_earlyPictures.Clear();
+        return pictured;
     }
 
     private void OnControllerChanged()
@@ -243,7 +273,7 @@ public partial class Clips : IDisposable
             return;
         }
 
-        await ChangeAsync(() => s_clips = clips);
+        await ChangeAsync(() => s_clips = WithEarlyPictures(clips));
     }
 
     private async Task ChangeAsync(Action change, bool fromTop = false)
@@ -301,7 +331,7 @@ public partial class Clips : IDisposable
     public void DragFile(string path)
     {
         // Only A Shown Card's Clip, No Other File Is Named
-        if (ShownClips.Any(clip => clip.Path == path))
+        if (ShownClips.Any(clip => clip.Path == path && !clip.IsCloudOnly))
         {
             DesktopShell.DragFile(path);
         }
@@ -411,36 +441,26 @@ public partial class Clips : IDisposable
         );
     }
 
-    private async Task UploadAsync(ClipInfo clip)
+    private async Task DiscordAsync(ClipInfo clip)
     {
-        // Its Kept Selection, As It Is Or Fitted
-        if (
-            await ChoiceOfAsync(clip) is { } choice
-            && Controller.Exports.Upload(choice, Controller.Settings) is { } say
-        )
+        // Its Kept Selection, Posted As It Is Or Fitted
+        if (await ChoiceOfAsync(clip) is { } choice)
         {
-            Snackbar.Add(say, Severity.Warning);
+            ExportPanel.SendToDiscord(Controller.Exports, choice, Controller.Settings, Snackbar);
         }
     }
 
-    private async Task CloudAsync(ClipInfo clip)
+    private void ToCloud(ClipInfo clip)
     {
-        // Its Link Again, Else Its Kept Selection At Full Quality
+        // Its Link Again, Else The Clip As Saved
         if (clip.CloudLink is { } link)
         {
             DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
-            return;
         }
-
-        if (
-            Controller.Settings.CloudToken is not { } token
-            || await ChoiceOfAsync(clip) is not { } choice
+        else if (
+            Controller.Settings.CloudToken is { } token
+            && Controller.Exports.Cloud(clip.Path, clip.Duration, token) is { } say
         )
-        {
-            return;
-        }
-
-        if (Controller.Exports.Cloud(choice, token) is { } say)
         {
             Snackbar.Add(say, Severity.Warning);
         }
@@ -448,18 +468,27 @@ public partial class Clips : IDisposable
 
     private async Task RemoveCloudAsync(ClipInfo clip)
     {
-        if (
-            clip.CloudLink is { } link
-            && await CloudAccount.RemoveClipAsync(
-                DialogService,
-                Snackbar,
-                Controller,
-                clip.Path,
-                link
-            )
-        )
+        if (await CloudAccount.RemoveClipAsync(DialogService, Snackbar, Controller, clip))
         {
             await LoadAsync();
+        }
+    }
+
+    private async Task DownloadAsync(ClipInfo clip)
+    {
+        // Back On The PC, The Watcher Redraws Its Card
+        if (clip.CloudLink is not { } link)
+        {
+            return;
+        }
+
+        if (await CloudUpload.DownloadAsync(link, clip.Path, clip.WrittenUtc) is { } problem)
+        {
+            Snackbar.Add(problem, Severity.Warning);
+        }
+        else
+        {
+            Snackbar.Add("Downloaded, the clip is on this PC again", Severity.Success);
         }
     }
 
@@ -559,6 +588,13 @@ public partial class Clips : IDisposable
 
     private void Open(ClipInfo clip)
     {
+        // A Cloud Card Plays In The Browser
+        if (clip is { IsCloudOnly: true, CloudLink: { } link })
+        {
+            Explorer.Open(link);
+            return;
+        }
+
         // Coming Back Draws To This Clip And One Batch More
         var index = ShownClips.ToList().FindIndex(shown => shown.Path == clip.Path);
         s_cards = Math.Min(s_cards, ((Math.Max(index, 0) / BatchSize) + 2) * BatchSize);
@@ -597,13 +633,18 @@ public partial class Clips : IDisposable
     }
 
     #region Deletes
-    public static void DeleteLater(string path, ISnackbar snackbar)
+    public static void DeleteLater(string path, ISnackbar snackbar, string? said = null)
     {
-        // Gone From The List At Once, Recycled After Undo
+        // Hidden At Once, Recycled After Undo, Cloud Copies Stay
         s_deleting.Add(path);
         var undone = false;
         var shown = snackbar.Add(
-            "Deleted the clip",
+            said
+                ?? (
+                    ClipLibrary.MetadataOf(path)?.CloudLink is null
+                        ? "Deleted the clip"
+                        : "Deleted from this PC, the cloud keeps it"
+                ),
             Severity.Success,
             options =>
             {
@@ -665,9 +706,17 @@ public partial class Clips : IDisposable
 
     private static IReadOnlyList<ClipInfo> Kept(IReadOnlyList<ClipInfo> clips)
     {
+        // A Clip In The Cloud Stays As Its Cloud Card
         return s_deleting.Count == 0
             ? clips
-            : [.. clips.Where(clip => !s_deleting.Contains(clip.Path))];
+            :
+            [
+                .. clips
+                    .Where(clip => clip.CloudLink is not null || !s_deleting.Contains(clip.Path))
+                    .Select(clip =>
+                        s_deleting.Contains(clip.Path) ? clip with { IsCloudOnly = true } : clip
+                    ),
+            ];
     }
     #endregion
 

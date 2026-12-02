@@ -55,7 +55,7 @@ public partial class ClipEditor : IAsyncDisposable
     private ClipInfo? _clip;
 
     // A Cut's Whole Clip In The Recycle Bin
-    private DeletedClip? _recycledOriginal;
+    private string? _wholeClip;
     private MediaInfo? _media;
     private string? _stripUrl;
     private string? _loadedName;
@@ -66,9 +66,9 @@ public partial class ClipEditor : IAsyncDisposable
     // A Clip Or File Is Changing Behind The Held Frame
     private bool _swapping;
     private bool _cutting;
+    private bool _restoring;
 
     private ExportProgress? _saving;
-    private bool _restoring;
     private bool _stripLoading;
     private LoadedClip? _loaded;
     private DotNetObjectReference<ClipEditor>? _page;
@@ -246,10 +246,10 @@ public partial class ClipEditor : IAsyncDisposable
         var metadata = ClipLibrary.MetadataOf(path);
 
         // A Cut Whose Whole Clip Waits In The Recycle Bin
-        var recycled =
-            clip is { HasOriginal: false } && metadata is { Cut: true } or { Shrunk: true }
-                ? await Task.Run(() => ClipLibrary.RecycledOriginalOf(path), token)
-                : null;
+        var wholeClip = metadata is { Cut: true } or { Shrunk: true }
+            ? await Task.Run(() => ClipLibrary.WholeClipOf(path), token)
+            : null;
+
         var loaded = new LoadedClip(
             clip,
             media with
@@ -262,7 +262,7 @@ public partial class ClipEditor : IAsyncDisposable
                 ? TrimRange.Fit(start, end, media.Duration)
                 : TrimRange.Whole(media.Duration),
             metadata?.Box,
-            recycled,
+            wholeClip,
             opening,
             token
         );
@@ -297,10 +297,10 @@ public partial class ClipEditor : IAsyncDisposable
     {
         // One Step, So Nothing On Screen Changes Piecemeal
         (_clip, _media, _path) = (loaded.Clip, loaded.Media, loaded.Path);
-        _recycledOriginal = loaded.RecycledOriginal;
         Controller.Exports.Editor = (loaded.Path, CutHereAsync);
         (_stripUrl, _duration, _range) = (loaded.StripUrl, loaded.Media.Duration, loaded.Range);
         (_crop, _cropping, _placeCrop) = (loaded.Crop, loaded.Crop is not null, true);
+        _wholeClip = loaded.WholeClip;
         _waveFile = null;
         if (loaded.Media.HasAudio)
         {
@@ -572,7 +572,7 @@ public partial class ClipEditor : IAsyncDisposable
         string? StripUrl,
         TrimRange Range,
         CropBox? Crop,
-        DeletedClip? RecycledOriginal,
+        string? WholeClip,
         bool Opening,
         CancellationToken Token
     );

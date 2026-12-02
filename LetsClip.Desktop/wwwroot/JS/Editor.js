@@ -330,6 +330,7 @@ Object.assign(
             // The Sound Across The Strip's Middle, Timed Between The Handles
             const wave = canvas.wave;
             if (!wave?.length) return;
+            context.globalAlpha = canvas.waveShown ?? 1;
             const band = Math.round(canvas.height * 0.55);
             const top = Math.round((canvas.height - band) / 2);
             const side = Math.round(pad * devicePixelRatio);
@@ -345,6 +346,7 @@ Object.assign(
             const across = canvas.width - 2 * side;
             const middle = top + band / 2;
             drawWave(context, wave, side, across, middle, band / 2);
+            context.globalAlpha = 1;
         };
         // The Columns As One Rounded, Curved Shape
         const drawWave = (context, levels, side, across, middle, half) => {
@@ -376,9 +378,20 @@ Object.assign(
             stripSizes.observe(canvas);
         };
 
+        // The Sound Fades In Like The Crossfades, Never Pops
         const showWave = (canvas, levels) => {
             canvas.wave = levels;
-            paintStrip(canvas);
+            const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+            const fade = still ? 0 : parseFloat(getComputedStyle(canvas).getPropertyValue("--fade-time"));
+            const start = performance.now();
+            const step = (now) => {
+                if (canvas.wave !== levels) return;
+                const done = fade > 0 ? Math.min(1, Math.max(0, now - start) / fade) : 1;
+                canvas.waveShown = 1 - (1 - done) ** 2;
+                paintStrip(canvas);
+                if (done < 1) requestAnimationFrame(step);
+            };
+            requestAnimationFrame(step);
         };
 
         // A Typed Or Marked Point Moves Like A Drag
@@ -465,7 +478,10 @@ Object.assign(
             const frame = event.target instanceof Element ? event.target.closest(".crop-frame") : null;
             if (!state || !frame || event.button !== 0) return;
             const box = frame.parentElement.getBoundingClientRect();
-            const start = frame.getBoundingClientRect();
+            // The Frame Reaches A Pixel Past The Crop, Its Margin
+            const rim = -parseFloat(getComputedStyle(frame).marginTop) || 0;
+            const drawn = frame.getBoundingClientRect();
+            const start = new DOMRect(drawn.x + rim, drawn.y + rim, drawn.width - 2 * rim, drawn.height - 2 * rim);
             const grip = event.target.closest(".crop-grip")?.dataset.grip;
             // A Share Of Each Side, Room For Every Grip
             const share = parseFloat(frame.dataset.smallest) || 0.1;

@@ -219,11 +219,12 @@
                                   Open="() => Open(clip)"
                                   Rename="() => RenameAsync(clip)"
                                   Delete="() => DeleteAsync(clip)"
-                                  CanUpload="@(Controller.Settings.DiscordWebhook is not null)"
-                                  Upload="() => UploadAsync(clip)"
+                                  HasChannel="@(Controller.Settings.DiscordWebhook is not null)"
+                                  Discord="() => DiscordAsync(clip)"
                                   CanCloud="@(Controller.Settings.CloudToken is not null)"
-                                  Cloud="() => CloudAsync(clip)"
-                                  RemoveCloud="() => RemoveCloudAsync(clip)" />
+                                  Cloud="() => ToCloud(clip)"
+                                  RemoveCloud="() => RemoveCloudAsync(clip)"
+                                  Download="() => DownloadAsync(clip)" />
                     }
                 </MudElement>
             }

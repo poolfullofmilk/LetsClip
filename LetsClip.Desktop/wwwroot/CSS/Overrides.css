@@ -290,6 +290,8 @@
     .page > *,
     .timeline-strip,
     .player video,
+    .clip-thumb img,
+    .status-still img,
     ::view-transition-group(*),
     ::view-transition-old(*),
     ::view-transition-new(*) {

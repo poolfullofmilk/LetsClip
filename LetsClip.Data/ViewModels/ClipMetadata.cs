@@ -15,9 +15,6 @@ public sealed record ClipMetadata(
     string? Game = null,
     int Width = 0,
     int Height = 0,
-    double? CutStart = null,
-    double? CutEnd = null,
-    bool ForeignOriginal = false,
     int? Monitor = null,
     bool Cut = false,
     string? Export = null,
@@ -27,10 +24,10 @@ public sealed record ClipMetadata(
     double? CropSize = null,
     CropBox? CropArea = null,
     bool Shrunk = false,
-    DateTimeOffset? WholeClipRecycled = null,
-    string? Fitted = null,
     string? Uploaded = null,
-    string? CloudLink = null
+    string? CloudLink = null,
+    string? WholeClip = null,
+    DateTimeOffset? WholeClipRecycled = null
 )
 {
     // Older Clips Kept A Shape, CropShape 2 Is Square

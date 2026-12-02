@@ -45,8 +45,10 @@
     /* A Full Button's Height, Which Square Icon Buttons Share */
     --action-size: calc(var(--mud-typography-button-size) * var(--mud-typography-button-lineheight) + 12px);
     --picture-shadow: 0 2px 12px 1px rgb(0 0 0 / 80%);
-    /* The Trim Grip's Shadow, Round A Crop Grip's Pills Too */
-    --grip-shadow: 0 2px 12px rgb(0 0 0 / 80%);
+    /* Frames And Grips: A Contact Under A Soft Shadow */
+    --edge-shadow: 0 0 2px rgb(0 0 0 / 45%), 0 0 10px rgb(0 0 0 / 20%);
+    --edge-shadow-inset: inset 0 0 2px rgb(0 0 0 / 45%), inset 0 0 10px rgb(0 0 0 / 20%);
+    --edge-filter: drop-shadow(0 0 1px rgb(0 0 0 / 45%)) drop-shadow(0 0 5px rgb(0 0 0 / 20%));
     /* One Screen Pixel In CSS Pixels, Kept Current By Script */
     --device-pixel: 1px;
     /* The Scrollbar As Drawn, Whole Screen Pixels Rounded Down */
@@ -518,6 +520,7 @@
 
     .status-still img {
         display: block;
+        animation: fade-in var(--fade);
         width: 100%;
         height: 100%;
         object-fit: cover;

@@ -45,7 +45,7 @@ else
                 </Tooltip>
             }
             <MudSpacer />
-            @if (_clip?.HasOriginal == true || _recycledOriginal is not null)
+            @if (_wholeClip is not null && _clip is { CloudLink: null })
             {
                 @* Restore Button *@
                 <IconButton Icon="@Icons.Material.Rounded.Restore"

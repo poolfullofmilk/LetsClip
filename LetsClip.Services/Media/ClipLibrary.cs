@@ -10,7 +10,7 @@ public sealed partial class ClipLibrary : IDisposable
     // Temporary Outputs Carry This Prefix Until They Are Finished
     private const string PartialPrefix = ".LetsClip-";
 
-    // A Cut Clip's Full Original Waits Here, Hidden Beside It
+    // A Saved Cut's Whole Clip Passes Here To The Bin
     private const string OriginalsFolder = ".Originals";
     public const string ExportsFolder = "Exports";
 
@@ -175,18 +175,20 @@ public sealed partial class ClipLibrary : IDisposable
             OrphanDetails(folder, paths)
         );
 
-        // One Look At Each Folder, Never One Per Clip
-        var present = (
-            Pictures: NamesIn(AppInfo.ThumbnailsDirectory),
-            Originals: NamesIn(Path.Combine(folder, OriginalsFolder))
-        );
+        // One Look At The Pictures, Never One Per Clip
+        var present = NamesIn(AppInfo.ThumbnailsDirectory);
         var clips = await Task.WhenAll(
             files.Select(file => GetAsync(file, token, orphans, present))
         );
-        var listed = clips.OfType<ClipInfo>().OrderByDescending(clip => clip.RecordedAt).ToList();
+        var listed = clips
+            .OfType<ClipInfo>()
+            .Concat(CloudOnlyIn(folder).Select(clip => CloudCardOf(clip.Path, clip.Stored)))
+            .OrderByDescending(clip => clip.RecordedAt)
+            .ToList();
         FillThumbnails([
             .. listed.Where(clip =>
-                clip.ThumbnailPath?.EndsWith(ThumbnailSuffix, StringComparison.Ordinal) != true
+                !clip.IsCloudOnly
+                && clip.ThumbnailPath?.EndsWith(ThumbnailSuffix, StringComparison.Ordinal) != true
             ),
         ]);
         if (!IsUnavailable && Interlocked.Exchange(ref _sweptLeftovers, 1) == 0)
@@ -274,7 +276,7 @@ public sealed partial class ClipLibrary : IDisposable
         FileInfo file,
         CancellationToken token,
         Lazy<ConcurrentDictionary<(long Size, DateTime Written), string>>? orphans = null,
-        (HashSet<string> Pictures, HashSet<string> Originals)? present = null
+        HashSet<string>? present = null
     )
     {
         if (!file.Exists)
@@ -316,12 +318,11 @@ public sealed partial class ClipLibrary : IDisposable
             metadata.RecordedAt,
             metadata.Duration,
             file.Length,
-            Has(thumbnail, present?.Pictures) ? thumbnail
-                : Has(firstSecond, present?.Pictures) ? firstSecond
+            Has(thumbnail, present) ? thumbnail
+                : Has(firstSecond, present) ? firstSecond
                 : null,
             metadata.Title,
             metadata.Game,
-            !metadata.ForeignOriginal && Has(OriginalPathOf(path), present?.Originals),
             metadata.Width,
             metadata.Height,
             metadata.FrameRate ?? 0,
@@ -331,6 +332,36 @@ public sealed partial class ClipLibrary : IDisposable
             File.Exists(export) ? export : null,
             metadata.Shrunk,
             metadata.CloudLink
+        );
+    }
+
+    private static ClipInfo CloudCardOf(string path, ClipMetadata stored)
+    {
+        // Gone From The PC, Its Last Picture Still Shows
+        string[] pictures =
+        [
+            PicturePathOf(path, stored.FileSize, stored.FileWriteTimeUtc, ThumbnailSuffix),
+            PicturePathOf(path, stored.FileSize, stored.FileWriteTimeUtc, FirstSecondSuffix),
+        ];
+        return new ClipInfo(
+            path,
+            Path.GetFileNameWithoutExtension(path),
+            stored.RecordedAt,
+            stored.Duration,
+            stored.FileSize,
+            pictures.FirstOrDefault(File.Exists),
+            stored.Title,
+            stored.Game,
+            stored.Width,
+            stored.Height,
+            stored.FrameRate ?? 0,
+            stored.Monitor,
+            stored.FileWriteTimeUtc,
+            stored.IsEdited,
+            null,
+            stored.Shrunk,
+            stored.CloudLink,
+            IsCloudOnly: true
         );
     }
 
@@ -404,7 +435,7 @@ public sealed partial class ClipLibrary : IDisposable
         foreach (var path in _gone.Keys)
         {
             _gone.TryRemove(path, out _);
-            if (!File.Exists(path))
+            if (!File.Exists(path) && ReadStored(path)?.CloudLink is null)
             {
                 Forget(path);
             }
