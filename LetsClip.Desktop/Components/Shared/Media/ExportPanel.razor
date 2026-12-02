@@ -64,16 +64,6 @@
                       Value="@BitrateText"
                       Prefix="About" />
     </SettingRow>
-    @if (!OnlyCopies)
-    {
-        <SettingRow Title="Export Time">
-            <MudText Typo="Typo.body2"
-                     Class="mud-text-secondary">
-                @ExportTimeText
-            </MudText>
-        </SettingRow>
-    }
-
     <MudStack Spacing="3"
               Class="pt-3 pb-4">
         @if (HintText is { } hint)
@@ -137,33 +127,25 @@
                         @if (Controller.Settings.DiscordWebhook is not null)
                         {
                             @* Discord Button *@
-                            <Tooltip Text="@DiscordTip"
-                                     Disabled="@(!CanSend)"
-                                     RootClass="d-flex fill">
-                                <MudButton Variant="Variant.Filled"
-                                           StartIcon="@(IsSentToDiscord ? Icons.Material.Rounded.TaskAlt : Icons.Material.Rounded.Send)"
-                                           IconColor="@(IsSentToDiscord ? Color.Success : Color.Inherit)"
-                                           Disabled="@(!CanSend)"
-                                           FullWidth
-                                           OnClick="DiscordAsync">
-                                    @DiscordText
-                                </MudButton>
-                            </Tooltip>
+                            <MudButton Variant="Variant.Filled"
+                                       StartIcon="@(IsSentToDiscord ? Icons.Material.Rounded.TaskAlt : Icons.Material.Rounded.Send)"
+                                       IconColor="@(IsSentToDiscord ? Color.Success : Color.Inherit)"
+                                       Disabled="@(!CanSend)"
+                                       Class="fill wrap-button"
+                                       OnClick="DiscordAsync">
+                                @DiscordText
+                            </MudButton>
                         }
                         @if (Controller.Settings.CloudToken is not null)
                         {
                             @* Upload To Cloud Button *@
-                            <Tooltip Text="@CloudTip"
-                                     Disabled="@(!CanCloud)"
-                                     RootClass="d-flex fill">
-                                <MudButton Variant="Variant.Filled"
-                                           StartIcon="@(CloudLink is null ? Icons.Material.Rounded.CloudUpload : Icons.Material.Rounded.Link)"
-                                           Disabled="@(!CanCloud)"
-                                           FullWidth
-                                           OnClick="CloudAsync">
-                                    @CloudText
-                                </MudButton>
-                            </Tooltip>
+                            <MudButton Variant="Variant.Filled"
+                                       StartIcon="@(CloudLink is null ? Icons.Material.Rounded.CloudUpload : Icons.Material.Rounded.Link)"
+                                       Disabled="@(!CanCloud)"
+                                       Class="fill wrap-button"
+                                       OnClick="CloudAsync">
+                                @CloudText
+                            </MudButton>
                         }
                     </MudStack>
                 }

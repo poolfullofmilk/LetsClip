@@ -16,13 +16,7 @@ using NLog;
 namespace LetsClip.Services.Integration;
 
 // What A Link's Page Shows, Its Preview In Discord Too
-public sealed record CloudPage(
-    string Title,
-    string? Description,
-    string? Poster,
-    int Width,
-    int Height
-);
+public sealed record CloudPage(string Title, string? Poster, int Width, int Height);
 
 // Signed In With Microsoft, Clips Go Straight To The Owner's Storage
 public static class CloudUpload
@@ -297,7 +291,7 @@ public static class CloudUpload
         CancellationToken cancel
     )
     {
-        // Clip, Still, Then Page, Under A Name Nobody Guesses
+        // Clip, Still, Card, Then Page, Under A Name Nobody Guesses
         var size = Formatter.FormatSize(new FileInfo(file).Length);
         try
         {
@@ -327,6 +321,13 @@ public static class CloudUpload
                 );
             }
 
+            status ??= await PutAsync(
+                access,
+                $"{link}.json",
+                new StringContent(CardOf(page)),
+                "application/json; charset=utf-8",
+                cancel
+            );
             status ??= await PutAsync(
                 access,
                 link,
@@ -361,8 +362,7 @@ public static class CloudUpload
 
     public static async Task<string?> RemoveAsync(string token, string link)
     {
-        // Gone From Storage, Already Gone Counts, The Clip Stays Here
-        // A Link Elsewhere Is Not Ours To Delete, Only Forgotten
+        // Only Our Storage's Links Are Deleted, Others Just Forgotten
         if (!link.StartsWith($"{s_storage}/clips/", StringComparison.Ordinal))
         {
             return null;
@@ -375,8 +375,10 @@ public static class CloudUpload
                 return SignInAgain;
             }
 
-            // A Page Takes Its Clip And Still, Older Links Alone
-            string[] parts = IsPage(link) ? [link, $"{link}.mp4", $"{link}.jpg"] : [link];
+            // A Page Takes Clip, Still And Card, Old Links Alone
+            string[] parts = IsPage(link)
+                ? [link, $"{link}.mp4", $"{link}.jpg", $"{link}.json"]
+                : [link];
             foreach (var part in parts)
             {
                 using var delete = new HttpRequestMessage(HttpMethod.Delete, part);
@@ -524,15 +526,14 @@ public static class CloudUpload
 
     private static string PageOf(CloudPage page, string link, string? poster)
     {
-        // Open Graph Tags For Discord, A Player For Browsers
+        // No Linked Title, The Card Names The Clip
         static string Tag(string property, string value) =>
             $"<meta property=\"{property}\" content=\"{WebUtility.HtmlEncode(value)}\">";
         var title = WebUtility.HtmlEncode(page.Title);
         string?[] tags =
         [
             Tag("og:site_name", "LetsClip"),
-            Tag("og:title", page.Title),
-            page.Description is { } description ? Tag("og:description", description) : null,
+            $"<link rel=\"alternate\" type=\"application/json+oembed\" href=\"{link}.json\">",
             Tag("og:type", "video.other"),
             Tag("og:url", link),
             poster is null ? null : Tag("og:image", poster),
@@ -557,6 +558,21 @@ public static class CloudUpload
             <body><video src="{{link}}.mp4"{{posterAttribute}} controls autoplay playsinline></video></body>
             </html>
             """;
+    }
+
+    private static string CardOf(CloudPage page)
+    {
+        // LetsClip Links To Its Repository, The Name Plain
+        return JsonSerializer.Serialize(
+            new Dictionary<string, string>
+            {
+                ["version"] = "1.0",
+                ["type"] = "video",
+                ["provider_name"] = "LetsClip",
+                ["provider_url"] = AppInfo.RepositoryUrl,
+                ["author_name"] = page.Title,
+            }
+        );
     }
 
     private static async Task<string?> RequestLineAsync(Stream stream, CancellationToken token)
@@ -643,11 +659,17 @@ public static class CloudUpload
             && !IsPage("https://a.net/clips/0f.mp4")
             && VideoOf("https://a.net/clips/Q") == "https://a.net/clips/Q.mp4"
             && VideoOf("https://a.net/clips/0f.mp4") == "https://a.net/clips/0f.mp4"
-            && PageOf(new("<b>\"x\"", null, null, 1920, 1080), "https://a.net/clips/Q", null)
-                is var page
+            && PageOf(new("<b>\"x\"", null, 1920, 1080), "https://a.net/clips/Q", null) is var page
             && page.Contains("&lt;b&gt;&quot;x&quot;", StringComparison.Ordinal)
             && !page.Contains("<b>", StringComparison.Ordinal)
             && page.Contains("content=\"https://a.net/clips/Q.mp4\"", StringComparison.Ordinal)
-            && !page.Contains("og:image", StringComparison.Ordinal);
+            && page.Contains("href=\"https://a.net/clips/Q.json\"", StringComparison.Ordinal)
+            && !page.Contains("og:title", StringComparison.Ordinal)
+            && !page.Contains("og:image", StringComparison.Ordinal)
+            && CardOf(new("<b>", null, 1920, 1080))
+                .Contains(
+                    "\"provider_url\":\"https://github.com/poolfullofmilk/LetsClip\"",
+                    StringComparison.Ordinal
+                );
     }
 }

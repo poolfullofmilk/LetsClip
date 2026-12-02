@@ -149,6 +149,14 @@
     transition: background-color var(--quick), color var(--quick), opacity var(--quick);
 }
 
+    /* Half Width Uploads Wrap Between Words, Icon Centred Beside */
+    .mud-button-root.wrap-button {
+        min-height: var(--action-size);
+        white-space: normal;
+        text-align: center;
+        line-height: 1.25;
+    }
+
 /* Small Buttons Keep Their Padding, Not Their Smaller Text */
 :is(.mud-button-text-size-small, .mud-button-filled-size-small, .mud-button-outlined-size-small) {
     font-size: var(--mud-typography-button-size);

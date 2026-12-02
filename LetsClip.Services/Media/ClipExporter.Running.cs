@@ -173,7 +173,6 @@ public static partial class ClipExporter
             balanced,
             FrameRateOf(source, planned: false)
         );
-        var encoding = Stopwatch.StartNew();
         try
         {
             var attempts = 0;
@@ -231,17 +230,6 @@ public static partial class ClipExporter
 
                     if (size <= budget.TargetBytes)
                     {
-                        // The Next Estimate Takes This Encode's Pace
-                        if (video)
-                        {
-                            s_pixelsPerSecond =
-                                PixelsOf(
-                                    (width, height, frameRate),
-                                    FrameRateOf(source, planned: false),
-                                    duration
-                                ) / Math.Max(0.5, encoding.Elapsed.TotalSeconds);
-                        }
-
                         var finalPath = Keep(request, temporary, video ? ".mp4" : ".ogg");
                         var codec =
                             !video ? "Opus"

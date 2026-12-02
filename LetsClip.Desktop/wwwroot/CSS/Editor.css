@@ -411,6 +411,13 @@
         visibility: hidden;
     }
 
+    /* A Cloud Clip Only Plays, Nothing Trims It */
+    .timeline.locked .timeline-selection,
+    .timeline.locked .timeline-handle,
+    .timeline.locked .timeline-shade {
+        display: none;
+    }
+
     /* The Start Handle Sits Left Of Its Time */
     .timeline-handle[data-handle="start"] {
         margin-left: calc(-1 * var(--handle-width));

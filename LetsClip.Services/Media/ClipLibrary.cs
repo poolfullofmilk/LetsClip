@@ -335,6 +335,14 @@ public sealed partial class ClipLibrary : IDisposable
         );
     }
 
+    public static ClipInfo? CloudCardAt(string path)
+    {
+        // Its Details Kept A Link, The Editor Plays That
+        return ReadStored(path) is { CloudLink: not null } stored
+            ? CloudCardOf(path, stored)
+            : null;
+    }
+
     private static ClipInfo CloudCardOf(string path, ClipMetadata stored)
     {
         // Gone From The PC, Its Last Picture Still Shows

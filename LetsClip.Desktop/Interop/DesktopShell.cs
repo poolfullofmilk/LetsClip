@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Threading;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Services.Integration;
 using Microsoft.Win32;
 using MudBlazor;
 using NLog;
@@ -195,8 +196,10 @@ public sealed class DesktopShell
     #region Files
     public static string ClipUrl(ClipInfo clip)
     {
-        // Stamped, So A Cut File Never Comes From Cache
-        return $"{UrlOf(ClipsHost, clip.Path)}?v={clip.WrittenUtc.Ticks}";
+        // Stamped Against Cache, A Cloud Card Streams From There
+        return clip is { IsCloudOnly: true, CloudLink: { } link }
+            ? CloudUpload.VideoOf(link)
+            : $"{UrlOf(ClipsHost, clip.Path)}?v={clip.WrittenUtc.Ticks}";
     }
 
     public static string ThumbnailUrl(string? path)

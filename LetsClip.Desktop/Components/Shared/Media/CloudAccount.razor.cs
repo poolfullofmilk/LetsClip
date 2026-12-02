@@ -66,6 +66,24 @@ public partial class CloudAccount
         Snackbar.Add("Connected, clips up to 30s can go to the cloud", Severity.Success);
     }
 
+    public static async Task<bool> DownloadAsync(ISnackbar snackbar, ClipInfo clip)
+    {
+        // Beside Its Details Again, Said Either Way
+        if (clip.CloudLink is not { } link)
+        {
+            return false;
+        }
+
+        if (await CloudUpload.DownloadAsync(link, clip.Path, clip.WrittenUtc) is { } problem)
+        {
+            snackbar.Add(problem, Severity.Warning);
+            return false;
+        }
+
+        snackbar.Add("Downloaded, the clip is on this PC again", Severity.Success);
+        return true;
+    }
+
     public static async Task<bool> RemoveClipAsync(
         IDialogService dialogs,
         ISnackbar snackbar,

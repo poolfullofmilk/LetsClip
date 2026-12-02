@@ -62,20 +62,11 @@ public partial class ExportChip : IDisposable
             return;
         }
 
-        // Moved To The Cloud, Link Copied, The File Recycled
+        // Moved To The Cloud, Link Copied, The Editor Follows
         if (outcome.Link is { } moved)
         {
-            var path = outcome.Request.SourcePath;
-            if (
-                Uri.UnescapeDataString(Navigation.ToBaseRelativePath(Navigation.Uri))
-                == Uri.UnescapeDataString(Clips.EditorOf(path))
-            )
-            {
-                Navigation.NavigateTo(Clips.Route);
-            }
-
             Clips.DeleteLater(
-                path,
+                outcome.Request.SourcePath,
                 Snackbar,
                 DesktopShell.TryCopy(moved)
                     ? "Uploaded to the cloud and removed here, link copied"

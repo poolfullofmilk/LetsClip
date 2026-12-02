@@ -235,11 +235,7 @@ public partial class ExportPanel : IDisposable
         Controller.Settings.DiscordWebhook is { } webhook
         && _marks?.Uploaded == ClipExporter.KeyOf(CurrentChoice(), webhook);
 
-    private string DiscordText =>
-        Controller.Settings.CloudToken is null ? "Upload to Discord" : "Discord";
-
-    private string DiscordTip =>
-        IsSentToDiscord ? "Uploaded to Discord, Upload Again" : "Upload to Discord";
+    private string DiscordText => IsSentToDiscord ? "Upload to Discord Again" : "Upload to Discord";
 
     // One Cloud Copy Per Clip, Whatever Was Picked Since
     private string? CloudLink => Clip.CloudLink;
@@ -252,15 +248,12 @@ public partial class ExportPanel : IDisposable
     private bool CanCloud =>
         CloudLink is not null || (CanSend && CloudFits && (!SavesFirst || CanSaveCut));
 
+    // What A Press Does, A Save First Said Too
     private string CloudText =>
-        CloudLink is not null ? "Copy Link"
-        : !CloudFits ? "Up to 30s"
-        : "Cloud";
-
-    private string CloudTip =>
-        CloudLink is not null ? "Copy the Cloud Link"
-        : SavesFirst ? $"{SaveCutText}, Then Upload to the Cloud"
-        : "Upload to the Cloud";
+        CloudLink is not null ? "Copy Cloud Link"
+        : !CloudFits ? "Cloud Takes Up to 30s"
+        : SavesFirst ? "Save and Upload to Cloud"
+        : "Upload to Cloud";
 
     // Set While A Cut Saves, The Whole New Clip Then Uploads
     private bool _cloudAfterCut;
@@ -318,12 +311,6 @@ public partial class ExportPanel : IDisposable
 
     private string ExportFrameRateText =>
         !KeepsVideo ? NoneText : Formatter.FormatFrameRate(ExportFrameRate);
-
-    // Encodes Take The Last Export's Pace, Copies A Moment
-    private string ExportTimeText =>
-        Budget is not null
-            ? $"About {Formatter.FormatDuration(ClipExporter.EncodeSeconds((OutputSize.Width, OutputSize.Height, ExportFrameRate), ClipFrameRate, Range.Length, KeepsVideo, WithAudio))}"
-            : $"About {Formatter.FormatDuration(ClipExporter.CopySeconds(ExportBytes))}";
 
     private const string NoneText = "None";
 

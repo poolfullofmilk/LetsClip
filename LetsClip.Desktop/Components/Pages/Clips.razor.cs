@@ -128,7 +128,8 @@ public partial class Clips : IDisposable
             || game.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase)
         );
 
-    private static event Action? DeleteUndone;
+    // Hidden For Deleting Or Back, The Editor Follows
+    public static event Action? DeletingChanged;
 
     protected override async Task OnInitializedAsync()
     {
@@ -140,7 +141,7 @@ public partial class Clips : IDisposable
 
         _seenAt = Controller.Settings.ClipsSeenAt;
         Controller.Changed += OnControllerChanged;
-        DeleteUndone += OnLibraryChanged;
+        DeletingChanged += OnLibraryChanged;
 
         // Saves List At Once, The Watcher Covers Explorer
         Controller.Library.Changed += OnLibraryChanged;
@@ -477,19 +478,7 @@ public partial class Clips : IDisposable
     private async Task DownloadAsync(ClipInfo clip)
     {
         // Back On The PC, The Watcher Redraws Its Card
-        if (clip.CloudLink is not { } link)
-        {
-            return;
-        }
-
-        if (await CloudUpload.DownloadAsync(link, clip.Path, clip.WrittenUtc) is { } problem)
-        {
-            Snackbar.Add(problem, Severity.Warning);
-        }
-        else
-        {
-            Snackbar.Add("Downloaded, the clip is on this PC again", Severity.Success);
-        }
+        await CloudAccount.DownloadAsync(Snackbar, clip);
     }
 
     private bool IsNew(ClipInfo clip)
@@ -588,13 +577,6 @@ public partial class Clips : IDisposable
 
     private void Open(ClipInfo clip)
     {
-        // A Cloud Card Plays In The Browser
-        if (clip is { IsCloudOnly: true, CloudLink: { } link })
-        {
-            Explorer.Open(link);
-            return;
-        }
-
         // Coming Back Draws To This Clip And One Batch More
         var index = ShownClips.ToList().FindIndex(shown => shown.Path == clip.Path);
         s_cards = Math.Min(s_cards, ((Math.Max(index, 0) / BatchSize) + 2) * BatchSize);
@@ -637,6 +619,7 @@ public partial class Clips : IDisposable
     {
         // Hidden At Once, Recycled After Undo, Cloud Copies Stay
         s_deleting.Add(path);
+        DeletingChanged?.Invoke();
         var undone = false;
         var shown = snackbar.Add(
             said
@@ -656,7 +639,7 @@ public partial class Clips : IDisposable
                     undone = true;
                     if (s_deleting.Remove(path))
                     {
-                        DeleteUndone?.Invoke();
+                        DeletingChanged?.Invoke();
                     }
 
                     return Task.CompletedTask;
@@ -682,16 +665,22 @@ public partial class Clips : IDisposable
             });
     }
 
+    public static bool IsDeleting(string path)
+    {
+        return s_deleting.Contains(path);
+    }
+
     private static void Recycle(string path, ISnackbar snackbar)
     {
         // Exit May Have Recycled It, Or The File Moved
         if (!s_deleting.Remove(path) || !File.Exists(path) || ClipLibrary.RecycleClip(path))
         {
+            DeletingChanged?.Invoke();
             return;
         }
 
         snackbar.Add("The clip could not be deleted, it may be in use", Severity.Warning);
-        DeleteUndone?.Invoke();
+        DeletingChanged?.Invoke();
     }
 
     public static void FinishDeletes()
@@ -728,7 +717,7 @@ public partial class Clips : IDisposable
     public void Dispose()
     {
         Controller.Changed -= OnControllerChanged;
-        DeleteUndone -= OnLibraryChanged;
+        DeletingChanged -= OnLibraryChanged;
         Controller.Library.Changed -= OnLibraryChanged;
         Controller.Library.PicturesDone -= OnPicturesDone;
         Controller.Library.PictureMade -= OnPictureMade;

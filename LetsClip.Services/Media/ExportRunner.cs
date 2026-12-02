@@ -453,9 +453,6 @@ public sealed class ExportRunner
         {
             var page = new CloudPage(
                 ClipLibrary.TitleOf(path, metadata),
-                metadata?.Title is null
-                    ? null
-                    : ClipNames.SourceOf(metadata.Game, metadata.Monitor),
                 poster,
                 metadata?.Width ?? 0,
                 metadata?.Height ?? 0

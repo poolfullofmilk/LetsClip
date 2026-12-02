@@ -54,6 +54,9 @@ public sealed class CaptureController : IDisposable
     private CaptureHolds _holds;
     private string? _lastGame;
     private IReadOnlyDictionary<string, AddedGame>? _installedGames;
+
+    // App Names, Redone When Settings Or The Scan Change
+    private (UserSettings Settings, object Installed, HashSet<string> Names)? _apps;
     private int _failures;
     private long _lastFailure;
     private int _retry;
@@ -345,6 +348,35 @@ public sealed class CaptureController : IDisposable
                 .ToDictionary(game => game.Key, StringComparer.OrdinalIgnoreCase)
         );
         Games.SetEnabled(Settings.GamesOnly && _holds == CaptureHolds.None);
+    }
+
+    public bool IsApp(string name)
+    {
+        // Ponytail: Today's Apps Decide, One Switched Off Reads As Game
+        if (_installedGames is not { } installed)
+        {
+            return false;
+        }
+
+        var settings = Settings;
+        if (
+            _apps is not { } known
+            || !ReferenceEquals(known.Settings, settings)
+            || !ReferenceEquals(known.Installed, installed)
+        )
+        {
+            known = (
+                settings,
+                installed,
+                GameList()
+                    .Where(game => !game.IsInstalledGame)
+                    .Select(game => game.Name)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase)
+            );
+            _apps = known;
+        }
+
+        return known.Names.Contains(name);
     }
 
     public IReadOnlyList<GameEntry> GameList()

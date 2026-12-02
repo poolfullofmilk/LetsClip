@@ -194,8 +194,8 @@ mark {
         min-width: 0;
     }
 
-    /* Saved Since LetsClip Was Last Open, In The Accent */
-    .clip-thumb .new-chip {
+    /* New Or In The Cloud, In The Accent */
+    .clip-thumb .accent-chip {
         color: var(--mud-palette-info);
     }
 

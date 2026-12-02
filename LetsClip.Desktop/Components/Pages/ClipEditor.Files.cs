@@ -3,6 +3,8 @@ using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Components.Shared.Media;
+using LetsClip.Desktop.Interop;
+using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -158,7 +160,31 @@ public partial class ClipEditor
             )
         )
         {
+            // Only In The Cloud, It Is Gone Now
+            if (_cloudOnly)
+            {
+                Back();
+                return;
+            }
+
             _clip = clip with { CloudLink = null };
+        }
+    }
+
+    private void CopyCloudLink()
+    {
+        if (_clip?.CloudLink is { } link)
+        {
+            DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
+        }
+    }
+
+    private async Task DownloadAsync()
+    {
+        // Back On The PC, It Opens As A File Again
+        if (_clip is { } clip && await CloudAccount.DownloadAsync(Snackbar, clip))
+        {
+            await LoadAsync(opening: false);
         }
     }
 

@@ -62,16 +62,19 @@ else
                             Disabled="@(Exporting || _swapping)"
                             OnClick="RemoveCloudAsync" />
             }
-            @* Show In Folder Button *@
-            <IconButton Icon="@Icons.Material.Rounded.FolderOpen"
-                        Text="Show in Folder"
-                        OnClick="ShowInFolderAsync" />
-            @* Delete Button *@
-            <IconButton Icon="@Icons.Material.Rounded.Delete"
-                        Text="Delete Clip"
-                        Color="Color.Error"
-                        Disabled="@(Exporting || _swapping)"
-                        OnClick="DeleteAsync" />
+            @if (!_cloudOnly)
+            {
+                @* Show In Folder Button *@
+                <IconButton Icon="@Icons.Material.Rounded.FolderOpen"
+                            Text="Show in Folder"
+                            OnClick="ShowInFolderAsync" />
+                @* Delete Button *@
+                <IconButton Icon="@Icons.Material.Rounded.Delete"
+                            Text="Delete Clip"
+                            Color="Color.Error"
+                            Disabled="@(Exporting || _swapping)"
+                            OnClick="DeleteAsync" />
+            }
         </MudStack>
 
         <MudElement HtmlTag="div"
@@ -151,14 +154,14 @@ else
                                 <TrimField Edge="Start"
                                            Icon="@Icons.Material.Rounded.FirstPage"
                                            Value="_range.Start"
-                                           Disabled="@(!Editable)"
+                                           Disabled="@(!Editable || _cloudOnly)"
                                            OnCommit="@(start => PlaceAsync("start", start))"
                                            OnSet="@(() => MarkAsync("start"))"
                                            OnStep="@(direction => StepAsync("start", direction))" />
                                 <TrimField Edge="End"
                                            Icon="@Icons.Material.Rounded.LastPage"
                                            Value="_range.End"
-                                           Disabled="@(!Editable)"
+                                           Disabled="@(!Editable || _cloudOnly)"
                                            OnCommit="@(end => PlaceAsync("end", end))"
                                            OnSet="@(() => MarkAsync("end"))"
                                            OnStep="@(direction => StepAsync("end", direction))" />
@@ -198,7 +201,7 @@ else
                         <MudElement HtmlTag="div"
                                     Class="timeline-lift d-block">
                             <MudElement HtmlTag="div"
-                                        Class="@(_ready ? "timeline" : "timeline loading")">
+                                        Class="@TimelineClass">
                                 @if (_stripUrl is { } strip)
                                 {
                                     <MudElement @bind-Ref="_strip"
@@ -265,7 +268,54 @@ else
 
             <MudElement HtmlTag="div"
                         Class="side-panel">
-                @if (_media is { } media && _clip is { } clip)
+                @if (_cloudOnly && _clip is { } cloud)
+                {
+                    @* Cloud Details Panel *@
+                    <Panel Title="Details"
+                           Class="compact fade-in">
+                        <SettingRow Title="Name">
+                            <MudText Typo="Typo.body2"
+                                     Class="mud-text-secondary ellipsis">
+                                @cloud.Title
+                            </MudText>
+                        </SettingRow>
+                        <SettingRow Title="Recorded">
+                            <MudText Typo="Typo.body2"
+                                     Class="mud-text-secondary">
+                                @RecordedText
+                            </MudText>
+                        </SettingRow>
+                        @foreach (var (label, value) in CloudFacts(cloud))
+                        {
+                            <SettingRow Title="@label">
+                                <MudText Typo="Typo.body2"
+                                         Class="mud-text-secondary">
+                                    @value
+                                </MudText>
+                            </SettingRow>
+                        }
+                        <MudStack Spacing="2"
+                                  Class="pt-3 pb-4">
+                            @* Copy Cloud Link Button *@
+                            <MudButton Variant="Variant.Filled"
+                                       Color="Color.Info"
+                                       StartIcon="@Icons.Material.Rounded.Link"
+                                       FullWidth
+                                       OnClick="CopyCloudLink">
+                                Copy Cloud Link
+                            </MudButton>
+                            @* Download Button *@
+                            <MudButton Variant="Variant.Filled"
+                                       StartIcon="@Icons.Material.Rounded.Download"
+                                       Disabled="@(!CanDownload)"
+                                       FullWidth
+                                       OnClick="DownloadAsync">
+                                Download to PC
+                            </MudButton>
+                        </MudStack>
+                    </Panel>
+                }
+                else if (_media is { } media && _clip is { } clip)
                 {
                     @* Details Panel *@
                     <ExportPanel @key="clip.Path"

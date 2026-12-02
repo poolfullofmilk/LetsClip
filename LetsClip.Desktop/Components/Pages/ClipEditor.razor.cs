@@ -68,6 +68,9 @@ public partial class ClipEditor : IAsyncDisposable
     private bool _cutting;
     private bool _restoring;
 
+    // In The Cloud Only, It Plays And Nothing Edits It
+    private bool _cloudOnly;
+
     private ExportProgress? _saving;
     private bool _stripLoading;
     private LoadedClip? _loaded;
@@ -128,6 +131,7 @@ public partial class ClipEditor : IAsyncDisposable
 
     private bool CanCrop =>
         _ready
+        && !_cloudOnly
         && _media is { } media
         && ClipExporter.KeepsVideo(
             media,
@@ -140,9 +144,54 @@ public partial class ClipEditor : IAsyncDisposable
 
     private string PlayTip => _paused ? "Play" : "Pause";
 
+    private string TimelineClass =>
+        !_ready ? "timeline loading"
+        : _cloudOnly ? "timeline locked"
+        : "timeline";
+
+    // Back On The PC Only Once Its Own File Left
+    private bool CanDownload => _clip is { } clip && !File.Exists(clip.Path);
+
+    private static (string Label, string Value)[] CloudFacts(ClipInfo clip)
+    {
+        // What The Cloud Holds, Read From Its Details
+        return
+        [
+            ("Length", Formatter.FormatDuration(clip.Duration)),
+            ("Size", Formatter.FormatSize(clip.SizeBytes)),
+            ("Resolution", Formatter.FormatResolution(clip.Width, clip.Height)),
+            ("Frame Rate", Formatter.FormatFrameRate(clip.FrameRate)),
+            ("Bitrate", Formatter.FormatBitrate(clip.SizeBytes * 8 / Math.Max(clip.Duration, 0.1))),
+        ];
+    }
+
     protected override void OnInitialized()
     {
         Controller.Exports.Changed += OnExportsChanged;
+        Clips.DeletingChanged += OnDeletingChanged;
+    }
+
+    private void OnDeletingChanged()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            // Moved Or Undone, The Same Clip Opens The Other Way
+            if (
+                _path is { } path
+                && _clip?.CloudLink is not null
+                && IsCloudOnly(path) != _cloudOnly
+            )
+            {
+                await LoadAsync(opening: false);
+            }
+
+            StateHasChanged();
+        });
+    }
+
+    private static bool IsCloudOnly(string path)
+    {
+        return Clips.IsDeleting(path) || !File.Exists(path);
     }
 
     private void OnExportsChanged()
@@ -204,6 +253,14 @@ public partial class ClipEditor : IAsyncDisposable
         }
 
         var path = Path.Combine(Controller.Settings.ClipsDirectory, fileName);
+
+        // A Cloud Clip Plays From There, Nothing To Edit
+        if (IsCloudOnly(path) && ClipLibrary.CloudCardAt(path) is { } cloud)
+        {
+            await ShowCloudAsync(cloud, seamless, opening, token);
+            return;
+        }
+
         // The Streams, Then Every Packet If Its Listing Ends
         var clip = await Task.Run(() => Controller.Library.GetAsync(path, token), token);
         MediaInfo? media = null;
@@ -274,6 +331,61 @@ public partial class ClipEditor : IAsyncDisposable
             return;
         }
 
+        await SwapToAsync(loaded);
+    }
+
+    private async Task ShowCloudAsync(
+        ClipInfo cloud,
+        bool seamless,
+        bool opening,
+        CancellationToken token
+    )
+    {
+        // Its Facts From Its Details, Its Pictures Those Made Before
+        var media = new MediaInfo(
+            cloud.Duration,
+            "h264",
+            null,
+            cloud.Width,
+            cloud.Height,
+            cloud.FrameRate,
+            "aac",
+            null,
+            1
+        );
+        var strip = await Task.Run(
+            () => ClipLibrary.EnsureStripAsync(cloud.Path, cloud.Duration, token),
+            token
+        );
+        if (token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        var loaded = new LoadedClip(
+            cloud,
+            media,
+            cloud.Path,
+            strip is null ? null : DesktopShell.ThumbnailUrl(strip),
+            TrimRange.Whole(cloud.Duration),
+            null,
+            null,
+            opening,
+            token,
+            CloudOnly: true
+        );
+        if (seamless)
+        {
+            await SwapToAsync(loaded);
+        }
+        else
+        {
+            Show(loaded);
+        }
+    }
+
+    private async Task SwapToAsync(LoadedClip loaded)
+    {
         _loaded = loaded;
         _page ??= DotNetObjectReference.Create(this);
         await JavaScript.CallAsync("letsClip.transition", _page, nameof(ShowLoaded));
@@ -300,7 +412,7 @@ public partial class ClipEditor : IAsyncDisposable
         Controller.Exports.Editor = (loaded.Path, CutHereAsync);
         (_stripUrl, _duration, _range) = (loaded.StripUrl, loaded.Media.Duration, loaded.Range);
         (_crop, _cropping, _placeCrop) = (loaded.Crop, loaded.Crop is not null, true);
-        _wholeClip = loaded.WholeClip;
+        (_wholeClip, _cloudOnly) = (loaded.WholeClip, loaded.CloudOnly);
         _waveFile = null;
         if (loaded.Media.HasAudio)
         {
@@ -556,6 +668,7 @@ public partial class ClipEditor : IAsyncDisposable
     {
         // Writes A Pending Trim, Then Lets Go Of The File
         Controller.Exports.Changed -= OnExportsChanged;
+        Clips.DeletingChanged -= OnDeletingChanged;
         LetGoOfCuts();
         _saveTimer?.Dispose();
         EndClip();
@@ -574,6 +687,7 @@ public partial class ClipEditor : IAsyncDisposable
         CropBox? Crop,
         string? WholeClip,
         bool Opening,
-        CancellationToken Token
+        CancellationToken Token,
+        bool CloudOnly = false
     );
 }

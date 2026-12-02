@@ -102,67 +102,9 @@ public static partial class ClipExporter
     private const double MostLimiting = 6;
     private const string PeakLimit = "alimiter=limit=0.708:level=0:latency=1";
 
-    // Probing, Testing The Encoder And Checking, Measured Beside The Encode
-    private const double StartSeconds = 1;
-
-    // Measured Over 1080p60 HEVC On AMF And Two x264 Passes
-    private const double HardwarePixelsPerSecond = 500_000_000;
-    private const double SoftwarePixelsPerSecond = 160_000_000;
-    private const double CopyBytesPerSecond = 400_000_000;
-
-    // Decoding A Source Frame Weighs Like Half A Megapixel, Measured
-    private const double FramePixels = 500_000;
-
-    // Times Faster Than Real Time, Measured Over 30 Minutes
-    private const double LoudnessSpeed = 700;
-    private const double OpusSpeed = 200;
-
-    // The Last Export's Pace, Unknown Until One Ran
-    private static double? s_pixelsPerSecond;
-
     static ClipExporter()
     {
         Debug.Assert(SelfTestPasses());
-    }
-
-    public static double EncodeSeconds(
-        (int Width, int Height, double FrameRate) output,
-        double sourceFrameRate,
-        double seconds,
-        bool video,
-        bool sound
-    )
-    {
-        // Ponytail: Measured Per Run, The First Takes The Usual Pace
-        var pace = s_pixelsPerSecond ??= VideoEncoders
-            .Candidates()
-            .Any(encoder => encoder.IsHardware)
-            ? HardwarePixelsPerSecond
-            : SoftwarePixelsPerSecond;
-        var pictures = video ? PixelsOf(output, sourceFrameRate, seconds) / pace : 0;
-
-        // Sound Is Measured First, Opus Then Encodes It Alone
-        var sounds = sound ? (seconds / LoudnessSpeed) + (video ? 0 : seconds / OpusSpeed) : 0;
-        return Rounded(StartSeconds + pictures + sounds);
-    }
-
-    private static double PixelsOf(
-        (int Width, int Height, double FrameRate) output,
-        double sourceFrameRate,
-        double seconds
-    )
-    {
-        // Tiny Frames Still Cost Their Source Frame's Decoding
-        return seconds
-            * (
-                (output.Width * (double)output.Height * output.FrameRate)
-                + (FramePixels * sourceFrameRate)
-            );
-    }
-
-    public static double CopySeconds(long bytes)
-    {
-        return Rounded((StartSeconds / 2) + (bytes / CopyBytesPerSecond));
     }
 
     internal static double Rounded(double seconds)

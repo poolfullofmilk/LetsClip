@@ -31,7 +31,7 @@
         }
         <MudElement HtmlTag="div"
                     Class="clip-preview"
-                    data-clip="@(Clip is { IsCloudOnly: true, CloudLink: { } link } ? CloudUpload.VideoOf(link) : DesktopShell.ClipUrl(Clip))" />
+                    data-clip="@DesktopShell.ClipUrl(Clip)" />
         @* Top Chips *@
         <MudElement HtmlTag="div"
                     Class="clip-top-chips">
@@ -41,7 +41,7 @@
                          Size="Size.Small"
                          Variant="Variant.Filled"
                          Color="Color.Dark"
-                         Class="new-chip mr-auto">
+                         Class="accent-chip mr-auto">
                     New
                 </MudChip>
             }
@@ -58,7 +58,8 @@
                          Icon="@Icons.Material.Rounded.Cloud"
                          Size="Size.Small"
                          Variant="Variant.Filled"
-                         Color="Color.Dark">
+                         Color="Color.Dark"
+                         Class="accent-chip">
                     Cloud
                 </MudChip>
             }

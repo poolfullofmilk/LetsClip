@@ -374,9 +374,11 @@ public sealed partial class ClipLibrary
 
     private static string PicturePathOf(FileInfo file, string suffix)
     {
-        // Named By The File's Generation, Replaced Files Get New Ones
+        // By The File's Generation, A Cloud Card's From Details
         return file.Exists
-            ? PicturePathOf(file.FullName, file.Length, file.LastWriteTimeUtc, suffix)
+                ? PicturePathOf(file.FullName, file.Length, file.LastWriteTimeUtc, suffix)
+            : ReadStored(file.FullName) is { CloudLink: not null } stored
+                ? PicturePathOf(file.FullName, stored.FileSize, stored.FileWriteTimeUtc, suffix)
             : Path.Combine(AppInfo.ThumbnailsDirectory, FilePaths.KeyOf(file.FullName) + suffix);
     }
 
