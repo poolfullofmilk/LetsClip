@@ -95,14 +95,15 @@ else
                             <MudElement HtmlTag="canvas"
                                         Class="player-frozen"
                                         aria-hidden="true" />
-                            @if (ShowsCrop)
+                            @if (CanCrop)
                             {
                                 @* Crop Frame *@
                                 <MudElement HtmlTag="div"
-                                            Class="crop-box">
+                                            Class="crop-box"
+                                            data-hidden="@(!_cropping)">
                                     <MudElement HtmlTag="div"
                                                 Class="crop-frame"
-                                                Style="@CropStyle(_crop ?? CropBox.Whole)"
+                                                Style="@CropStyle((_cropping ? _crop : _fadingCrop) ?? CropBox.Whole)"
                                                 data-smallest="@Exact(CropBox.SmallestSide)"
                                                 data-whole="@(_crop is null)"
                                                 aria-label="Crop">
@@ -243,7 +244,7 @@ else
                                                 data-time="@Exact(_range.End)"
                                                 aria-label="Cut End"
                                                 aria-valuemin="@Exact(_range.Start)"
-                                                aria-valuemax="@Exact(Total)"
+                                                aria-valuemax="@Exact(_duration)"
                                                 aria-valuenow="@Exact(_range.End)"
                                                 aria-valuetext="@Formatter.FormatDuration(_range.End)" />
                                 </MudElement>

@@ -3,27 +3,25 @@
             Class="d-flex align-center justify-end gap-2">
     @if (Controller.Settings.CloudUser is { } user)
     {
-        <MudText Typo="Typo.body2"
-                 Class="mud-text-secondary ellipsis">
-            @user
-        </MudText>
-        @* Sign Out Button *@
-        <IconButton Icon="@Icons.Material.Rounded.Logout"
-                    Text="Sign Out of the Cloud"
+        @* Account Chip *@
+        <AccountChip Icon="@Icons.Material.Rounded.Person"
+                     Text="@user" />
+        @* Disconnect Button *@
+        <IconButton Icon="@Icons.Material.Rounded.LinkOff"
+                    Text="Disconnect the Cloud"
                     Color="Color.Error"
                     Filled
-                    OnClick="SignOut" />
+                    OnClick="Disconnect" />
     }
     else
     {
-        @* Sign In Button *@
+        @* Connect Button *@
         <MudButton Variant="Variant.Filled"
                    Color="Color.Info"
                    Size="Size.Small"
-                   StartIcon="@Icons.Material.Rounded.Login"
-                   Disabled="_signingIn"
-                   OnClick="SignInAsync">
-            @(_signingIn ? "Waiting for the Browser" : "Sign In")
+                   StartIcon="@Icons.Material.Rounded.Link"
+                   OnClick="ConnectAsync">
+            @(CloudUpload.IsSigningIn ? "Waiting for the Browser" : "Connect")
         </MudButton>
     }
 </MudElement>

@@ -78,6 +78,17 @@ public sealed class CaptureController : IDisposable
         _ = ScanGamesAsync();
 
         Exports.Finished += LearnDiscordLimit;
+        CloudUpload.Renewed += KeepCloudKey;
+    }
+
+    private void KeepCloudKey(string used, string? renewed)
+    {
+        // A Renewed Key Lasts Longer, A Refused One Signs Out
+        UpdateSettings(settings =>
+            settings.CloudToken != used ? settings
+            : renewed is null ? settings with { CloudToken = null, CloudUser = null }
+            : settings with { CloudToken = renewed }
+        );
     }
 
     private void LearnDiscordLimit(ExportOutcome outcome)
@@ -695,7 +706,6 @@ public sealed class CaptureController : IDisposable
             if (_holds != CaptureHolds.None)
             {
                 Recorder.DiscardKeptReplay();
-                Recorder.ForgetExtensions();
             }
 
             // Nothing To Do Unless Options Differ Or An Error Clears

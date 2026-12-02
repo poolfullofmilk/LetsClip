@@ -8,7 +8,7 @@
     <DialogContent>
         <MudStack Spacing="3">
             <MudText Typo="Typo.body2"
-                     Class="mud-text-secondary">
+                     Class="mud-text-secondary text-relaxed">
                 @NoteText
             </MudText>
             @if (_rows is null)
@@ -22,24 +22,13 @@
             }
             else if (_running is { } running)
             {
-                <MudStack Spacing="2"
-                          Class="appear">
-                    <MudStack Row
-                              Justify="Justify.SpaceBetween">
-                        <MudText Typo="Typo.body2"
-                                 Class="ellipsis">
-                            @running.Title
-                        </MudText>
-                        <MudText Typo="Typo.body2"
-                                 Class="mud-text-secondary flex-shrink-0">
-                            @($"{running.Index} of {running.Count}")
-                        </MudText>
-                    </MudStack>
-                    <MudProgressLinear Color="Color.Info"
-                                       Value="@(running.Fraction * 100)"
-                                       Rounded
-                                       Size="Size.Medium" />
-                </MudStack>
+                @* Shrink Progress *@
+                <MudElement HtmlTag="div"
+                            Class="appear">
+                    <ProgressRow Text="@running.Title"
+                                 Detail="@($"{running.Index} of {running.Count}")"
+                                 Value="@(running.Fraction * 100)" />
+                </MudElement>
             }
             else
             {
@@ -50,8 +39,7 @@
                           Hover
                           Outlined
                           Elevation="0"
-                          Class="fit games-table"
-                          Style="max-height:50vh">
+                          Class="fit games-table">
 
                     <RowTemplate>
                         <MudTd Class="shrink-picture">
@@ -59,13 +47,13 @@
                             {
                                 <MudImage Src="@DesktopShell.ThumbnailUrl(thumbnail)"
                                           Alt=""
-                                          Class="export-picture"
+                                          Class="shrink-thumb"
                                           loading="lazy" />
                             }
                             else
                             {
                                 <MudElement HtmlTag="div"
-                                            Class="export-picture" />
+                                            Class="shrink-thumb" />
                             }
                         </MudTd>
                         <MudTd Class="title-cell">
@@ -111,9 +99,9 @@
                      Icon="@AllIcon"
                      IconColor="@(_picked.Count > 0 ? Color.Info : Color.Default)"
                      Variant="Variant.Text"
+                     Size="Size.Small"
                      Disabled="@(_rows is not { Count: > 0 })"
-                     OnClick="ToggleAll"
-                     Class="ma-0">
+                     OnClick="ToggleAll">
                 All
             </MudChip>
             <MudSpacer />

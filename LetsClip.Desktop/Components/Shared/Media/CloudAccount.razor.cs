@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
@@ -8,46 +9,63 @@ namespace LetsClip.Desktop.Components.Shared.Media;
 
 public partial class CloudAccount
 {
+    // Disconnect Double Clicked Lands Its Second Click On Connect
+    private static readonly TimeSpan s_doubleClick = TimeSpan.FromMilliseconds(600);
+
     [Inject]
     public required CaptureController Controller { get; set; }
 
     [Inject]
     public required ISnackbar Snackbar { get; set; }
 
-    private bool _signingIn;
+    private long _disconnectedAt;
 
-    private async Task SignInAsync()
+    protected override async Task OnInitializedAsync()
     {
-        // LetsWatch's Own Sign In, In The Browser
-        _signingIn = true;
-        try
+        // Back On The Page While The Browser Signs In, It Shows Once Done
+        if (CloudUpload.SigningIn is { } running)
         {
-            if (
-                await CloudUpload.SignInAsync(Explorer.Open, CancellationToken.None)
-                is not var (token, name)
-            )
-            {
-                Snackbar.Add("Signing in did not finish, try again", Severity.Warning);
-                return;
-            }
-
-            Controller.UpdateSettings(settings =>
-                settings with
-                {
-                    CloudToken = token,
-                    CloudUser = name,
-                }
-            );
-            Snackbar.Add("Signed in, clips up to 30s can go to the cloud", Severity.Success);
-        }
-        finally
-        {
-            _signingIn = false;
+            await running;
         }
     }
 
-    private void SignOut()
+    private async Task ConnectAsync()
     {
+        if (Stopwatch.GetElapsedTime(_disconnectedAt) < s_doubleClick)
+        {
+            return;
+        }
+
+        // One Sign In At A Time, Pressed Again Its Page Opens Again
+        if (CloudUpload.SigningIn is { } running)
+        {
+            CloudUpload.OpenSignInAgain(Explorer.Open);
+            await running;
+            return;
+        }
+
+        // Microsoft's Own Sign In, In The Browser
+        var signIn = CloudUpload.SignInAsync(Explorer.Open);
+        StateHasChanged();
+        if (await signIn is not var (token, name))
+        {
+            Snackbar.Add("Signing in did not finish, try again", Severity.Warning);
+            return;
+        }
+
+        Controller.UpdateSettings(settings =>
+            settings with
+            {
+                CloudToken = token,
+                CloudUser = name,
+            }
+        );
+        Snackbar.Add("Connected, clips up to 30s can go to the cloud", Severity.Success);
+    }
+
+    private void Disconnect()
+    {
+        _disconnectedAt = Stopwatch.GetTimestamp();
         Controller.UpdateSettings(settings =>
             settings with
             {

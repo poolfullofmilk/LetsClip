@@ -1,0 +1,19 @@
+@* Progress Row *@
+<MudStack Spacing="2">
+    <MudStack Row
+              Justify="Justify.SpaceBetween">
+        <MudText Typo="Typo.body2"
+                 Class="ellipsis">
+            @Text
+        </MudText>
+        <MudText Typo="Typo.body2"
+                 Class="mud-text-secondary flex-shrink-0">
+            @Detail
+        </MudText>
+    </MudStack>
+    <MudProgressLinear Color="Color.Info"
+                       Value="@Value"
+                       Indeterminate="@Indeterminate"
+                       Rounded
+                       Size="Size.Medium" />
+</MudStack>

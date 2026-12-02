@@ -11,15 +11,9 @@ Object.assign(
 
         // The Editor Attaches Only A Clip Longer Than Zero
         const duration = () => state.duration;
-        // The Timeline Reaches Past The Clip Over What Came After
-        const span = () => state.duration + state.after;
         const clamp = (time) => Math.min(duration(), Math.max(0, time));
-        // Whole Screen Pixels Of The Shown Window, Edges Meet Exactly
-        const percent = (time) => {
-            const { start, end } = state.view;
-            return `round(${Math.min(100, Math.max(0, ((time - start) / (end - start)) * 100))}%, var(--device-pixel))`;
-        };
-        const outside = (time) => time < state.view.start - 1e-6 || time > state.view.end + 1e-6;
+        // Whole Screen Pixels Of The Timeline, Edges Meet Exactly
+        const percent = (time) => `round(${Math.min(100, Math.max(0, (time / duration()) * 100))}%, var(--device-pixel))`;
 
         // The Playhead Follows Each Frame, Blazor Hears Ten A Second
         const loop = () => {
@@ -32,7 +26,6 @@ Object.assign(
             }
             const time = video.currentTime;
             playhead.style.left = percent(time);
-            playhead.style.visibility = outside(time) ? "hidden" : "";
             const now = performance.now();
             if (video.paused !== state.paused || (time !== state.sent && now - state.reported > 100)) {
                 state.reported = now;
@@ -51,7 +44,7 @@ Object.assign(
         };
 
         // Opening A Clip Plays It, A Cut Or Restore Waits
-        const attach = (video, source, playhead, timeline, dotnet, length, start, end, volume, muted, separator, frames, autoPlay, after) => {
+        const attach = (video, source, playhead, timeline, dotnet, length, start, end, volume, muted, separator, frames, autoPlay) => {
             detach();
             // Detach Removed The Source Behind Blazor's Back
             if (video.getAttribute("src") !== source) video.setAttribute("src", source);
@@ -60,7 +53,7 @@ Object.assign(
             // One Signal Takes Every Listener Off On Detach
             const listening = new AbortController();
             const { signal } = listening;
-            state = { video, playhead, timeline, dotnet, separator, bounds, listening, duration: length, after, view: { start: 0, end: length + after }, reported: 0, sent: -1, paused: true, stopAt: null, frame: 0, drag: null, live: { busy: false, next: null } };
+            state = { video, playhead, timeline, dotnet, separator, bounds, listening, duration: length, reported: 0, sent: -1, paused: true, stopAt: null, frame: 0, drag: null, live: { busy: false, next: null } };
             // Points Saved Before Snapping Move Onto Their Frames
             const range = { start, end };
             setEdge(range, "start", start);
@@ -158,12 +151,12 @@ Object.assign(
             return near ?? Math.round(clamped * 1000) / 1000;
         };
 
-        // Only A Drag Reaches Past The Clip, Into What Followed
-        const setEdge = (range, edge, time, reach = duration()) => {
+        // A Point Stays Inside The Clip, A Frame From The Other
+        const setEdge = (range, edge, time) => {
             // Too Short To Trim, The Whole Clip Stays
             if (duration() <= step) return;
-            if (edge === "start") range.start = fit(time, 0, Math.min(range.end, duration()) - step);
-            else range.end = fit(time, range.start + step, reach);
+            if (edge === "start") range.start = fit(time, 0, range.end - step);
+            else range.end = fit(time, range.start + step, duration());
         };
 
         // Start Shows Its First Frame, End The Last One Kept
@@ -180,14 +173,11 @@ Object.assign(
             selection.style.left = percent(start);
             selection.style.width = `calc(${percent(end)} - ${percent(start)})`;
             // Within Half A Pixel Of The Clip's End, Frame Colour
-            const { view } = state;
-            const half = (view.end - view.start) / state.timeline.clientWidth / devicePixelRatio / 2;
-            state.timeline.toggleAttribute("data-at-start", view.start <= 0 && start < half);
-            state.timeline.toggleAttribute("data-at-end", view.end >= span() && span() - end < half);
+            const half = duration() / state.timeline.clientWidth / devicePixelRatio / 2;
+            state.timeline.toggleAttribute("data-at-start", start < half);
+            state.timeline.toggleAttribute("data-at-end", duration() - end < half);
             handleOf("start").style.left = percent(start);
             handleOf("end").style.left = percent(end);
-            handleOf("start").style.visibility = outside(start) ? "hidden" : "";
-            handleOf("end").style.visibility = outside(end) ? "hidden" : "";
             // The Handles Stay The One Truth Between Inputs
             handleOf("start").dataset.time = start;
             handleOf("end").dataset.time = end;
@@ -248,8 +238,7 @@ Object.assign(
         // Unclamped, So A Handle Grabbed Anywhere Reaches Both Ends
         const timeAt = (event) => {
             const bounds = state.timeline.getBoundingClientRect();
-            const { start, end } = state.view;
-            return start + ((event.clientX - bounds.left) / bounds.width) * (end - start);
+            return ((event.clientX - bounds.left) / bounds.width) * duration();
         };
 
         // A Handle Drags From Where It Was Grabbed, Else Seeks
@@ -272,7 +261,7 @@ Object.assign(
                 state.video.currentTime = clamp(time);
                 return;
             }
-            setEdge(state.range, state.drag, time, span());
+            setEdge(state.range, state.drag, time);
             paint(state.range);
             showEdge(state.range, state.drag);
         };
@@ -323,8 +312,6 @@ Object.assign(
             const cells = Number(canvas.dataset.cells);
             const cellWidth = image.naturalWidth / cells;
             // Each Tile Is A Moment Of The Whole Timeline
-            const view = state?.view;
-            const length = state?.duration;
             const count = Math.max(1, Math.round(width / ((height * cellWidth) / image.naturalHeight)));
             canvas.width = Math.round(width * devicePixelRatio);
             canvas.height = Math.round(height * devicePixelRatio);
@@ -334,16 +321,10 @@ Object.assign(
                 // Times Run Over The Track, Between The Handles
                 const centre = ((index + 0.5) * width) / count;
                 const share = Math.min(Math.max((centre - pad) / Math.max(1, width - 2 * pad), 0), 1);
-                const time = view && length ? view.start + share * (view.end - view.start) : share;
-                // Past The Clip's End, What Followed Has Its Frames
-                const later = view && length && time > length && canvas.afterImage?.naturalWidth ? canvas.afterImage : null;
-                const source = later ?? image;
-                const fraction = later ? (time - length) / state.after : view && length ? time / length : share;
-                const cell = Math.min(cells - 1, Math.max(0, Math.floor(fraction * cells)));
-                const sourceWidth = source.naturalWidth / cells;
+                const cell = Math.min(cells - 1, Math.max(0, Math.floor(share * cells)));
                 const left = Math.round((index * canvas.width) / count);
                 const right = Math.round(((index + 1) * canvas.width) / count);
-                context.drawImage(source, cell * sourceWidth, 0, sourceWidth, source.naturalHeight, left, 0, right - left, canvas.height);
+                context.drawImage(image, cell * cellWidth, 0, cellWidth, image.naturalHeight, left, 0, right - left, canvas.height);
             }
 
             // The Sound Across The Strip's Middle, Timed Between The Handles
@@ -360,22 +341,16 @@ Object.assign(
             context.fillRect(0, top, canvas.width, band);
 
             // One Soft White Outline, Mirrored Around The Middle
-            context.fillStyle = "rgba(255, 255, 255, 0.62)";
+            context.fillStyle = getComputedStyle(canvas).getPropertyValue("--mud-palette-text-secondary");
             const across = canvas.width - 2 * side;
             const middle = top + band / 2;
-            if (view && length) {
-                drawWave(context, wave, 0, length, view, side, across, middle, band / 2);
-                drawWave(context, canvas.afterWave, length, length + state.after, view, side, across, middle, band / 2);
-            } else drawWave(context, wave, 0, 1, { start: 0, end: 1 }, side, across, middle, band / 2);
+            drawWave(context, wave, side, across, middle, band / 2);
         };
-        // A Span's Columns As One Rounded, Curved Shape
-        const drawWave = (context, levels, from, to, view, side, across, middle, half) => {
-            if (!levels?.length || to <= from) return;
-            const shown = view.end - view.start;
-            const x = (time) => side + ((time - view.start) / shown) * across;
-            const step = (to - from) / levels.length;
+        // The Columns As One Rounded, Curved Shape
+        const drawWave = (context, levels, side, across, middle, half) => {
+            const x = (share) => side + share * across;
             // Ends Taper To The Middle, Never A Hard Edge
-            const points = [[x(from), 0], ...levels.map((level, index) => [x(from + (index + 0.5) * step), Math.max(level, 0.04) * half]), [x(to), 0]];
+            const points = [[x(0), 0], ...levels.map((level, index) => [x((index + 0.5) / levels.length), Math.max(level, 0.04) * half]), [x(1), 0]];
             context.beginPath();
             context.moveTo(points[0][0], middle);
             for (const sign of [-1, 1]) {
@@ -393,8 +368,6 @@ Object.assign(
         addEventListener("resize", () => strips.forEach(paintStrip));
         const showStrip = (canvas) => {
             canvas.wave = null;
-            canvas.afterImage = null;
-            canvas.afterWave = null;
             const image = new Image();
             image.onload = () => paintStrip(canvas);
             image.src = canvas.dataset.src;
@@ -406,18 +379,6 @@ Object.assign(
         const showWave = (canvas, levels) => {
             canvas.wave = levels;
             paintStrip(canvas);
-        };
-
-        // What Followed The Clip, Its Frames And Outline Beyond
-        const showAfter = (canvas, stripUrl, levels) => {
-            canvas.afterImage = null;
-            canvas.afterWave = null;
-            if (!stripUrl) return paintStrip(canvas);
-            const image = new Image();
-            image.onload = () => canvas.afterImage === image && paintStrip(canvas);
-            image.src = stripUrl;
-            canvas.afterImage = image;
-            canvas.afterWave = levels;
         };
 
         // A Typed Or Marked Point Moves Like A Drag
@@ -434,7 +395,7 @@ Object.assign(
             if (input) input.value = formatTime(range[edge]);
         };
 
-        // A Field's Arrows Step Its Point Like A Handle's Keys
+        // A Field's Arrows Step Its Point A Frame
         const stepEdge = (edge, direction) => state && place(edge, readRange()[edge] + direction * step);
 
         // The Frame On Screen Starts The Clip Or Ends It
@@ -565,6 +526,6 @@ Object.assign(
             frame.addEventListener("pointercancel", done, { signal: dragged.signal, once: true });
         };
 
-        return { attach, detach, play, pause, place, stepEdge, mark, showStrip, showWave, showAfter, setVolume, fullScreen, placeCrop };
+        return { attach, detach, play, pause, place, stepEdge, mark, showStrip, showWave, setVolume, fullScreen, placeCrop };
     })()
 );

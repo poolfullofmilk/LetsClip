@@ -4,8 +4,7 @@
 
 <MudElement HtmlTag="div"
             Class="page-fill fill-column">
-    <Header Title="Settings"
-            Scrolls>
+    <Header Title="Settings">
         <TitleContent>
             <MudSpacer />
             @* Reset Button *@
@@ -227,8 +226,9 @@
                                            Color="Color.Info"
                                            Size="Size.Small"
                                            StartIcon="@Icons.Material.Rounded.Compress"
+                                           Disabled="@(_canShrink != true)"
                                            OnClick="ShrinkClipsAsync">
-                                    Shrink Clips
+                                    @(_canShrink == false ? "Nothing to Shrink" : "Shrink Clips")
                                 </MudButton>
                             }
                         </SettingRow>

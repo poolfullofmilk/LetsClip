@@ -1,0 +1,23 @@
+@* Account Chip *@
+@if (Link is { } link)
+{
+    <Tooltip Text="@Tip">
+        <MudChip T="string"
+                 Icon="@Icon"
+                 Size="Size.Small"
+                 Variant="Variant.Text"
+                 Class="action-chip"
+                 OnClick="() => Explorer.Open(link)">
+            @Text
+        </MudChip>
+    </Tooltip>
+}
+else
+{
+    <MudChip T="string"
+             Icon="@Icon"
+             Size="Size.Small"
+             Variant="Variant.Text">
+        @Text
+    </MudChip>
+}

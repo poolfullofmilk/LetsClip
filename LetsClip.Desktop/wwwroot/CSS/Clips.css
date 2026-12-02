@@ -33,6 +33,19 @@
     line-height: 0;
 }
 
+    /* Rounded Like The Games And Apps Icons In The Same Table */
+    .shrink-picture .shrink-thumb {
+        width: 72px;
+        aspect-ratio: 16 / 9;
+        object-fit: cover;
+        border-radius: var(--radius-thumb);
+        background: var(--inset-fill);
+    }
+
+    .shrink-picture img.shrink-thumb {
+        box-shadow: var(--mud-elevation-1);
+    }
+
 /* A Table's Title Takes The Room Left, Then Dots */
 .title-cell {
     width: 100%;
@@ -140,7 +153,7 @@ mark {
         /* Hidden Under Its Preview, Or Its Corners Rim The Video */
         .clip-thumb:has(> .clip-preview[data-playing]) > img {
             visibility: hidden;
-            transition: visibility 0s 150ms;
+            transition: visibility 0s var(--fade-time);
         }
 
     /* The Source Top Right, Time And Length Together Bottom Right */

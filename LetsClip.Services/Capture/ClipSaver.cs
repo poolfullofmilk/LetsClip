@@ -194,49 +194,6 @@ public static class ClipSaver
         }
     }
 
-    public static async Task ReplaceAsync(
-        IReadOnlyList<Segment> video,
-        IReadOnlyList<Segment> audio,
-        double from,
-        double to,
-        IReadOnlyList<string> stems,
-        string path
-    )
-    {
-        // Written Beside The Clip, Then Swapped In Under Its Name
-        var temporary = ClipLibrary.PartialPathIn(Path.GetDirectoryName(path) ?? "");
-        try
-        {
-            await RemuxToAsync(video, audio, from, to, stems, temporary);
-            await ClipLibrary.ReplaceWhileBusyAsync(() =>
-                File.Move(temporary, path, overwrite: true)
-            );
-        }
-        finally
-        {
-            await FFmpeg.DeleteOutputAsync(temporary);
-        }
-    }
-
-    internal static async Task RemuxToAsync(
-        IReadOnlyList<Segment> video,
-        IReadOnlyList<Segment> audio,
-        double from,
-        double to,
-        IReadOnlyList<string> stems,
-        string target
-    )
-    {
-        // The Same Remux A Save Runs, Once
-        if (video.Count == 0)
-        {
-            throw new InvalidDataException("Nothing recorded yet");
-        }
-
-        var needed = video.Sum(segment => segment.Bytes) + audio.Sum(segment => segment.Bytes);
-        await RemuxAsync(video, audio, from, to, 0, stems, needed, target);
-    }
-
     public static async Task<bool> StillAsync(
         Segment segment,
         string target,

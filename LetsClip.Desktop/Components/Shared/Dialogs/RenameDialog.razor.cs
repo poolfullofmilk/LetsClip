@@ -36,7 +36,7 @@ public partial class RenameDialog
     {
         // The New Name, Empty For The Default, Null When Cancelled
         var dialog = await dialogService.ShowAsync<RenameDialog>(
-            "Rename Clip",
+            null,
             new DialogParameters<RenameDialog> { { rename => rename.Clip, clip } },
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true }
         );

@@ -57,6 +57,7 @@ public partial class Settings : IDisposable
     private (long Used, long Free)? _space;
     private long? _originalsBytes;
     private bool _listingOriginals;
+    private bool? _canShrink;
 
     private string? SpaceText =>
         _space is var (used, free)
@@ -156,6 +157,13 @@ public partial class Settings : IDisposable
         (_space, _originalsBytes) = await Task.Run(() =>
             (ClipLibrary.SpaceOf(folder), ClipLibrary.OriginalsSizeOf(folder))
         );
+
+        // Shrink Clips Is Greyed While No Clip Would Be Listed
+        if (Controller.HasHardwareEncoder)
+        {
+            var clips = await Task.Run(() => Controller.Library.ListAsync(CancellationToken.None));
+            _canShrink = clips.Any(clip => ClipLibrary.ShrunkBytesOf(clip) is not null);
+        }
     }
 
     private void SetDeleteOriginals(bool enabled)

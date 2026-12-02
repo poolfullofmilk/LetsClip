@@ -1,13 +1,12 @@
 @* Game Settings *@
 <MudElement HtmlTag="div"
-            Class="d-flex align-center justify-end gap-1">
+            Class="d-flex align-center justify-end gap-2">
     @if (Summary is { } summary)
     {
         @* Own Settings Chip *@
         <MudChip T="string"
                  Variant="Variant.Text"
-                 Size="Size.Small"
-                 Class="ma-0">
+                 Size="Size.Small">
             @summary
         </MudChip>
     }

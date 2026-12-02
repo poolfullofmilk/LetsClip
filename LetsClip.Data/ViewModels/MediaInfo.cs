@@ -10,8 +10,7 @@ public sealed record MediaInfo(
     string? AudioCodec,
     PacketMap? Packets,
     int AudioTrackCount = 0,
-    string[]? Stems = null,
-    string? AudioName = null
+    string[]? Stems = null
 )
 {
     public bool HasVideo => VideoCodec is not null;

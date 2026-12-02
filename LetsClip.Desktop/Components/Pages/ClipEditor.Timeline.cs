@@ -26,40 +26,17 @@ public partial class ClipEditor
     [JSInvokable]
     public void OnRange(double start, double end)
     {
-        // Dragged Past The Clip's End, What Came After Joins It
-        if (end > _duration + (TrimRange.Step / 2) && _after > 0 && !Exporting)
-        {
-            _ = ExtendToAsync(start, Math.Min(end, Total));
-            return;
-        }
-
         // The Page Script Dragged The Handles, Here The Range Settles
         SetRange(TrimRange.Fit(start, end, _duration));
         StateHasChanged();
         _panel?.ShowLive(null, null);
     }
 
-    private async Task ExtendToAsync(double start, double end)
-    {
-        if (_path is not { } path || _extension is not { } extension)
-        {
-            return;
-        }
-
-        // Saved Again Longer, The Editor Reloads Without A Flash
-        _panel?.ShowLive(new TrimRange(start, end), null);
-        await ReplaceFileAsync(async () =>
-        {
-            await ReplayRecorder.ExtendAsync(extension, path, end, start);
-            return path;
-        });
-    }
-
     [JSInvokable]
     public void OnRanging(double start, double end)
     {
         // Mid Drag The Export's Numbers Follow, Nothing Is Saved
-        _panel?.ShowLive(TrimRange.Fit(start, end, Total), null);
+        _panel?.ShowLive(TrimRange.Fit(start, end, _duration), null);
     }
 
     [JSInvokable]
@@ -102,7 +79,7 @@ public partial class ClipEditor
         _placeCrop = _cropping;
         if (!_cropping && _crop is not null && _path is { } path)
         {
-            _crop = null;
+            (_fadingCrop, _crop) = (_crop, null);
             _ = Task.Run(() =>
                 ClipLibrary.UpdateMetadata(path, metadata => metadata.WithBox(null))
             );
@@ -200,7 +177,7 @@ public partial class ClipEditor
     private string Percent(double seconds)
     {
         // Over The Whole Timeline, Like The Page Script Paints
-        var share = Total > 0 ? Math.Clamp(seconds / Total, 0, 1) : 0;
+        var share = _duration > 0 ? Math.Clamp(seconds / _duration, 0, 1) : 0;
         return $"round({Exact(share * 100)}%, var(--device-pixel))";
     }
 

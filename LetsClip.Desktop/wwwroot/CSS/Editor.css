@@ -99,7 +99,14 @@
     overflow: hidden;
     border-radius: var(--radius-inner);
     pointer-events: none;
+    transition: opacity var(--fade), visibility var(--fade);
 }
+
+    /* Turned Off It Fades, No Grip Can Be Caught Meanwhile */
+    .crop-box[data-hidden] {
+        visibility: hidden;
+        opacity: 0;
+    }
 
 /* Any Part Of The Picture, Shade Spread Round It */
 .crop-frame {
@@ -311,20 +318,6 @@
     box-shadow: var(--mud-elevation-4);
 }
 
-/* A Clip's Picture Beside Its Name In The Shrink List */
-.export-picture {
-    width: 72px;
-    aspect-ratio: 16 / 9;
-    flex-shrink: 0;
-    object-fit: cover;
-    border-radius: var(--radius-thumb);
-    background: var(--inset-fill);
-}
-
-    img.export-picture {
-        box-shadow: var(--mud-elevation-1);
-    }
-
 /* Thumbnails In A Track, Handles Outside The Kept Part */
 .timeline {
     /* Whole Screen Pixels, Every Part Snaps Alike At Any Scale */
@@ -417,14 +410,9 @@
         visibility: hidden;
     }
 
-    /* Rounded Like The Frame, For The Focus Ring */
+    /* The Start Handle Sits Left Of Its Time */
     .timeline-handle[data-handle="start"] {
         margin-left: calc(-1 * var(--handle-width));
-        border-radius: var(--radius-inner) 0 0 var(--radius-inner);
-    }
-
-    .timeline-handle[data-handle="end"] {
-        border-radius: 0 var(--radius-inner) var(--radius-inner) 0;
     }
 
     /* Centred By Layout, A Whole Gap Either Side */
@@ -437,7 +425,7 @@
         margin: auto;
         border-radius: var(--radius-pill);
         background-color: var(--grip);
-        box-shadow: var(--picture-shadow);
+        box-shadow: var(--grip-shadow);
     }
 
 /* The Playhead Draws Over The Handles */
@@ -527,7 +515,7 @@
     visibility: hidden;
     opacity: 0;
     translate: -50% 0;
-    transition: opacity var(--quick), visibility var(--quick);
+    transition: opacity var(--fade), visibility var(--fade);
 }
 
     /* Keyboard Focus Too, A Click Must Not Keep It Open */

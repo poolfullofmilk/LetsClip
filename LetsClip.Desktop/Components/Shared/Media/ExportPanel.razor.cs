@@ -154,14 +154,7 @@ public partial class ExportPanel : IDisposable
 
         if (!_copies.TryGetValue((tracks, KeepsVideo), out var bytes))
         {
-            // Past The End, What Came After Weighs Like The Rest
-            var within = new TrimRange(Range.Start, Math.Min(Range.End, Media.Duration));
-            bytes = ClipExporter.CopyBytes(Clip.SizeBytes, Media, within, tracks, KeepsVideo);
-            if (Range.End > Media.Duration && within.Length > 0)
-            {
-                bytes += (long)(bytes / within.Length * (Range.End - Media.Duration));
-            }
-
+            bytes = ClipExporter.CopyBytes(Clip.SizeBytes, Media, Range, tracks, KeepsVideo);
             _copies[(tracks, KeepsVideo)] = bytes;
         }
 
@@ -234,12 +227,22 @@ public partial class ExportPanel : IDisposable
 
     private bool CloudFits => CloudUpload.Fits(Range.Length);
 
-    private bool CanCloud => CloudLink is not null || (CanSend && CloudFits);
+    // A Cut Selection Is Saved First, Then The Clip Goes Up Whole
+    private bool CanCloud =>
+        CloudLink is not null || (CanSend && CloudFits && (!IsCut || CanSaveCut));
 
     private string CloudText =>
-        CloudLink is not null ? "Copy Cloud Link"
-        : CloudFits ? "Upload to Cloud"
-        : "Cloud Takes Up to 30s";
+        CloudLink is not null ? "Copy Link"
+        : !CloudFits ? "Up to 30s"
+        : "Cloud";
+
+    private string CloudTip =>
+        CloudLink is not null ? "Copy the Cloud Link"
+        : IsCut ? "Save the Cut, Then Upload It to the Cloud"
+        : "Upload to the Cloud";
+
+    // Set While A Cut Saves, The Whole New Clip Then Uploads
+    private bool _cloudAfterCut;
 
     // This Clip's Job Is A Send, Exported Or Waiting
     private bool IsSending => Exports.RequestOf(Clip.Path)?.Send is not null;
@@ -468,6 +471,11 @@ public partial class ExportPanel : IDisposable
         if (_marks is null || _markedPath != Clip.Path || _markedWrite != Clip.WrittenUtc)
         {
             ReadMarks();
+            if (_cloudAfterCut)
+            {
+                _cloudAfterCut = false;
+                _ = CloudAsync();
+            }
         }
     }
 
@@ -612,6 +620,23 @@ public partial class ExportPanel : IDisposable
         {
             DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
             return;
+        }
+
+        // Saved First, The Cut Clip Uploads Once It Shows Here
+        if (IsCut)
+        {
+            var (range, written) = (Range, Clip.WrittenUtc);
+            if (await SettledPath() is not { } path || !await SaveCut(path, range))
+            {
+                return;
+            }
+
+            // Already Shown Here, Else Once It Arrives
+            if (Clip.WrittenUtc == written)
+            {
+                _cloudAfterCut = true;
+                return;
+            }
         }
 
         if (

@@ -45,8 +45,8 @@
     /* A Full Button's Height, Which Square Icon Buttons Share */
     --action-size: calc(var(--mud-typography-button-size) * var(--mud-typography-button-lineheight) + 12px);
     --picture-shadow: 0 2px 12px 1px rgb(0 0 0 / 80%);
-    /* The Same Shadow Round A Crop Grip's Two Pills */
-    --grip-shadow: 0 2px 6px rgb(0 0 0 / 80%);
+    /* The Trim Grip's Shadow, Round A Crop Grip's Pills Too */
+    --grip-shadow: 0 2px 12px rgb(0 0 0 / 80%);
     /* One Screen Pixel In CSS Pixels, Kept Current By Script */
     --device-pixel: 1px;
     /* The Scrollbar As Drawn, Whole Screen Pixels Rounded Down */
@@ -214,6 +214,7 @@
 
 /* Dialog Tables Scroll Inside A Box Rounded Like Fields */
 .mud-table.fit {
+    max-height: 50vh;
     display: flex;
     flex-direction: column;
     border-radius: var(--mud-default-borderradius);
@@ -393,7 +394,7 @@
     width: 9px;
     height: 9px;
     margin-left: 4px;
-    border-radius: 50%;
+    border-radius: var(--radius-pill);
     background-color: var(--mud-palette-error);
     box-shadow: var(--mud-elevation-1);
     vertical-align: top;
@@ -511,7 +512,7 @@
     aspect-ratio: var(--still-aspect);
     margin: 4px auto 6px;
     overflow: hidden;
-    border-radius: var(--radius-thumb);
+    border-radius: var(--radius-inner);
     background-color: var(--inset-fill);
 }
 
@@ -548,7 +549,6 @@
 
 /* Keyboard Focus Shows Wherever Focus Lands, Key Picking Too */
 [data-keyclick]:focus-visible,
-.timeline-handle:focus-visible,
 .mud-button-root.waiting {
     outline: 2px solid var(--mud-palette-info);
     outline-offset: 2px;

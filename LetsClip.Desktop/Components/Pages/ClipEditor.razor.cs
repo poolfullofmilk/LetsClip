@@ -82,6 +82,9 @@ public partial class ClipEditor : IAsyncDisposable
     // The Export's Crop, Null Keeps The Whole Frame
     private CropBox? _crop;
 
+    // Turned Off, The Box Fades Out Where It Was
+    private CropBox? _fadingCrop;
+
     // The Crop Button Shows The Box, Off Until Pressed
     private bool _cropping;
     private bool _placeCrop;
@@ -92,18 +95,6 @@ public partial class ClipEditor : IAsyncDisposable
     // Mid Drag Only Its Numbers Follow
     private ExportPanel? _panel;
 
-    // Just Saved, What Came After Can Still Join It
-    private ClipExtension? _extension;
-    private double _after;
-    private string? _afterFolder;
-    private string? _afterStripUrl;
-    private string? _afterWaveFile;
-    private string? _drawnAfter;
-
-    // The Timeline Reaches Past The Clip Over What Came After
-    private double Total => _duration + _after;
-
-    // The Timeline's Shown Window, The Whole Clip Unless Zoomed
     private Timer? _saveTimer;
     private MudTextField<string>? _titleField;
     private string _titleText = "";
@@ -132,9 +123,6 @@ public partial class ClipEditor : IAsyncDisposable
 
     // A Cut Or Restore Swapping The File Locks Every Edit
     private bool Editable => _ready && !_swapping;
-
-    // Shown While Turned On And A Picture Is Kept
-    private bool ShowsCrop => _cropping && CanCrop;
 
     private bool CanCrop =>
         _ready
@@ -246,12 +234,6 @@ public partial class ClipEditor : IAsyncDisposable
         // Window Clips Keep Their Capture Rate, Probes Read Low
         var metadata = ClipLibrary.MetadataOf(path);
 
-        // Just Saved, What Came After Shows Past The Clip's End
-        var extension =
-            _extension is { } held && ReplayRecorder.Matches(held, path) ? held
-            : opening ? Controller.Recorder.ExtensionOf(path)
-            : null;
-
         // A Cut Whose Whole Clip Waits In The Recycle Bin
         var recycled =
             clip is { HasOriginal: false } && metadata is { Cut: true } or { Shrunk: true }
@@ -270,7 +252,6 @@ public partial class ClipEditor : IAsyncDisposable
                 : TrimRange.Whole(media.Duration),
             metadata?.Box,
             recycled,
-            extension,
             opening,
             token
         );
@@ -308,7 +289,6 @@ public partial class ClipEditor : IAsyncDisposable
         _recycledOriginal = loaded.RecycledOriginal;
         Controller.Exports.Editor = (loaded.Path, CutHereAsync);
         (_stripUrl, _duration, _range) = (loaded.StripUrl, loaded.Media.Duration, loaded.Range);
-        ShowAfter(loaded.Extension, loaded.Media.HasAudio, loaded.Token);
         (_crop, _cropping, _placeCrop) = (loaded.Crop, loaded.Crop is not null, true);
         _waveFile = null;
         if (loaded.Media.HasAudio)
@@ -364,27 +344,11 @@ public partial class ClipEditor : IAsyncDisposable
         // The Sound's Outline Joins The Strip Whenever It Is Ready
         if (_waveFile != _drawnWave && _drawnStrip is not null && !string.IsNullOrEmpty(_strip.Id))
         {
-            (_drawnWave, _drawnAfter) = (_waveFile, null);
+            _drawnWave = _waveFile;
             await JavaScript.CallAsync(
                 "letsClip.showWave",
                 _strip,
                 _waveFile is null ? null : ClipLibrary.ReadWave(_waveFile)
-            );
-        }
-
-        // What Came After Draws Past The Clip's End
-        if (
-            _afterStripUrl != _drawnAfter
-            && _drawnStrip is not null
-            && !string.IsNullOrEmpty(_strip.Id)
-        )
-        {
-            _drawnAfter = _afterStripUrl;
-            await JavaScript.CallAsync(
-                "letsClip.showAfter",
-                _strip,
-                _afterStripUrl,
-                _afterWaveFile is null ? null : ClipLibrary.ReadWave(_afterWaveFile)
             );
         }
 
@@ -418,8 +382,7 @@ public partial class ClipEditor : IAsyncDisposable
             _muted,
             CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator,
             _media?.Packets?.Times ?? [],
-            _autoPlay,
-            _after
+            _autoPlay
         );
     }
 
@@ -451,97 +414,6 @@ public partial class ClipEditor : IAsyncDisposable
         _lifetime?.Dispose();
         _lifetime = null;
         SaveNow();
-    }
-
-    private void ShowAfter(ClipExtension? extension, bool audible, CancellationToken token)
-    {
-        // Each Load Draws What Came After Anew
-        DropAfter();
-        if (extension != _extension)
-        {
-            LetGoOfExtension();
-            _extension =
-                extension is not null && Controller.Recorder.TryHold(extension) ? extension : null;
-        }
-
-        _after = _extension is { } held && !Exporting ? ReplayRecorder.AfterSeconds(held) : 0;
-        if (_extension is { } kept && _after > 0)
-        {
-            _ = LoadAfterAsync(kept, _after, audible, token);
-        }
-    }
-
-    private async Task LoadAfterAsync(
-        ClipExtension extension,
-        double seconds,
-        bool audible,
-        CancellationToken token
-    )
-    {
-        // Pictures Of What Came After, Drawn Past The Clip's End
-        try
-        {
-            var file = await Task.Run(
-                () => ReplayRecorder.AfterFileAsync(extension, seconds),
-                token
-            );
-            if (file is null)
-            {
-                return;
-            }
-
-            // A Newer Clip Opened Meanwhile, Its Copy Goes At Once
-            if (token.IsCancellationRequested)
-            {
-                CacheFolders.Delete(Path.GetDirectoryName(file)!);
-                return;
-            }
-
-            _afterFolder = Path.GetDirectoryName(file);
-            var strip = await Task.Run(
-                () => ClipLibrary.EnsureStripAsync(file, seconds, token),
-                token
-            );
-            var wave = audible
-                ? await Task.Run(() => ClipLibrary.EnsureWaveAsync(file, seconds, token), token)
-                : null;
-            if (!token.IsCancellationRequested && strip is not null)
-            {
-                _afterStripUrl = DesktopShell.ThumbnailUrl(strip);
-                _afterWaveFile = wave;
-                await InvokeAsync(StateHasChanged);
-            }
-        }
-        catch (Exception exception)
-            when (exception
-                    is IOException
-                        or InvalidDataException
-                        or TimeoutException
-                        or OperationCanceledException
-                        or Win32Exception
-            )
-        {
-            // Without Pictures, The Part After Stays Plain
-            s_logger.Debug($"Failed To Draw What Came After {exception.GetType().Name}");
-        }
-    }
-
-    private void DropAfter()
-    {
-        // The Pictures' Own Copy Of What Came After Goes
-        (_afterStripUrl, _afterWaveFile, _drawnAfter, _after) = (null, null, null, 0);
-        if (Interlocked.Exchange(ref _afterFolder, null) is { } folder)
-        {
-            CacheFolders.Delete(folder);
-        }
-    }
-
-    private void LetGoOfExtension()
-    {
-        if (Interlocked.Exchange(ref _extension, null) is { } extension)
-        {
-            Controller.Recorder.Release(extension);
-        }
     }
 
     private async Task LoadWaveAsync(string path, double duration, CancellationToken token)
@@ -676,8 +548,6 @@ public partial class ClipEditor : IAsyncDisposable
         LetGoOfCuts();
         _saveTimer?.Dispose();
         EndClip();
-        DropAfter();
-        LetGoOfExtension();
         await DetachAsync();
         RenameLeftClip();
         _page?.Dispose();
@@ -692,7 +562,6 @@ public partial class ClipEditor : IAsyncDisposable
         TrimRange Range,
         CropBox? Crop,
         DeletedClip? RecycledOriginal,
-        ClipExtension? Extension,
         bool Opening,
         CancellationToken Token
     );

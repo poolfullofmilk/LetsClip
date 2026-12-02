@@ -31,7 +31,7 @@ public partial class YesNoDialog
                 { yesNo => yesNo.Question, question },
                 { yesNo => yesNo.Clips, clips },
             },
-            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall }
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true }
         );
 
         return await dialog.Result is { Canceled: false };

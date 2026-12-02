@@ -113,17 +113,20 @@
                         @Body
                     </ChildContent>
                     <ErrorContent Context="exception">
-                        <EmptyState Icon="@Icons.Material.Rounded.Error"
-                                    Color="Color.Error"
-                                    Text="Something went wrong on this page">
-                            @* Recover *@
-                            <MudButton Variant="Variant.Filled"
-                                       Color="Color.Info"
-                                       Size="Size.Small"
-                                       OnClick="() => _errorBoundary?.BackToClips()">
-                                Back to Clips
-                            </MudButton>
-                        </EmptyState>
+                        <MudPaper Elevation="4"
+                                  Class="rounded-panel">
+                            <EmptyState Icon="@Icons.Material.Rounded.Error"
+                                        Color="Color.Error"
+                                        Text="Something went wrong on this page">
+                                @* Recover *@
+                                <MudButton Variant="Variant.Filled"
+                                           Color="Color.Info"
+                                           Size="Size.Small"
+                                           OnClick="() => _errorBoundary?.BackToClips()">
+                                    Back to Clips
+                                </MudButton>
+                            </EmptyState>
+                        </MudPaper>
                     </ErrorContent>
                 </SelfHealingBoundary>
             </MudElement>

@@ -66,6 +66,9 @@ public sealed partial class ReplayRecorder : IDisposable
     // A Disk Froze 9 s Once, Only Longer Is Dead
     private static readonly TimeSpan s_stallTimeout = TimeSpan.FromSeconds(20);
 
+    // What A Save Keeps Past The Press, The Moment Just After It
+    private const double AfterPressSeconds = 2;
+
     // A Moving Window Closes Its Segment Within This
     private static readonly TimeSpan s_windowWait = TimeSpan.FromSeconds(1.5);
 

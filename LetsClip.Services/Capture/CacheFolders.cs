@@ -14,9 +14,6 @@ public static partial class CacheFolders
         Debug.Assert(SelfTestPasses());
     }
 
-    // What A Timeline Shows Past A Clip's End
-    public const string AfterFile = "after.mp4";
-
     public static string NewFolder()
     {
         // A Fresh Identity Per Session, Leftovers Are Never Trusted
@@ -130,7 +127,7 @@ public static partial class CacheFolders
             && IsOwnedFile("aud_000001.ts")
             && IsOwnedFile("seg_1000000.ts")
             && IsOwnedFile("join-video.ts")
-            && IsOwnedFile(AfterFile)
+            && IsOwnedFile("after.mp4")
             && !IsOwnedFile("seg_12345.ts")
             && IsOwnedFile("export-pass-0.log.mbtree")
             && !IsOwnedFile("clip.mp4")

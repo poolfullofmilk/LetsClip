@@ -89,18 +89,9 @@
         {
             <MudStack Spacing="2"
                       Class="appear">
-                <MudStack Row
-                          Justify="Justify.SpaceBetween">
-                    <MudText Typo="Typo.body2">@progress.Phase</MudText>
-                    <MudText Typo="Typo.body2"
-                             Class="mud-text-secondary">
-                        @ProgressText(progress)
-                    </MudText>
-                </MudStack>
-                <MudProgressLinear Color="Color.Info"
-                                   Value="@(progress.Fraction * 100)"
-                                   Rounded
-                                   Size="Size.Medium" />
+                <ProgressRow Text="@progress.Phase"
+                             Detail="@ProgressText(progress)"
+                             Value="@(progress.Fraction * 100)" />
                 @* Cancel Button *@
                 <MudButton Variant="Variant.Filled"
                            Color="Color.Error"
@@ -144,28 +135,37 @@
                                 Busy="Cutting"
                                 OnClick="SaveCutAsync" />
                 </MudStack>
-                @if (Controller.Settings.DiscordWebhook is not null)
-                {
+                <MudStack Row
+                          Spacing="2">
                     @* Upload To Discord Button *@
-                    <MudButton Variant="Variant.Filled"
-                               StartIcon="@(IsUploaded ? Icons.Material.Rounded.TaskAlt : Icons.Material.Rounded.Send)"
-                               Disabled="@(!CanSend)"
-                               FullWidth
-                               OnClick="UploadAsync">
-                        @(IsUploaded ? "Uploaded to Discord" : "Upload to Discord")
-                    </MudButton>
-                }
-                @if (Controller.Settings.CloudToken is not null)
-                {
-                    @* Upload To Cloud Button *@
-                    <MudButton Variant="Variant.Filled"
-                               StartIcon="@(CloudLink is null ? Icons.Material.Rounded.CloudUpload : Icons.Material.Rounded.Link)"
-                               Disabled="@(!CanCloud)"
-                               FullWidth
-                               OnClick="CloudAsync">
-                        @CloudText
-                    </MudButton>
-                }
+                    <Tooltip Text="@(IsUploaded ? "Uploaded to Discord, Upload Again" : "Upload to Discord")"
+                             Disabled="@(!CanSend || Controller.Settings.DiscordWebhook is null)"
+                             RootClass="d-flex fill">
+                        <MudButton Variant="Variant.Filled"
+                                   StartIcon="@(IsUploaded ? Icons.Material.Rounded.TaskAlt : Icons.Material.Rounded.Send)"
+                                   IconColor="@(IsUploaded ? Color.Success : Color.Inherit)"
+                                   Disabled="@(!CanSend || Controller.Settings.DiscordWebhook is null)"
+                                   FullWidth
+                                   OnClick="UploadAsync">
+                            @(Controller.Settings.DiscordWebhook is null ? "No Discord" : "Discord")
+                        </MudButton>
+                    </Tooltip>
+                    @if (Controller.Settings.CloudToken is not null)
+                    {
+                        @* Upload To Cloud Button *@
+                        <Tooltip Text="@CloudTip"
+                                 Disabled="@(!CanCloud)"
+                                 RootClass="d-flex fill">
+                            <MudButton Variant="Variant.Filled"
+                                       StartIcon="@(CloudLink is null ? Icons.Material.Rounded.CloudUpload : Icons.Material.Rounded.Link)"
+                                       Disabled="@(!CanCloud)"
+                                       FullWidth
+                                       OnClick="CloudAsync">
+                                @CloudText
+                            </MudButton>
+                        </Tooltip>
+                    }
+                </MudStack>
             </MudStack>
         }
 

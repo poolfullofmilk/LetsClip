@@ -3,27 +3,11 @@
             Class="d-flex align-center justify-end gap-2">
     @if (Controller.Settings.DiscordChannel is { } channel)
     {
-        @if (Controller.Settings.DiscordChannelUrl is { } link)
-        {
-            @* Channel Chip *@
-            <Tooltip Text="Open in Discord">
-                <MudChip T="string"
-                         Icon="@Icons.Material.Rounded.Tag"
-                         Size="Size.Small"
-                         Variant="Variant.Text"
-                         Class="ma-0 action-chip"
-                         OnClick="() => Explorer.Open(link)">
-                    @channel
-                </MudChip>
-            </Tooltip>
-        }
-        else
-        {
-            <MudText Typo="Typo.body2"
-                     Class="mud-text-secondary ellipsis">
-                @channel
-            </MudText>
-        }
+        @* Channel Chip *@
+        <AccountChip Icon="@Icons.Material.Rounded.Tag"
+                     Text="@channel"
+                     Link="@Controller.Settings.DiscordChannelUrl"
+                     Tip="Open in Discord" />
         @* Disconnect Button *@
         <IconButton Icon="@Icons.Material.Rounded.LinkOff"
                     Text="Disconnect Discord"
@@ -33,46 +17,50 @@
     }
     else
     {
-        @* Connect Button *@
-        <MudButton Variant="Variant.Filled"
-                   Color="Color.Info"
-                   Size="Size.Small"
-                   StartIcon="@Icons.Material.Rounded.Link"
-                   OnClick="Open">
-            Connect
-        </MudButton>
-    }
-    @* Connect Popover *@
-    <FormPopover Open="_open"
-                 Closed="Close">
-        <ChildContent>
-            <MudStack Spacing="4"
-                      Class="pa-3">
-                <MudText Typo="Typo.subtitle2">Discord Channel</MudText>
-                @* Webhook Field *@
-                <MudTextField T="string"
-                              @bind-Value="_link"
-                              Label="Webhook Link"
-                              Variant="Variant.Outlined"
-                              Margin="Margin.Dense"
-                              Immediate
-                              aria-label="Webhook Link" />
-                <MudText Typo="Typo.caption"
-                         Class="mud-text-secondary">
-                    Edit Channel › Integrations › Webhooks
-                </MudText>
-            </MudStack>
-        </ChildContent>
-        <Footer>
-            <MudSpacer />
-            @* Connect Link Button *@
+        @* One Box, So The Popover Takes No Gap In The Row *@
+        <div>
+            @* Connect Button *@
             <MudButton Variant="Variant.Filled"
                        Color="Color.Info"
                        Size="Size.Small"
-                       Disabled="@(!CanConnect)"
-                       OnClick="ConnectAsync">
+                       StartIcon="@Icons.Material.Rounded.Link"
+                       OnClick="Open">
                 Connect
             </MudButton>
-        </Footer>
-    </FormPopover>
+            @* Connect Popover *@
+            <FormPopover Open="_open"
+                         Closed="Close">
+                <ChildContent>
+                    <MudStack Spacing="4"
+                              Class="pa-3">
+                        <MudText Typo="Typo.subtitle2">Discord Channel</MudText>
+                        @* Webhook Field *@
+                        <MudTextField T="string"
+                                      @bind-Value="_link"
+                                      Label="Webhook Link"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      Immediate
+                                      aria-label="Webhook Link"
+                                      Class="my-0" />
+                        <MudText Typo="Typo.caption"
+                                 Class="mud-text-secondary">
+                            Edit Channel › Integrations › Webhooks
+                        </MudText>
+                    </MudStack>
+                </ChildContent>
+                <Footer>
+                    <MudSpacer />
+                    @* Connect Link Button *@
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Info"
+                               Size="Size.Small"
+                               Disabled="@(!CanConnect)"
+                               OnClick="ConnectAsync">
+                        Connect
+                    </MudButton>
+                </Footer>
+            </FormPopover>
+        </div>
+    }
 </MudElement>

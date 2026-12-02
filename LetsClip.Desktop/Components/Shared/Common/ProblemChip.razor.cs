@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Common;
 
@@ -13,6 +14,10 @@ public partial class ProblemChip
 
     [Parameter]
     public EventCallback OnClick { get; set; }
+
+    // Below In The App Bar, Above Everywhere Else
+    [Parameter]
+    public Placement Placement { get; set; } = Placement.Top;
 
     // Underlined Only While A Click Opens The Fix
     [Parameter]

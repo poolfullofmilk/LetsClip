@@ -10,10 +10,6 @@ public partial class Panel
     [Parameter]
     public string? Class { get; set; }
 
-    // Scrolled Into View By Name, Like Exported
-    [Parameter]
-    public string? Id { get; set; }
-
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 }

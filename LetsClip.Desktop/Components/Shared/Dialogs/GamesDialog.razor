@@ -52,8 +52,7 @@
                           Hover
                           Outlined
                           Elevation="0"
-                          Class="fit games-table"
-                          Style="max-height:50vh">
+                          Class="fit games-table">
 
                     <RowTemplate>
                         <MudTd Class="game-icon">
@@ -101,9 +100,9 @@
                  Icon="@AllIcon(shown)"
                  IconColor="@(shown.Any(IsRecorded) ? Color.Info : Color.Default)"
                  Variant="Variant.Text"
+                 Size="Size.Small"
                  Disabled="@(IsLoading || shown.Count == 0)"
-                 OnClick="ToggleAll"
-                 Class="ma-0">
+                 OnClick="ToggleAll">
             All
         </MudChip>
         <MudSpacer />

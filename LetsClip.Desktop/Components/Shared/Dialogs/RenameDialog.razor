@@ -1,5 +1,9 @@
 <MudDialog>
 
+    <TitleContent>
+        <DialogTitle Text="Rename Clip"
+                     Dialog="MudDialog" />
+    </TitleContent>
     <DialogContent>
         @* Clip Name Field *@
         <MudTextField @ref="_field"
@@ -14,11 +18,6 @@
                       Class="my-0" />
     </DialogContent>
     <DialogActions>
-        @* Cancel Button *@
-        <MudButton Variant="Variant.Text"
-                   OnClick="() => MudDialog.Cancel()">
-            Cancel
-        </MudButton>
         @* Save Button *@
         <MudButton Variant="Variant.Filled"
                    Color="Color.Info"

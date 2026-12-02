@@ -10,7 +10,6 @@ public sealed record ExportOutcome(
     ExportRequest Request,
     string? File,
     string? Problem,
-    bool SavedCut,
     double? SentLimit = null,
     double? RefusedLimit = null,
     string? Link = null
@@ -154,7 +153,7 @@ public sealed class ExportRunner
             Progress = report;
             Progressed?.Invoke();
         });
-        var outcome = new ExportOutcome(request, null, null, false);
+        var outcome = new ExportOutcome(request, null, null);
         try
         {
             var token = _cancel.Token;
@@ -402,7 +401,7 @@ public sealed class ExportRunner
     )
     {
         // Each Size Made Then Posted, A Refused One Handing Over
-        var outcome = new ExportOutcome(request, null, null, false);
+        var outcome = new ExportOutcome(request, null, null);
         var uploading = new Phased(progress, SendPhase);
         double? refused = null;
         double? untaken = null;
@@ -510,7 +509,7 @@ public sealed class ExportRunner
                 ),
             token
         );
-        return new ExportOutcome(request, file, problem, false, Link: link);
+        return new ExportOutcome(request, file, problem, Link: link);
     }
 
     private static async Task<PostAnswer> PostWithRetriesAsync(
@@ -574,7 +573,7 @@ public sealed class ExportRunner
                     CancellationToken.None
                 )
             );
-            return outcome with { SavedCut = true };
+            return outcome;
         }
         catch (Exception exception)
             when (exception

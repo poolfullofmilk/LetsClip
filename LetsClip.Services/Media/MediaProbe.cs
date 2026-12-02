@@ -258,8 +258,7 @@ public static class MediaProbe
                 null,
                 tracks.Count,
                 // LetsClip's Own Mix, Then Each Part, Named In That Order
-                AudioTracks.StemsOf([.. tracks.Select(track => track.Tags?.HandlerName)]),
-                audio?.Tags?.HandlerName
+                AudioTracks.StemsOf([.. tracks.Select(track => track.Tags?.HandlerName)])
             ),
             video?.Index,
             audio?.Index,

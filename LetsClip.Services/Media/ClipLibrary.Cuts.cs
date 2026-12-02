@@ -314,7 +314,7 @@ public sealed partial class ClipLibrary
         }
     }
 
-    internal static async Task ReplacedAsync(
+    private static async Task ReplacedAsync(
         string path,
         Func<ClipMetadata, ClipMetadata> change,
         double duration

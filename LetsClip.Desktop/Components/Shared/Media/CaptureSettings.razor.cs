@@ -109,7 +109,7 @@ public partial class CaptureSettings : IDisposable
         var recommended = Controller.RecommendedResolution;
         WarnOnRaise(
             lines > Controller.Resolution && lines > recommended,
-            $"Above {ResolutionLabel(recommended)} looks a little sharper, costs more CPU and disk, and a Discord plan exports at 1080p anyway"
+            $"Above {ResolutionLabel(recommended)} looks a little sharper, costs more CPU and disk, and Fit for Discord makes 1080p anyway"
         );
         Controller.UpdateSettings(settings => settings with { Resolution = lines });
     }
@@ -132,7 +132,7 @@ public partial class CaptureSettings : IDisposable
         var recommended = Controller.RecommendedFrameRate;
         WarnOnRaise(
             rate > Controller.FrameRate && rate > recommended,
-            $"Above {FrameRateLabel(recommended)} costs two to four times the CPU, and a Discord plan exports at 60 FPS anyway"
+            $"Above {FrameRateLabel(recommended)} costs two to four times the CPU, and Fit for Discord makes 60 FPS anyway"
         );
         Controller.UpdateSettings(settings => settings with { FrameRate = rate });
     }

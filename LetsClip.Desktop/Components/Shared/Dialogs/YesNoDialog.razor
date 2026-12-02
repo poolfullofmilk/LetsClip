@@ -2,8 +2,9 @@
 
     <DialogContent>
         @* Question *@
-        <MudStack Spacing="2">
-            <MudText Typo="Typo.body1">
+        <MudStack Spacing="3">
+            <MudText Typo="Typo.body2"
+                     Class="text-relaxed">
                 @Question
             </MudText>
             @if (Clips is { Count: > 0 } clips)
@@ -14,8 +15,7 @@
                           Dense
                           Outlined
                           Elevation="0"
-                          Class="fit"
-                          Style="max-height:40vh">
+                          Class="fit">
 
                     <RowTemplate>
                         <MudTd Class="title-cell">

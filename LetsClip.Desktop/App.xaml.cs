@@ -201,8 +201,6 @@ public partial class App : Application
             configuration.SnackbarConfiguration.HideTransitionDuration = 150;
         });
 
-        // Tooltips Wait A Moment Before Showing
-        MudGlobal.TooltipDefaults.Delay = TimeSpan.FromMilliseconds(300);
         services.AddSingleton(controller);
         services.AddSingleton(shell);
 

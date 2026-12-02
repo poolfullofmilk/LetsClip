@@ -45,11 +45,11 @@ public sealed partial class ReplayRecorder
                 return new SaveOutcome(null, null);
             }
 
-            // The Press Ends The Clip, However Long Saving Takes
+            // The Clip Ends Two Seconds After The Press, However Long Saving Takes
             _saves++;
             if (session is not null)
             {
-                end = session.MediaNow();
+                end = session.MediaNow() + AfterPressSeconds;
                 pinned = end - session.Options.Seconds - (CaptureSession.SegmentSeconds * 2);
                 session.Pin(pinned);
             }
@@ -89,14 +89,7 @@ public sealed partial class ReplayRecorder
             {
                 outcomes.Add(
                     await SaveSafelyAsync(
-                        () =>
-                            SaveFromAsync(
-                                session,
-                                end,
-                                recordedAt,
-                                monitorOf(session.Options),
-                                saved: (start, to, path) => RememberSave(session, start, to, path)
-                            ),
+                        () => SaveFromAsync(session, end, recordedAt, monitorOf(session.Options)),
                         pressed,
                         " Of",
                         "A Clip"
@@ -377,19 +370,19 @@ public sealed partial class ReplayRecorder
         double end,
         DateTimeOffset recordedAt,
         int? monitor,
-        double? since = null,
-        Action<double, double, string>? saved = null
+        double? since = null
     )
     {
-        // Waits For The Press's Segment, A Still Window Sends None
+        // Waits For The Clip's End, A Still Window Sends No Segment
         var isWindow = session.Options.GameWindow != 0;
+        var ahead = TimeSpan.FromSeconds(Math.Max(0, end - session.MediaNow()));
         var waited = Stopwatch.StartNew();
         while (
             !session.HasEnded
-            && waited.Elapsed < s_saveTimeout
+            && waited.Elapsed < s_saveTimeout + ahead
             && (
                 session.AudioEnd < end
-                || (session.VideoEnd < end && !(isWindow && waited.Elapsed > s_windowWait))
+                || (session.VideoEnd < end && !(isWindow && waited.Elapsed > s_windowWait + ahead))
             )
         )
         {
@@ -435,7 +428,7 @@ public sealed partial class ReplayRecorder
                     : wanted;
 
             // Exactly The Replay Length, Or All Of A Younger Session
-            var clip = await ClipSaver.SaveAsync(
+            return await ClipSaver.SaveAsync(
                 video,
                 audio,
                 start,
@@ -449,14 +442,6 @@ public sealed partial class ReplayRecorder
                 audio.Count > 0 ? session.Options.Stems : [],
                 _library
             );
-
-            // A Moving Picture's Clip Can Take What Comes After
-            if (videoOffset == 0)
-            {
-                saved?.Invoke(start, to, clip.Path);
-            }
-
-            return clip;
         }
         finally
         {

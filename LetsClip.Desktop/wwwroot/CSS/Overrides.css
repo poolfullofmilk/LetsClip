@@ -60,10 +60,12 @@
         --severity: var(--mud-palette-error);
     }
 
-/* Chips Carry The Slightest Shadow, Icon Clear Of Text */
+/* Chips Carry The Slightest Shadow, Icon Clear Of Text, No Margin */
 .mud-chip {
+    margin: 0;
     border-radius: var(--radius-pill) !important;
     box-shadow: var(--mud-elevation-1);
+    transition: background-color var(--quick);
 }
 
     .mud-chip .mud-chip-icon {
@@ -164,7 +166,7 @@
     width: 26px;
     height: 26px;
     padding: 3px;
-    border-radius: 50%;
+    border-radius: var(--radius-pill);
 }
 
 /* Square Icon Buttons Match Full Buttons, As Tall, As Rounded */
@@ -213,14 +215,31 @@
         background-color: var(--tonal-info-hover);
     }
 
-.mud-alert-text-info {
-    background-color: var(--tonal-info);
+/* Notices Coloured Like Snackbars, One Fill And The Theme's Colour */
+.mud-alert-text-success {
+    --severity: var(--mud-palette-success);
 }
 
-    .mud-alert-text-info,
-    .mud-alert-text-info .mud-alert-icon {
-        color: var(--mud-palette-info);
+.mud-alert-text-info {
+    --severity: var(--mud-palette-info);
+}
+
+.mud-alert-text-warning {
+    --severity: var(--mud-palette-warning);
+}
+
+.mud-alert-text-error {
+    --severity: var(--mud-palette-error);
+}
+
+    .mud-alert[class*="mud-alert-text-"] {
+        background-color: color-mix(in srgb, var(--severity) 16%, var(--mud-palette-surface));
     }
+
+        .mud-alert[class*="mud-alert-text-"],
+        .mud-alert[class*="mud-alert-text-"] .mud-alert-icon {
+            color: var(--severity);
+        }
 
 /* What Arrives Fades In, Notices And Export Results Alike */
 .appear,
