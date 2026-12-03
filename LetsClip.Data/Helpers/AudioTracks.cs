@@ -36,23 +36,6 @@ public static class AudioTracks
             : [];
     }
 
-    public static string[]? PartsOf(string? name)
-    {
-        // A Part's Name, Or A Mix Named For Its Parts
-        if (name is Game or Microphone or Voice)
-        {
-            return [name];
-        }
-
-        var parts = name?.Replace(" and ", ", ", StringComparison.Ordinal).Split(", ") ?? [];
-        return
-            parts.Length > 1
-            && parts.All(part => part is Game or Microphone or Voice)
-            && MixOf(parts) == name
-            ? parts
-            : null;
-    }
-
     private static bool SelfTestPasses()
     {
         // Older Clips Named Their Mix Game And Microphone
@@ -62,10 +45,6 @@ public static class AudioTracks
             && MixOf([Game, Voice]) == "Game and Voice Chat"
             && StemsOf(["Game and Microphone", Game]).Length == 0
             && StemsOf(["SoundHandler", null]).Length == 0
-            && StemsOf([null]).Length == 0
-            && PartsOf("Game and Microphone") is [Game, Microphone]
-            && PartsOf(Voice) is [Voice]
-            && PartsOf("SoundHandler") is null
-            && PartsOf(null) is null;
+            && StemsOf([null]).Length == 0;
     }
 }

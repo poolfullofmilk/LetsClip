@@ -363,16 +363,11 @@ public sealed partial class ClipLibrary
     {
         try
         {
-            // Clips And Exports, A Root's System Folders Skipped
-            var options = new EnumerationOptions
-            {
-                RecurseSubdirectories = true,
-                AttributesToSkip = FileAttributes.System,
-            };
-            var used = s_exportPatterns.Sum(pattern =>
-                new DirectoryInfo(folder).EnumerateFiles(pattern, options).Sum(file => file.Length)
+            // Clips And Exports
+            return (
+                BytesToMove(folder),
+                new DriveInfo(Path.GetFullPath(folder)).AvailableFreeSpace
             );
-            return (used, new DriveInfo(Path.GetFullPath(folder)).AvailableFreeSpace);
         }
         catch (Exception exception)
             when (exception is IOException or UnauthorizedAccessException or ArgumentException)

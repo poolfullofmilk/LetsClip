@@ -55,8 +55,7 @@ public partial class ClipEditor
         // A Name Typed Here Lands Once The Clip Is Left
         if (IsRenaming && _clip is { } clip && _path is { } path)
         {
-            var exports = Controller.Exports;
-            _ = Task.Run(() => RenameAfterLeavingAsync(exports, path, clip.CustomTitle));
+            _ = Task.Run(() => RenameAfterLeavingAsync(path, clip.CustomTitle));
         }
     }
 
@@ -213,11 +212,6 @@ public partial class ClipEditor
             // A Rename Opens The Clip Under Its New Name
             if (Path.GetFileName(replacedPath) is var name && name != _loadedName)
             {
-                if (_path is { } renamed)
-                {
-                    Controller.Exports.Renamed(renamed, replacedPath);
-                }
-
                 _loadedName = name;
                 NavigationManager.NavigateTo(Clips.EditorOf(replacedPath), replace: true);
             }
@@ -236,7 +230,12 @@ public partial class ClipEditor
             Snackbar.Add("The clip could not be changed, it may be in use", Severity.Warning);
         }
 
-        await LoadAsync(opening: false);
+        // Left Meanwhile, The File Is Replaced And Nothing Reloads
+        if (!_closed)
+        {
+            await LoadAsync(opening: false);
+        }
+
         return replaced;
     }
     #endregion

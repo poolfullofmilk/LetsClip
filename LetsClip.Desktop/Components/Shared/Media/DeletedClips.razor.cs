@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Interop;
@@ -16,8 +17,12 @@ public partial class DeletedClips
     [Inject]
     public required ISnackbar Snackbar { get; set; }
 
+    // A Double Click's Second Lands On The Next Row
+    private static readonly TimeSpan s_doubleClick = TimeSpan.FromMilliseconds(600);
+
     private bool _open;
     private bool _listing;
+    private long _restoredAt;
 
     // Read When Opened, A Restored Clip Leaves The List
     private IReadOnlyList<DeletedClip>? _deleted;
@@ -41,6 +46,11 @@ public partial class DeletedClips
 
     private async Task RestoreAsync(IReadOnlyList<DeletedClip> clips)
     {
+        if (Stopwatch.GetElapsedTime(_restoredAt) < s_doubleClick)
+        {
+            return;
+        }
+
         // One At A Time, The Watcher Brings Cards Back
         foreach (var clip in clips.ToList())
         {
@@ -60,6 +70,7 @@ public partial class DeletedClips
         }
 
         _restoring = null;
+        _restoredAt = Stopwatch.GetTimestamp();
     }
 
     private void OpenRecycleBin()

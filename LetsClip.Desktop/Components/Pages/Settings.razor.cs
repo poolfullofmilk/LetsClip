@@ -524,6 +524,14 @@ public partial class Settings : IDisposable
             return;
         }
 
+        // A Subfolder Would Turn Every Clip Into An Export
+        var current = Controller.Settings.ClipsDirectory;
+        if (!FilePaths.AreSame(full, current) && FilePaths.IsInside(full, current))
+        {
+            Snackbar.Add("Pick a folder outside the clips folder", Severity.Warning);
+            return;
+        }
+
         if (!ClipLibrary.CanWriteTo(full))
         {
             Snackbar.Add("LetsClip cannot write there, pick another folder", Severity.Warning);
@@ -585,6 +593,11 @@ public partial class Settings : IDisposable
                     : $"Moved {Plural(moved, "clip")} to {to}",
                 failed > 0 ? Severity.Warning : Severity.Success
             );
+        }
+        else if (!FilePaths.AreSame(from, to))
+        {
+            // Cloud Cards Are Details Alone, They Move Without A Dialog
+            await Task.Run(() => ClipLibrary.MoveAllAsync(from, to, new Progress<(long, long)>()));
         }
 
         Controller.UpdateSettings(settings => settings with { ClipsFolder = folder });

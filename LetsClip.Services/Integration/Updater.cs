@@ -40,8 +40,8 @@ public static partial class Updater
         Timeout = TimeSpan.FromMinutes(5),
     };
 
-    // The Old Version May Finish A Save First
-    private static readonly TimeSpan s_previousExitWait = TimeSpan.FromSeconds(60);
+    // The Old Version May Finish A Long Save First
+    private static readonly TimeSpan s_previousExitWait = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan s_stallTimeout = TimeSpan.FromMinutes(1);
 
     static Updater()

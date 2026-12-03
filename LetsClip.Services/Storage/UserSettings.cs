@@ -58,7 +58,8 @@ public sealed record UserSettings(
     double? DiscordRefused = null,
     string? DiscordChannelUrl = null,
     string? CloudToken = null,
-    string? CloudUser = null
+    string? CloudUser = null,
+    bool CloudOffered = false
 )
 {
     // Raised When New Defaults Reach Existing Users Once
@@ -113,68 +114,98 @@ public sealed record UserSettings(
 
     public static UserSettings Load()
     {
-        try
+        for (var attempt = 0; ; attempt++)
         {
-            var json = File.ReadAllText(s_filePath);
-            var settings = JsonSerializer.Deserialize<UserSettings>(json)
-                ?? new UserSettings(DefaultsVersion: CurrentDefaults);
-
-            if (settings.DefaultsVersion >= CurrentDefaults)
+            try
             {
-                return settings.Normalized();
+                return Read();
             }
-
-            // Version 1 Gives Everyone F10 And Automatic Audio, Once
-            var defaults = new UserSettings();
-            if (settings.DefaultsVersion < 1)
+            catch (Exception exception)
+                when (exception is FileNotFoundException or DirectoryNotFoundException)
             {
-                settings = settings with
-                {
-                    Hotkey = defaults.Hotkey,
-                    SystemAudioDeviceId = defaults.SystemAudioDeviceId,
-                    MicrophoneDeviceId = defaults.MicrophoneDeviceId,
-                };
+                // A Missing File Means Defaults
+                return new UserSettings(DefaultsVersion: CurrentDefaults);
             }
-
-            // Version 3 Gives Everyone The Owner's Settings Of 13 November
-            if (settings.DefaultsVersion < 3)
+            catch (IOException) when (attempt == 0)
             {
-                settings = settings with
-                {
-                    ReplaySeconds = defaults.ReplaySeconds,
-                    FrameRate = defaults.FrameRate,
-                    Resolution = defaults.Resolution,
-                    Quality = defaults.Quality,
-                    GamesOnly = defaults.GamesOnly,
-                    StartWithWindows = defaults.StartWithWindows,
-                    SaveSound = defaults.SaveSound,
-                    SystemAudio = defaults.SystemAudio,
-                    OnlyGameAndDiscord = defaults.OnlyGameAndDiscord,
-                    Microphone = defaults.Microphone,
-                    MicrophoneVolume = defaults.MicrophoneVolume,
-                    NoiseCancellation = defaults.NoiseCancellation,
-                };
+                // Held By A Scanner At Sign In, Read Once More
+                Thread.Sleep(500);
             }
-
-            // Version 4 Corrects The Length, Save Sound And Game Audio
-            var updated = (
-                settings with
+            catch (Exception exception)
+                when (exception is IOException or UnauthorizedAccessException or JsonException)
+            {
+                // A Damaged File Is Kept Aside Before Defaults Replace It
+                s_logger.Warn($"Failed To Read Settings {exception.GetType().Name}, Kept A Copy");
+                try
                 {
-                    ReplaySeconds = defaults.ReplaySeconds,
-                    SaveSound = defaults.SaveSound,
-                    OnlyGameAndDiscord = defaults.OnlyGameAndDiscord,
-                    DefaultsVersion = CurrentDefaults,
+                    File.Copy(s_filePath, s_filePath + ".damaged", overwrite: true);
                 }
-            ).Normalized();
-            updated.Save();
-            return updated;
+                catch (Exception copyFailure)
+                    when (copyFailure is IOException or UnauthorizedAccessException)
+                {
+                    // Unreadable For The Copy Too, Defaults Still Start
+                }
+
+                return new UserSettings(DefaultsVersion: CurrentDefaults);
+            }
         }
-        catch (Exception exception)
-            when (exception is IOException or UnauthorizedAccessException or JsonException)
+    }
+
+    private static UserSettings Read()
+    {
+        var json = File.ReadAllText(s_filePath);
+        var settings = JsonSerializer.Deserialize<UserSettings>(json)
+            ?? new UserSettings(DefaultsVersion: CurrentDefaults);
+
+        if (settings.DefaultsVersion >= CurrentDefaults)
         {
-            // A Missing Or Damaged File Means Defaults
-            return new UserSettings(DefaultsVersion: CurrentDefaults);
+            return settings.Normalized();
         }
+
+        // Version 1 Gives Everyone F10 And Automatic Audio, Once
+        var defaults = new UserSettings();
+        if (settings.DefaultsVersion < 1)
+        {
+            settings = settings with
+            {
+                Hotkey = defaults.Hotkey,
+                SystemAudioDeviceId = defaults.SystemAudioDeviceId,
+                MicrophoneDeviceId = defaults.MicrophoneDeviceId,
+            };
+        }
+
+        // Version 3 Gives Everyone The Owner's Settings Of 13 November
+        if (settings.DefaultsVersion < 3)
+        {
+            settings = settings with
+            {
+                ReplaySeconds = defaults.ReplaySeconds,
+                FrameRate = defaults.FrameRate,
+                Resolution = defaults.Resolution,
+                Quality = defaults.Quality,
+                GamesOnly = defaults.GamesOnly,
+                StartWithWindows = defaults.StartWithWindows,
+                SaveSound = defaults.SaveSound,
+                SystemAudio = defaults.SystemAudio,
+                OnlyGameAndDiscord = defaults.OnlyGameAndDiscord,
+                Microphone = defaults.Microphone,
+                MicrophoneVolume = defaults.MicrophoneVolume,
+                NoiseCancellation = defaults.NoiseCancellation,
+            };
+        }
+
+        // Version 4 Corrects The Length, Save Sound And Game Audio
+        var updated = (
+            settings with
+            {
+                ReplaySeconds = defaults.ReplaySeconds,
+                SaveSound = defaults.SaveSound,
+                OnlyGameAndDiscord = defaults.OnlyGameAndDiscord,
+                DefaultsVersion = CurrentDefaults,
+            }
+        ).Normalized();
+        updated.Save();
+        return updated;
     }
 
     public UserSettings WithDefaults()
@@ -209,6 +240,7 @@ public sealed record UserSettings(
             DiscordChannelUrl = DiscordChannelUrl,
             CloudToken = CloudToken,
             CloudUser = CloudUser,
+            CloudOffered = CloudOffered,
         };
     }
 
@@ -237,11 +269,14 @@ public sealed record UserSettings(
 
     public UserSettings ForLog()
     {
-        // A Webhook's Or The Cloud's Token Never Reaches The Log
+        // No Secret, Account Or Channel Name Reaches The Log
         return this with
         {
             DiscordWebhook = DiscordWebhook is null ? null : "Set",
+            DiscordChannel = DiscordChannel is null ? null : "Set",
+            DiscordChannelUrl = DiscordChannelUrl is null ? null : "Set",
             CloudToken = CloudToken is null ? null : "Set",
+            CloudUser = CloudUser is null ? null : "Set",
         };
     }
 
@@ -259,8 +294,13 @@ public sealed record UserSettings(
             var now = JsonSerializer.Serialize(property.GetValue(this), property.PropertyType);
             if (old != now)
             {
-                // A Webhook's Token Never Reaches The Log
-                yield return property.Name is nameof(DiscordWebhook) or nameof(CloudToken)
+                // No Secret, Account Or Channel Name Reaches The Log
+                yield return property.Name
+                    is nameof(DiscordWebhook)
+                        or nameof(DiscordChannel)
+                        or nameof(DiscordChannelUrl)
+                        or nameof(CloudToken)
+                        or nameof(CloudUser)
                     ? $"{property.Name} {(property.GetValue(this) is null ? "Removed" : "Set")}"
                     : $"{property.Name} {old} -> {now}";
             }
@@ -344,6 +384,7 @@ public sealed record UserSettings(
                 .ToArray()
                 ?? [],
             ClipSort = Enum.IsDefined(ClipSort) ? ClipSort : defaults.ClipSort,
+            CloudOffered = CloudOffered || CloudUser is not null,
             SystemAudioDeviceId = SystemAudioDeviceId ?? "",
             MicrophoneDeviceId = MicrophoneDeviceId ?? "",
             Hotkey = HotkeyGesture.Parse(Hotkey).ToString(),

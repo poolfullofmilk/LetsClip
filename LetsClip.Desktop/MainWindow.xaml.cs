@@ -8,6 +8,7 @@ using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components;
 using LetsClip.Desktop.Components.Pages;
+using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using Microsoft.AspNetCore.Components.WebView.Wpf;
@@ -103,6 +104,9 @@ public partial class MainWindow : Window
 
     public TimeSpan? HiddenFor =>
         _hiddenSince is { } hidden ? Stopwatch.GetElapsedTime(hidden) : null;
+
+    // An Export Or A Shrink Needs The Page
+    public bool IsPageWorking => _controller.Exports.IsBusy || ShrinkDialog.IsRunning;
 
     public void RememberPlacement()
     {
@@ -429,7 +433,14 @@ public partial class MainWindow : Window
         control.Visibility = Visibility.Hidden;
         browser.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
         await Task.Delay(s_suspendDelay);
-        if (IsVisible)
+
+        // A Sleeping Page Cannot Answer An Export's Cut
+        while (visibility == _visibility && IsPageWorking)
+        {
+            await Task.Delay(s_suspendDelay);
+        }
+
+        if (visibility != _visibility || IsVisible)
         {
             return;
         }
@@ -443,7 +454,7 @@ public partial class MainWindow : Window
 
         // Still Hidden Later, The Page Goes, Never During An Export
         await Task.Delay(s_releaseDelay);
-        while (visibility == _visibility && _controller.Exports.IsBusy)
+        while (visibility == _visibility && IsPageWorking)
         {
             await Task.Delay(TimeSpan.FromMinutes(1));
         }

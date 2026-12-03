@@ -9,7 +9,8 @@
           draggable="@(Clip.IsCloudOnly ? "false" : "true")"
           data-file="@(Clip.IsCloudOnly ? null : Clip.Path)"
           Style="@CardStyle"
-          @onclick="Open">
+          @onclick="Open"
+          @oncontextmenu="OpenMenuAsync">
     <MudElement HtmlTag="div"
                 Class="clip-thumb rounded-inner">
         @if (Clip.ThumbnailPath is not null)

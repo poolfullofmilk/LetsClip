@@ -57,7 +57,7 @@ public sealed class WindowRefusedException()
 public sealed partial class ReplayRecorder : IDisposable
 {
     // Room Beside What Spills, And The Floor That Stops Spilling
-    private const long StopFreeBytes = 1_000_000_000;
+    public const long StopFreeBytes = 1_000_000_000;
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private static readonly TimeSpan s_saveTimeout = TimeSpan.FromSeconds(8);
@@ -68,6 +68,9 @@ public sealed partial class ReplayRecorder : IDisposable
 
     // What A Save Keeps Past The Press, The Moment Just After It
     private const double AfterPressSeconds = 2;
+
+    // A Press Waits This Long For A Start To Finish
+    internal const double PressWaitSeconds = 15;
 
     // A Moving Window Closes Its Segment Within This
     private static readonly TimeSpan s_windowWait = TimeSpan.FromSeconds(1.5);
@@ -135,6 +138,9 @@ public sealed partial class ReplayRecorder : IDisposable
 
     // A Recording Ended By Itself And Was Not Saved
     public event Action<string>? RecordingNotSaved;
+
+    // A Recording Ended By Itself And Saved This Clip
+    public event Action<ClipInfo>? RecordingEnded;
 
     public CaptureStatus Status { get; private set; }
 

@@ -363,8 +363,8 @@ public sealed partial class ClipLibrary
     {
         // Pictures A Running Render Still Writes Are Left Alone
         return Directory
-            .EnumerateFiles(AppInfo.ThumbnailsDirectory, $"{key}*.jpg")
-            .Where(file => !file.EndsWith(".tmp.jpg", StringComparison.Ordinal));
+            .EnumerateFiles(AppInfo.ThumbnailsDirectory, $"{key}*")
+            .Where(file => !Path.GetFileName(file).Contains(".tmp", StringComparison.Ordinal));
     }
 
     private static string PicturePathOf(string path, string suffix)

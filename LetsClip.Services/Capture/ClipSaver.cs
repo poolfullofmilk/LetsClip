@@ -19,7 +19,7 @@ public static class ClipSaver
     public const int DiskFullCode = unchecked((int)0x80070070);
     private const long DiskMargin = 50_000_000;
 
-    internal static long? FreeBytes(string folder)
+    public static long? FreeBytes(string folder)
     {
         try
         {
@@ -317,7 +317,7 @@ public static class ClipSaver
     {
         // Never Overwrites, The Same Second Gets (2), (3) And On
         var path = Path.Combine(folder, baseName + extension);
-        for (var copy = 2; File.Exists(path); copy++)
+        for (var copy = 2; ClipLibrary.IsTaken(path); copy++)
         {
             path = Path.Combine(
                 folder,

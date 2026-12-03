@@ -45,11 +45,12 @@ public sealed partial class ClipLibrary
         var kept = KeysOf([.. paths, .. CloudOnlyIn(folder).Select(clip => clip.Path)]);
         var details = LeftDetails(folder, kept);
         var pictures = FilesIn(AppInfo.ThumbnailsDirectory, "*.jpg")
+            .Concat(FilesIn(AppInfo.ThumbnailsDirectory, "*.txt"))
             .Select(Path.GetFileName)
             .OfType<string>()
             .Where(name =>
                 name.Length > FilePaths.KeyLength
-                && !name.EndsWith(".tmp.jpg", StringComparison.Ordinal)
+                && !name.Contains(".tmp", StringComparison.Ordinal)
                 && !kept.Contains(name[..FilePaths.KeyLength])
             )
             .Select(name => Path.Combine(AppInfo.ThumbnailsDirectory, name))
@@ -93,12 +94,11 @@ public sealed partial class ClipLibrary
         [
             .. FilesIn(Path.Combine(folder, DetailsFolder), "*.json")
                 .Select(file =>
-                    (
-                        Path: Path.Combine(folder, Path.GetFileNameWithoutExtension(file)),
-                        Stored: ReadJson(file)
-                    )
+                    (File: file, Path: Path.Combine(folder, Path.GetFileNameWithoutExtension(file)))
                 )
-                .Where(clip => clip.Stored is { CloudLink: not null } && !File.Exists(clip.Path))
+                .Where(clip => !File.Exists(clip.Path))
+                .Select(clip => (clip.Path, Stored: ReadJson(clip.File)))
+                .Where(clip => clip.Stored is { CloudLink: not null })
                 .Select(clip => (clip.Path, clip.Stored!)),
         ];
     }
@@ -145,6 +145,13 @@ public sealed partial class ClipLibrary
             return null;
         }
 
+        // A Name Typed In Explorer Shows On Its Card
+        var stem = Path.GetFileNameWithoutExtension(file.Name);
+        if (stored.Title is null && ClipNames.DateOf(stem) is null)
+        {
+            stored = stored with { Title = stem };
+        }
+
         WriteMetadata(file.FullName, stored);
         TryDelete(source);
         s_logger.Info($"Found The Details Of {file.Name} By Its Size And Time");
@@ -162,7 +169,12 @@ public sealed partial class ClipLibrary
         // Generated Names Know Their Recording Time, Copies Do Not
         var metadata = new ClipMetadata(
             ClipNames.DateOf(Path.GetFileNameWithoutExtension(file.Name))
-                ?? new DateTimeOffset(file.CreationTimeUtc, TimeSpan.Zero),
+                ?? new DateTimeOffset(
+                    file.CreationTimeUtc < file.LastWriteTimeUtc
+                        ? file.CreationTimeUtc
+                        : file.LastWriteTimeUtc,
+                    TimeSpan.Zero
+                ),
             media.Duration,
             null,
             null,
@@ -335,6 +347,19 @@ public sealed partial class ClipLibrary
             TryDelete(temporary);
             return false;
         }
+    }
+
+    internal static bool IsTaken(string path)
+    {
+        // A Cloud Card Holds Its Name Without A File
+        return File.Exists(path) || File.Exists(MetadataPathOf(path));
+    }
+
+    private static bool IsCardOf(string path, FileInfo file)
+    {
+        return ReadJson(MetadataPathOf(path)) is { } stored
+            && stored.FileSize == file.Length
+            && IsSameTime(stored.FileWriteTimeUtc, file.LastWriteTimeUtc);
     }
 
     private static string MetadataPathOf(string path)

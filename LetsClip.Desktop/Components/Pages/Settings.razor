@@ -94,11 +94,15 @@
                         @* Discord Channel *@
                         <DiscordChannel />
                     </SettingRow>
-                    <MudDivider />
-                    <SettingRow Title="Cloud">
-                        @* Cloud Account *@
-                        <CloudAccount />
-                    </SettingRow>
+                    @* Cloud Row *@
+                    @if (Controller.Settings.CloudOffered)
+                    {
+                        <MudDivider />
+                        <SettingRow Title="Cloud">
+                            @* Cloud Account *@
+                            <CloudAccount />
+                        </SettingRow>
+                    }
                 </Panel>
 
                 @* Audio Settings *@
@@ -178,6 +182,7 @@
                             <MudButton Variant="Variant.Filled"
                                        Size="Size.Small"
                                        StartIcon="@Icons.Material.Rounded.FolderOpen"
+                                       Disabled="Controller.Library.IsUnavailable"
                                        OnClick="OpenFolder">
                                 <MudElement HtmlTag="span"
                                             Class="ellipsis">

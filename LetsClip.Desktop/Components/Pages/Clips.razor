@@ -145,6 +145,7 @@
             @* Open Folder *@
             <IconButton Icon="@Icons.Material.Rounded.FolderOpen"
                         Text="Open Clips Folder"
+                        Disabled="Controller.Library.IsUnavailable"
                         OnClick="OpenFolder" />
             @* Recently Deleted *@
             <DeletedClips />
@@ -173,7 +174,7 @@
                 <MudPaper Elevation="4"
                           Class="rounded-panel">
                     <EmptyState Icon="@Icons.Material.Rounded.FilterList"
-                                Text="No Clips Match This Filter">
+                                Text="@(IsFiltered ? "No Clips Match This Filter" : "No Clips Found")">
                         @* Show All Button *@
                         <MudButton Variant="Variant.Filled"
                                    Color="Color.Info"

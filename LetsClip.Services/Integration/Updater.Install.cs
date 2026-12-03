@@ -196,6 +196,7 @@ public static partial class Updater
         // The Installed Exe Steps Aside Until The New One Starts
         var previous = Environment.ProcessPath!;
         var target = executablePath;
+        var swapped = false;
         if (
             FilePaths.AreSame(previous, AppInfo.InstallPath)
             && !FilePaths.AreSame(executablePath, AppInfo.InstallPath)
@@ -215,7 +216,7 @@ public static partial class Updater
                     throw;
                 }
 
-                (previous, target) = (aside, AppInfo.InstallPath);
+                (previous, target, swapped) = (aside, AppInfo.InstallPath, true);
             }
             catch (Exception exception)
                 when (exception is IOException or UnauthorizedAccessException)
@@ -227,15 +228,25 @@ public static partial class Updater
 
         // An Update While Hidden Stays In The Tray
         s_logger.Info($"Started Update {target}{(inTray ? " In The Tray" : "")}");
-        Start(
-            target,
-            [
-                AfterUpdateArgument,
-                Environment.ProcessId.ToString(CultureInfo.InvariantCulture),
-                previous,
-                .. inTray ? ["--tray"] : Array.Empty<string>(),
-            ]
-        );
+        try
+        {
+            Start(
+                target,
+                [
+                    AfterUpdateArgument,
+                    Environment.ProcessId.ToString(CultureInfo.InvariantCulture),
+                    previous,
+                    .. inTray ? ["--tray"] : Array.Empty<string>(),
+                ]
+            );
+        }
+        catch (Win32Exception) when (swapped)
+        {
+            // Windows Refused The New Exe, The Names Go Back
+            File.Move(target, executablePath, overwrite: true);
+            File.Move(previous, target);
+            throw;
+        }
     }
 
     public static string? WaitForPreviousVersion(string[] arguments)

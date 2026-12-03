@@ -402,11 +402,7 @@ public sealed partial class ClipLibrary : IDisposable
                 _gone[change.FullPath] = 0;
                 Debounce(change.Name);
             };
-            watcher.Renamed += (_, change) =>
-            {
-                _gone[change.OldFullPath] = 0;
-                Debounce(change.Name);
-            };
+            watcher.Renamed += (_, change) => Debounce(change.Name);
             watcher.Changed += (_, change) => Debounce(change.Name);
             watcher.Error += (_, _) => OnWatcherLost();
             watcher.EnableRaisingEvents = true;

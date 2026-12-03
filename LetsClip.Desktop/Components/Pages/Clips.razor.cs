@@ -365,12 +365,16 @@ public partial class Clips : IDisposable
 
     private static bool Matches(ClipInfo clip)
     {
-        // The Name, The File Or The Game
+        // The Name, File, Game, Header Or Date
         var query = s_query?.Trim();
         return string.IsNullOrEmpty(query)
             || clip.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)
             || clip.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-            || clip.Source.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+            || clip.Source.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            || GroupOf(clip).Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            || Formatter
+                .FormatDateTime(clip.RecordedAt)
+                .Contains(query, StringComparison.CurrentCultureIgnoreCase);
     }
 
     private Task SearchAsync(string? query)
@@ -458,6 +462,11 @@ public partial class Clips : IDisposable
         {
             DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
         }
+        else if (HasKeptEdit(clip))
+        {
+            // A Kept Trim Or Crop Saves First, The Editor Asks
+            Open(clip);
+        }
         else if (
             Controller.Settings.CloudToken is { } token
             && Controller.Exports.Cloud(clip.Path, clip.Duration, token) is { } say
@@ -465,6 +474,16 @@ public partial class Clips : IDisposable
         {
             Snackbar.Add(say, Severity.Warning);
         }
+    }
+
+    private static bool HasKeptEdit(ClipInfo clip)
+    {
+        return ClipLibrary.MetadataOf(clip.Path) is { } metadata
+            && (
+                metadata.Box is not null
+                || metadata is { TrimStart: { } start, TrimEnd: { } end }
+                    && TrimRange.Fit(start, end, clip.Duration).CutsShort(clip.Duration)
+            );
     }
 
     private async Task RemoveCloudAsync(ClipInfo clip)
@@ -596,8 +615,7 @@ public partial class Clips : IDisposable
 
         try
         {
-            var renamed = await Task.Run(() => ClipLibrary.RenameAsync(clip.Path, title));
-            Controller.Exports.Renamed(clip.Path, renamed);
+            await Task.Run(() => ClipLibrary.RenameAsync(clip.Path, title));
         }
         catch (Exception exception)
             when (exception is IOException or UnauthorizedAccessException or InvalidDataException)

@@ -76,9 +76,6 @@ public sealed class ExportRunner
         }
     }
 
-    // The Newest File, Its Clip Shows It Again
-    public ExportOutcome? Last { get; private set; }
-
     // The Open Editor Cuts Its Clip, It Holds The File
     public (string Path, Func<TrimRange, CropBox?, Task<bool>> Cut)? Editor { get; set; }
 
@@ -103,15 +100,6 @@ public sealed class ExportRunner
     public bool IsWaiting(string? path)
     {
         return _waiting.Any(request => request.SourcePath == path);
-    }
-
-    public void Renamed(string from, string to)
-    {
-        // A Renamed Clip Keeps Showing Its Last Export
-        if (Last is { } last && last.Request.SourcePath == from)
-        {
-            Last = last with { Request = last.Request with { SourcePath = to } };
-        }
     }
 
     public async Task RunAsync(ExportRequest request, bool saveCut = false)
@@ -212,14 +200,20 @@ public sealed class ExportRunner
 
         if (outcome.File is { } exported)
         {
-            // Remembered With Its Clip, Shown Again After A Restart
-            Last = outcome;
+            // Remembered With Its Clip, The One Before It Recycled
+            var name = Path.GetFileName(exported);
             ClipLibrary.UpdateMetadata(request.SourcePath, stored =>
-                stored with
+            {
+                if (stored.Export != name)
                 {
-                    Export = Path.GetFileName(exported),
+                    ClipLibrary.RecycleExport(request.SourcePath, stored.Export);
                 }
-            );
+
+                return stored with
+                {
+                    Export = name,
+                };
+            });
         }
 
         // Uploaded Selections Read Done Until They Change
@@ -366,7 +360,11 @@ public sealed class ExportRunner
                         : new Phased(progress, FitPhase),
                     token
                 );
-            uploading.Report(new(SendPhase, 0));
+
+            // Set Directly, A Report Never Moves The Bar Back
+            Progress = new(SendPhase, 0);
+            _phaseStarted = Stopwatch.GetTimestamp();
+            Progressed?.Invoke();
             PostAnswer answer;
             try
             {

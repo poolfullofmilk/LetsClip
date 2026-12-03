@@ -37,11 +37,14 @@ public sealed partial class ClipLibrary
     {
         // Its Details Follow, A Restore Returns Both
         var details = MetadataPathOf(path);
-        var inCloud = ReadJson(details)?.CloudLink is not null;
+        var stored = ReadJson(details);
+        var inCloud = stored?.CloudLink is not null;
         if (!Recycle(path))
         {
             return false;
         }
+
+        RecycleExport(path, stored?.Export);
 
         // A Clip In The Cloud Keeps Its Card There
         if (!inCloud && File.Exists(details))
@@ -50,6 +53,15 @@ public sealed partial class ClipLibrary
         }
 
         return true;
+    }
+
+    internal static void RecycleExport(string clip, string? export)
+    {
+        // One Export A Clip, It Leaves With Its Clip Too
+        if (ExportPathOf(clip, export) is { } path && File.Exists(path))
+        {
+            _ = Recycle(path);
+        }
     }
 
     public static IReadOnlyList<DeletedClip> DeletedFrom(string folder)
@@ -110,15 +122,16 @@ public sealed partial class ClipLibrary
             folder.Attributes |= FileAttributes.Hidden;
         }
 
+        // A Clip Returns To Its Own Cloud Card, Never Another's
+        var recycled = RecycledPathOf(info);
         var target =
-            details || !File.Exists(wanted)
+            details || (!File.Exists(wanted) && IsCardOf(wanted, new FileInfo(recycled)))
                 ? wanted
                 : ClipSaver.UniquePath(
                     folder.FullName,
                     Path.GetFileNameWithoutExtension(wanted),
                     Path.GetExtension(wanted)
                 );
-        var recycled = RecycledPathOf(info);
         File.Move(recycled, target, overwrite: details);
         TryDelete(info);
         SHChangeNotify(ShellItemDeleted, ShellPathFlag, recycled, 0);

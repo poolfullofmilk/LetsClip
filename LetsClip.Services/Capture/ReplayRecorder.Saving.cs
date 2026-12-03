@@ -54,17 +54,13 @@ public sealed partial class ReplayRecorder
                 session.Pin(pinned);
             }
 
-            if (kept is not null)
-            {
-                kept.Saved = true;
-                kept.Session.Pin(0);
-            }
+            kept?.Session.Pin(0);
         }
 
         try
         {
             // Inside The Try, A Failing Handler Never Leaks The Pin
-            RefreshSaving(session);
+            RefreshSaving();
             SaveStarted?.Invoke();
             List<SaveOutcome> outcomes = [];
             if (kept is not null)
@@ -83,6 +79,12 @@ public sealed partial class ReplayRecorder
                         "The Ended Session's Replay"
                     )
                 );
+
+                // Let Go Once Saved, A Failed Save Stays
+                if (outcomes[0].Error is null)
+                {
+                    Forget(kept);
+                }
             }
 
             if (session is not null)
@@ -109,7 +111,7 @@ public sealed partial class ReplayRecorder
                 _saves--;
             }
 
-            RefreshSaving(session);
+            RefreshSaving();
         }
     }
 
@@ -159,6 +161,7 @@ public sealed partial class ReplayRecorder
         var stopped = Stopwatch.GetTimestamp();
         try
         {
+            RefreshSaving();
             StatusChanged?.Invoke();
             SaveStarted?.Invoke();
             return await SaveSafelyAsync(
@@ -183,7 +186,7 @@ public sealed partial class ReplayRecorder
                 _saves--;
             }
 
-            UpdateStatus(manual.Session, null);
+            RefreshSaving();
             StatusChanged?.Invoke();
         }
     }
@@ -221,16 +224,21 @@ public sealed partial class ReplayRecorder
         }
     }
 
-    private void RefreshSaving(CaptureSession? session)
+    private void RefreshSaving()
     {
-        // Saving Shows Even When Only An Ended Session Saves
-        if (session is not null)
+        // Saving Shows Whatever Became Of The Save's Session
+        lock (_gate)
         {
-            UpdateStatus(session, null);
-            return;
+            var next = Status with { IsSaving = _saves > 0 };
+            if (next == Status)
+            {
+                return;
+            }
+
+            Status = next;
         }
 
-        SetStatus(Status with { IsSaving = Volatile.Read(ref _saves) > 0 });
+        StatusChanged?.Invoke();
     }
 
     private void Keep(CaptureSession session)
@@ -247,11 +255,25 @@ public sealed partial class ReplayRecorder
         KeptReplay? replaced;
         lock (_gate)
         {
-            replaced = _kept;
-            _kept = kept;
+            // A Fresh Longer Replay Outlasts A Shorter One
+            if (_kept is { IsFresh: true } longer && HeldBy(longer.Session) > HeldBy(session))
+            {
+                replaced = kept;
+            }
+            else
+            {
+                replaced = _kept;
+                _kept = kept;
+            }
         }
 
         replaced?.Session.Discard();
+        if (replaced == kept)
+        {
+            s_logger.Info("Let Go Of The Ended Session's Replay, The Kept One Holds More");
+            return;
+        }
+
         _ = ForgetLaterAsync(kept);
         s_logger.Info(
             $"Kept The Ended Session's Replay For {Formatter.FormatDuration(session.Options.Seconds)}"
@@ -259,9 +281,14 @@ public sealed partial class ReplayRecorder
         StatusChanged?.Invoke();
     }
 
+    private static double HeldBy(CaptureSession session)
+    {
+        return Math.Min(session.NewestEnd, session.Options.Seconds);
+    }
+
     private async Task ForgetLaterAsync(KeptReplay kept)
     {
-        await Task.Delay(TimeSpan.FromSeconds(kept.Session.Options.Seconds));
+        await Task.Delay(TimeSpan.FromSeconds(kept.Session.Options.Seconds + PressWaitSeconds));
         Forget(kept);
     }
 
@@ -297,11 +324,10 @@ public sealed partial class ReplayRecorder
 
         public DateTimeOffset EndedAt { get; } = DateTimeOffset.Now;
 
-        // Saved Once, Then Only The Running Session Saves
-        public bool Saved { get; set; }
-
+        // Its Own Length Plus A Press's Wait
         public bool IsFresh =>
-            !Saved && Stopwatch.GetElapsedTime(_ended).TotalSeconds < Session.Options.Seconds;
+            Stopwatch.GetElapsedTime(_ended).TotalSeconds
+            < Session.Options.Seconds + PressWaitSeconds;
     }
 
     private void FinishRecordingOf(CaptureSession session)
@@ -321,10 +347,15 @@ public sealed partial class ReplayRecorder
 
     private async Task EndRecordingAsync()
     {
-        // Nobody Pressed Stop, A Failed Save Says So Itself
-        if ((await StopRecordingAsync()).Error is { } error)
+        // Nobody Pressed Stop, So The End Says Itself Either Way
+        var outcome = await StopRecordingAsync();
+        if (outcome.Error is { } error)
         {
             RecordingNotSaved?.Invoke(error);
+        }
+        else if (outcome.Clip is { } clip)
+        {
+            RecordingEnded?.Invoke(clip);
         }
     }
 

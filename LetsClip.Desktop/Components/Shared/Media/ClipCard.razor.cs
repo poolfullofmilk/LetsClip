@@ -118,6 +118,18 @@ public partial class ClipCard
         (_menuBuilt, _opening) = (true, click);
     }
 
+    private Task OpenMenuAsync()
+    {
+        // A Right Click Opens What The More Button Opens
+        if (_menu is not null)
+        {
+            return _menu.OpenMenuAsync(EventArgs.Empty);
+        }
+
+        BuildMenu(new MouseEventArgs());
+        return Task.CompletedTask;
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)

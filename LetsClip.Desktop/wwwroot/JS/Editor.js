@@ -241,6 +241,12 @@ Object.assign(
             return ((event.clientX - bounds.left) / bounds.width) * duration();
         };
 
+        // A Seek Past The Stop Plays On From There
+        const seek = (time) => {
+            if (state.stopAt !== null && time > state.stopAt) state.stopAt = null;
+            state.video.currentTime = clamp(time);
+        };
+
         // A Handle Drags From Where It Was Grabbed, Else Seeks
         const down = (event) => {
             if (!state || event.button !== 0) return;
@@ -251,16 +257,11 @@ Object.assign(
             state.grip = handle ? timeAt(event) - state.range[state.drag] : 0;
             state.timeline.setPointerCapture(event.pointerId);
             event.preventDefault();
-            if (!handle) {
-                state.video.currentTime = clamp(timeAt(event));
-            }
+            if (!handle) seek(timeAt(event));
         };
 
         const apply = (time) => {
-            if (state.drag === "seek") {
-                state.video.currentTime = clamp(time);
-                return;
-            }
+            if (state.drag === "seek") return seek(time);
             setEdge(state.range, state.drag, time);
             paint(state.range);
             showEdge(state.range, state.drag);
@@ -451,6 +452,9 @@ Object.assign(
         document.addEventListener("fullscreenchange", () => {
             if (state) state.video.controls = document.fullscreenElement === state.video;
         });
+
+        // Closed To The Tray, The Player Stops
+        document.addEventListener("visibilitychange", () => document.hidden && pause());
 
         // Escape Leaves Full Screen, Browser Keys Are Off
         window.addEventListener("keydown", (event) => {

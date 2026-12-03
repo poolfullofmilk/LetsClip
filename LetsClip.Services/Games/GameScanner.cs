@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -71,6 +72,18 @@ internal static partial class GameScanner
 
     private static readonly string[] s_commonGameRoots = [@"C:\Games", @"D:\Games", @"E:\Games"];
 
+    // Launchers Sit In Game Folders, Never Recorded As The Game
+    private static readonly HashSet<string> s_launcherKeys =
+    [
+        "launcher",
+        "battle.net",
+        "steam",
+        "galaxyclient",
+        "origin",
+        "eadesktop",
+        "upc",
+    ];
+
     // Runtimes That Run Many Programs Under One Name
     private static readonly HashSet<string> s_runtimeNames =
     [
@@ -105,6 +118,9 @@ internal static partial class GameScanner
         ),
     ];
 
+    // Exes That Filled A Monitor, Matched To Library Folders
+    private static readonly ConcurrentBag<string> s_seenInFront = [];
+
     static GameScanner()
     {
         Debug.Assert(SelfTestPasses(), "GameScanner SelfTest Failed");
@@ -112,10 +128,18 @@ internal static partial class GameScanner
 
     #region Scan
     // Reads Many Folders, Its One Caller Keeps The Result
-    public static IReadOnlyDictionary<string, AddedGame> Scan()
+    public static IReadOnlyDictionary<string, AddedGame> Scan(string? frontExecutable = null)
     {
         Dictionary<string, AddedGame> installedGames = [with(StringComparer.OrdinalIgnoreCase)];
         var played = PlayedGames();
+
+        // Ponytail: Seen Exes Are Forgotten At Exit
+        if (frontExecutable is not null)
+        {
+            s_seenInFront.Add(frontExecutable);
+        }
+
+        List<string> ran = [.. played, .. s_seenInFront];
 
         var gameRoots = DiscoverSteamGameRoots()
             .Concat(DiscoverEpicGameRoots())
@@ -130,8 +154,7 @@ internal static partial class GameScanner
             var folderName = new DirectoryInfo(rootDirectory).Name;
 
             // The Exe Windows Saw Run Beats A Guess From Names
-            var executablePath = played
-                .Where(path => FilePaths.IsInside(path, rootDirectory))
+            var executablePath = ran.Where(path => FilePaths.IsInside(path, rootDirectory))
                 .MaxBy(path => ScoreExecutable(Path.GetFileNameWithoutExtension(path), folderName))
                 ?? ResolveMainExecutable(rootDirectory, folderName);
             if (executablePath is null)
@@ -142,7 +165,7 @@ internal static partial class GameScanner
             var processName = NormalizeProcessKey(Path.GetFileNameWithoutExtension(executablePath));
 
             // The First Folder Claiming A Key Keeps It
-            if (processName.Length >= 2 && processName != "launcher")
+            if (processName.Length >= 2 && !s_launcherKeys.Contains(processName))
             {
                 installedGames.TryAdd(
                     processName,

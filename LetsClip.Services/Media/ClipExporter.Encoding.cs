@@ -221,12 +221,6 @@ public static partial class ClipExporter
                 "-ar",
                 "48000",
             ]);
-
-            // Named For Its Parts, So Exported Knows What Left
-            if (job.Request.SoundName is { } name)
-            {
-                output.AddRange(["-metadata:s:a:0", $"handler_name={name}"]);
-            }
         }
 
         // Sound Alone Goes In Ogg, Discord's Own Voice Message Format

@@ -56,10 +56,12 @@ public partial class UpdateDialog
         }
         catch (InvalidDataException exception)
         {
-            // An Unverified Download Never Runs, The Release Page Opens Instead
+            // An Unverified Download Never Runs, By Hand Neither
             s_logger.Error(exception, "Failed To Verify Update");
-            Snackbar.Add("The download could not be verified", Severity.Warning);
-            OpenReleasePage();
+            Snackbar.Add(
+                "The update could not be verified and was not installed",
+                Severity.Warning
+            );
         }
         catch (UnauthorizedAccessException exception)
         {

@@ -157,7 +157,14 @@ public sealed partial class ReplayRecorder
             _ = UpgradeAsync(standby);
             UpdateStatus(standby, null);
             FinishRecordingOf(current);
-            await Task.Run(() => current.Shutdown());
+
+            // A Hung Capture's Replay Stays Saveable
+            await Task.Run(() => current.Shutdown(keepReplay: !isUpgrade));
+            if (!isUpgrade)
+            {
+                Keep(current);
+            }
+
             s_logger.Info($"Moved Recording From {current.Encoder.Name} To {standby.Encoder.Name}");
             return true;
         }

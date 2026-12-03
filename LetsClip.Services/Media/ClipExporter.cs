@@ -20,7 +20,6 @@ public sealed record ExportRequest(
     bool Video = true,
     IReadOnlyList<SoundPick>? Balance = null,
     long CropBytes = 0,
-    string? SoundName = null,
     DiscordSend? Send = null,
     string? Done = null,
     CloudSend? Cloud = null
@@ -214,13 +213,6 @@ public static partial class ClipExporter
         };
     }
 
-    public static string? SoundNameOf(MediaInfo media, SoundMix mix)
-    {
-        // Named For Its Parts, So Exported Says What Left
-        var kept = media.HeardParts.Where(mix.Keeps).ToList();
-        return kept.Count > 0 ? AudioTracks.MixOf(kept) : null;
-    }
-
     public static bool KeepsVideo(MediaInfo media, bool video, SoundMix mix)
     {
         // Without Sound Kept, The Video Stays, Never Nothing
@@ -337,8 +329,7 @@ public static partial class ClipExporter
                 Crop: cropped ? crop : null,
                 Video: keepsVideo,
                 Balance: balance,
-                CropBytes: cropBytes,
-                SoundName: SoundNameOf(media, mix)
+                CropBytes: cropBytes
             ),
             null,
             itself,

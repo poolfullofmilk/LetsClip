@@ -29,6 +29,9 @@ public partial class ShrinkDialog : IDisposable
     private Shrinking? _running;
     private CancellationTokenSource? _cancel;
 
+    // A Run Keeps The Page And Holds Back An Update
+    public static bool IsRunning { get; private set; }
+
     public static Task<IDialogReference> ShowAsync(IDialogService dialogService)
     {
         return dialogService.ShowAsync<ShrinkDialog>(
@@ -130,6 +133,7 @@ public partial class ShrinkDialog : IDisposable
         var token = _cancel.Token;
         await MudDialog.SetOptionsAsync(MudDialog.Options with { CloseOnEscapeKey = false });
         var (shrunk, saved, failed) = (0, 0L, 0);
+        IsRunning = true;
         for (var index = 0; index < picked.Count && !token.IsCancellationRequested; index++)
         {
             var clip = picked[index];
@@ -174,9 +178,10 @@ public partial class ShrinkDialog : IDisposable
         }
 
         _running = null;
+        IsRunning = false;
         MudDialog.Close();
         Snackbar.Add(
-            $"Shrank {shrunk} {(shrunk == 1 ? "clip" : "clips")} by {Formatter.FormatSize(saved)}{(failed > 0 ? $", {failed} could not be shrunk" : "")}",
+            $"Shrank {shrunk} {(shrunk == 1 ? "clip" : "clips")} by {Formatter.FormatSize(saved)}{(failed > 0 ? $", {failed} could not be shrunk" : "")}{(shrunk > 0 ? ", empty the Recycle Bin to free it" : "")}",
             failed > 0 ? Severity.Warning : Severity.Success
         );
     }
@@ -188,6 +193,7 @@ public partial class ShrinkDialog : IDisposable
 
     public void Dispose()
     {
+        IsRunning = false;
         _cancel?.Cancel();
         _cancel?.Dispose();
         GC.SuppressFinalize(this);

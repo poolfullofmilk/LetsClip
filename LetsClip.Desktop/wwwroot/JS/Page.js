@@ -6,6 +6,11 @@ document.addEventListener("keydown", (event) => {
     }
 });
 
+// A Card's Right Click Opens Its Own Menu Alone
+document.addEventListener("contextmenu", (event) => {
+    if (event.target instanceof Element && event.target.closest(".hover-card")) event.preventDefault();
+});
+
 // Pointer Or Keys, So A Picked Select Keeps No Ring
 for (const [type, input] of [["pointerdown", "pointer"], ["keydown", "keys"]]) {
     document.addEventListener(type, () => (document.documentElement.dataset.input = input), true);

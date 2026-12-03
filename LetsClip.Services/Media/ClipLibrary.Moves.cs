@@ -283,7 +283,17 @@ public sealed partial class ClipLibrary
             File.SetCreationTimeUtc(temporary, times.CreationTimeUtc);
             File.SetLastWriteTimeUtc(temporary, times.LastWriteTimeUtc);
             File.Move(temporary, target);
-            await ReplaceWhileBusyAsync(() => File.Delete(source));
+            try
+            {
+                await ReplaceWhileBusyAsync(() => File.Delete(source));
+            }
+            catch (Exception exception)
+                when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Held Open, It Stays Where It Was Without A Twin
+                TryDelete(target);
+                throw;
+            }
         }
         finally
         {

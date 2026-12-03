@@ -200,18 +200,22 @@ public partial class ExportPanel : IDisposable
 
     private bool IsCut => Range.CutsShort(Media.Duration);
 
-    // Off With Its Sound As Recorded, An Export Just Copies
-    // Its Own Frames And Sound, The Clip Itself Is Copied
-    private bool OnlyCopies =>
-        !IsCropped
-        && KeepsVideo
+    // The Picture Kept And Every Sound Part As Recorded
+    private bool IsAsRecorded =>
+        KeepsVideo
         && !IsBalanced
         && (Media.HasSeparateTracks ? Track == 0 : WithAudio == Media.HasAudio);
+
+    // Its Own Frames And Sound, The Clip Itself Is Copied
+    private bool OnlyCopies => !IsCropped && IsAsRecorded;
+
+    // A Cut Saves Its Crop Too, Then Copies The Clip
+    private bool CopiesClip => OnlyCopies || (IsCut && IsAsRecorded);
 
     // Copied Either Way, A Crop Or Muted Sound Made First
     private string ExportText => IsCut ? "Save and Copy" : "Copy File";
 
-    private bool CanExport => OnlyCopies ? !Busy && (!IsCut || CanSaveCut) : CanSend;
+    private bool CanExport => CopiesClip ? !Busy && (!IsCut || CanSaveCut) : CanSend;
 
     // Any Valid Selection Fits Discord Or Uploads
     private bool CanSend => !IsExporting && !Busy && Range.IsValidFor(Media.Duration);
@@ -290,9 +294,7 @@ public partial class ExportPanel : IDisposable
 
     // Ponytail: Never Above Its Source, Thin Foreign Sound Reads Low
     private long ExportBytes =>
-        Budget is not { } budget
-            ? CopyBytesOf(CopiedTracks)
-            : Math.Min(budget.TypicalBytes, IsCropped ? CropBytes : CopyBytesOf(CopiedTracks));
+        Budget is { } budget ? Math.Min(budget.TypicalBytes, CropBytes) : CopyBytesOf(CopiedTracks);
 
     private string ClipSizeText => Formatter.FormatSize(Clip.SizeBytes);
 
@@ -306,11 +308,7 @@ public partial class ExportPanel : IDisposable
 
     private string ClipFrameRateText => Formatter.FormatFrameRate(ClipFrameRate);
 
-    // A Long Selection's Budget Can Lower The Frame Rate
-    private double ExportFrameRate => Math.Min(ClipFrameRate, Budget?.FrameRate ?? ClipFrameRate);
-
-    private string ExportFrameRateText =>
-        !KeepsVideo ? NoneText : Formatter.FormatFrameRate(ExportFrameRate);
+    private string ExportFrameRateText => !KeepsVideo ? NoneText : ClipFrameRateText;
 
     private const string NoneText = "None";
 
@@ -325,14 +323,11 @@ public partial class ExportPanel : IDisposable
 
     private string ClipBitrateText => Formatter.FormatBitrate(ClipBitsPerSecond);
 
-    // Copies Keep The Clip's Rate, Opus Its Sound's, Encodes Theirs
+    // Copies Keep The Clip's Rate, A Crop's Encode Its Own
     private string BitrateText =>
-        Budget is not { } budget ? Formatter.FormatBitrate(CopyBitsPerSecond)
-        : !KeepsVideo
-            ? Formatter.FormatBitrate(
-                Math.Min(budget.AudioBitsPerSecond, SoundBitsOf([Track ?? 0]))
-            )
-        : Formatter.FormatBitrate(ExportBytes * 8 / Range.Length);
+        Formatter.FormatBitrate(
+            Budget is null ? CopyBitsPerSecond : ExportBytes * 8 / Range.Length
+        );
 
     // The Whole Clip's Rate, Less Each Stream Left Out
     private double CopyBitsPerSecond =>
@@ -519,14 +514,14 @@ public partial class ExportPanel : IDisposable
 
     private async Task CopyAsync()
     {
-        // A Cut Is Saved First, Then The Clip Is Copied
-        var (range, cut) = (Range, IsCut);
+        // Saved First With Its Crop, Then The Clip Is Copied
+        var (range, cut, crop) = (Range, IsCut, IsCropped ? Crop : null);
         if (await SettledPath() is not { } path)
         {
             return;
         }
 
-        if (!cut || (await ConfirmSaveAsync() && await SaveCut(path, range, null)))
+        if (!cut || (await ConfirmSaveAsync() && await SaveCut(path, range, crop)))
         {
             DesktopShell.CopyFile(path, Snackbar);
         }
@@ -534,7 +529,7 @@ public partial class ExportPanel : IDisposable
 
     private async Task ExportAsync()
     {
-        if (OnlyCopies)
+        if (CopiesClip)
         {
             await CopyAsync();
             return;
@@ -544,7 +539,7 @@ public partial class ExportPanel : IDisposable
         var cut = IsCut;
         var (range, frameRate, track, video) = (Range, ClipFrameRate, Track, KeepsVideo);
         var (crop, cropBytes) = (IsCropped ? Crop : null, CropBytes);
-        var (balance, soundName) = (Picked.Balance, ClipExporter.SoundNameOf(Media, Sound));
+        var balance = Picked.Balance;
         var folder = Controller.Settings.ExportsDirectory;
         if ((cut && !await ConfirmSaveAsync()) || await SettledPath() is not { } path)
         {
@@ -562,8 +557,7 @@ public partial class ExportPanel : IDisposable
             Crop: crop,
             Video: video,
             Balance: balance,
-            CropBytes: cropBytes,
-            SoundName: soundName
+            CropBytes: cropBytes
         );
         _ = Exports.RunAsync(request, cut);
     }
@@ -622,6 +616,19 @@ public partial class ExportPanel : IDisposable
             return;
         }
 
+        // The Cloud Takes The Saved Clip, Never A Muted Copy
+        if (
+            !IsAsRecorded
+            && !await YesNoDialog.ConfirmAsync(
+                DialogService,
+                "Upload to Cloud",
+                "The cloud gets the clip as saved, with its video and all its sound"
+            )
+        )
+        {
+            return;
+        }
+
         // Saved First, The Cut Clip Uploads Once It Shows Here
         if (SavesFirst)
         {
@@ -632,6 +639,20 @@ public partial class ExportPanel : IDisposable
                 || !await SaveCut(path, range, crop)
             )
             {
+                return;
+            }
+
+            // A Typed Name Replaced This Panel, So It Uploads Here
+            if (path != Clip.Path)
+            {
+                if (
+                    Controller.Settings.CloudToken is { } key
+                    && Exports.Cloud(path, range.Length, key) is { } refused
+                )
+                {
+                    Snackbar.Add(refused, Severity.Warning);
+                }
+
                 return;
             }
 

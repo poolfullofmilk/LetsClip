@@ -296,12 +296,6 @@ public static partial class ClipExporter
                 ]);
             }
 
-            // Named For Its Parts, A Rebuilt Mix Loses Its Name
-            if (track is not null && request.SoundName is { } name)
-            {
-                streams.AddRange(["-metadata:s:a:0", $"handler_name={name}"]);
-            }
-
             var output = await ClipLibrary.CopyRangeAsync(
                 request.SourcePath,
                 range,

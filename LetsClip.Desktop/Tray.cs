@@ -105,11 +105,14 @@ public sealed class Tray
             Chime(failed: true);
             _window.Dispatcher.InvokeAsync(() => ShowBalloon(RecordingNotSaved, error));
         };
+        controller.Recorder.RecordingEnded += clip =>
+            _window.Dispatcher.InvokeAsync(() => NotifyRecordingEnded(clip));
         controller.Recorder.ClipSaved += clip =>
             _window.Dispatcher.InvokeAsync(() => NotifySaved(clip));
 
         // A Game Found Or Lost Changes The Tray's Words
         controller.Changed += () => _window.Dispatcher.InvokeAsync(UpdateIcon);
+        shell.HotkeyChanged += () => _window.Dispatcher.InvokeAsync(UpdateIcon);
         UpdateIcon();
 
         _messages.HotkeyPressed += () => _ = SaveFromHotkeyAsync();
@@ -158,8 +161,8 @@ public sealed class Tray
         _window.IsExiting = true;
         _window.Hide();
         await _controller.HoldAsync(CaptureHolds.Exiting, "Stopped because LetsClip is closing");
-        // A Long Recording Stopped By Exit Gets Its Save Too
-        await _controller.Recorder.WaitForSavesAsync(TimeSpan.FromMinutes(2));
+        // A Long Recording's Save Ends By Its Own Time Limit
+        await _controller.Recorder.WaitForSavesAsync(TimeSpan.MaxValue);
 
         // A Running Export Ends Cleanly, Its Unfinished File Deleted
         _controller.Exports.Cancel();
@@ -326,13 +329,13 @@ public sealed class Tray
             return;
         }
 
-        // Hidden A While, No Save, Export Or Manual Recording
+        // Hidden A While, No Save, Export, Shrink Or Manual Recording
         while (!_window.IsExiting)
         {
             if (
                 _window.HiddenFor is { } idle
                 && idle >= s_idleBeforeUpdate
-                && !_controller.Exports.IsBusy
+                && !_window.IsPageWorking
                 && !_controller.Recorder.Status.IsSaving
                 && _controller.RecordingSince is null
             )
@@ -382,23 +385,53 @@ public sealed class Tray
             return;
         }
 
+        // A Game Installed Since The Last Scan Is Found Now
+        var found = front is not null && await FindsAsync(front);
         await _window.Dispatcher.InvokeAsync(() =>
         {
-            if (front is { } app && _controller.Games.GameName is null)
+            const string title = "Clip Not Saved";
+            if (found)
+            {
+                Warn(title, $"{front!.Name} was just found, it is recorded from now on");
+            }
+            else if (front is not { } app || _controller.Games.GameName is not null)
+            {
+                Warn(title, error);
+            }
+            else if (
+                !ToastInGame(
+                    title,
+                    $"{app.Name} is not recorded, add it in Games and Apps",
+                    isWarning: true
+                )
+            )
             {
                 ShowBalloon(
-                    "Clip Not Saved",
+                    title,
                     $"Nothing is being recorded, click to record {app.Name} from now on",
                     () => RecordFromNowOn(app)
                 );
-                return;
-            }
-
-            if (!ToastInGame("Clip Not Saved", error, isWarning: true))
-            {
-                ShowBalloon("Clip Not Saved", error);
             }
         });
+    }
+
+    private async Task<bool> FindsAsync(AddedGame app)
+    {
+        // One Scan, The Exe In Front Counts As Played
+        if (IsListed(app))
+        {
+            return false;
+        }
+
+        await _controller.ScanGamesAsync(app.Path);
+        return IsListed(app);
+    }
+
+    private bool IsListed(AddedGame app)
+    {
+        return _controller
+            .GameList()
+            .Any(game => game.Key.Equals(app.Key, StringComparison.OrdinalIgnoreCase));
     }
 
     private async Task StopRecordingAsync()
@@ -437,15 +470,15 @@ public sealed class Tray
 
             // Each Window Looked At Once, Each App Offered Once
             looked = window;
-            var known = _controller
-                .GameList()
-                .Select(game => game.Key)
-                .Concat(_controller.Settings.OfferedApps ?? [])
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (
                 GameWatcher.ForegroundApp() is { } app
-                && !known.Contains(app.Key)
+                && !IsListed(app)
+                && _controller.Settings.OfferedApps?.Contains(
+                    app.Key,
+                    StringComparer.OrdinalIgnoreCase
+                ) != true
                 && GameWatcher.MayBeGame(app)
+                && !await FindsAsync(app)
             )
             {
                 Offer(app);
@@ -463,15 +496,7 @@ public sealed class Tray
             }
         );
         s_logger.Info($"Offered To Record {app.Name}, It Filled A Monitor For 2 Minutes");
-        // Over A Full Screen Game The Toast, Else The Balloon
-        var title = $"{app.Name} is Not Recorded";
-        if (ToastInGame(title, "Add it in Games and Apps"))
-        {
-            return;
-        }
-
-        _balloonClick = () => RecordFromNowOn(app);
-        TrayBalloon.ShowQuiet(_icon, BalloonMilliseconds, title, "Click to record it from now on");
+        ToastInGame($"{app.Name} is Not Recorded", "Add it in Games and Apps");
     }
 
     private void RecordFromNowOn(AddedGame app)
@@ -493,6 +518,15 @@ public sealed class Tray
         if (_controller.Settings.SaveSound)
         {
             SaveChime.Play(_controller.Recorder, _controller.Settings.SaveSoundVolume, failed);
+        }
+    }
+
+    private void Warn(string title, string text)
+    {
+        // Over A Full Screen Game The Toast, Else The Balloon
+        if (!ToastInGame(title, text, isWarning: true))
+        {
+            ShowBalloon(title, text);
         }
     }
 
@@ -579,6 +613,25 @@ public sealed class Tray
         );
     }
 
+    private void NotifyRecordingEnded(ClipInfo clip)
+    {
+        // Nobody Pressed Stop, So It Is Always Said
+        var length = Formatter.FormatDuration(clip.Duration);
+        s_logger.Info($"Said A Recording Ended By Itself, Saved {length}");
+        if (ToastInGame("Recording Stopped", $"Saved {length}"))
+        {
+            return;
+        }
+
+        _balloonClick = () => _window.OpenClip(clip.Path);
+        TrayBalloon.ShowQuiet(
+            _icon,
+            BalloonMilliseconds,
+            "Recording Stopped",
+            $"Saved {length}, click to open"
+        );
+    }
+
     private async Task WarnIfBlackAsync(string path)
     {
         // A Game Hiding Its Picture Saves Black Clips, Always Said
@@ -627,7 +680,7 @@ public sealed class Tray
             _icon,
             BalloonMilliseconds,
             $"Recording {game}",
-            $"Press {_controller.Settings.Hotkey} to save a clip"
+            _shell.HotkeyProblem ?? $"Press {_controller.Settings.Hotkey} to save a clip"
         );
     }
     #endregion
@@ -658,9 +711,10 @@ public sealed class Tray
             {
                 _ = StopRecordingAsync();
             }
-            else
+            else if (!_controller.StartRecording())
             {
-                _controller.StartRecording();
+                // A Restart In Between Refuses, Said Like The Button
+                Warn("Recording Not Started", "Nothing is being recorded right now");
             }
         }
         else if (picked == exit)
@@ -675,6 +729,7 @@ public sealed class Tray
         _icon.Icon =
             _controller.ShowsError ? _problemIcon
             : _controller.RecordingSince is not null ? _untilStoppedIcon
+            : _shell.HotkeyProblem is not null ? _problemIcon
             : _controller.IsRecording ? _recordingIcon
             : _plainIcon;
         UpdateText();
@@ -689,6 +744,8 @@ public sealed class Tray
                 ? $"{AppInfo.DisplayName}, Error, {_controller.Recorder.Status.Message}"
             : _controller.RecordingSince is { } since
                 ? $"{AppInfo.DisplayName}, Recording Until Stopped, {Formatter.FormatDuration(Math.Floor((DateTimeOffset.Now - since).TotalSeconds))}"
+            : _shell.HotkeyProblem is not null
+                ? $"{AppInfo.DisplayName}, {_shell.HotkeyText} is Taken"
             : $"{AppInfo.DisplayName}, {_controller.StatusText}";
         _icon.Text = text.Length > 127 ? text[..127] : text;
     }

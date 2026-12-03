@@ -187,9 +187,9 @@ public static class CloudUpload
                     : "LetsClip is signed in, you can close this tab";
                 await AnswerAsync(stream, ended, waiting.Token);
                 s_logger.Info(
-                    signedIn is { } account
-                        ? $"Signed In To The Cloud As {account.Name}"
-                        : "Failed To Sign In To The Cloud, No Key"
+                    signedIn is null
+                        ? "Failed To Sign In To The Cloud, No Key"
+                        : "Signed In To The Cloud"
                 );
                 return signedIn;
             }

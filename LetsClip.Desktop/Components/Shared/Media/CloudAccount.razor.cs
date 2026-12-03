@@ -61,6 +61,7 @@ public partial class CloudAccount
             {
                 CloudToken = token,
                 CloudUser = name,
+                CloudOffered = true,
             }
         );
         Snackbar.Add("Connected, clips up to 30s can go to the cloud", Severity.Success);

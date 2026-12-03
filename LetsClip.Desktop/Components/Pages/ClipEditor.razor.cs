@@ -65,6 +65,7 @@ public partial class ClipEditor : IAsyncDisposable
 
     // A Clip Or File Is Changing Behind The Held Frame
     private bool _swapping;
+    private bool _closed;
     private bool _cutting;
     private bool _restoring;
 
@@ -646,15 +647,11 @@ public partial class ClipEditor : IAsyncDisposable
         NavigationManager.NavigateTo(Clips.Route);
     }
 
-    private static async Task RenameAfterLeavingAsync(
-        ExportRunner exports,
-        string path,
-        string? title
-    )
+    private static async Task RenameAfterLeavingAsync(string path, string? title)
     {
         try
         {
-            exports.Renamed(path, await ClipLibrary.RenameAsync(path, title));
+            await ClipLibrary.RenameAsync(path, title);
         }
         catch (Exception exception)
             when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -667,6 +664,7 @@ public partial class ClipEditor : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         // Writes A Pending Trim, Then Lets Go Of The File
+        _closed = true;
         Controller.Exports.Changed -= OnExportsChanged;
         Clips.DeletingChanged -= OnDeletingChanged;
         LetGoOfCuts();

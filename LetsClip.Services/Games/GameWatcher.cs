@@ -84,6 +84,10 @@ public sealed partial class GameWatcher : IDisposable
     private readonly HashSet<nint> _refused = [];
     private static readonly HashSet<nint> s_noRefusals = [];
 
+    // A Standing Window Is Tried Again After This
+    private static readonly TimeSpan s_refusalLife = TimeSpan.FromSeconds(30);
+    private long _refusedAt;
+
     // A Library Game, Never An Added App
     private bool _isGame;
     private volatile IReadOnlyDictionary<string, GameEntry> _games =
@@ -264,6 +268,13 @@ public sealed partial class GameWatcher : IDisposable
         // Process Name Is The Key, Product Name Reads Best
         var file = Path.GetFileNameWithoutExtension(executablePath);
         var product = FileVersionInfo.GetVersionInfo(executablePath).ProductName?.Trim();
+
+        // Ponytail: Any Java Program Reads Minecraft, A Rename Covers Others
+        if (file.ToLowerInvariant() is "javaw" or "java")
+        {
+            product = "Minecraft";
+        }
+
         return new AddedGame(
             GameScanner.NormalizeProcessKey(file),
             string.IsNullOrEmpty(product) ? file : product,
@@ -380,6 +391,7 @@ public sealed partial class GameWatcher : IDisposable
         lock (_gate)
         {
             // Read Fresh, Games Recreate Their Window On A Mode Change
+            ForgiveRefusals();
             _window = _game is { } game ? BestWindowOf(game.Id, _refused) : 0;
             return _window;
         }
@@ -391,6 +403,16 @@ public sealed partial class GameWatcher : IDisposable
         lock (_gate)
         {
             _refused.Add(window);
+            _refusedAt = Stopwatch.GetTimestamp();
+        }
+    }
+
+    private void ForgiveRefusals()
+    {
+        // Windows Once Refused A Healthy Window, None Stays Refused
+        if (_refused.Count > 0 && Stopwatch.GetElapsedTime(_refusedAt) > s_refusalLife)
+        {
+            _refused.Clear();
         }
     }
 
@@ -434,6 +456,7 @@ public sealed partial class GameWatcher : IDisposable
         lock (_gate)
         {
             // The Window Given Out Still Stands, Nothing To Do
+            ForgiveRefusals();
             if (
                 _game is not { } game
                 || (_window != 0 && IsWindow(_window) && !_refused.Contains(_window))
@@ -524,8 +547,9 @@ public sealed partial class GameWatcher : IDisposable
                 return;
             }
 
-            // A New Game Needs A Window On Screen To Record
+            // A New Game Needs A Window, One In Front First
             processes = Process.GetProcesses();
+            _ = GetWindowThreadProcessId(GetForegroundWindow(), out var front);
             var found = processes
                 .Select(process =>
                     (
@@ -544,6 +568,7 @@ public sealed partial class GameWatcher : IDisposable
                     && IsSameProgram(candidate.Process, game)
                 )
                 .OrderByDescending(candidate => candidate.Game!.IsInstalledGame)
+                .ThenByDescending(candidate => candidate.Process.Id == front)
                 .FirstOrDefault();
             if (found.Game is { } next)
             {

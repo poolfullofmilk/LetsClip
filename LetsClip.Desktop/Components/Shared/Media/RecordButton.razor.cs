@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using LetsClip.Services.Capture;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
@@ -12,8 +13,12 @@ public partial class RecordButton : IDisposable
     [Inject]
     public required ISnackbar Snackbar { get; set; }
 
+    // Record Double Clicked Lands Its Second Click On Stop
+    private static readonly TimeSpan s_doubleClick = TimeSpan.FromMilliseconds(600);
+
     // Its Own Second Ticks, Only This Button Redraws
     private Timer? _tick;
+    private long _startedAt;
 
     protected override void OnInitialized()
     {
@@ -37,6 +42,7 @@ public partial class RecordButton : IDisposable
 
     private void Start()
     {
+        _startedAt = Stopwatch.GetTimestamp();
         if (!Controller.StartRecording())
         {
             Snackbar.Add("Nothing is being recorded right now", Severity.Warning);
@@ -45,6 +51,11 @@ public partial class RecordButton : IDisposable
 
     private async Task StopAsync()
     {
+        if (Stopwatch.GetElapsedTime(_startedAt) < s_doubleClick)
+        {
+            return;
+        }
+
         // Saved Like A Clip, However Long It Ran
         var outcome = await Task.Run(Controller.StopRecordingAsync);
         if (outcome.Error is { } error)

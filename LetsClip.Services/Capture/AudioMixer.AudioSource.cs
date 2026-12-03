@@ -32,6 +32,9 @@ public sealed partial class AudioMixer
         // An Idle Loopback Sends Nothing, A Handover Waits This Long
         private static readonly TimeSpan s_handover = TimeSpan.FromSeconds(1);
 
+        // A Lost Device Is Tried Again This Often
+        private static readonly TimeSpan s_reconnect = TimeSpan.FromSeconds(10);
+
         private readonly float[] _ring = new float[RingFrames * Channels];
         private readonly Lock _gate = new();
         private readonly Lock _connection = new();
@@ -178,7 +181,11 @@ public sealed partial class AudioMixer
                     }
 
                     // A Missing Device Records Silence, Never Another Device
-                    s_logger.Warn($"Failed To Start {kind} {exception.GetType().Name}");
+                    if (Problem is null)
+                    {
+                        s_logger.Warn($"Failed To Start {kind} {exception.GetType().Name}");
+                    }
+
                     Disconnect();
 
                     // Automatic With No Device Records Silence, A New Default Connects
@@ -285,14 +292,17 @@ public sealed partial class AudioMixer
                 // A Picked Device Pulled Out Hands Over To The Default
                 s_logger.Warn($"Lost {kind} {exception.GetType().Name}");
                 Problem = $"{kind} Disconnected";
-                if (!FollowsDefault)
+                _ = Task.Run(async () =>
                 {
-                    _ = Task.Run(async () =>
+                    // Some Losses Send No Event, A Device Is Retried
+                    var wait = TimeSpan.FromSeconds(1);
+                    do
                     {
-                        await Task.Delay(TimeSpan.FromSeconds(1));
+                        await Task.Delay(wait);
                         Connect();
-                    });
-                }
+                        wait = s_reconnect;
+                    } while (processId == 0 && Problem is not null && !_disposed);
+                });
             }
         }
 

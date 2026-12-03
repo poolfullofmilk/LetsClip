@@ -19,7 +19,10 @@ public sealed partial class ClipLibrary
     {
         // A Clip's Weight As HEVC, Null When Already Small
         return
-            !clip.IsShrunk && clip.Duration > 1 && clip.SizeBytes * 8 / clip.Duration >= ShrinkFloor
+            !clip.IsCloudOnly
+            && !clip.IsShrunk
+            && clip.Duration > 1
+            && clip.SizeBytes * 8 / clip.Duration >= ShrinkFloor
             ? (long)(clip.SizeBytes * (ShrinkShare + 0.02))
             : null;
     }

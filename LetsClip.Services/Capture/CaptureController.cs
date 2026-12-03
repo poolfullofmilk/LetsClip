@@ -15,9 +15,6 @@ public sealed class CaptureController : IDisposable
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    // A Save Waits This Long For A Start To Finish
-    private static readonly TimeSpan s_startWait = TimeSpan.FromSeconds(15);
-
     // Presses Closer Than This Are One, Hammering Saves One Clip
     private static readonly TimeSpan s_pressGap = TimeSpan.FromSeconds(2);
     private long _lastPress;
@@ -295,13 +292,14 @@ public sealed class CaptureController : IDisposable
     }
 
     #region Games
-    public async Task ScanGamesAsync()
+    public async Task ScanGamesAsync(string? frontExecutable = null)
     {
-        // At Launch And When The Window Or Dialog Opens
+        // At Launch, On Opening And Before An Offer
         var scanning = Stopwatch.StartNew();
         try
         {
-            var found = await Task.Run(GameScanner.Scan).ConfigureAwait(false);
+            var found = await Task.Run(() => GameScanner.Scan(frontExecutable))
+                .ConfigureAwait(false);
 
             // A Game Installed Since Arrives Switched On
             if (
@@ -554,7 +552,7 @@ public sealed class CaptureController : IDisposable
                 || Recorder.Status.State is CaptureState.Starting or CaptureState.Stopping
                 || (_quietRetry && Recorder.Status.State == CaptureState.Error)
             )
-            && waited.Elapsed < s_startWait
+            && waited.Elapsed.TotalSeconds < ReplayRecorder.PressWaitSeconds
         )
         {
             await Task.Delay(100);
