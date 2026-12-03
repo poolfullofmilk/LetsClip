@@ -557,17 +557,14 @@ public partial class Settings : IDisposable
         var from = Controller.Settings.ClipsDirectory;
         var to = folder ?? AppInfo.DefaultClipsDirectory;
         var bytes = await Task.Run(() => ClipLibrary.BytesToMove(from));
+        if (!FilePaths.AreSame(from, to) && Controller.Exports.IsBusy)
+        {
+            Snackbar.Add("Wait for the export to finish, then change the folder", Severity.Warning);
+            return;
+        }
+
         if (!FilePaths.AreSame(from, to) && bytes > 0)
         {
-            if (Controller.Exports.IsBusy)
-            {
-                Snackbar.Add(
-                    "Wait for the export to finish, then change the folder",
-                    Severity.Warning
-                );
-                return;
-            }
-
             if (!ClipLibrary.HasRoomFor(to, from, bytes))
             {
                 Snackbar.Add(
@@ -597,7 +594,21 @@ public partial class Settings : IDisposable
         else if (!FilePaths.AreSame(from, to))
         {
             // Cloud Cards Are Details Alone, They Move Without A Dialog
-            await Task.Run(() => ClipLibrary.MoveAllAsync(from, to, new Progress<(long, long)>()));
+            try
+            {
+                await Task.Run(() =>
+                    ClipLibrary.MoveAllAsync(from, to, new Progress<(long, long)>())
+                );
+            }
+            catch (Exception exception)
+                when (exception is IOException or UnauthorizedAccessException)
+            {
+                Snackbar.Add(
+                    $"The clips could not be moved, they stay in {from}",
+                    Severity.Warning
+                );
+                return;
+            }
         }
 
         Controller.UpdateSettings(settings => settings with { ClipsFolder = folder });

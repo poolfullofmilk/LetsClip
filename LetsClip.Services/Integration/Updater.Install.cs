@@ -243,8 +243,17 @@ public static partial class Updater
         catch (Win32Exception) when (swapped)
         {
             // Windows Refused The New Exe, The Names Go Back
-            File.Move(target, executablePath, overwrite: true);
-            File.Move(previous, target);
+            try
+            {
+                File.Move(target, executablePath, overwrite: true);
+                File.Move(previous, target);
+            }
+            catch (Exception exception)
+                when (exception is IOException or UnauthorizedAccessException)
+            {
+                s_logger.Warn($"Failed To Put The Names Back {exception.GetType().Name}");
+            }
+
             throw;
         }
     }

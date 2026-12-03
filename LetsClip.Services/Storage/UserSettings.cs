@@ -131,9 +131,9 @@ public sealed partial record UserSettings(
                 // A Missing File Means Defaults
                 return new UserSettings(DefaultsVersion: CurrentDefaults);
             }
-            catch (IOException) when (attempt == 0)
+            catch (IOException) when (attempt < 10)
             {
-                // Held By A Scanner At Sign In, Read Once More
+                // Held By A Scanner At Sign In, Retried For 5 s
                 Thread.Sleep(500);
             }
             catch (Exception exception)

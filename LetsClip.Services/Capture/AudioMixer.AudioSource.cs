@@ -49,6 +49,7 @@ public sealed partial class AudioMixer
         private long _drainedFrame;
         private long _slewedFrames;
         private bool _disposed;
+        private int _reconnecting;
 
         // One Incident Of Late Packets, Logged Once It Ends
         private DateTime? _lateSince;
@@ -292,6 +293,11 @@ public sealed partial class AudioMixer
                 // A Picked Device Pulled Out Hands Over To The Default
                 s_logger.Warn($"Lost {kind} {exception.GetType().Name}");
                 Problem = $"{kind} Disconnected";
+                if (Interlocked.Exchange(ref _reconnecting, 1) == 1)
+                {
+                    return;
+                }
+
                 _ = Task.Run(async () =>
                 {
                     // Some Losses Send No Event, A Device Is Retried
@@ -302,6 +308,8 @@ public sealed partial class AudioMixer
                         Connect();
                         wait = s_reconnect;
                     } while (processId == 0 && Problem is not null && !_disposed);
+
+                    _reconnecting = 0;
                 });
             }
         }
