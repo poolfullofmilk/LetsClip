@@ -31,6 +31,9 @@ public static class CloudUpload
 
     public const string AlreadyThere = "This clip is in the cloud already, Copy Link shares it";
 
+    public const string ReplacesText =
+        "The cloud copy is replaced, links already shared stop working";
+
     public static bool Fits(double seconds)
     {
         // A Frame Over Still Counts As 30 Seconds
@@ -64,8 +67,9 @@ public static class CloudUpload
 
     private static readonly string s_login = s_standIn ?? "https://login.microsoftonline.com";
 
-    private static readonly string s_storage = s_standIn
-        ?? "https://poolfullofmilk.blob.core.windows.net";
+    // Every Clip's Address Starts With This
+    private static string Storage { get; } =
+        s_standIn ?? "https://poolfullofmilk.blob.core.windows.net";
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
@@ -317,7 +321,7 @@ public static class CloudUpload
             }
 
             var link =
-                $"{s_storage}/clips/{Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(12))}";
+                $"{Storage}/clips/{Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(12))}";
             var poster = page.Poster is null ? null : $"{link}.jpg";
             var status = await PutAsync(
                 access,
@@ -414,7 +418,12 @@ public static class CloudUpload
         }
     }
 
-    public static async Task<string?> DownloadAsync(string link, string target, DateTime written)
+    public static async Task<string?> DownloadAsync(
+        string link,
+        string target,
+        DateTime written,
+        Action<double> received
+    )
     {
         // Beside Its Details Again, With Its Old Write Time
         var temporary = ClipLibrary.PartialPathIn(Path.GetDirectoryName(target) ?? "");
@@ -433,8 +442,30 @@ public static class CloudUpload
                     return Unreachable;
                 }
 
+                // Each Megabyte Read Says How Far It Is
+                var total = answer.Content.Headers.ContentLength ?? 0;
                 await using var file = File.Create(temporary);
-                await answer.Content.CopyToAsync(file);
+                await using var body = await answer.Content.ReadAsStreamAsync();
+                var buffer = new byte[1 << 20];
+                var done = 0L;
+                // Half A Minute Without A Byte Ends It
+                using var stall = new CancellationTokenSource();
+                while (true)
+                {
+                    stall.CancelAfter(TimeSpan.FromSeconds(30));
+                    var read = await body.ReadAsync(buffer, stall.Token);
+                    if (read == 0)
+                    {
+                        break;
+                    }
+
+                    await file.WriteAsync(buffer.AsMemory(0, read));
+                    done += read;
+                    if (total > 0)
+                    {
+                        received(done / (double)total);
+                    }
+                }
             }
 
             File.SetLastWriteTimeUtc(temporary, written);
@@ -447,7 +478,7 @@ public static class CloudUpload
                     is HttpRequestException
                         or IOException
                         or UnauthorizedAccessException
-                        or TaskCanceledException
+                        or OperationCanceledException
             )
         {
             s_logger.Warn($"Failed To Download A Clip {exception.GetType().Name}");
@@ -514,7 +545,7 @@ public static class CloudUpload
 
     public static bool IsOurs(string link)
     {
-        return link.StartsWith($"{s_storage}/clips/", StringComparison.Ordinal);
+        return link.StartsWith($"{Storage}/clips/", StringComparison.Ordinal);
     }
 
     #region Sync
@@ -537,7 +568,7 @@ public static class CloudUpload
             {
                 using var list = Request(
                     HttpMethod.Get,
-                    $"{s_storage}/clips?restype=container&comp=list&include=metadata&marker={Uri.EscapeDataString(marker)}",
+                    $"{Storage}/clips?restype=container&comp=list&include=metadata&marker={Uri.EscapeDataString(marker)}",
                     access
                 );
                 using var answer = await s_client.SendAsync(list, cancel);
@@ -593,7 +624,7 @@ public static class CloudUpload
         {
             if (blob.Element("Name")?.Value is { Length: > 0 } name)
             {
-                listed[$"{s_storage}/clips/{name}"] = blob.Element("Metadata")
+                listed[$"{Storage}/clips/{name}"] = blob.Element("Metadata")
                     ?.Elements()
                     .FirstOrDefault(entry =>
                         entry.Name.LocalName.Equals(DetailsName, StringComparison.OrdinalIgnoreCase)
@@ -660,9 +691,12 @@ public static class CloudUpload
             using var answer = await s_client.GetAsync($"{link}.jpg", cancel);
             if (answer.IsSuccessStatusCode)
             {
+                // Whole Under Another Name First, Never Half A Picture
                 var picture = await answer.Content.ReadAsByteArrayAsync(cancel);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                await File.WriteAllBytesAsync(target, picture, cancel);
+                var temporary = $"{target}.tmp";
+                await File.WriteAllBytesAsync(temporary, picture, cancel);
+                File.Move(temporary, target, overwrite: true);
             }
         }
         catch (Exception exception)
@@ -723,7 +757,9 @@ public static class CloudUpload
         put.Content = content;
         put.Headers.Add("x-ms-blob-type", "BlockBlob");
         put.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(type);
-        using var stored = await s_client.SendAsync(put, cancel);
+        using var stored = content is DiscordPost.Upload upload
+            ? await DiscordPost.SendAsync(put, upload, cancel)
+            : await s_client.SendAsync(put, cancel);
         return stored.IsSuccessStatusCode ? null : stored.StatusCode;
     }
 
@@ -876,8 +912,8 @@ public static class CloudUpload
                 ),
                 listed
             ) == "2!8"
-            && listed[$"{s_storage}/clips/Q"] == "e30="
-            && listed.TryGetValue($"{s_storage}/clips/Q.mp4", out var plain)
+            && listed[$"{Storage}/clips/Q"] == "e30="
+            && listed.TryGetValue($"{Storage}/clips/Q.mp4", out var plain)
             && plain is null
             && ListedIn(XDocument.Parse("<EnumerationResults><Blobs /></EnumerationResults>"), [])
                 == ""

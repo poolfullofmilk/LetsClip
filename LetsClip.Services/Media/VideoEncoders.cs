@@ -41,11 +41,11 @@ public static class VideoEncoders
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private static readonly ConcurrentDictionary<string, bool> s_tested = new();
 
-    public static IReadOnlyList<VideoEncoder> Candidates()
+    public static IReadOnlyList<VideoEncoder> Candidates(int adapter = -1)
     {
         // Hardware Of Each Installed Vendor First, The CPU Always Last
         var candidates = new List<VideoEncoder>();
-        foreach (var vendor in MonitorCatalog.AdapterVendors())
+        foreach (var vendor in MonitorCatalog.AdapterVendors(adapter))
         {
             // Quick Sync Converts On The GPU First, CPU Second
             VideoEncoder[] encoders = vendor switch
@@ -62,20 +62,20 @@ public static class VideoEncoders
         return candidates;
     }
 
-    public static IReadOnlyList<VideoEncoder> CaptureCandidates(bool convertsOnGpu)
+    public static IReadOnlyList<VideoEncoder> CaptureCandidates(bool convertsOnGpu, int adapter)
     {
         // AMF And NVENC Take GPU Frames When Nothing Scales
         return convertsOnGpu
             ?
             [
-                .. Candidates()
+                .. Candidates(adapter)
                     .SelectMany(encoder =>
                         encoder.IsHardware && !encoder.GpuFrames && !encoder.IsQuickSync
                             ? new[] { encoder with { GpuFrames = true }, encoder }
                             : [encoder]
                     ),
             ]
-            : Candidates();
+            : Candidates(adapter);
     }
 
     public static VideoEncoder HevcOf(VideoEncoder encoder)
@@ -101,9 +101,9 @@ public static class VideoEncoders
 
     private static double LoadOf(int width, int height, int frameRate)
     {
-        // Rates Grow Gently Past 1080p60, Small Frames Start Lower
+        // Rates Follow The Root Of Pixels A Second, From 1080p60
         var frame = width * (double)height / (1920.0 * 1080);
-        return Math.Sqrt(Math.Max(Math.Min(1, frame), frame * frameRate / 60));
+        return Math.Sqrt(frame * frameRate / 60);
     }
 
     private static string Megabits(double megabits)

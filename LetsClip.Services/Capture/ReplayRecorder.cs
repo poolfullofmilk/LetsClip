@@ -434,9 +434,11 @@ public sealed partial class ReplayRecorder : IDisposable
         // Only What Outgrows Memory Waits On Disk, With Room Beside
         Directory.CreateDirectory(AppInfo.CacheDirectory);
         var spills =
-            (
-                VideoEncoders.AverageBytesPerSecond(width, height, options.FrameRate)
-                * options.Seconds
+            (long)(
+                (
+                    VideoEncoders.AverageBytesPerSecond(width, height, options.FrameRate)
+                    + CaptureSession.SoundBytesPerSecond
+                ) * (options.Seconds + CaptureSession.KeepMarginSeconds)
             ) - SegmentMemory.Budget;
         var needed = spills + StopFreeBytes;
         if (spills > 0 && FreeBytes(AppInfo.CacheDirectory) < needed)
@@ -451,7 +453,10 @@ public sealed partial class ReplayRecorder : IDisposable
 
         // AMF Can Hang After A Killed Session, Two Starts
         var encoders = VideoEncoders
-            .CaptureCandidates(ConvertsOnGpu(options with { Monitor = monitor }, width, height))
+            .CaptureCandidates(
+                ConvertsOnGpu(options with { Monitor = monitor }, width, height),
+                monitor.AdapterIndex
+            )
             .SelectMany(encoder =>
                 Enumerable.Repeat(encoder, encoder.IsHardware && !encoder.GpuFrames ? 2 : 1)
             );

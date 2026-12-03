@@ -33,12 +33,12 @@ public static partial class ClipExporter
         catch (UnauthorizedAccessException)
         {
             s_logger.Warn("Failed To Export, The Exports Folder Refused Writing");
-            throw new ExportException("Cannot write to the exports folder");
+            throw new ExportException("Could not write to the Exports folder");
         }
         catch (IOException exception)
         {
             s_logger.Warn($"Failed To Export {exception.GetType().Name}");
-            throw new ExportException("Export failed, the file could not be written");
+            throw new ExportException("Could not make the copy, the file could not be written");
         }
     }
 

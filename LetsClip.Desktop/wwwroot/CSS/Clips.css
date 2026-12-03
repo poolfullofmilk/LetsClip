@@ -33,7 +33,7 @@
     line-height: 0;
 }
 
-    /* Rounded Like The Games And Apps Icons In The Same Table */
+    /* Rounded Like The Icons In The Games Table */
     .shrink-picture .shrink-thumb {
         width: 72px;
         aspect-ratio: 16 / 9;
@@ -158,23 +158,23 @@ mark {
             transition: visibility 0s var(--fade-time);
         }
 
-    /* Length And Time Bottom Right, Cloud Chip Above */
+    /* A Download's Ring Fills The More Button's Box */
+    .hover-card .download-ring {
+        width: 18px;
+        height: 18px;
+        margin: 4px;
+    }
+
+    /* Length And Time, Bottom Right */
     .clip-thumb .clip-chips {
         position: absolute;
         right: 8px;
         bottom: 8px;
         display: flex;
-        flex-direction: column;
-        align-items: flex-end;
         gap: 8px;
     }
 
-        .clip-thumb .clip-chip-row {
-            display: flex;
-            gap: 8px;
-        }
-
-    /* New Left, The Source Right, Along The Top */
+    /* Cloud And New Left, The Source Right, Along The Top */
     .clip-thumb .clip-top-chips {
         position: absolute;
         top: 8px;
@@ -192,9 +192,10 @@ mark {
 
     .clip-thumb .source-chip {
         min-width: 0;
+        margin-left: auto;
     }
 
-    /* New Or In The Cloud, In The Accent */
+    /* New, In The Accent */
     .clip-thumb .accent-chip {
         color: var(--mud-palette-info);
     }
@@ -206,6 +207,17 @@ mark {
             box-shadow: var(--icon-shadow);
             backdrop-filter: var(--glass-blur);
         }
+
+        /* In The Cloud: A Solid Blue Chip, Its Icon Alone */
+        .clip-thumb .mud-chip.cloud-chip {
+            background-color: var(--mud-palette-info) !important;
+            color: var(--mud-palette-appbar-background);
+            backdrop-filter: none;
+        }
+
+            .clip-thumb .cloud-chip .mud-chip-icon {
+                margin-inline: 0;
+            }
 
     /* A Playing Preview Has The Picture To Itself */
     .clip-thumb :is(.clip-chips, .clip-top-chips) {

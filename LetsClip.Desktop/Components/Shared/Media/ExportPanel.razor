@@ -73,8 +73,7 @@
 
         @if (ShownProgress is { } progress)
         {
-            <MudStack Spacing="2"
-                      Class="appear">
+            <MudStack Spacing="2">
                 <ProgressRow Text="@progress.Phase"
                              Detail="@ProgressText(progress)"
                              Value="@(progress.Fraction * 100)" />
@@ -84,7 +83,7 @@
                     <MudButton Variant="Variant.Filled"
                                Color="Color.Error"
                                FullWidth
-                               Class="mt-2"
+                               Class="mt-2 appear"
                                OnClick="Cancel">
                         @(IsSending ? "Cancel Upload" : "Cancel")
                     </MudButton>
@@ -136,7 +135,7 @@
                         {
                             @* Upload To Cloud Button *@
                             <MudButton Variant="Variant.Filled"
-                                       StartIcon="@(CloudLink is null ? Icons.Material.Rounded.CloudUpload : Icons.Material.Rounded.Link)"
+                                       StartIcon="@(IsInCloud ? Icons.Material.Rounded.Link : Icons.Material.Rounded.CloudUpload)"
                                        Disabled="@(!CanCloud)"
                                        Class="fill wrap-button"
                                        OnClick="CloudAsync">

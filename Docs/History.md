@@ -2,7 +2,68 @@
 
 Every dated round, newest first: what changed, the owner's picks, what was measured and why. The other files in `Docs` hold the current rules and what LetsClip does now; this one keeps the reasons and numbers behind them, so search it for a name or a number rather than reading it whole. A new round adds its own day at the top.
 
+## 4 December 2026
+
+### The Second List's Picks, A Consistency Sweep, v2.1.6
+
+The owner's answer to the list of 24 from the night before: `I think we can ignore 1 and 2, right? Like the display change recovery is important, if you can guarantee it being fine for this new thing you're trying, then try and go ahead I would say. Also try 3. Ignore 4. Also do 5, 6 and 7. Go ahead with the rest, like 8 and higher, everything. Ignore 12.` With it a sweep: `I need everything to be as consistent as cleanly possible. Like sizes, paddings, margins, colors, animations, behaviour should be the same or a set of things. Everything should also be the simplest it can be, the end user simply wants to clip, cut and then maybe upload.` Everything here and the late night round of 3 December shipped together as v2.1.6.
+
+Built:
+
+- 5, the start's disk check counts the sound's four tracks and the 3 s margin with the video (`ReplayRecorder.LaunchAsync`); the video over the replay length alone came about 0.12 GB short for 30 minutes.
+- 6, a save says `Saved a 1m clip` in the window while it is in front (`SaveClipButton.OnSaved`), the tray staying quiet then (`Tray.NotifySaved`). With Notifications and Save Sound off, as the sandbox runs, Save changed nothing on screen until the card arrived.
+- 7, the mixer no longer clamps to full scale before FFmpeg's limiter (`AudioMixer.WriteLoop`): 17.3% harmonic distortion on a tone at 1.6 of full scale clamped first, none left whole (`Docs/Capture.md`). Measured on synthetic tones through the same limiter and the same AAC encoder, not on a live recording, since tests play no sound; a recording in the sandbox afterwards kept its three sound tracks at their length.
+- 8, a duplicate of a named clip is titled with the mark its file got, `Name (2)` (`ClipLibrary.Duplicate`).
+- 9, an unnamed clip is titled by its game, app or monitor (`ClipInfo.DefaultTitle`), where every one read Untitled; Recently Deleted and uploads already named them so (`ClipLibrary.TitleOf`).
+- 10, Recently Deleted ends every pending Undo before it lists (`Clips.FinishDeletes`), so a clip deleted a second ago is in the list.
+- 11, Shrink Clips lists oldest first, its own picks on top.
+- 13, a clip with a cloud copy reads Remove From PC where it read Delete Clip (`ClipInfo.DeleteText`): the pick asked for a way to take a downloaded cloud clip off the PC, and Delete already did exactly that, keeping the cloud copy, without saying so.
+- 14, Save and Copy and Save and Upload show one notice; Save Cut alone says `Saved the cut`.
+- 17, an upload ends once it stalls for 30 s, or 2 minutes after its last byte without an answer, and has no fixed limit (`DiscordPost.Upload`). On the cloud stand-in a stalled 64 MB upload ended after 30 s with the clip kept, and the same upload unstalled took 6 s.
+- 19, Settings is three tabs: Clips Folder and Disk Space moved under Saving, the Storage tab went a day after it came.
+- 20, the greyed Game and Voice Chat choice says Needs Games and Apps Only beside it.
+
+Measured and left as they are, each with its numbers:
+
+- 2, scaled monitors on the GPU: not tried. Its route changes what the capture does at a display change, and nothing short of real display changes on the owner's monitors could show it safe, which was his condition. (The second monitor going off during this round's tests did show today's recovery: recording again on the other monitor 2 s later.)
+- 3, a lighter window scaler: Lanczos costs 1.4 points of GPU over bilinear on a 1440p window sized to 1080p60 (22.7% against 21.3% for the whole capture), for 10 VMAF. It stays.
+- 15, a lighter trim drag: every frame of a drag took 4.2 ms on the 240 Hz monitor, 4.3 ms at the worst, the same as with nothing moving.
+- 16, fits using more of 20 MB: the two real fits in the owner's log landed at 18.9 MB in one try each (`Docs/Export.md`).
+- 18, longer keyframe gaps on low fits: 0.04 to 0.13 dB of XPSNR from 2 s to 8 s.
+- 21, the 2 px at 1264 x 680: 1.8 px, on the two tabs of seven rows; every size there is a token, so nothing was shaved (`Docs/Layout.md`).
+- 22 and 24, cached details and Settings without a listing: Clips opens in 44 to 60 ms with 346 clips and Settings in 10 ms.
+- 23, the hidden page's ticks: the page is already suspended in the tray.
+
+Ignored on his word: 1 (a Quick Sync peak cap), 4 (x264's priority) and 12 (a trim offer past 30 s).
+
+The consistency sweep, a static audit of every component and stylesheet by a subagent (45 findings, each checked in the code before it was acted on) and then a tally of computed styles on every page, dialog and popover at 1600 x 845:
+
+- Sizes held: panels and dialogs round at 20 px, menus and fields at 15, chips are 24 px high, filled buttons 32.5 px small in bars, rows and popovers and 36.5 px in panels and dialogs, icon buttons 26 px, a Settings row 56 px and a Details row 40. The two shadows and the picture's own tokens, nothing else.
+- Speeds did not: MudBlazor's own 200 ms (icon fills, a field's label and border) and 300 ms (the tab line and its bar, a panel's shadow) ran beside the app's 120 and 150 ms. All take the two tokens now (`--quick-time`, `--fade-time`, `Overrides.css`).
+- Colour: Remove From Cloud is red in the editor's header and in a card's menu, like every removal; Restore All's Yes is blue, since nothing goes (`YesNoDialog.Removes`). Restore Original keeps its red Yes: the saved cut goes to the Recycle Bin.
+- Words: export left everything people read (`Docs/Layout.md`); Disconnect Cloud beside Disconnect Discord; both Connected notices say uploaded.
+- Small things: every `ProgressRow` arrives with `appear`, About's blocks sit 12 px apart, Shrink Clips' sentence is not greyed, the crash page's Back to Clips has its arrow, the editor's title sits 8 px from its arrow like the app bar's gaps, `OverlayLight` reads `LineStrong`, the page's `min-width` is the `main-panel` class, and a dead selector and three comments of eleven words went.
+- Looked at and kept, each for its reason: sentences in empty states beside Title Case labels (both by rule), Leave Out Video beside Mute (a picture is not muted), the 16 px between a row's own chip and its control (every child of a row sits so), the step arrows on Start and End without tooltips (like every numeric field's), a restore from Recently Deleted without a snackbar (the row leaves and the card arrives), the volume overlay's 1.2 s hold, and the 200 ms wait after a preview's 150 ms fade.
+
+Found on the way: `Docs/Layout.md` still described the editor's Name field and the two wide Settings grid, both gone, and named `--grip-shadow`, `--preview-bar-shadow`, `.clip-chip-row` and `content-field`, which no stylesheet holds; all corrected.
+
+Simpler still, left for the owner's pick since each takes away something he may use: Only Unedited Clips in the filter, Open Logs Folder in the app's menu, the Replay Size row, Full Screen in the editor, the volume overlay over the player, the Bitrate row in Details, Use Default Folder and Test Microphone.
+
+The release: v2.1.6 went out the same night with a fresh demo (`Docs/Release.md`), the owner asleep, his own copy closed and his second monitor off. The main checkout's first build after the round was carried in failed with 236 Razor errors out of a stale `obj`; deleting the three `obj` folders built it clean. Not heard on a live recording: pick 7's mixer change, measured on generated tones and through the AAC encoder only, since every test ran silent and no sound device was on.
+
 ## 3 December 2026
+
+### Late Night: Cloud Clips Edited Again, Clipping Picks And Settings Tabs
+
+Built on the gaming PC and not released that night: the owner chose what ships from the next list, and it went out with that list's round as v2.1.6 on 4 December 2026.
+
+- His asks, all built: a cloud clip edits and uploads again (the edit brings it back, the upload replaces the cloud copy under a new link), the Details panel shows the numbers the file comes out with, a card shows its download, a cloud clip seeks, the waveform is less smooth (look C of three, 320 columns with no smoothing pass), the Cloud chip is blue with its icon alone and sits top left (`Put the MudChip for the Cloud on the top-left`), and Replay Size says what a save weighs.
+- The clipping sweep, measured first on the second monitor at 1080p60: the video FFmpeg 57.5% of a core and 168 MB, the audio one 1.35%, the app 0.86%, the GPU's video engine 12.2%; saves took 3.2 to 3.6 s (2 s of it the wait after the press), came out 60.00 to 60.02 s long with a keyframe a second, 1 to 5 of 3,600 frames missing and 26 to 27 Mbps on motion against 28.
+- Of its 17 picks he took all but 12 (the Cloud chip as a button) and 17 (tray items: `I don't want anything in the tray to be fair, like just exit and open is fine`, so Save, Record and Stop left the tray's menu too). Built: 1 30 FPS at 20 Mbps (`VideoEncoders.LoadOf`, the numbers in `Docs/Capture.md`), 2 the memory budget at 1.25 GB, 4 the recorded monitor's card first, 8 Restore Original reading only the bin's `.mp4` records, 9 a failed thumbnail tried once a run, a cloud still written whole and old `.tmp` files swept, 10 strip canvases no longer kept after they leave the page, 13 the download ring, 14 a cloud card dragged out as its link, 15 the name shown once (top left, not typed; the source chip a Details row), 16 Settings as four tabs.
+- Not built, for his next pick: 3 a peak cap for Quick Sync (it switches the rate control mode and no Intel card was at hand to test, a failure there falls back to x264), 5 scaled monitors on the GPU (large, and it gives up the display change recovery), 6 a lighter window scaler (an FFmpeg rebuild, its GPU cost never measured), 7 x264 at normal priority (not measurable on this PC), 11 fits using more of 20 MB (needs a real Discord upload to prove, about 5%).
+- The storage account answers with service version 2021-08-06 by default, set with `az`: an anonymous `Range: bytes=1000-` got the whole file with 200 before and gets 206 now, so the app's own header workaround went.
+- Found on the walk and fixed: Replay Size read `About 148,5 MB`, now two digits (`About 150 MB`); four comments over ten words.
+- Left as it is: at 1264 x 680 the Recording tab is 2 px taller than the page; a duplicate carries its original's title; a clip downloaded from the cloud cannot go back to cloud only without a new link; Shrink Clips lists the newest, unpicked clips first while its button counts the picked ones below.
 
 ### Night: The Cloud Syncs Between PCs, A Ponytail Audit, v2.1.5
 

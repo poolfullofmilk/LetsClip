@@ -37,7 +37,7 @@ public partial class DeviceSelect
     public bool FirstChoicePicked { get; set; }
 
     [Parameter]
-    public bool FirstChoiceDisabled { get; set; }
+    public string? FirstChoiceNeeds { get; set; }
 
     // The Microphone's Level Runs Along The Field
     [Parameter]

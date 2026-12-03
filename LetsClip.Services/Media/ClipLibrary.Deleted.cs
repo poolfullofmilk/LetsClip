@@ -140,7 +140,8 @@ public sealed partial class ClipLibrary
     }
 
     private static List<(string Info, string Original, DateTimeOffset DeletedAt)> RecycledFrom(
-        string folder
+        string folder,
+        string records = "$I*"
     )
     {
         // The Person's Own Bin On The Folder's Drive
@@ -160,7 +161,7 @@ public sealed partial class ClipLibrary
                 return found;
             }
 
-            foreach (var info in bin.EnumerateFiles("$I*"))
+            foreach (var info in bin.EnumerateFiles(records))
             {
                 if (
                     ReadInfo(info.FullName) is { } file

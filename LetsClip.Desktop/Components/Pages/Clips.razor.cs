@@ -135,6 +135,7 @@ public partial class Clips : IDisposable
         _seenAt = Controller.Settings.ClipsSeenAt;
         Controller.Changed += OnControllerChanged;
         DeletingChanged += OnLibraryChanged;
+        CloudAccount.DownloadsChanged += OnExportsChanged;
 
         // Saves List At Once, The Watcher Covers Explorer
         Controller.Library.Changed += OnLibraryChanged;
@@ -448,19 +449,29 @@ public partial class Clips : IDisposable
         }
     }
 
-    private void ToCloud(ClipInfo clip)
+    private async Task ToCloudAsync(ClipInfo clip)
     {
-        // Its Link Again, Else The Clip As Saved
-        if (clip.CloudLink is { } link)
+        // A Kept Trim Or Crop Saves First, The Editor Asks
+        if (HasKeptEdit(clip))
         {
-            DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
-        }
-        else if (HasKeptEdit(clip))
-        {
-            // A Kept Trim Or Crop Saves First, The Editor Asks
             Open(clip);
+            return;
         }
-        else if (
+
+        // A Changed Clip Replaces Its Cloud Copy, Asked First
+        if (
+            clip.CloudLink is not null
+            && !await YesNoDialog.ConfirmAsync(
+                DialogService,
+                "Upload to Cloud",
+                CloudUpload.ReplacesText
+            )
+        )
+        {
+            return;
+        }
+
+        if (
             Controller.Settings.CloudToken is { } token
             && Controller.Exports.Cloud(clip.Path, clip.Duration, token) is { } say
         )
@@ -651,7 +662,7 @@ public partial class Clips : IDisposable
                 ?? (
                     ClipLibrary.MetadataOf(path)?.CloudLink is null
                         ? "Deleted the clip"
-                        : "Deleted from this PC, the cloud keeps it"
+                        : "Removed from this PC, the cloud keeps it"
                 ),
             Severity.Success,
             options =>
@@ -693,6 +704,15 @@ public partial class Clips : IDisposable
     public static bool IsDeleting(string path)
     {
         return s_deleting.Contains(path);
+    }
+
+    public static void KeepHere(string path)
+    {
+        // Like Undo, Its Closing Snackbar Then Recycles Nothing
+        if (s_deleting.Remove(path))
+        {
+            DeletingChanged?.Invoke();
+        }
     }
 
     private static void Recycle(string path, ISnackbar snackbar)
@@ -743,6 +763,7 @@ public partial class Clips : IDisposable
     {
         Controller.Changed -= OnControllerChanged;
         DeletingChanged -= OnLibraryChanged;
+        CloudAccount.DownloadsChanged -= OnExportsChanged;
         Controller.Library.Changed -= OnLibraryChanged;
         Controller.Library.PicturesDone -= OnPicturesDone;
         Controller.Library.PictureMade -= OnPictureMade;

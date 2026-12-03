@@ -306,20 +306,7 @@ public sealed partial class ClipLibrary
             );
         }
 
-        // Two Soft Passes Round Every Edge, Loudest Fills The Band
-        for (var pass = 0; pass < 2; pass++)
-        {
-            var before = (double[])columns.Clone();
-            for (var column = 0; column < count; column++)
-            {
-                var left = before[Math.Max(column - 1, 0)];
-                var right = before[Math.Min(column + 1, count - 1)];
-                columns[column] = (left + (2 * before[column]) + right) / 4;
-            }
-        }
-
-        var loudest = columns.Max();
-        return loudest > 0 ? [.. columns.Select(level => level / loudest)] : columns;
+        return columns;
     }
 
     private static bool WaveSelfTestPasses()
@@ -341,7 +328,7 @@ public sealed partial class ClipLibrary
     private static string KindOf(string picture)
     {
         return picture.EndsWith(s_stripSuffix, StringComparison.Ordinal) ? s_stripSuffix
-            : picture.EndsWith(WaveSuffix, StringComparison.Ordinal) ? WaveSuffix
+            : picture.EndsWith(".txt", StringComparison.Ordinal) ? WaveSuffix
             : ThumbnailSuffix;
     }
 

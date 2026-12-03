@@ -36,8 +36,13 @@ window.letsClip = (() => {
     let dragger = null;
     const dragClips = (dotnet) => (dragger = dotnet);
     document.addEventListener("dragstart", (event) => {
-        const card = event.target instanceof Element ? event.target.closest(".hover-card[data-file]") : null;
-        if (!card || !dragger) return;
+        const card = event.target instanceof Element ? event.target.closest(".hover-card") : null;
+        if (card?.dataset.link) {
+            // A Cloud Card Drags As Its Link
+            event.dataTransfer.setData("text/plain", card.dataset.link);
+            return;
+        }
+        if (!card?.dataset.file || !dragger) return;
         event.preventDefault();
         dragger.invokeMethodAsync("DragFile", card.dataset.file).catch(() => {});
     });

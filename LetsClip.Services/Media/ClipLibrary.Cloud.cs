@@ -108,6 +108,7 @@ public sealed partial class ClipLibrary
                         Export = null,
                         WholeClip = null,
                         WholeClipRecycled = null,
+                        CloudBehind = false,
                     }
                 )
             )

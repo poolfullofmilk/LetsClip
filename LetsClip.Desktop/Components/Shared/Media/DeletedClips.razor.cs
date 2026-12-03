@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
@@ -36,6 +37,10 @@ public partial class DeletedClips
 
     private async Task OpenAsync()
     {
+        // A Clip Waiting On Undo Goes To The Bin Now
+        Clips.FinishDeletes();
+        Snackbar.Clear();
+
         // The Bin Is Read Off The Window's Thread, Then Shown
         _listing = true;
         var folder = Controller.Settings.ClipsDirectory;
@@ -57,7 +62,8 @@ public partial class DeletedClips
             || await YesNoDialog.ConfirmAsync(
                 DialogService,
                 "Restore All",
-                $"{clips.Count} clips come back to the clips folder"
+                $"{clips.Count} clips come back to the clips folder",
+                removes: false
             )
         )
         {

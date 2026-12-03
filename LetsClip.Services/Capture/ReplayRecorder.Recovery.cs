@@ -17,7 +17,8 @@ public sealed partial class ReplayRecorder
         // A Fallback Keeps Trying Better Encoders, Out Of Sight
         var better = VideoEncoders
             .CaptureCandidates(
-                ConvertsOnGpu(current.Options, current.Size.Width, current.Size.Height)
+                ConvertsOnGpu(current.Options, current.Size.Width, current.Size.Height),
+                current.Options.Monitor.AdapterIndex
             )
             .TakeWhile(encoder => encoder != current.Encoder)
             .ToList();

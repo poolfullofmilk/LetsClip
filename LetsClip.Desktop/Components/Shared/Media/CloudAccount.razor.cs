@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using LetsClip.Data.ViewModels;
+using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
@@ -22,6 +24,18 @@ public partial class CloudAccount
     public required ISnackbar Snackbar { get; set; }
 
     private long _disconnectedAt;
+
+    // Clips Coming Back From The Cloud, How Far Each Is
+    private static readonly Dictionary<string, Task<bool>> s_downloads =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
+    ];
+
+    private static readonly ConcurrentDictionary<string, double> s_received = new(
+        StringComparer.OrdinalIgnoreCase
+    );
+
+    public static event Action? DownloadsChanged;
 
     protected override async Task OnInitializedAsync()
     {
@@ -64,13 +78,43 @@ public partial class CloudAccount
                 CloudOffered = true,
             }
         );
-        Snackbar.Add("Connected, clips up to 30s can go to the cloud", Severity.Success);
+        Snackbar.Add("Connected, clips up to 30s can be uploaded", Severity.Success);
 
         // The Clips Already There List At Once
         _ = Controller.SyncCloudAsync();
     }
 
-    public static async Task<bool> DownloadAsync(ISnackbar snackbar, ClipInfo clip)
+    public static double? ReceivedOf(string path)
+    {
+        return s_received.TryGetValue(path, out var fraction) ? fraction : null;
+    }
+
+    public static Task<bool> DownloadAsync(ISnackbar snackbar, ClipInfo clip)
+    {
+        // Still Here While Its Undo Shows, Kept Rather Than Fetched
+        if (File.Exists(clip.Path))
+        {
+            Clips.KeepHere(clip.Path);
+            return Task.FromResult(true);
+        }
+
+        // One Download A Clip, A Second Ask Joins It
+        lock (s_downloads)
+        {
+            if (!s_downloads.TryGetValue(clip.Path, out var running))
+            {
+                running = FetchAsync(snackbar, clip);
+                if (!running.IsCompleted)
+                {
+                    s_downloads[clip.Path] = running;
+                }
+            }
+
+            return running;
+        }
+    }
+
+    private static async Task<bool> FetchAsync(ISnackbar snackbar, ClipInfo clip)
     {
         // Beside Its Details Again, Said Either Way
         if (clip.CloudLink is not { } link)
@@ -78,14 +122,40 @@ public partial class CloudAccount
             return false;
         }
 
-        if (await CloudUpload.DownloadAsync(link, clip.Path, clip.WrittenUtc) is { } problem)
+        var path = clip.Path;
+        Receive(path, 0);
+        try
         {
-            snackbar.Add(problem, Severity.Warning);
-            return false;
-        }
+            var problem = await Task.Run(() =>
+                CloudUpload.DownloadAsync(link, path, clip.WrittenUtc, fraction =>
+                    Receive(path, fraction)
+                )
+            );
+            if (problem is not null)
+            {
+                snackbar.Add(problem, Severity.Warning);
+                return false;
+            }
 
-        snackbar.Add("Downloaded, the clip is on this PC again", Severity.Success);
-        return true;
+            snackbar.Add("Downloaded, the clip is on this PC again", Severity.Success);
+            return true;
+        }
+        finally
+        {
+            lock (s_downloads)
+            {
+                s_downloads.Remove(path);
+            }
+
+            s_received.TryRemove(path, out _);
+            DownloadsChanged?.Invoke();
+        }
+    }
+
+    private static void Receive(string path, double fraction)
+    {
+        s_received[path] = fraction;
+        DownloadsChanged?.Invoke();
     }
 
     public static async Task<bool> RemoveClipAsync(

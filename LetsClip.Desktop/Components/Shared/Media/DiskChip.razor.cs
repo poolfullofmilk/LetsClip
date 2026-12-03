@@ -48,7 +48,7 @@ public partial class DiskChip : IDisposable
     private void OpenSettings()
     {
         // Disk Space And Shrink Clips Sit There
-        Navigation.NavigateTo("settings");
+        Navigation.NavigateTo("settings/1");
     }
 
     public void Dispose()

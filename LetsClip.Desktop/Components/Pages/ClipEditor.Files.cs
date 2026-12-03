@@ -14,60 +14,11 @@ namespace LetsClip.Desktop.Components.Pages;
 
 public partial class ClipEditor
 {
-    #region Title
-    private void TypeTitle(string text)
-    {
-        // Shown At Once, The File Takes It When Used
-        _titleText = text;
-        if (_clip is { } clip)
-        {
-            _clip = clip with { CustomTitle = clip.CustomTitleFrom(text) };
-        }
-    }
-
-    private void LeaveTitle()
-    {
-        // Trimmed Like It Will Be Kept, Nothing Locks Meanwhile
-        _titleText = _clip?.CustomTitle ?? "";
-    }
-
-    private bool IsRenaming => _clip is { } clip && clip.CustomTitle != _savedTitle;
-
     private async Task<string?> SettledPathAsync()
     {
-        // A Typed Name Reaches The File Before Anything Uses It
-        if (IsRenaming && _clip is { } clip && _path is { } path)
-        {
-            await ReplaceFileAsync(() => ClipLibrary.RenameAsync(path, clip.CustomTitle));
-
-            // The Renamed Clip Shows In Its View Transition, Then Acts
-            for (var waited = 0; _swapping && waited < 50; waited++)
-            {
-                await Task.Delay(100);
-            }
-        }
-
-        return _swapping ? null : _path;
+        // Streamed From The Cloud, Its File Comes Back First
+        return await BringBackAsync() && !_swapping ? _path : null;
     }
-
-    private void RenameLeftClip()
-    {
-        // A Name Typed Here Lands Once The Clip Is Left
-        if (IsRenaming && _clip is { } clip && _path is { } path)
-        {
-            _ = Task.Run(() => RenameAfterLeavingAsync(path, clip.CustomTitle));
-        }
-    }
-
-    private async Task TitleKeyAsync(KeyboardEventArgs key)
-    {
-        // Enter Or Escape Ends Typing Like Leaving The Field
-        if (key.Key is "Enter" or "Escape" && _titleField is { } field)
-        {
-            await field.BlurAsync();
-        }
-    }
-    #endregion
 
     #region Cuts And Restore
     private Task<bool> CutHereAsync(TrimRange range, CropBox? crop)
@@ -101,15 +52,6 @@ public partial class ClipEditor
         });
         (_cutting, _saving) = (false, null);
         StateHasChanged();
-        if (cut)
-        {
-            var saved =
-                crop is null ? "the cut"
-                : range.CutsShort(_media?.Duration ?? 0) ? "the cut and crop"
-                : "the crop";
-            Snackbar.Add($"Saved {saved}", Severity.Success);
-        }
-
         return cut;
     }
 
@@ -170,20 +112,94 @@ public partial class ClipEditor
         }
     }
 
-    private void CopyCloudLink()
+    private void BringBackSoon()
     {
-        if (_clip?.CloudLink is { } link)
-        {
-            DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
-        }
+        // An Edit Began, Its File Is Fetched Behind It
+        _ = BringBackAsync();
     }
 
-    private async Task DownloadAsync()
+    private Task<bool> BringBackAsync()
     {
-        // Back On The PC, It Opens As A File Again
-        if (_clip is { } clip && await CloudAccount.DownloadAsync(Snackbar, clip))
+        // Every Edit And Action Needs The File Here, Fetched Once
+        if (!_cloudOnly || _clip is not { } clip || _path is not { } path)
         {
-            await LoadAsync(opening: false);
+            return Task.FromResult(!_cloudOnly);
+        }
+
+        if (_bringing is not { } bringing || bringing.Path != path)
+        {
+            // Named Before It Runs, So A Fetch Never Starts Twice
+            var done = new TaskCompletionSource<bool>();
+            _bringing = bringing = (path, done.Task);
+            _ = FetchAsync(clip, path, done);
+        }
+
+        return bringing.Task;
+    }
+
+    private async Task FetchAsync(ClipInfo clip, string path, TaskCompletionSource<bool> done)
+    {
+        var here = false;
+        try
+        {
+            if (!await CloudAccount.DownloadAsync(Snackbar, clip))
+            {
+                return;
+            }
+
+            // A Held Handle Is Let Go Before The Swap
+            for (var waited = 0; _dragging && waited < 300; waited++)
+            {
+                await Task.Delay(100);
+            }
+
+            if (_closed || _path != path)
+            {
+                return;
+            }
+
+            // What Was Picked While Streaming Stays Picked
+            var (range, crop, cropping) = (_range, _crop, _cropping);
+            var whole = range == TrimRange.Whole(_duration);
+            ClipLibrary.UpdateMetadata(path, metadata =>
+                metadata.WithBox(crop) with
+                {
+                    TrimStart = whole ? null : range.Start,
+                    TrimEnd = whole ? null : range.End,
+                }
+            );
+
+            if (_cloudOnly && !_swapping)
+            {
+                await LoadAsync(opening: false);
+            }
+
+            for (var waited = 0; (_swapping || _cloudOnly) && waited < 100; waited++)
+            {
+                await Task.Delay(100);
+            }
+
+            here = !_closed && _path == path && !_cloudOnly && !_swapping;
+            if (here)
+            {
+                // A Shown Crop Box Outlives The Swap
+                if (cropping && !_cropping)
+                {
+                    (_cropping, _placeCrop) = (true, true);
+                }
+
+                StateHasChanged();
+            }
+        }
+        finally
+        {
+            // A Failed Fetch May Be Asked Again
+            if (!here && _bringing?.Path == path)
+            {
+                _bringing = null;
+            }
+
+            done.SetResult(here);
         }
     }
 

@@ -447,16 +447,6 @@ public sealed class Tray
             .Any(game => game.Key.Equals(app.Key, StringComparison.OrdinalIgnoreCase));
     }
 
-    private async Task StopRecordingAsync()
-    {
-        // Saved Like A Clip, Problems Show Like A Failed Press
-        var outcome = await Task.Run(_controller.StopRecordingAsync);
-        if (outcome.Error is { } error)
-        {
-            await _window.Dispatcher.InvokeAsync(() => ShowBalloon(RecordingNotSaved, error));
-        }
-    }
-
     private async Task OfferUnknownAppsAsync()
     {
         // One Window Filling A Monitor Since Then, Nothing Recording
@@ -569,14 +559,14 @@ public sealed class Tray
         var where = outcome.Request.Cloud is null ? "Discord" : "Cloud";
         if (outcome.Problem is { } problem && (outcome.File is null || sending))
         {
-            ShowBalloon(sending ? "Upload Failed" : "Export Failed", problem, () =>
+            ShowBalloon(sending ? "Upload Failed" : "Copy Failed", problem, () =>
                 _window.OpenClip(path)
             );
             return;
         }
 
         ShowBalloon(
-            sending ? $"Uploaded to {where}" : "Clip Exported",
+            sending ? $"Uploaded to {where}" : "Copy Ready",
             outcome.Problem
                 ?? (sending ? "Click to open the clip" : "Click to open it and copy the file"),
             () => _window.OpenClip(path),
@@ -610,9 +600,10 @@ public sealed class Tray
     {
         _ = WarnIfBlackAsync(clip.Path);
 
-        // Off By Default, The Chime Already Answered The Press
+        // Off By Default, A Window In Front Says It Itself
         if (
             !_controller.Settings.Notifications
+            || _window.IsActive
             || ToastInGame("Clip Saved", Formatter.FormatDuration(clip.Duration))
         )
         {
@@ -700,33 +691,11 @@ public sealed class Tray
     private void ShowMenu()
     {
         var open = new TrayMenuItem("Open LetsClip");
-        var save = new TrayMenuItem(_controller.SaveText, _controller.CanSave);
-        var recording = _controller.RecordingSince is not null;
-        var record = new TrayMenuItem(
-            recording ? "Stop and Save the Recording" : "Record Until Stopped",
-            recording || _controller.IsRecording
-        );
         var exit = new TrayMenuItem("Exit");
-        var picked = TrayMenu.Show(_messages.Handle, open, save, record, null, exit);
+        var picked = TrayMenu.Show(_messages.Handle, open, exit);
         if (picked == open)
         {
             _window.ShowFromTray();
-        }
-        else if (picked == save)
-        {
-            _ = SaveFromHotkeyAsync();
-        }
-        else if (picked == record)
-        {
-            if (recording)
-            {
-                _ = StopRecordingAsync();
-            }
-            else if (!_controller.StartRecording())
-            {
-                // A Restart In Between Refuses, Said Like The Button
-                Warn("Recording Not Started", "Nothing is being recorded right now");
-            }
         }
         else if (picked == exit)
         {

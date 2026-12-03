@@ -58,11 +58,17 @@ public sealed partial class ClipLibrary
         // Its Cloud Copy, Export And Whole Clip Stay The First's
         if (stored is not null)
         {
+            // A Given Name Takes The File's Own Mark, Like (2)
+            var mark = Path.GetFileNameWithoutExtension(target)[
+                Path.GetFileNameWithoutExtension(path).Length..
+            ];
             WriteMetadata(
                 target,
                 stored with
                 {
+                    Title = stored.Title is { } title ? title + mark : null,
                     CloudLink = null,
+                    CloudBehind = false,
                     Uploaded = null,
                     Export = null,
                     WholeClip = null,

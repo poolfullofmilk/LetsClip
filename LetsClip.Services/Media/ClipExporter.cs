@@ -73,7 +73,7 @@ public static partial class ClipExporter
     private const int AttemptsPerEncoder = 3;
 
     // Single Pass AMF Overshot Its Average By 5 To 8%
-    private const double HardwareAim = 0.9;
+    internal const double HardwareAim = 0.9;
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private static readonly TimeSpan s_timeout = TimeSpan.FromMinutes(30);
@@ -92,7 +92,7 @@ public static partial class ClipExporter
 
     private const string TooSmallMessage = "Too long for Discord's limit, pick a shorter selection";
 
-    private const string RejectedMessage = "The exported file did not check out, nothing was kept";
+    private const string RejectedMessage = "The new file did not check out, nothing was kept";
 
     // Encoded Sound Lands Near Streaming Loudness, Peaks Kept Under
     private const double TargetLoudness = -14;

@@ -213,7 +213,8 @@
                                   HasChannel="@(Controller.Settings.DiscordWebhook is not null)"
                                   Discord="() => DiscordAsync(clip)"
                                   CanCloud="@(Controller.Settings.CloudToken is not null)"
-                                  Cloud="() => ToCloud(clip)"
+                                  Cloud="() => ToCloudAsync(clip)"
+                                  Received="CloudAccount.ReceivedOf(clip.Path)"
                                   RemoveCloud="() => RemoveCloudAsync(clip)"
                                   Download="() => DownloadAsync(clip)" />
                     }

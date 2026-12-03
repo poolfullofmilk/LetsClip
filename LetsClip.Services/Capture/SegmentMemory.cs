@@ -9,12 +9,12 @@ public static class SegmentMemory
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    // A Gigabyte Or A Sixteenth, A Sandbox May Set Less
+    // 1.25 GB Or A Sixteenth, A Sandbox May Set Less
     public static long Budget { get; } =
         Environment.GetEnvironmentVariable("LETSCLIP_MEMORY_MB") is { } megabytes
         && AppInfo.SandboxRoot is not null
             ? long.Parse(megabytes, CultureInfo.InvariantCulture) << 20
-            : Math.Min(1L << 30, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 16);
+            : Math.Min(5L << 28, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 16);
 
     // Every Cache Shares One Budget, A Kept Replay Included
     private static readonly Lock s_gate = new();

@@ -76,7 +76,7 @@ public partial class DiscordChannel
             }
         );
         _open = false;
-        Snackbar.Add("Connected, clips can now be sent there", Severity.Success);
+        Snackbar.Add("Connected, clips can be uploaded there", Severity.Success);
     }
 
     private void Disconnect()

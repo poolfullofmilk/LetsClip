@@ -424,7 +424,7 @@ public static partial class ClipExporter
             throw new ExportException(
                 result.LastError.Contains("No space", StringComparison.OrdinalIgnoreCase)
                     ? "The disk is full, free some space and try again"
-                    : $"Export failed, {result.LastError}"
+                    : $"Could not make the copy, {result.LastError}"
             );
         }
     }

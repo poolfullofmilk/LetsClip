@@ -195,7 +195,7 @@ public partial class ExportPanel : IDisposable
     private ExportProgress? ShownProgress =>
         Saving is not null ? Saving
         : !IsExporting ? null
-        : Exports.IsWaiting(Clip.Path) ? new("Waiting for Another Export", 0)
+        : Exports.IsWaiting(Clip.Path) ? new("Waiting for Another Clip", 0)
         : Exports.Progress;
 
     private bool IsCut => Range.CutsShort(Media.Duration);
@@ -241,7 +241,7 @@ public partial class ExportPanel : IDisposable
 
     private string DiscordText => IsSentToDiscord ? "Upload to Discord Again" : "Upload to Discord";
 
-    // One Cloud Copy Per Clip, Whatever Was Picked Since
+    // One Cloud Copy Per Clip, A Changed Clip Replaces It
     private string? CloudLink => Clip.CloudLink;
 
     private bool CloudFits => CloudUpload.Fits(Range.Length);
@@ -249,12 +249,14 @@ public partial class ExportPanel : IDisposable
     // A Cut Or Crop Is Saved Before The Upload
     private bool SavesFirst => IsCut || IsCropped;
 
-    private bool CanCloud =>
-        CloudLink is not null || (CanSend && CloudFits && (!SavesFirst || CanSaveCut));
+    // The Cloud Already Holds This Clip, Its Link Is Shared
+    private bool IsInCloud => CloudLink is not null && !Clip.IsCloudBehind && !SavesFirst;
+
+    private bool CanCloud => IsInCloud || (CanSend && CloudFits && (!SavesFirst || CanSaveCut));
 
     // What A Press Does, A Save First Said Too
     private string CloudText =>
-        CloudLink is not null ? "Copy Cloud Link"
+        IsInCloud ? "Copy Cloud Link"
         : !CloudFits ? "Cloud Takes Up to 30s"
         : SavesFirst ? "Save and Upload to Cloud"
         : "Upload to Cloud";
@@ -292,9 +294,11 @@ public partial class ExportPanel : IDisposable
     private long CropBytes =>
         IsCropped ? ClipExporter.CropBytes(Clip.SizeBytes, Media, Range, Crop!, WithAudio) : 0;
 
-    // Ponytail: Never Above Its Source, Thin Foreign Sound Reads Low
+    // A Crop's Encode Size, Mixed Sound At The Usual Rate
     private long ExportBytes =>
-        Budget is { } budget ? Math.Min(budget.TypicalBytes, CropBytes) : CopyBytesOf(CopiedTracks);
+        Budget is { } budget ? budget.TypicalBytes
+        : IsBalanced ? CopyBytesOf([]) + (long)(KeptSoundBits / 8 * Range.Length)
+        : CopyBytesOf(CopiedTracks);
 
     private string ClipSizeText => Formatter.FormatSize(Clip.SizeBytes);
 
@@ -327,9 +331,10 @@ public partial class ExportPanel : IDisposable
 
     // The Whole Clip's Rate, Less Each Stream Left Out
     private double CopyBitsPerSecond =>
-        !KeepsVideo
-            ? SoundBitsOf(CopiedTracks)
-            : ClipBitsPerSecond - SoundBitsOf(AllTracks) + SoundBitsOf(CopiedTracks);
+        !KeepsVideo ? KeptSoundBits : ClipBitsPerSecond - SoundBitsOf(AllTracks) + KeptSoundBits;
+
+    private double KeptSoundBits =>
+        IsBalanced ? SizeBudget.AudioBitsPerSecond : SoundBitsOf(CopiedTracks);
 
     // Each Track's Measured Sound, The Usual Rate Unmeasured
     private double SoundBitsOf(IReadOnlyList<int> tracks) =>
@@ -339,7 +344,7 @@ public partial class ExportPanel : IDisposable
 
     // A Waiting Turn, Under The Rows
     private string? HintText =>
-        OtherExporting ? "Another clip is exporting, this one waits its turn" : null;
+        OtherExporting ? "Another clip is being made, this one waits its turn" : null;
 
     private async Task SetStreamsAsync(Func<UserSettings, UserSettings> change)
     {
@@ -443,23 +448,42 @@ public partial class ExportPanel : IDisposable
         };
     }
 
+    private async Task<bool> HereAsync()
+    {
+        // A Streamed Clip's File Comes Back Before Anything Reads It
+        return !Clip.IsCloudOnly || await SettledPath() is not null;
+    }
+
+    private const string SaveQuestion =
+        "The clip keeps only what is selected, the rest goes to the Recycle Bin";
+
     private async Task SaveCutAsync()
     {
-        var (range, crop) = (Range, IsCropped ? Crop : null);
-        if (await ConfirmSaveAsync() && await SettledPath() is { } path)
+        if (!await HereAsync())
         {
-            await SaveCut(path, range, crop);
+            return;
+        }
+
+        // Said Here Alone, Copy And Upload Say Their Own
+        var (range, crop) = (Range, IsCropped ? Crop : null);
+        var saved =
+            crop is null ? "the cut"
+            : range.CutsShort(Media.Duration) ? "the cut and crop"
+            : "the crop";
+        if (
+            await ConfirmSaveAsync()
+            && await SettledPath() is { } path
+            && await SaveCut(path, range, crop)
+        )
+        {
+            Snackbar.Add($"Saved {saved}", Severity.Success);
         }
     }
 
     private Task<bool> ConfirmSaveAsync()
     {
         // The Rest Goes To The Bin, Where Restore Finds It
-        return YesNoDialog.ConfirmAsync(
-            DialogService,
-            SaveCutText,
-            "The clip keeps only what is selected, the rest goes to the Recycle Bin"
-        );
+        return YesNoDialog.ConfirmAsync(DialogService, SaveCutText, SaveQuestion);
     }
 
     protected override void OnInitialized()
@@ -494,7 +518,7 @@ public partial class ExportPanel : IDisposable
             if (_cloudAfterCut)
             {
                 _cloudAfterCut = false;
-                _ = CloudAsync();
+                _ = CloudAsync(asked: true);
             }
         }
     }
@@ -525,6 +549,11 @@ public partial class ExportPanel : IDisposable
 
     private async Task ExportAsync()
     {
+        if (!await HereAsync())
+        {
+            return;
+        }
+
         if (CopiesClip)
         {
             await CopyAsync();
@@ -583,7 +612,7 @@ public partial class ExportPanel : IDisposable
 
     private async Task DiscordAsync()
     {
-        if (await ChoiceAsync() is { } choice)
+        if (await HereAsync() && await ChoiceAsync() is { } choice)
         {
             SendToDiscord(Exports, choice, Controller.Settings, Snackbar);
         }
@@ -603,37 +632,49 @@ public partial class ExportPanel : IDisposable
         }
     }
 
-    private async Task CloudAsync()
+    private Task CloudAsync()
     {
-        // Uploaded Before, Its Link Is Copied Again
-        if (CloudLink is { } link)
+        return CloudAsync(asked: false);
+    }
+
+    private async Task CloudAsync(bool asked)
+    {
+        // The Cloud Holds This Clip, Its Link Is Copied Again
+        if (IsInCloud && CloudLink is { } link)
         {
             DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
             return;
         }
 
-        // The Cloud Takes The Saved Clip, Never A Muted Copy
+        if (!await HereAsync())
+        {
+            return;
+        }
+
+        // Asked Once, Each Thing The Press Changes On A Line
+        var saves = SavesFirst;
+        string?[] changes =
+        [
+            saves ? SaveQuestion : null,
+            IsAsRecorded
+                ? null
+                : "The cloud gets the clip as saved, with its video and all its sound",
+            CloudLink is null ? null : CloudUpload.ReplacesText,
+        ];
         if (
-            !IsAsRecorded
-            && !await YesNoDialog.ConfirmAsync(
-                DialogService,
-                "Upload to Cloud",
-                "The cloud gets the clip as saved, with its video and all its sound"
-            )
+            !asked
+            && changes.OfType<string>().ToList() is { Count: > 0 } lines
+            && !await YesNoDialog.ConfirmAsync(DialogService, CloudText, string.Join('\n', lines))
         )
         {
             return;
         }
 
         // Saved First, The Cut Clip Uploads Once It Shows Here
-        if (SavesFirst)
+        if (saves)
         {
             var (range, crop, written) = (Range, IsCropped ? Crop : null, Clip.WrittenUtc);
-            if (
-                !await ConfirmSaveAsync()
-                || await SettledPath() is not { } path
-                || !await SaveCut(path, range, crop)
-            )
+            if (await SettledPath() is not { } path || !await SaveCut(path, range, crop))
             {
                 return;
             }

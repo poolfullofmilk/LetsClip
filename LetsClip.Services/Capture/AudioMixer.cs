@@ -54,7 +54,7 @@ public sealed partial class AudioMixer : IDisposable
     private long _emittedFrames;
     private long _muteUntilFrame = long.MinValue;
 
-    // Halved So It Passes The Full Scale Clamp
+    // Halved On Its Channel, FFmpeg Doubles It Back
     private volatile float _halfMicrophoneVolume;
 
     // Voice Chat's Level Rides Its Own Channel, Halved Too
@@ -289,9 +289,13 @@ public sealed partial class AudioMixer : IDisposable
                     WriteLevel(mix, _voiceOffset + Channels, _halfVoiceVolume);
                 }
 
+                // Loud Sums Stay Whole For FFmpeg's Limiter, Never Clipped Here
                 for (var index = 0; index < mix.Length; index++)
                 {
-                    mix[index] = Math.Clamp(mix[index], -1f, 1f);
+                    if (!float.IsFinite(mix[index]))
+                    {
+                        mix[index] = 0;
+                    }
                 }
 
                 output.Write(MemoryMarshal.AsBytes(mix.AsSpan()));

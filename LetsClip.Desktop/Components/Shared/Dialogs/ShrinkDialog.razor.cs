@@ -69,7 +69,7 @@ public partial class ShrinkDialog : IDisposable
 
     protected override async Task OnInitializedAsync()
     {
-        // Clips Worth Shrinking, Those Older Than A Week Picked
+        // Clips Worth Shrinking, Oldest First, Past A Week Picked
         var clips = await Task.Run(() => Controller.Library.ListAsync(CancellationToken.None));
         var weekAgo = DateTimeOffset.Now - ClipLibrary.ShrinkAge;
         _rows =
@@ -79,15 +79,9 @@ public partial class ShrinkDialog : IDisposable
                     ClipLibrary.ShrunkBytesOf(clip) is not null
                     && !Controller.Exports.IsExporting(clip.Path)
                 )
-                .OrderByDescending(clip => clip.RecordedAt),
+                .OrderBy(clip => clip.RecordedAt),
         ];
         _picked.UnionWith(_rows.Where(clip => clip.RecordedAt < weekAgo).Select(clip => clip.Path));
-    }
-
-    private static string TitleOf(ClipInfo clip)
-    {
-        // Its Name, Else Its Game Or Monitor, Like Recently Deleted
-        return clip.CustomTitle ?? clip.Source;
     }
 
     private static string FactsOf(ClipInfo clip)
@@ -137,7 +131,7 @@ public partial class ShrinkDialog : IDisposable
         for (var index = 0; index < picked.Count && !token.IsCancellationRequested; index++)
         {
             var clip = picked[index];
-            _running = new Shrinking(TitleOf(clip), index + 1, picked.Count, 0);
+            _running = new Shrinking(clip.Title, index + 1, picked.Count, 0);
             StateHasChanged();
             if (Controller.Exports.IsExporting(clip.Path))
             {

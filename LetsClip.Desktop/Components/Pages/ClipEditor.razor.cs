@@ -72,8 +72,14 @@ public partial class ClipEditor : IAsyncDisposable
     private bool _cutting;
     private bool _restoring;
 
-    // In The Cloud Only, It Plays And Nothing Edits It
+    // Streamed From The Cloud Until An Edit Fetches It
     private bool _cloudOnly;
+
+    // The Fetch That Brings This Clip Back, Asked Once
+    private (string Path, Task<bool> Task)? _bringing;
+
+    // A Handle Or The Crop Box Is Held
+    private bool _dragging;
 
     private ExportProgress? _saving;
     private bool _stripLoading;
@@ -105,11 +111,6 @@ public partial class ClipEditor : IAsyncDisposable
     private ExportPanel? _panel;
 
     private Timer? _saveTimer;
-    private MudTextField<string>? _titleField;
-    private string _titleText = "";
-
-    // The File's Name, Typing Changes Only The Shown One
-    private string? _savedTitle;
 
     // No Disk Read, The Loaded Clip Knows Its Write Time
     private string VideoUrl => _clip is null ? "" : DesktopShell.ClipUrl(_clip);
@@ -118,6 +119,11 @@ public partial class ClipEditor : IAsyncDisposable
 
     private string RecordedText =>
         _clip is { } clip ? Formatter.FormatDateTime(clip.RecordedAt) : "";
+
+    private string SourceKind =>
+        _clip?.Game is not { } source ? "Monitor"
+        : Controller.IsApp(source) ? "App"
+        : "Game";
 
     private string MuteTip => _muted ? "Unmute Preview" : "Mute Preview";
 
@@ -135,7 +141,6 @@ public partial class ClipEditor : IAsyncDisposable
 
     private bool CanCrop =>
         _ready
-        && !_cloudOnly
         && _media is { } media
         && ClipExporter.KeepsVideo(
             media,
@@ -148,31 +153,24 @@ public partial class ClipEditor : IAsyncDisposable
 
     private string PlayTip => _paused ? "Play" : "Pause";
 
-    private string TimelineClass =>
-        !_ready ? "timeline loading"
-        : _cloudOnly ? "timeline locked"
-        : "timeline";
+    private string TimelineClass => _ready ? "timeline" : "timeline loading";
 
-    // Back On The PC Only Once Its Own File Left
-    private bool CanDownload => _clip is { } clip && !File.Exists(clip.Path);
-
-    private static (string Label, string Value)[] CloudFacts(ClipInfo clip)
-    {
-        // What The Cloud Holds, Read From Its Details
-        return
-        [
-            ("Length", Formatter.FormatDuration(clip.Duration)),
-            ("Size", Formatter.FormatSize(clip.SizeBytes)),
-            ("Resolution", Formatter.FormatResolution(clip.Width, clip.Height)),
-            ("Frame Rate", Formatter.FormatFrameRate(clip.FrameRate)),
-            ("Bitrate", Formatter.FormatBitrate(clip.SizeBytes * 8 / Math.Max(clip.Duration, 0.1))),
-        ];
-    }
+    // Coming Back From The Cloud, Shown Like A Save
+    private ExportProgress? Fetching =>
+        _cloudOnly && _path is { } path && CloudAccount.ReceivedOf(path) is { } fraction
+            ? new(ExportRunner.DownloadPhase, fraction)
+            : null;
 
     protected override void OnInitialized()
     {
         Controller.Exports.Changed += OnExportsChanged;
         Clips.DeletingChanged += OnDeletingChanged;
+        CloudAccount.DownloadsChanged += OnDownloadsChanged;
+    }
+
+    private void OnDownloadsChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private void OnDeletingChanged()
@@ -203,9 +201,14 @@ public partial class ClipEditor : IAsyncDisposable
         _ = InvokeAsync(() =>
         {
             // An Upload Just Done Shows Its Link Here
-            if (_clip is { } clip && _path is { } path)
+            if (!_cloudOnly && _clip is { } clip && _path is { } path)
             {
-                _clip = clip with { CloudLink = ClipLibrary.MetadataOf(path)?.CloudLink };
+                var stored = ClipLibrary.MetadataOf(path);
+                _clip = clip with
+                {
+                    CloudLink = stored?.CloudLink,
+                    IsCloudBehind = stored?.CloudBehind == true,
+                };
             }
 
             StateHasChanged();
@@ -239,12 +242,6 @@ public partial class ClipEditor : IAsyncDisposable
 
         await DetachAsync(seamless);
 
-        // Another Clip Opening Here Leaves This One Named
-        if (opening)
-        {
-            RenameLeftClip();
-        }
-
         // Only A Plain File Name In The Clips Folder
         if (
             _loadedName is not { } fileName
@@ -258,7 +255,7 @@ public partial class ClipEditor : IAsyncDisposable
 
         var path = Path.Combine(Controller.Settings.ClipsDirectory, fileName);
 
-        // A Cloud Clip Plays From There, Nothing To Edit
+        // A Cloud Clip Streams Until An Edit Fetches It
         if (IsCloudOnly(path) && ClipLibrary.CloudCardAt(path) is { } cloud)
         {
             await ShowCloudAsync(cloud, seamless, opening, token);
@@ -473,13 +470,7 @@ public partial class ClipEditor : IAsyncDisposable
             _ = LoadWaveAsync(loaded.Path, loaded.Media.Duration, loaded.Token);
         }
 
-        _savedTitle = loaded.Clip.CustomTitle;
-        (_titleText, _swapping, _playError, _paused) = (
-            loaded.Clip.CustomTitle ?? "",
-            false,
-            false,
-            true
-        );
+        (_swapping, _playError, _paused) = (false, false, true);
 
         // Opens At The Last Level, A Cut Keeps Its Own
         if (loaded.Opening)
@@ -700,31 +691,17 @@ public partial class ClipEditor : IAsyncDisposable
         NavigationManager.NavigateTo(Clips.Route);
     }
 
-    private static async Task RenameAfterLeavingAsync(string path, string? title)
-    {
-        try
-        {
-            await ClipLibrary.RenameAsync(path, title);
-        }
-        catch (Exception exception)
-            when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
-        {
-            // Kept Under Its Old Name, Nothing Is Lost
-            s_logger.Warn($"Failed To Rename A Left Clip {exception.GetType().Name}");
-        }
-    }
-
     public async ValueTask DisposeAsync()
     {
         // Writes A Pending Trim, Then Lets Go Of The File
         _closed = true;
         Controller.Exports.Changed -= OnExportsChanged;
         Clips.DeletingChanged -= OnDeletingChanged;
+        CloudAccount.DownloadsChanged -= OnDownloadsChanged;
         LetGoOfCuts();
         _saveTimer?.Dispose();
         EndClip();
         await DetachAsync();
-        RenameLeftClip();
         _page?.Dispose();
         GC.SuppressFinalize(this);
     }

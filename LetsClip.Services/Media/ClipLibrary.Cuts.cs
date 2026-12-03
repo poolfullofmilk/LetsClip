@@ -170,7 +170,9 @@ public sealed partial class ClipLibrary
         var (left, gap) = metadata.WholeClipRecycled is { } stamped
             ? (stamped, s_stampGap)
             : (new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero), s_companionGap);
-        return Nearest(RecycledFrom(Path.GetDirectoryName(whole)!), whole, left, gap)?.Info;
+        // Only Clip Records, A Full Bin Holds Thousands Of Others
+        var recycled = RecycledFrom(Path.GetDirectoryName(whole)!, "$I*.mp4");
+        return Nearest(recycled, whole, left, gap)?.Info;
     }
 
     public static async Task RestoreAsync(string path, string wholeClip)
@@ -334,7 +336,16 @@ public sealed partial class ClipLibrary
         {
             if (ReadStored(path) is { } stored)
             {
-                WriteMetadata(path, change(stored) with { Duration = duration });
+                // A Cloud Copy Still Holds The File From Before
+                var changed = change(stored);
+                WriteMetadata(
+                    path,
+                    changed with
+                    {
+                        Duration = duration,
+                        CloudBehind = changed.CloudLink is not null,
+                    }
+                );
             }
         }
 

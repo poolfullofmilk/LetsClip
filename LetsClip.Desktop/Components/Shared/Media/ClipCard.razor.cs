@@ -1,5 +1,6 @@
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Desktop.Interop;
 using LetsClip.Services.Integration;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -64,6 +65,10 @@ public partial class ClipCard
     [Parameter]
     public EventCallback Download { get; set; }
 
+    // How Far Its Download Is, Its Menu Waits
+    [Parameter]
+    public double? Received { get; set; }
+
     [Inject]
     public required ISnackbar Snackbar { get; set; }
 
@@ -113,8 +118,17 @@ public partial class ClipCard
             MakingPicture,
             HasChannel,
             CanCloud,
+            Received,
             _menuBuilt
         );
+
+    private void CopyLink()
+    {
+        if (Clip.CloudLink is { } link)
+        {
+            DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
+        }
+    }
 
     private void BuildMenu(MouseEventArgs click)
     {
@@ -123,6 +137,11 @@ public partial class ClipCard
 
     private Task OpenMenuAsync()
     {
+        if (Received is not null)
+        {
+            return Task.CompletedTask;
+        }
+
         // A Right Click Opens What The More Button Opens
         if (_menu is not null)
         {

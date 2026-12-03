@@ -236,8 +236,10 @@ public sealed class CaptureController : IDisposable
 
     public string ReplaySizeText(int seconds, GameCapture? game = null)
     {
-        // What A Save Of The Whole Replay Weighs
-        return $"About {Formatter.FormatSize(ReplayBytes(seconds, game))}";
+        // What A Whole Replay's Save Weighs, To Two Digits
+        var bytes = ReplayBytes(seconds, game);
+        var step = Math.Pow(10, Math.Floor(Math.Log10(Math.Max(bytes, 10))) - 1);
+        return $"About {Formatter.FormatSize((long)(Math.Round(bytes / step) * step))}";
     }
 
     public long ReplayBytes(int seconds, GameCapture? game = null)

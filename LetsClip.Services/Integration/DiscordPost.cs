@@ -17,6 +17,9 @@ public static partial class DiscordPost
     // An Upload Up To A Server's Limit Takes Its Time
     private static readonly HttpClient s_client = new() { Timeout = TimeSpan.FromMinutes(10) };
 
+    // An Upload Has No Fixed Limit, A Stall Ends It
+    private static readonly HttpClient s_uploads = new() { Timeout = Timeout.InfiniteTimeSpan };
+
     static DiscordPost()
     {
         Debug.Assert(SelfTestPasses());
@@ -98,7 +101,7 @@ public static partial class DiscordPost
                 Content = content,
             };
             request.Headers.UserAgent.ParseAdd(AppInfo.DisplayName);
-            using var response = await s_client.SendAsync(request, token);
+            using var response = await SendAsync(request, attached, token);
             if (response.IsSuccessStatusCode)
             {
                 s_logger.Info($"Posted {Path.GetFileName(file)} To Discord, {size}");
@@ -133,8 +136,26 @@ public static partial class DiscordPost
         }
     }
 
+    internal static async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        Upload upload,
+        CancellationToken token
+    )
+    {
+        // A Slow Line Finishes, A Stalled One Ends
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(token, upload.Stalled);
+        return await s_uploads.SendAsync(request, both.Token);
+    }
+
     internal sealed class Upload(string file, Action<double> sent) : HttpContent
     {
+        // Half A Minute Without A Byte, Two For The Answer
+        private static readonly TimeSpan s_stall = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan s_answer = TimeSpan.FromMinutes(2);
+        private readonly CancellationTokenSource _stall = new(s_stall);
+
+        public CancellationToken Stalled => _stall.Token;
+
         protected override async Task SerializeToStreamAsync(
             Stream stream,
             TransportContext? context,
@@ -148,6 +169,7 @@ public static partial class DiscordPost
             int read;
             while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
             {
+                _stall.CancelAfter(s_stall);
                 await stream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
                 done += read;
                 if (done * 100 / source.Length is var percent && percent != shown)
@@ -156,6 +178,8 @@ public static partial class DiscordPost
                     sent(percent / 100.0);
                 }
             }
+
+            _stall.CancelAfter(s_answer);
         }
 
         protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
@@ -167,6 +191,12 @@ public static partial class DiscordPost
         {
             length = new FileInfo(file).Length;
             return true;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            _stall.Dispose();
+            base.Dispose(disposing);
         }
     }
 

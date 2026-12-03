@@ -60,7 +60,7 @@
         --severity: var(--mud-palette-error);
     }
 
-/* Chips Carry The Slightest Shadow, Icon Clear Of Text, No Margin */
+/* Chips Carry A Slight Shadow, Icon Clear Of Text */
 .mud-chip {
     margin: 0;
     border-radius: var(--radius-pill) !important;
@@ -158,7 +158,7 @@
     }
 
 /* Small Buttons Keep Their Padding, Not Their Smaller Text */
-:is(.mud-button-text-size-small, .mud-button-filled-size-small, .mud-button-outlined-size-small) {
+:is(.mud-button-text-size-small, .mud-button-filled-size-small) {
     font-size: var(--mud-typography-button-size);
 }
 
@@ -250,6 +250,27 @@
         .mud-alert[class*="mud-alert-text-"] .mud-alert-icon {
             color: var(--severity);
         }
+
+/* MudBlazor's Own Movements Take The App's Two Speeds */
+.mud-icon-root,
+.mud-input-label {
+    transition-duration: var(--quick-time);
+}
+
+.mud-input.mud-input-outlined .mud-input-outlined-border {
+    transition-duration: 0s, var(--quick-time);
+}
+
+.mud-paper,
+.mud-tabs-tabbar-content .mud-tabs-tabbar-wrapper,
+.mud-tabs-panels {
+    transition-duration: var(--fade-time);
+}
+
+/* The Tab Line's Speed Is Written Inline */
+.mud-tab-slider {
+    transition-duration: var(--fade-time) !important;
+}
 
 /* What Arrives Fades In, Notices And Export Results Alike */
 .appear,
@@ -392,17 +413,14 @@
         font-weight: 500;
     }
 
-/* A Field As Wide As Its Value, Its List Grows */
-.content-field {
-    flex: 0 1 auto;
-    min-width: 0;
+/* The Picked Tab Darker, Tabs As Narrow As Their Icon */
+.mud-tabs .mud-tab-active {
+    background-color: color-mix(in srgb, var(--mud-palette-background) 38%, transparent);
 }
 
-    .content-field input {
-        field-sizing: content;
-        text-align: end;
-        text-overflow: ellipsis;
-    }
+.mud-tab {
+    min-width: initial !important;
+}
 
 /* A Spinner Replaces A Button's Icon, As Specific As MudBlazor */
 .mud-progress-circular.button-spinner {

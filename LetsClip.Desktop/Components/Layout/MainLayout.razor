@@ -108,8 +108,7 @@
 
             @* Page *@
             <MudElement HtmlTag="section"
-                        Class="flex-grow-1 page"
-                        Style="min-width:0">
+                        Class="main-panel page">
                 <SelfHealingBoundary @ref="_errorBoundary">
                     <ChildContent>
                         @Body
@@ -124,6 +123,7 @@
                                 <MudButton Variant="Variant.Filled"
                                            Color="Color.Info"
                                            Size="Size.Small"
+                                           StartIcon="@Icons.Material.Rounded.ArrowBack"
                                            OnClick="() => _errorBoundary?.BackToClips()">
                                     Back to Clips
                                 </MudButton>

@@ -30,12 +30,14 @@ public sealed class ExportRunner
 
     public const string CloudPhase = "Uploading to Cloud";
 
-    private const string MakePhase = "Exporting";
+    public const string DownloadPhase = "Downloading From Cloud";
+
+    private const string MakePhase = "Making the Copy";
 
     // Passing Trouble Is Posted Again, Up To This Many Times
     private const int PostAttempts = 3;
 
-    private const string CutProblem = "Exported, but the clip could not be cut, it may be in use";
+    private const string CutProblem = "Copied, but the clip could not be cut, it may be in use";
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private CancellationTokenSource? _cancel;
@@ -179,13 +181,13 @@ public sealed class ExportRunner
         catch (TimeoutException)
         {
             s_logger.Warn("Failed To Export, It Stopped Answering");
-            outcome = outcome with { Problem = "Export stopped answering, nothing was kept" };
+            outcome = outcome with { Problem = "The copy stopped answering, nothing was kept" };
         }
         catch (Exception exception)
         {
             // Whatever Else Ends It Clears The Chip And Says Why
             s_logger.Warn($"Failed To Export {exception.GetType().Name}");
-            outcome = outcome with { Problem = "Export could not run, reinstall LetsClip" };
+            outcome = outcome with { Problem = "The copy could not run, reinstall LetsClip" };
         }
         finally
         {
@@ -224,15 +226,19 @@ public sealed class ExportRunner
             );
         }
 
-        // One Cloud Copy Per Clip, Its Link Kept Until Removed
-        if (outcome.Link is { } link && request.Cloud is not null)
+        // One Cloud Copy Per Clip, A Newer One Replaces It
+        if (outcome.Link is { } link && request.Cloud is { } uploaded)
         {
+            string? replaced = null;
             ClipLibrary.UpdateMetadata(request.SourcePath, metadata =>
-                metadata with
-                {
-                    CloudLink = link,
-                }
-            );
+            {
+                replaced = metadata.CloudLink;
+                return metadata with { CloudLink = link, CloudBehind = false };
+            });
+            if (replaced is not null)
+            {
+                _ = CloudUpload.RemoveAsync(uploaded.Token, replaced);
+            }
         }
 
         Changed?.Invoke();
@@ -247,8 +253,8 @@ public sealed class ExportRunner
             return CloudUpload.TooLong;
         }
 
-        // One Copy Per Clip, A List Read Before Its Upload Adds None
-        if (ClipLibrary.MetadataOf(path)?.CloudLink is not null)
+        // One Copy Per Clip, Only A Changed Clip Uploads Again
+        if (ClipLibrary.MetadataOf(path) is { CloudLink: not null, CloudBehind: false })
         {
             return CloudUpload.AlreadyThere;
         }

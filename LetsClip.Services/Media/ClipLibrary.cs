@@ -38,8 +38,8 @@ public sealed partial class ClipLibrary : IDisposable
     private static readonly string s_stripSuffix = $".strip{StripCells}.jpg";
 
     // The Sound's Loudness Over Even Columns, Drawn By The Page
-    private const string WaveSuffix = ".outline.txt";
-    private const int WaveColumns = 160;
+    private const string WaveSuffix = ".sound.txt";
+    private const int WaveColumns = 320;
 
     // Squared Loudness, Averaged Fifty Times A Second
     private const int EnergyRate = 50;
@@ -81,6 +81,7 @@ public sealed partial class ClipLibrary : IDisposable
     private const int Painters = 4;
     private readonly Lock _picturesGate = new();
     private readonly List<ClipInfo> _waitingPictures = [];
+    private readonly HashSet<(string Path, DateTime Written)> _failedPictures = [];
     private int _painters;
     private volatile HashSet<string> _shownFirst = [];
 
@@ -211,9 +212,11 @@ public sealed partial class ClipLibrary : IDisposable
         int starting;
         lock (_picturesGate)
         {
+            // A File That Gave No Picture Is Not Asked Again
             _waitingPictures.AddRange(
                 missing.Where(clip =>
-                    _waitingPictures.TrueForAll(waiting => waiting.Path != clip.Path)
+                    !_failedPictures.Contains((clip.Path, clip.WrittenUtc))
+                    && _waitingPictures.TrueForAll(waiting => waiting.Path != clip.Path)
                 )
             );
             starting = _waitingPictures.Count == 0 ? 0 : Painters - _painters;
@@ -234,6 +237,13 @@ public sealed partial class ClipLibrary : IDisposable
             if (await ThumbnailAsync(clip.Path, clip.Duration) is { } picture)
             {
                 PictureMade?.Invoke(clip.Path, picture);
+            }
+            else
+            {
+                lock (_picturesGate)
+                {
+                    _failedPictures.Add((clip.Path, clip.WrittenUtc));
+                }
             }
         }
     }
@@ -329,7 +339,8 @@ public sealed partial class ClipLibrary : IDisposable
             file.LastWriteTimeUtc,
             metadata.IsEdited,
             metadata.Shrunk,
-            metadata.CloudLink
+            metadata.CloudLink,
+            IsCloudBehind: metadata.CloudBehind
         );
     }
 

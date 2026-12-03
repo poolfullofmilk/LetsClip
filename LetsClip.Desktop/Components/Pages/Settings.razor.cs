@@ -25,6 +25,12 @@ public partial class Settings : IDisposable
     // One Plug Fires Several Events, One Refresh Follows
     private static readonly TimeSpan s_deviceSettle = TimeSpan.FromMilliseconds(400);
 
+    // The Tab A Fix Opens: Recording, Saving, Audio, Storage
+    [Parameter]
+    public int Tab { get; set; }
+
+    private int _tab;
+
     [Inject]
     public required CaptureController Controller { get; set; }
 
@@ -100,6 +106,11 @@ public partial class Settings : IDisposable
     private string HotkeyChipTooltip => _capturingKey ? _keysHint ?? "" : "Change Hotkey";
 
     private bool IsDefault => Controller.Settings.WithDefaults() == Controller.Settings;
+
+    protected override void OnParametersSet()
+    {
+        _tab = Tab;
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -559,7 +570,7 @@ public partial class Settings : IDisposable
         var bytes = await Task.Run(() => ClipLibrary.BytesToMove(from));
         if (!FilePaths.AreSame(from, to) && Controller.Exports.IsBusy)
         {
-            Snackbar.Add("Wait for the export to finish, then change the folder", Severity.Warning);
+            Snackbar.Add("Wait for the clip to finish, then change the folder", Severity.Warning);
             return;
         }
 

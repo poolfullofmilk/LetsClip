@@ -8,7 +8,7 @@
     <DialogContent>
         <MudStack Spacing="3">
             <MudText Typo="Typo.body2"
-                     Class="mud-text-secondary text-relaxed">
+                     Class="text-relaxed">
                 Picked clips become HEVC at about two fifths of their size with no visible change, their originals going to the Recycle Bin; they play in LetsClip and Discord, and Windows' own player may ask for its HEVC extension
             </MudText>
             @if (_rows is null)
@@ -23,12 +23,9 @@
             else if (_running is { } running)
             {
                 @* Shrink Progress *@
-                <MudElement HtmlTag="div"
-                            Class="appear">
-                    <ProgressRow Text="@running.Title"
-                                 Detail="@($"{running.Index} of {running.Count}")"
-                                 Value="@(running.Fraction * 100)" />
-                </MudElement>
+                <ProgressRow Text="@running.Title"
+                             Detail="@($"{running.Index} of {running.Count}")"
+                             Value="@(running.Fraction * 100)" />
             }
             else
             {
@@ -59,7 +56,7 @@
                         <MudTd Class="title-cell">
                             <MudText Typo="Typo.body2"
                                      Class="ellipsis">
-                                @TitleOf(context)
+                                @context.Title
                             </MudText>
                             <MudText Typo="Typo.caption"
                                      Class="mud-text-secondary ellipsis d-block">
@@ -72,7 +69,7 @@
                                        Value="_picked.Contains(context.Path)"
                                        ValueChanged="on => Pick(context, on)"
                                        Color="Color.Info"
-                                       aria-label="@($"Shrink {TitleOf(context)}")"
+                                       aria-label="@($"Shrink {context.Title}")"
                                        Class="ma-0" />
                         </MudTd>
                     </RowTemplate>

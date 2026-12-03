@@ -79,7 +79,7 @@ public partial class ExportChip : IDisposable
         {
             Snackbar.Add(
                 outcome.Request.Send is null && outcome.Request.Cloud is null
-                    ? "Export cancelled"
+                    ? "Copy cancelled"
                     : "Upload cancelled",
                 Severity.Info
             );

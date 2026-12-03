@@ -3,10 +3,13 @@
     <DialogContent>
         @* Question *@
         <MudStack Spacing="3">
-            <MudText Typo="Typo.body2"
-                     Class="text-relaxed">
-                @Question
-            </MudText>
+            @foreach (var line in Question.Split('\n'))
+            {
+                <MudText Typo="Typo.body2"
+                         Class="text-relaxed">
+                    @line
+                </MudText>
+            }
             @if (Clips is { Count: > 0 } clips)
             {
                 @* Clips Table *@
@@ -45,7 +48,7 @@
         </MudButton>
         @* Yes Button *@
         <MudButton Variant="Variant.Filled"
-                   Color="Color.Error"
+                   Color="@(Removes ? Color.Error : Color.Info)"
                    OnClick="Yes">
             Yes
         </MudButton>

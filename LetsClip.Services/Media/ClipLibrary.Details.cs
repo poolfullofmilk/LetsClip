@@ -56,6 +56,11 @@ public sealed partial class ClipLibrary
             )
             .Select(name => Path.Combine(AppInfo.ThumbnailsDirectory, name))
             .ToList();
+        // Half Made Pictures A Killed Start Left, An Hour Old
+        pictures.AddRange(
+            FilesIn(AppInfo.ThumbnailsDirectory, "*.tmp*")
+                .Where(file => File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddHours(-1))
+        );
         foreach (var file in details.Concat(pictures))
         {
             TryDelete(file);

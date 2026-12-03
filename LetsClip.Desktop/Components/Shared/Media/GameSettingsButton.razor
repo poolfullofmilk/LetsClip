@@ -26,7 +26,7 @@
                 </MudText>
                 @* Replay Length Select *@
                 <FieldDetail Color="@CostColors.Replay(_draft.Seconds ?? Controller.Settings.ReplaySeconds)"
-                             Detail="@ReplayDetail">
+                             Detail="@(_draft.Seconds is null ? Formatter.FormatDuration(Controller.Settings.ReplaySeconds) : null)">
                     <ChoiceSelect T="int?"
                                   @bind-Value="Seconds"
                                   ToStringFunc="SecondsLabel"
@@ -91,6 +91,16 @@
                         }
                     </ChoiceSelect>
                 </FieldDetail>
+                @* Replay Size *@
+                <MudStack Row
+                          Justify="Justify.SpaceBetween"
+                          AlignItems="AlignItems.Center">
+                    <MudText Typo="Typo.subtitle2">Replay Size</MudText>
+                    <MudText Typo="Typo.body2"
+                             Class="mud-text-secondary">
+                        @Controller.ReplaySizeText(_draft.Seconds ?? Controller.Settings.ReplaySeconds, _draft)
+                    </MudText>
+                </MudStack>
             </MudStack>
         </ChildContent>
         <Footer>

@@ -1,3 +1,4 @@
+using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
@@ -48,6 +49,22 @@ public partial class SaveClipButton : IDisposable
         Controller.Recorder.StatusChanged += OnChanged;
         Controller.Changed += OnChanged;
         Shell.HotkeyChanged += OnChanged;
+        Controller.Recorder.ClipSaved += OnSaved;
+    }
+
+    private void OnSaved(ClipInfo clip)
+    {
+        // Said Here While The Window Is In Front
+        _ = InvokeAsync(() =>
+        {
+            if (System.Windows.Application.Current.MainWindow is { IsActive: true })
+            {
+                Snackbar.Add(
+                    $"Saved a {Formatter.FormatDuration(clip.Duration)} clip",
+                    Severity.Success
+                );
+            }
+        });
     }
 
     private void OnChanged()
@@ -83,6 +100,7 @@ public partial class SaveClipButton : IDisposable
         Controller.Recorder.StatusChanged -= OnChanged;
         Controller.Changed -= OnChanged;
         Shell.HotkeyChanged -= OnChanged;
+        Controller.Recorder.ClipSaved -= OnSaved;
         _filling?.Dispose();
         GC.SuppressFinalize(this);
     }

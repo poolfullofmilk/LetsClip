@@ -61,7 +61,8 @@
     --picture-chip-fill: color-mix(in srgb, var(--mud-palette-dark) 70%, transparent);
     --preview-bar-height: 6px;
     --preview-bar-bottom: 10px;
-    --quick: 120ms ease-out;
+    --quick-time: 120ms;
+    --quick: var(--quick-time) ease-out;
     /* Every Crossfade, Popover And Card Move Takes This Long */
     --fade-time: 150ms;
     --fade: var(--fade-time) ease-out;
@@ -300,14 +301,6 @@
     flex: none !important;
     width: 400px;
     max-width: 100%;
-}
-
-/* Settings Fill Rows, Two Once Both Fit Microphone's 640 Px */
-.settings-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(656px, 1fr));
-    align-items: start;
-    gap: 24px;
 }
 
 /* Automatic Sits Apart From The Devices Below It */

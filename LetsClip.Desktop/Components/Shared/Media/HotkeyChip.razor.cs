@@ -19,7 +19,7 @@ public partial class HotkeyChip : IDisposable
     private void OpenSettings()
     {
         // The Hotkey Row Sits There, With The Reason Under It
-        Navigation.NavigateTo("settings");
+        Navigation.NavigateTo("settings/1");
     }
 
     private void OnChanged()

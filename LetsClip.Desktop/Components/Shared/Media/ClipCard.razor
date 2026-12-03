@@ -6,8 +6,9 @@
           data-keyclick
           aria-label="@($"Open {Clip.Title}")"
           aria-description="@Description"
-          draggable="@(Clip.IsCloudOnly ? "false" : "true")"
+          draggable="true"
           data-file="@(Clip.IsCloudOnly ? null : Clip.Path)"
+          data-link="@(Clip.IsCloudOnly ? Clip.CloudLink : null)"
           Style="@CardStyle"
           @onclick="Open"
           @oncontextmenu="OpenMenuAsync">
@@ -36,13 +37,24 @@
         @* Top Chips *@
         <MudElement HtmlTag="div"
                     Class="clip-top-chips">
+            @if (Clip.CloudLink is not null)
+            {
+                @* Cloud Chip *@
+                <MudChip T="string"
+                         Icon="@Icons.Material.Rounded.Cloud"
+                         Size="Size.Small"
+                         Variant="Variant.Filled"
+                         Color="Color.Info"
+                         Class="cloud-chip"
+                         aria-label="In the Cloud" />
+            }
             @if (IsNew)
             {
                 <MudChip T="string"
                          Size="Size.Small"
                          Variant="Variant.Filled"
                          Color="Color.Dark"
-                         Class="accent-chip mr-auto">
+                         Class="accent-chip">
                     New
                 </MudChip>
             }
@@ -52,30 +64,15 @@
         @* Picture Chips *@
         <MudElement HtmlTag="div"
                     Class="clip-chips">
-            @if (Clip.CloudLink is not null)
+            @foreach (var text in (string[])[Formatter.FormatDuration(Clip.Duration), Time])
             {
-                @* Cloud Chip *@
                 <MudChip T="string"
-                         Icon="@Icons.Material.Rounded.Cloud"
                          Size="Size.Small"
                          Variant="Variant.Filled"
-                         Color="Color.Dark"
-                         Class="accent-chip">
-                    Cloud
+                         Color="Color.Dark">
+                    @text
                 </MudChip>
             }
-            <MudElement HtmlTag="div"
-                        Class="clip-chip-row">
-                @foreach (var text in (string[])[Formatter.FormatDuration(Clip.Duration), Time])
-                {
-                    <MudChip T="string"
-                             Size="Size.Small"
-                             Variant="Variant.Filled"
-                             Color="Color.Dark">
-                        @text
-                    </MudChip>
-                }
-            </MudElement>
         </MudElement>
     </MudElement>
     <MudStack Row
@@ -91,8 +88,19 @@
         <MudElement HtmlTag="span"
                     Class="d-flex"
                     ClickPropagation="false">
-            <Tooltip Text="More">
-                @if (_menuBuilt)
+            <Tooltip Text="More"
+                     Disabled="@(Received is not null)">
+                @if (Received is { } received)
+                {
+                    @* Download Ring *@
+                    <MudProgressCircular Value="@(received * 100)"
+                                         Indeterminate="@(received == 0)"
+                                         Color="Color.Info"
+                                         Size="Size.Small"
+                                         Class="download-ring"
+                                         aria-label="Downloading" />
+                }
+                else if (_menuBuilt)
                 {
                     <MudMenu @ref="_menu"
                              Icon="@Icons.Material.Rounded.MoreVert"
@@ -106,7 +114,7 @@
                             @* Copy Cloud Link *@
                             <MudMenuItem Icon="@Icons.Material.Rounded.Link"
                                          Label="Copy Cloud Link"
-                                         OnClick="() => Cloud.InvokeAsync()" />
+                                         OnClick="CopyLink" />
                             @* Download To PC *@
                             <MudMenuItem Icon="@Icons.Material.Rounded.Download"
                                          Label="Download to PC"
@@ -131,19 +139,23 @@
                                 @* Copy Cloud Link *@
                                 <MudMenuItem Icon="@Icons.Material.Rounded.Link"
                                              Label="Copy Cloud Link"
-                                             OnClick="() => Cloud.InvokeAsync()" />
-                                @* Remove From Cloud *@
-                                <MudMenuItem Icon="@Icons.Material.Rounded.CloudOff"
-                                             Label="Remove From Cloud"
-                                             OnClick="() => RemoveCloud.InvokeAsync()" />
+                                             OnClick="CopyLink" />
                             }
-                            else if (CanCloud)
+                            @if (CanCloud && (Clip.CloudLink is null || Clip.IsCloudBehind))
                             {
                                 @* Upload To Cloud *@
                                 <MudMenuItem Icon="@Icons.Material.Rounded.CloudUpload"
                                              Label="@CloudText"
                                              Disabled="@(Exporting || !CloudUpload.Fits(Clip.Duration))"
                                              OnClick="() => Cloud.InvokeAsync()" />
+                            }
+                            @if (Clip.CloudLink is not null)
+                            {
+                                @* Remove From Cloud *@
+                                <MudMenuItem Icon="@Icons.Material.Rounded.CloudOff"
+                                             IconColor="Color.Error"
+                                             Label="Remove From Cloud"
+                                             OnClick="() => RemoveCloud.InvokeAsync()" />
                             }
                             <MudDivider />
                             @* Rename Clip *@
@@ -181,7 +193,7 @@
                         @* Delete Clip *@
                         <MudMenuItem Icon="@(Clip.IsCloudOnly ? Icons.Material.Rounded.CloudOff : Icons.Material.Rounded.Delete)"
                                      IconColor="Color.Error"
-                                     Label="@(Clip.IsCloudOnly ? "Remove From Cloud" : "Delete Clip")"
+                                     Label="@(Clip.IsCloudOnly ? "Remove From Cloud" : Clip.DeleteText)"
                                      Disabled="Exporting"
                                      OnClick="@(Clip.IsCloudOnly ? RemoveCloud : Delete)" />
                     </MudMenu>

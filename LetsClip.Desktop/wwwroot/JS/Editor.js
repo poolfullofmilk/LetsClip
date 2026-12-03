@@ -153,7 +153,7 @@ Object.assign(
             return near ?? Math.round(clamped * 1000) / 1000;
         };
 
-        // A Point Stays Inside The Clip, A Frame From The Other
+        // A Point Stays Inside, A Frame From The Other
         const setEdge = (range, edge, time) => {
             // Too Short To Trim, The Whole Clip Stays
             if (duration() <= step) return;
@@ -377,6 +377,8 @@ Object.assign(
             image.onload = () => paintStrip(canvas);
             image.src = canvas.dataset.src;
             canvas.stripImage = image;
+            // Strips Of Closed Editors Leave As A New One Joins
+            strips.forEach((old) => old.isConnected || paintStrip(old));
             strips.add(canvas);
             stripSizes.observe(canvas);
         };

@@ -56,7 +56,7 @@ public partial class NoClips : IDisposable
     private void OpenSettings()
     {
         // The Hotkey Row Sits In Saving
-        Navigation.NavigateTo("settings");
+        Navigation.NavigateTo("settings/1");
     }
 
     private void OnChanged()

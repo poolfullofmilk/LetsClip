@@ -124,11 +124,14 @@ public static unsafe partial class MonitorCatalog
             : null;
     }
 
-    public static IReadOnlyList<int> AdapterVendors()
+    public static IReadOnlyList<int> AdapterVendors(int first)
     {
-        var vendors = new List<int>();
-        ForEachHardwareAdapter((_, _, description) => vendors.Add((int)description.VendorId));
-        return vendors;
+        // The Recorded Monitor's Card Leads, Its Encoder Tried First
+        var vendors = new List<(int Index, int Vendor)>();
+        ForEachHardwareAdapter(
+            (_, index, description) => vendors.Add((index, (int)description.VendorId))
+        );
+        return [.. vendors.OrderBy(card => card.Index != first).Select(card => card.Vendor)];
     }
 
     private static void ForEachHardwareAdapter(Action<nint, int, AdapterDescription> visit)

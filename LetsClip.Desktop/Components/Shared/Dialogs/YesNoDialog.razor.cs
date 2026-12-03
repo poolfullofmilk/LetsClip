@@ -16,20 +16,25 @@ public partial class YesNoDialog
     [Parameter]
     public IReadOnlyList<ClipInfo>? Clips { get; set; }
 
+    [Parameter]
+    public bool Removes { get; set; }
+
     public static async Task<bool> ConfirmAsync(
         IDialogService dialogService,
         string title,
         string question,
-        IReadOnlyList<ClipInfo>? clips = null
+        IReadOnlyList<ClipInfo>? clips = null,
+        bool removes = true
     )
     {
-        // Every Removal Asks First, Yes Reads Red
+        // A Removal's Yes Reads Red, A Restore's Blue
         var dialog = await dialogService.ShowAsync<YesNoDialog>(
             title,
             new DialogParameters<YesNoDialog>
             {
                 { yesNo => yesNo.Question, question },
                 { yesNo => yesNo.Clips, clips },
+                { yesNo => yesNo.Removes, removes },
             },
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true }
         );

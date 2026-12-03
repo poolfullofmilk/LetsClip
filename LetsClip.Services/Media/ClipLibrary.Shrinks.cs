@@ -87,17 +87,28 @@ public sealed partial class ClipLibrary
     )
     {
         // A Crop Keeps Its Bits Per Pixel, A Shrink Becomes HEVC
-        var media = await MediaProbe.ProbeAsync(path, token)
+        var media = await MediaProbe.ProbeAsync(path, token, withPackets: crop is not null)
             ?? throw new InvalidDataException("The clip could not be read");
         var (width, height, left, top) = crop?.PixelsOf(media.Width, media.Height)
             ?? (media.Width, media.Height, 0, 0);
         var rate = (int)(MetadataOf(path)?.FrameRate ?? ClipExporter.FrameRateOf(media, false));
         var sound = media.AudioTrackCount * SizeBudget.AudioBitsPerSecond / 8 * media.Duration;
         var picture = Math.Max(0, new FileInfo(path).Length - sound) * 8 / media.Duration;
-        var share = crop is null
-            ? ShrinkShare
-            : width * (double)height / (media.Width * media.Height);
-        var bitrate = Math.Max(1_000_000, picture * share);
+        var bitrate = Math.Max(1_000_000, picture * ShrinkShare);
+        if (crop is not null)
+        {
+            // A Crop Aims At The Details Panel's Number, Like Exports
+            var selection = range ?? TrimRange.Whole(media.Duration);
+            var bytes = ClipExporter.CropBytes(
+                new FileInfo(path).Length,
+                media,
+                selection,
+                crop,
+                media.HasAudio
+            );
+            var shape = new ExportShape(selection.Length, width, height, rate, media.HasAudio);
+            bitrate = SizeBudget.Keep(bytes / 1e6, shape).VideoBitsPerSecond;
+        }
 
         // The Card's HEVC For HEVC, Else Its H.264, x264 Last
         var plain = VideoEncoders.Candidates().Where(encoder => !encoder.GpuFrames).ToList();
@@ -120,6 +131,11 @@ public sealed partial class ClipLibrary
         if (encoder is null)
         {
             throw new InvalidDataException("No graphics card can encode HEVC");
+        }
+
+        if (crop is not null && encoder.IsHardware)
+        {
+            bitrate *= ClipExporter.HardwareAim;
         }
 
         string Kilobits(double times) =>

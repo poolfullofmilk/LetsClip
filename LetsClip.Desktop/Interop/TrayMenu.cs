@@ -2,14 +2,12 @@ using System.Runtime.InteropServices;
 
 namespace LetsClip.Desktop.Interop;
 
-public sealed record TrayMenuItem(string Text, bool Enabled = true);
+public sealed record TrayMenuItem(string Text);
 
 public static partial class TrayMenu
 {
     // Win32 Menu Flags
     private const uint ItemFlag = 0x0;
-    private const uint GrayedFlag = 0x1;
-    private const uint SeparatorFlag = 0x800;
     private const uint ReturnCommand = 0x100;
     private const uint RightButton = 0x2;
     private const uint BottomAlign = 0x20;
@@ -22,18 +20,12 @@ public static partial class TrayMenu
         FlushMenuThemes();
     }
 
-    public static TrayMenuItem? Show(nint ownerWindow, params TrayMenuItem?[] items)
+    public static TrayMenuItem? Show(nint ownerWindow, params TrayMenuItem[] items)
     {
         var menu = CreatePopupMenu();
         for (var index = 0; index < items.Length; index++)
         {
-            // A Null Item Draws A Separator
-            var item = items[index];
-            var flags =
-                item is null ? SeparatorFlag
-                : item.Enabled ? ItemFlag
-                : GrayedFlag;
-            _ = AppendMenuW(menu, flags, (nuint)(index + 1), item?.Text);
+            _ = AppendMenuW(menu, ItemFlag, (nuint)(index + 1), items[index].Text);
         }
 
         // The Owner Must Be Foreground Or The Menu Never Closes

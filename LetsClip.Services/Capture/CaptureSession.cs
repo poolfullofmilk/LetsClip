@@ -18,7 +18,10 @@ public sealed class CaptureSession(
     public const double SegmentSeconds = 1;
 
     // The Cache Is Bounded By Age And By Size
-    private const double KeepMarginSeconds = 3;
+    internal const double KeepMarginSeconds = 3;
+
+    // The Mix And Three Parts At 128 kbps
+    internal const long SoundBytesPerSecond = 4 * 128_000 / 8;
     private const long CacheByteFloor = 1_500_000_000;
 
     // Loud Game And Voice Together Stay Under Full Scale

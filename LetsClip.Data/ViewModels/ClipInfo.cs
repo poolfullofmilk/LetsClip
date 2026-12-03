@@ -19,16 +19,19 @@ public sealed record ClipInfo(
     bool IsEdited,
     bool IsShrunk = false,
     string? CloudLink = null,
-    bool IsCloudOnly = false
+    bool IsCloudOnly = false,
+    bool IsCloudBehind = false
 )
 {
     public string Source => ClipNames.SourceOf(Game, Monitor);
 
-    // Without A Given Name, A Copied File Keeps Its Own
-    public string DefaultTitle =>
-        Game is null && ClipNames.DateOf(Name) is null ? Name : "Untitled";
+    // Unnamed: A Copied File's Own Name, Else Its Source
+    public string DefaultTitle => Game is null && ClipNames.DateOf(Name) is null ? Name : Source;
 
     public string Title => CustomTitle ?? DefaultTitle;
+
+    // A Cloud Copy Outlives The File Here
+    public string DeleteText => CloudLink is null ? "Delete Clip" : "Remove From PC";
 
     public string? CustomTitleFrom(string text)
     {

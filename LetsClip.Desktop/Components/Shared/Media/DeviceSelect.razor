@@ -11,9 +11,10 @@
         {
             <MudSelectItem T="string"
                            Value="@FirstChoiceId"
-                           Disabled="FirstChoiceDisabled"
+                           Disabled="@(FirstChoiceNeeds is not null)"
                            Class="divided">
                 <ItemLabel Text="@first"
+                           Detail="@FirstChoiceNeeds"
                            Checked="@IsChecked(FirstChoiceId)" />
             </MudSelectItem>
         }
