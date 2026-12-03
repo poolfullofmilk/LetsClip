@@ -128,7 +128,7 @@ internal static partial class GameScanner
 
     #region Scan
     // Reads Many Folders, Its One Caller Keeps The Result
-    public static IReadOnlyDictionary<string, AddedGame> Scan(string? frontExecutable = null)
+    public static IReadOnlyDictionary<string, AddedGame> Scan(string? frontExecutable)
     {
         Dictionary<string, AddedGame> installedGames = [with(StringComparer.OrdinalIgnoreCase)];
         var played = PlayedGames();

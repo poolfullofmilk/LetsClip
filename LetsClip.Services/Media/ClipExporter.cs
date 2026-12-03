@@ -158,7 +158,7 @@ public static partial class ClipExporter
         bool withAudio
     )
     {
-        // Off Keeps The Selection's Bits Per Pixel Over The Crop
+        // Unlimited Keeps The Selection's Bits Per Pixel Over The Crop
         var (width, height, _, _) = crop.PixelsOf(media.Width, media.Height);
         var kept = width * height / (double)(media.Width * media.Height);
         var soundBytesPerSecond = media.AudioTrackCount * SizeBudget.AudioBitsPerSecond / 8;
@@ -256,7 +256,7 @@ public static partial class ClipExporter
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
     }
 
-    public static DiscordCopy ForDiscord(ExportChoice choice, double limit)
+    private static DiscordCopy ForDiscord(ExportChoice choice, double limit)
     {
         // The Editor's Rules From A Card, Crop And Balance Included
         var (clip, media, range, mix, video, crop, folder) = choice;
@@ -279,15 +279,17 @@ public static partial class ClipExporter
             ? CropBytes(clip.SizeBytes, media, range, crop!, track is not null)
             : 0;
 
-        // A Crop Fitting The Limit Exports Like Off, Floor Included
-        var offShape = new ExportShape(
+        // A Crop Fitting The Limit Exports Like Unlimited, Floor Included
+        var unlimitedShape = new ExportShape(
             range.Length,
             frameWidth,
             frameHeight,
             FrameRateOf(media, planned: false),
             track is not null
         );
-        var weighed = cropped ? SizeBudget.Keep(cropBytes / 1e6, offShape).TargetBytes : copied;
+        var weighed = cropped
+            ? SizeBudget.Keep(cropBytes / 1e6, unlimitedShape).TargetBytes
+            : copied;
 
         // Sound Alone Becomes Opus, Which Discord Plays Inline
         var planned = !keepsVideo || weighed > limit * 1e6;

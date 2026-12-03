@@ -9,6 +9,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Web;
+using System.Xml;
+using System.Xml.Linq;
 using LetsClip.Data.Helpers;
 using LetsClip.Services.Media;
 using NLog;
@@ -43,6 +45,9 @@ public static class CloudUpload
 
     // The Storage Answers In This Version's Words
     private const string StorageVersion = "2021-08-06";
+
+    // The Metadata Name A Clip's Details Are Stored Under
+    private const string DetailsName = "details";
 
     // The Owner's Tenant And The LetsClip App Registered In It
     private const string Tenant = "59163363-79db-4c9d-a5d8-7babebfec208";
@@ -97,8 +102,19 @@ public static class CloudUpload
         string? AccessToken,
         string? RefreshToken,
         string? IdToken,
-        string? Error
+        string? Error,
+        int ExpiresIn = 0
     );
+
+    // A Storage Key Lasts An Hour, Renewed Near Its End
+    private sealed record KeptAccess(string Key, string Access, DateTime Until);
+
+    private static KeptAccess? s_access;
+
+    private static readonly TimeSpan s_accessMargin = TimeSpan.FromMinutes(5);
+
+    // A Listing That Failed Is Logged Once Until One Works
+    private static bool s_listFailed;
 
     static CloudUpload()
     {
@@ -339,12 +355,7 @@ public static class CloudUpload
             if (status is { } refused)
             {
                 s_logger.Warn($"Failed To Store A Clip In The Cloud, {(int)refused}");
-                return (
-                    null,
-                    refused is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-                        ? Refused
-                        : Unreachable
-                );
+                return (null, ProblemOf(refused));
             }
 
             s_logger.Info($"Uploaded {Path.GetFileName(file)} To The Cloud, {size}");
@@ -363,7 +374,7 @@ public static class CloudUpload
     public static async Task<string?> RemoveAsync(string token, string link)
     {
         // Only Our Storage's Links Are Deleted, Others Just Forgotten
-        if (!link.StartsWith($"{s_storage}/clips/", StringComparison.Ordinal))
+        if (!IsOurs(link))
         {
             return null;
         }
@@ -381,19 +392,14 @@ public static class CloudUpload
                 : [link];
             foreach (var part in parts)
             {
-                using var delete = new HttpRequestMessage(HttpMethod.Delete, part);
-                delete.Headers.Authorization = new AuthenticationHeaderValue("Bearer", access);
-                delete.Headers.Add("x-ms-version", StorageVersion);
+                using var delete = Request(HttpMethod.Delete, part, access);
                 using var answer = await s_client.SendAsync(delete);
                 if (!answer.IsSuccessStatusCode && answer.StatusCode != HttpStatusCode.NotFound)
                 {
                     s_logger.Warn(
                         $"Failed To Remove A Clip From The Cloud, {(int)answer.StatusCode}"
                     );
-                    return
-                        answer.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-                        ? Refused
-                        : Unreachable;
+                    return ProblemOf(answer.StatusCode);
                 }
             }
 
@@ -455,6 +461,11 @@ public static class CloudUpload
 
     private static async Task<string?> AccessAsync(string token, CancellationToken cancel)
     {
+        if (s_access is { } kept && kept.Key == token && DateTime.UtcNow < kept.Until)
+        {
+            return kept.Access;
+        }
+
         // The Lasting Key Buys A Storage Key, Renewed Or Signed Out
         var tokens = await TokensAsync(
             [new("grant_type", "refresh_token"), new("refresh_token", token)],
@@ -463,7 +474,13 @@ public static class CloudUpload
         if (tokens is not { AccessToken: { } access })
         {
             s_logger.Warn($"Failed To Reach The Cloud, {tokens?.Error ?? "No Key"}");
-            Renewed?.Invoke(token, null);
+
+            // Microsoft Stumbling Signs Nobody Out, A Refused Key Does
+            if (tokens?.Error is not ("temporarily_unavailable" or "server_error"))
+            {
+                Renewed?.Invoke(token, null);
+            }
+
             return null;
         }
 
@@ -472,8 +489,195 @@ public static class CloudUpload
             Renewed?.Invoke(token, renewed);
         }
 
+        s_access = new(
+            tokens.RefreshToken ?? token,
+            access,
+            DateTime.UtcNow.AddSeconds(tokens.ExpiresIn) - s_accessMargin
+        );
         return access;
     }
+
+    private static string ProblemOf(HttpStatusCode refused)
+    {
+        return refused is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+            ? Refused
+            : Unreachable;
+    }
+
+    private static HttpRequestMessage Request(HttpMethod method, string link, string access)
+    {
+        var request = new HttpRequestMessage(method, link);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", access);
+        request.Headers.Add("x-ms-version", StorageVersion);
+        return request;
+    }
+
+    public static bool IsOurs(string link)
+    {
+        return link.StartsWith($"{s_storage}/clips/", StringComparison.Ordinal);
+    }
+
+    #region Sync
+    public static async Task<Dictionary<string, string?>?> ListAsync(
+        string token,
+        CancellationToken cancel
+    )
+    {
+        // Every Stored Link With Its Details, Null Unless Read Whole
+        try
+        {
+            if (await AccessAsync(token, cancel) is not { } access)
+            {
+                return null;
+            }
+
+            Dictionary<string, string?> listed = [];
+            var marker = "";
+            do
+            {
+                using var list = Request(
+                    HttpMethod.Get,
+                    $"{s_storage}/clips?restype=container&comp=list&include=metadata&marker={Uri.EscapeDataString(marker)}",
+                    access
+                );
+                using var answer = await s_client.SendAsync(list, cancel);
+                await using var body = await answer.Content.ReadAsStreamAsync(cancel);
+                if (
+                    !answer.IsSuccessStatusCode
+                    || ListedIn(await XDocument.LoadAsync(body, LoadOptions.None, cancel), listed)
+                        is not { } next
+                )
+                {
+                    return ListFailed($"{(int)answer.StatusCode}");
+                }
+
+                marker = next;
+            } while (marker.Length > 0);
+
+            s_listFailed = false;
+            return listed;
+        }
+        catch (Exception exception)
+            when (exception
+                    is HttpRequestException
+                        or IOException
+                        or XmlException
+                        or JsonException
+                        or OperationCanceledException
+            )
+        {
+            return ListFailed(exception.GetType().Name);
+        }
+    }
+
+    private static Dictionary<string, string?>? ListFailed(string reason)
+    {
+        if (!s_listFailed)
+        {
+            s_logger.Warn($"Failed To List The Cloud's Clips, {reason}");
+        }
+
+        s_listFailed = true;
+        return null;
+    }
+
+    private static string? ListedIn(XDocument page, Dictionary<string, string?> listed)
+    {
+        // Next Page's Marker, Empty At The End, Null When Odd
+        if (page.Root is not { Name.LocalName: "EnumerationResults" } root)
+        {
+            return null;
+        }
+
+        foreach (var blob in root.Descendants("Blob"))
+        {
+            if (blob.Element("Name")?.Value is { Length: > 0 } name)
+            {
+                listed[$"{s_storage}/clips/{name}"] = blob.Element("Metadata")
+                    ?.Elements()
+                    .FirstOrDefault(entry =>
+                        entry.Name.LocalName.Equals(DetailsName, StringComparison.OrdinalIgnoreCase)
+                    )
+                    ?.Value;
+            }
+        }
+
+        return root.Element("NextMarker")?.Value ?? "";
+    }
+
+    public static async Task DescribeAsync(
+        string token,
+        string link,
+        string details,
+        CancellationToken cancel
+    )
+    {
+        // Details Ride On The Clip's Blob, Other PCs List Them
+        try
+        {
+            if (await AccessAsync(token, cancel) is not { } access)
+            {
+                return;
+            }
+
+            using var put = Request(HttpMethod.Put, $"{link}?comp=metadata", access);
+            put.Headers.Add($"x-ms-meta-{DetailsName}", details);
+            using var answer = await s_client.SendAsync(put, cancel);
+            if (!answer.IsSuccessStatusCode)
+            {
+                s_logger.Warn($"Failed To Describe A Cloud Clip, {(int)answer.StatusCode}");
+            }
+        }
+        catch (Exception exception)
+            when (exception is HttpRequestException or JsonException or OperationCanceledException)
+        {
+            // The Next Sync Describes It Again
+            s_logger.Warn($"Failed To Describe A Cloud Clip {exception.GetType().Name}");
+        }
+    }
+
+    public static async Task<bool> IsGoneAsync(string link, CancellationToken cancel)
+    {
+        try
+        {
+            using var head = new HttpRequestMessage(HttpMethod.Head, link);
+            using var answer = await s_client.SendAsync(head, cancel);
+            return answer.StatusCode == HttpStatusCode.NotFound;
+        }
+        catch (Exception exception)
+            when (exception is HttpRequestException or OperationCanceledException)
+        {
+            // Unreachable Is Not Gone
+            return false;
+        }
+    }
+
+    public static async Task PictureAsync(string link, string target, CancellationToken cancel)
+    {
+        // Ponytail: The Full Size Still Is The Card's Picture, Unscaled
+        try
+        {
+            using var answer = await s_client.GetAsync($"{link}.jpg", cancel);
+            if (answer.IsSuccessStatusCode)
+            {
+                var picture = await answer.Content.ReadAsByteArrayAsync(cancel);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                await File.WriteAllBytesAsync(target, picture, cancel);
+            }
+        }
+        catch (Exception exception)
+            when (exception
+                    is HttpRequestException
+                        or IOException
+                        or UnauthorizedAccessException
+                        or OperationCanceledException
+            )
+        {
+            // A Card Without Its Picture Still Opens
+            s_logger.Warn($"Failed To Fetch A Cloud Picture {exception.GetType().Name}");
+        }
+    }
+    #endregion
 
     private static string NameOf(string? idToken)
     {
@@ -515,10 +719,9 @@ public static class CloudUpload
     )
     {
         // One Blob, Null Once Stored, Else Storage's Answer
-        using var put = new HttpRequestMessage(HttpMethod.Put, link) { Content = content };
-        put.Headers.Authorization = new AuthenticationHeaderValue("Bearer", access);
+        using var put = Request(HttpMethod.Put, link, access);
+        put.Content = content;
         put.Headers.Add("x-ms-blob-type", "BlockBlob");
-        put.Headers.Add("x-ms-version", StorageVersion);
         put.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(type);
         using var stored = await s_client.SendAsync(put, cancel);
         return stored.IsSuccessStatusCode ? null : stored.StatusCode;
@@ -648,6 +851,7 @@ public static class CloudUpload
     private static bool SelfTestPasses()
     {
         // {"name":"Pool"} In An ID Token's Middle
+        Dictionary<string, string?> listed = [];
         return QueryOf("GET /?state=AB&code=x%2By HTTP/1.1") is { } query
             && query["state"] == "AB"
             && query["code"] == "x+y"
@@ -666,6 +870,19 @@ public static class CloudUpload
             && page.Contains("href=\"https://a.net/clips/Q.json\"", StringComparison.Ordinal)
             && !page.Contains("og:title", StringComparison.Ordinal)
             && !page.Contains("og:image", StringComparison.Ordinal)
+            && ListedIn(
+                XDocument.Parse(
+                    "<EnumerationResults><Blobs><Blob><Name>Q</Name><Metadata><Details>e30=</Details></Metadata></Blob><Blob><Name>Q.mp4</Name></Blob></Blobs><NextMarker>2!8</NextMarker></EnumerationResults>"
+                ),
+                listed
+            ) == "2!8"
+            && listed[$"{s_storage}/clips/Q"] == "e30="
+            && listed.TryGetValue($"{s_storage}/clips/Q.mp4", out var plain)
+            && plain is null
+            && ListedIn(XDocument.Parse("<EnumerationResults><Blobs /></EnumerationResults>"), [])
+                == ""
+            && ListedIn(XDocument.Parse("<Error><Code>AuthenticationFailed</Code></Error>"), [])
+                is null
             && CardOf(new("<b>", null, 1920, 1080))
                 .Contains(
                     "\"provider_url\":\"https://github.com/poolfullofmilk/LetsClip\"",

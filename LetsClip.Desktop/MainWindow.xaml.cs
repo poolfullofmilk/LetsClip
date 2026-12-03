@@ -87,6 +87,11 @@ public partial class MainWindow : Window
             {
                 MarkClipsSeen();
             }
+            else
+            {
+                // Opened, What Other PCs Did In The Cloud Shows
+                _ = controller.SyncCloudAsync();
+            }
 
             _ = RestPageAsync();
         };

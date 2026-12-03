@@ -82,7 +82,7 @@ public static partial class ClipExporter
         // Game And Microphone Mixed Anew, Only From Their Own Tracks
         var balanced = request.IsBalanced && source.HasSeparateTracks;
 
-        // Off, Or Small Enough, Copies Exactly, Sound Alone Only Off
+        // Unlimited Or Small Enough Copies Exactly, Sound Alone Only Unlimited
         var copyRate = video ? sourceRate : SizeBudget.AudioBitsPerSecond / 8;
         if (
             !cropped
@@ -97,7 +97,7 @@ public static partial class ClipExporter
             return copied;
         }
 
-        // A Plan Fits Its Box, Off Keeps The Frame
+        // A Limit Fits Its Box, Unlimited Keeps The Frame
         var limit = request.Limit;
         var (fullWidth, fullHeight) = limit is null
             ? (frameWidth, frameHeight)
@@ -110,7 +110,7 @@ public static partial class ClipExporter
             withAudio,
             video
         );
-        // Off Aims Where The Editor Showed, Weighed From Its Packets
+        // Unlimited Aims Where The Editor Showed, Weighed From Its Packets
         var budget = limit is { } megabytes
             ? SizeBudget.Plan(megabytes, clip)
             : SizeBudget.Keep(request.CropBytes / 1e6, clip);
@@ -122,7 +122,7 @@ public static partial class ClipExporter
         s_logger.Info(
             $"Exporting {Path.GetFileName(request.SourcePath)} From {Formatter.FormatDuration(request.Range.Start)} To {Formatter.FormatDuration(request.Range.End)} {shown}, Aiming Under {Formatter.FormatSize(budget.TargetBytes)}, {budget.Verdict}"
         );
-        // Off Never Refuses, It Keeps The Clip's Own Bits
+        // Unlimited Never Refuses, It Keeps The Clip's Own Bits
         if (budget.Verdict == BudgetVerdict.TooSmall && limit is not null)
         {
             throw new ExportException(TooSmallMessage);

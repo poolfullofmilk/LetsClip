@@ -21,9 +21,10 @@ public static unsafe partial class TrayBalloon
         BindingFlags.NonPublic | BindingFlags.Instance
     );
 
+    private const int Milliseconds = 4000;
+
     public static void ShowQuiet(
         Forms.NotifyIcon icon,
-        int milliseconds,
         string title,
         string text,
         bool isWarning = false
@@ -36,7 +37,7 @@ public static unsafe partial class TrayBalloon
             || s_id?.GetValue(icon) is not uint id
         )
         {
-            icon.ShowBalloonTip(milliseconds, title, text, sign);
+            icon.ShowBalloonTip(Milliseconds, title, text, sign);
             return;
         }
 
@@ -46,14 +47,14 @@ public static unsafe partial class TrayBalloon
             Window = window.Handle,
             Id = id,
             Flags = ShowsInfo,
-            Timeout = (uint)milliseconds,
+            Timeout = Milliseconds,
             InfoFlags = NoSound | (isWarning ? WarningSign : 0),
         };
         Copy(text, data.Info, 256);
         Copy(title, data.InfoTitle, 64);
         if (!ShellNotifyIcon(ModifyIcon, &data))
         {
-            icon.ShowBalloonTip(milliseconds, title, text, sign);
+            icon.ShowBalloonTip(Milliseconds, title, text, sign);
         }
     }
 

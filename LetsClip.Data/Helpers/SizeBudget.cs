@@ -64,7 +64,7 @@ public static class SizeBudget
 
     public static bool KeepsClip(double? megabytes, double seconds, double bytesPerSecond)
     {
-        // Off, Or Already Small Enough, Is An Exact Copy
+        // Unlimited, Or Already Small Enough, Is An Exact Copy
         return megabytes is not { } limit
             || (seconds + KeyframeSeconds) * bytesPerSecond <= limit * 1_000_000;
     }
@@ -254,7 +254,7 @@ public static class SizeBudget
 
     public static ExportBudget Keep(double megabytes, ExportShape clip)
     {
-        // Off Keeps Frame, Rate And Full Sound, Bits Are Planned
+        // Unlimited Keeps Frame, Rate And Full Sound, Bits Are Planned
         var lines = Math.Max(
             Math.Min(clip.Width, clip.Height),
             (int)Math.Ceiling(Math.Max(clip.Width, clip.Height) * 9 / 16.0)

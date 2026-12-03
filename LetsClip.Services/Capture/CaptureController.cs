@@ -34,6 +34,11 @@ public sealed class CaptureController : IDisposable
     // A Session Lost To A Display Change Restarts Soon
     private static readonly TimeSpan s_displayGrace = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan s_displayRetry = TimeSpan.FromSeconds(0.5);
+
+    // Cloud Sync Soon After A Start, Then Every Ten Minutes
+    private static readonly TimeSpan s_firstSync = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan s_syncEvery = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan s_syncLimit = TimeSpan.FromSeconds(30);
     private long _displaysChanged;
 
     private readonly Lock _gate = new();
@@ -42,6 +47,10 @@ public sealed class CaptureController : IDisposable
     // Starts And Stops Run One At A Time, Whoever Asks
     private readonly SemaphoreSlim _steps = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
+
+    // One Cloud Sync At A Time
+    private readonly SemaphoreSlim _syncing = new(1, 1);
+    private readonly Timer _cloudSync;
 
     // A Recorded Game's Own Monitor Sets Its Limits
     private MonitorInfo? _gameMonitor;
@@ -77,6 +86,34 @@ public sealed class CaptureController : IDisposable
 
         Exports.Finished += LearnDiscordLimit;
         CloudUpload.Renewed += KeepCloudKey;
+
+        // Uploads And Removals Of Other PCs Show Here, Ours There
+        Exports.Finished += outcome => _ = outcome.Link is null ? null : SyncCloudAsync();
+        _cloudSync = new Timer(_ => _ = SyncCloudAsync(), null, s_firstSync, s_syncEvery);
+    }
+
+    public async Task SyncCloudAsync()
+    {
+        if (Settings.CloudToken is not { } token)
+        {
+            return;
+        }
+
+        await _syncing.WaitAsync();
+        try
+        {
+            using var limit = new CancellationTokenSource(s_syncLimit);
+            await Task.Run(() => Library.SyncCloudAsync(token, limit.Token));
+        }
+        catch (Exception exception)
+        {
+            // A Failed Sync Never Ends LetsClip, The Next Tries Again
+            s_logger.Warn($"Failed To Sync With The Cloud {exception.GetType().Name}");
+        }
+        finally
+        {
+            _syncing.Release();
+        }
     }
 
     private void KeepCloudKey(string used, string? renewed)
@@ -850,6 +887,7 @@ public sealed class CaptureController : IDisposable
     public void Dispose()
     {
         _closing.Cancel();
+        _cloudSync.Dispose();
         Games.Dispose();
         Recorder.Dispose();
         Library.Dispose();

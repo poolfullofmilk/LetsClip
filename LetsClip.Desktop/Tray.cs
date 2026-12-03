@@ -20,7 +20,6 @@ namespace LetsClip.Desktop;
 
 public sealed class Tray
 {
-    private const int BalloonMilliseconds = 4000;
     private const string RecordingNotSaved = "Recording Not Saved";
 
     // Looked For This Often, And Whenever The Window Opens
@@ -517,12 +516,10 @@ public sealed class Tray
     {
         // One Click Turns A Missed Clip Into A Recorded Game
         _controller.SetRecorded([app], true);
-        _balloonClick = null;
-        TrayBalloon.ShowQuiet(
-            _icon,
-            BalloonMilliseconds,
+        ShowBalloon(
             "Added to Games and Apps",
-            $"{app.Name} is recorded from now on"
+            $"{app.Name} is recorded from now on",
+            isWarning: false
         );
     }
 
@@ -544,11 +541,16 @@ public sealed class Tray
         }
     }
 
-    private void ShowBalloon(string title, string text, Action? onClick = null)
+    private void ShowBalloon(
+        string title,
+        string text,
+        Action? onClick = null,
+        bool isWarning = true
+    )
     {
         // A Problem Shows Its Warning Sign, Windows' Sound Stays Out
         _balloonClick = onClick;
-        TrayBalloon.ShowQuiet(_icon, BalloonMilliseconds, title, text, isWarning: true);
+        TrayBalloon.ShowQuiet(_icon, title, text, isWarning);
     }
 
     private void NotifyExported(ExportOutcome outcome)
@@ -573,13 +575,12 @@ public sealed class Tray
             return;
         }
 
-        _balloonClick = () => _window.OpenClip(path);
-        TrayBalloon.ShowQuiet(
-            _icon,
-            BalloonMilliseconds,
+        ShowBalloon(
             sending ? $"Uploaded to {where}" : "Clip Exported",
             outcome.Problem
-                ?? (sending ? "Click to open the clip" : "Click to open it and copy the file")
+                ?? (sending ? "Click to open the clip" : "Click to open it and copy the file"),
+            () => _window.OpenClip(path),
+            isWarning: false
         );
     }
 
@@ -618,12 +619,11 @@ public sealed class Tray
             return;
         }
 
-        _balloonClick = () => _window.OpenClip(clip.Path);
-        TrayBalloon.ShowQuiet(
-            _icon,
-            BalloonMilliseconds,
+        ShowBalloon(
             "Clip Saved",
-            $"{Formatter.FormatDuration(clip.Duration)} clip, click to open"
+            $"{Formatter.FormatDuration(clip.Duration)} clip, click to open",
+            () => _window.OpenClip(clip.Path),
+            isWarning: false
         );
     }
 
@@ -637,12 +637,11 @@ public sealed class Tray
             return;
         }
 
-        _balloonClick = () => _window.OpenClip(clip.Path);
-        TrayBalloon.ShowQuiet(
-            _icon,
-            BalloonMilliseconds,
+        ShowBalloon(
             "Recording Stopped",
-            $"Saved {length}, click to open"
+            $"Saved {length}, click to open",
+            () => _window.OpenClip(clip.Path),
+            isWarning: false
         );
     }
 
@@ -689,12 +688,10 @@ public sealed class Tray
             return;
         }
 
-        _balloonClick = null;
-        TrayBalloon.ShowQuiet(
-            _icon,
-            BalloonMilliseconds,
+        ShowBalloon(
             $"Recording {game}",
-            _shell.HotkeyProblem ?? $"Press {_controller.Settings.Hotkey} to save a clip"
+            _shell.HotkeyProblem ?? $"Press {_controller.Settings.Hotkey} to save a clip",
+            isWarning: false
         );
     }
     #endregion

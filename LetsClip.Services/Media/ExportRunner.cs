@@ -30,8 +30,6 @@ public sealed class ExportRunner
 
     public const string CloudPhase = "Uploading to Cloud";
 
-    // What A Job Finishes, Remembered With Its Selection's Key
-
     private const string MakePhase = "Exporting";
 
     // Passing Trouble Is Posted Again, Up To This Many Times
@@ -157,10 +155,9 @@ public sealed class ExportRunner
             }
             else
             {
-                var phase = request.Limit is null ? MakePhase : FitPhase;
                 outcome = outcome with
                 {
-                    File = await MakeAsync(request, new Phased(progress, phase), token),
+                    File = await MakeAsync(request, new Phased(progress, MakePhase), token),
                 };
             }
 

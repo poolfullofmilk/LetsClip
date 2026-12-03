@@ -65,6 +65,9 @@ public partial class CloudAccount
             }
         );
         Snackbar.Add("Connected, clips up to 30s can go to the cloud", Severity.Success);
+
+        // The Clips Already There List At Once
+        _ = Controller.SyncCloudAsync();
     }
 
     public static async Task<bool> DownloadAsync(ISnackbar snackbar, ClipInfo clip)

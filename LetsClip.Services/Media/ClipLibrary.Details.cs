@@ -134,15 +134,19 @@ public sealed partial class ClipLibrary
         return orphans;
     }
 
+    private static IEnumerable<(string File, string Path)> DetailsIn(string folder)
+    {
+        // Each Details File With The Clip It Describes
+        return FilesIn(Path.Combine(folder, DetailsFolder), "*.json")
+            .Select(file => (file, Path.Combine(folder, Path.GetFileNameWithoutExtension(file))));
+    }
+
     private static List<(string Path, ClipMetadata Stored)> CloudOnlyIn(string folder)
     {
         // Clips Moved To The Cloud, Their Details Left Behind
         return
         [
-            .. FilesIn(Path.Combine(folder, DetailsFolder), "*.json")
-                .Select(file =>
-                    (File: file, Path: Path.Combine(folder, Path.GetFileNameWithoutExtension(file)))
-                )
+            .. DetailsIn(folder)
                 .Where(clip => !File.Exists(clip.Path))
                 .Select(clip => (clip.Path, Stored: ReadJson(clip.File)))
                 .Where(clip => clip.Stored is { CloudLink: not null })
@@ -162,11 +166,9 @@ public sealed partial class ClipLibrary
         // Details Whose Clip Left, Here Or In The Older Folder
         return
         [
-            .. FilesIn(Path.Combine(folder, DetailsFolder), "*.json")
-                .Where(file =>
-                    !File.Exists(Path.Combine(folder, Path.GetFileNameWithoutExtension(file)))
-                    && ReadJson(file)?.CloudLink is null
-                )
+            .. DetailsIn(folder)
+                .Where(clip => !File.Exists(clip.Path) && ReadJson(clip.File)?.CloudLink is null)
+                .Select(clip => clip.File)
                 .Concat(
                     FilesIn(s_legacyDetailsDirectory, "*.json")
                         .Where(file => !kept.Contains(Path.GetFileNameWithoutExtension(file)))

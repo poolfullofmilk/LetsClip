@@ -1,0 +1,157 @@
+using System.Text.Json;
+using LetsClip.Data.ViewModels;
+using LetsClip.Services.Capture;
+using LetsClip.Services.Integration;
+
+namespace LetsClip.Services.Media;
+
+public sealed partial class ClipLibrary
+{
+    private sealed record CloudCard(string Name, ClipMetadata Details);
+
+    public async Task SyncCloudAsync(string token, CancellationToken cancel)
+    {
+        // Read Before The Listing, So Nothing Newer Is Undone
+        var folder = Folder;
+        var local = CloudClipsIn(folder);
+        if (await CloudUpload.ListAsync(token, cancel) is not { } cloud)
+        {
+            return;
+        }
+
+        var changed = false;
+        foreach (var (path, stored, link) in local)
+        {
+            if (!cloud.TryGetValue(link, out var details))
+            {
+                // Asked Itself Too, A Listing Alone Removes Nothing
+                if (await CloudUpload.IsGoneAsync(link, cancel))
+                {
+                    LeaveCloud(path, link);
+                    changed = true;
+                }
+            }
+            else if (details is null)
+            {
+                // Uploaded Here, Other PCs List It From Now On
+                await CloudUpload.DescribeAsync(token, link, DetailsOf(path, stored), cancel);
+            }
+        }
+
+        var known = local.Select(clip => clip.Link).ToHashSet(StringComparer.Ordinal);
+        foreach (var (link, details) in cloud)
+        {
+            if (details is null || known.Contains(link) || CardOf(details) is not { } card)
+            {
+                continue;
+            }
+
+            // Uploaded On Another PC, A Taken Name Gets (2)
+            var path = ClipSaver.UniquePath(folder, Path.GetFileNameWithoutExtension(card.Name));
+            var stored = card.Details with { CloudLink = link };
+            if (WriteJson(MetadataPathOf(path), stored))
+            {
+                await CloudUpload.PictureAsync(
+                    link,
+                    PicturePathOf(path, stored.FileSize, stored.FileWriteTimeUtc, ThumbnailSuffix),
+                    cancel
+                );
+                s_logger.Info($"Listed {Path.GetFileName(path)} From The Cloud");
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            Changed?.Invoke();
+        }
+    }
+
+    private static List<(string Path, ClipMetadata Stored, string Link)> CloudClipsIn(string folder)
+    {
+        // Every Clip Linking Into Our Storage, Here Or Not
+        return
+        [
+            .. DetailsIn(folder)
+                .Select(clip => (clip.Path, Stored: ReadJson(clip.File)))
+                .Where(clip => clip.Stored?.CloudLink is { } link && CloudUpload.IsOurs(link))
+                .Select(clip => (clip.Path, clip.Stored!, clip.Stored!.CloudLink!)),
+        ];
+    }
+
+    private static void LeaveCloud(string path, string link)
+    {
+        // Removed On Another PC, A Clip Here Loses Its Link
+        if (File.Exists(path))
+        {
+            UpdateMetadata(path, metadata =>
+                metadata.CloudLink == link ? metadata with { CloudLink = null } : metadata
+            );
+        }
+        else if (ReadJson(MetadataPathOf(path))?.CloudLink == link)
+        {
+            Forget(path);
+        }
+
+        s_logger.Info($"Unlisted {Path.GetFileName(path)}, It Left The Cloud");
+    }
+
+    private static string DetailsOf(string path, ClipMetadata stored)
+    {
+        // The Card For Another PC, Nothing Of This PC's Files
+        return Convert.ToBase64String(
+            JsonSerializer.SerializeToUtf8Bytes(
+                new CloudCard(
+                    Path.GetFileName(path),
+                    stored with
+                    {
+                        Export = null,
+                        WholeClip = null,
+                        WholeClipRecycled = null,
+                    }
+                )
+            )
+        );
+    }
+
+    private static CloudCard? CardOf(string details)
+    {
+        // Read From Storage, Only A Plain Clip Name Is Taken
+        try
+        {
+            return
+                JsonSerializer.Deserialize<CloudCard>(Convert.FromBase64String(details))
+                    is { Name: { } name, Details: not null } card
+                && name == Path.GetFileName(name)
+                && name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
+                && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+                ? card
+                : null;
+        }
+        catch (Exception exception) when (exception is FormatException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static bool CloudSelfTestPasses()
+    {
+        var stored = new ClipMetadata(DateTimeOffset.UnixEpoch, 12, null, null, 5, default)
+        {
+            Game = "Overwatch",
+            Export = "Kept.mp4",
+        };
+        static string Named(string name) =>
+            Convert.ToBase64String(
+                JsonSerializer.SerializeToUtf8Bytes(new { Name = name, Details = new { } })
+            );
+        return CardOf(DetailsOf(@"C:\Clips\Overwatch 2026-12-03 21-05-33.mp4", stored))
+                is { Name: "Overwatch 2026-12-03 21-05-33.mp4", Details: var read }
+            && read == stored with { Export = null }
+            && CardOf(Named(@"..\Elsewhere.mp4")) is null
+            && CardOf(Named("C:Clip.mp4")) is null
+            && CardOf(Named("Clip.exe")) is null
+            && CardOf("{") is null
+            && CardOf("e30=") is null;
+    }
+}
