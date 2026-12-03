@@ -30,7 +30,6 @@ public sealed partial class AudioMixer : IDisposable
     // A Voice App Started Or Closed Is Noticed Within This
     private static readonly TimeSpan s_voiceCheckPeriod = TimeSpan.FromSeconds(10);
     private const string VoiceKind = "Voice Chat Audio";
-    private const string HelperKind = "Game Helper Audio";
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
@@ -50,10 +49,6 @@ public sealed partial class AudioMixer : IDisposable
 
     // The Game And Its Starter, Both Trees Hold It
     private readonly int[] _holdingGame = [];
-
-    // A Voice App That Started The Game Records Both
-    private readonly int _game;
-    private readonly bool _throughStarter;
     private Thread? _writer;
     private volatile bool _stopping;
     private long _emittedFrames;
@@ -89,21 +84,8 @@ public sealed partial class AudioMixer : IDisposable
         if (systemId is not null && gameProcess != 0)
         {
             // Only The Game And Voice Chat, Each With Its Children
-            var starter = GameWatcher.StarterOf(gameProcess);
-            _game = gameProcess;
-            _holdingGame = [gameProcess, starter];
-            _throughStarter = starter != 0 && GameWatcher.VoiceProcesses().Contains(starter);
-            _sources =
-            [
-                new AudioSource(
-                    this,
-                    "Game Audio",
-                    "",
-                    true,
-                    0,
-                    _throughStarter ? starter : gameProcess
-                ),
-            ];
+            _holdingGame = [gameProcess, GameWatcher.StarterOf(gameProcess)];
+            _sources = [new AudioSource(this, "Game Audio", "", true, 0, gameProcess)];
         }
         else if (systemId is not null)
         {
@@ -146,14 +128,6 @@ public sealed partial class AudioMixer : IDisposable
 
         if (systemId is not null && gameProcess != 0)
         {
-            // Its Tree Holds The Game Once, Apart It Doubled
-            if (_throughStarter)
-            {
-                s_logger.Info(
-                    $"Recorded {VoiceKind} Of Process {_holdingGame[1]} With The Game It Started, The Game's Own Helpers Apart"
-                );
-            }
-
             _voiceWatch = new Timer(_ => FollowVoiceApps());
             _voiceWatch.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan);
         }
@@ -164,15 +138,14 @@ public sealed partial class AudioMixer : IDisposable
 
     private void FollowVoiceApps()
     {
-        // Voice Apps And Game Helpers Get Recorders, Closed Ones Go
+        // Voice Apps Get Recorders, Closed Ones Go
         try
         {
+            // Ponytail: A Voice App That Started The Game Stays Out
             var voices = GameWatcher.VoiceProcesses().Except(_holdingGame).ToList();
-            var helpers = _throughStarter ? GameWatcher.ChildrenOf(_game) : [];
             lock (_sourcesGate)
             {
-                Follow(VoiceKind, voices);
-                Follow(HelperKind, helpers);
+                Follow(voices);
             }
         }
         catch (Exception exception)
@@ -196,12 +169,12 @@ public sealed partial class AudioMixer : IDisposable
         }
     }
 
-    private void Follow(string kind, IReadOnlyList<int> running)
+    private void Follow(List<int> running)
     {
         // Swapped Whole, The Writer Reads One List Per Chunk
         foreach (
             var gone in _sources.Where(source =>
-                source.Kind == kind && !running.Contains(source.ProcessId)
+                source.Kind == VoiceKind && !running.Contains(source.ProcessId)
             )
         )
         {
@@ -216,14 +189,7 @@ public sealed partial class AudioMixer : IDisposable
                 continue;
             }
 
-            var source = new AudioSource(
-                this,
-                kind,
-                "",
-                true,
-                kind == VoiceKind ? _voiceOffset : 0,
-                process
-            );
+            var source = new AudioSource(this, VoiceKind, "", true, _voiceOffset, process);
             source.Connect();
             _sources = [.. _sources, source];
         }

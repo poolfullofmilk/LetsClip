@@ -306,10 +306,6 @@ public partial class ExportPanel : IDisposable
     private string ExportResolutionText =>
         !KeepsVideo ? NoneText : Formatter.FormatResolution(OutputSize.Width, OutputSize.Height);
 
-    private string ClipFrameRateText => Formatter.FormatFrameRate(ClipFrameRate);
-
-    private string ExportFrameRateText => !KeepsVideo ? NoneText : ClipFrameRateText;
-
     private const string NoneText = "None";
 
     private string ProgressText(ExportProgress progress)

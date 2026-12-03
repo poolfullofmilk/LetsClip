@@ -77,7 +77,10 @@ public static class AppInfo
 
     public static readonly string ThumbnailsDirectory = Path.Combine(LocalDirectory, "Thumbnails");
 
-    public static readonly string LogsDirectory = Path.Combine(
+    public static readonly string LogsDirectory = Path.Combine(LocalDirectory, "Logs");
+
+    // Where Logs Sat Before, Documents Often Syncs To OneDrive
+    public static readonly string OldLogsDirectory = Path.Combine(
         BaseOf(Environment.SpecialFolder.MyDocuments, "Documents"),
         FolderName,
         "Logs"

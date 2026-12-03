@@ -9,7 +9,10 @@ namespace LetsClip.Services.Capture;
 
 public sealed partial class ReplayRecorder
 {
-    public async Task<SaveOutcome> SaveAsync(Func<CaptureOptions, int?> monitorOf)
+    public async Task<SaveOutcome> SaveAsync(
+        Func<CaptureOptions, int?> monitorOf,
+        string? gameInFront
+    )
     {
         CaptureSession? session;
         KeptReplay? kept;
@@ -72,7 +75,8 @@ public sealed partial class ReplayRecorder
                                 kept.Session,
                                 kept.Session.NewestEnd,
                                 kept.EndedAt,
-                                monitorOf(kept.Session.Options)
+                                monitorOf(kept.Session.Options),
+                                null
                             ),
                         pressed,
                         " Kept From The Ended Session, Of",
@@ -91,7 +95,14 @@ public sealed partial class ReplayRecorder
             {
                 outcomes.Add(
                     await SaveSafelyAsync(
-                        () => SaveFromAsync(session, end, recordedAt, monitorOf(session.Options)),
+                        () =>
+                            SaveFromAsync(
+                                session,
+                                end,
+                                recordedAt,
+                                monitorOf(session.Options),
+                                gameInFront
+                            ),
                         pressed,
                         " Of",
                         "A Clip"
@@ -171,6 +182,7 @@ public sealed partial class ReplayRecorder
                         end,
                         manual.StartedAt,
                         manual.Monitor,
+                        null,
                         manual.From
                     ),
                 stopped,
@@ -401,6 +413,7 @@ public sealed partial class ReplayRecorder
         double end,
         DateTimeOffset recordedAt,
         int? monitor,
+        string? gameInFront,
         double? since = null
     )
     {
@@ -468,7 +481,7 @@ public sealed partial class ReplayRecorder
                 recordedAt,
                 session.Options.FrameRate,
                 session.Size,
-                session.Options.GameName,
+                session.Options.GameName ?? gameInFront,
                 monitor,
                 audio.Count > 0 ? session.Options.Stems : [],
                 _library

@@ -123,9 +123,7 @@ public partial class CaptureChip : IDisposable
     protected override void OnAfterRender(bool firstRender)
     {
         // Full, The Tooltip Stays Until The Next Start
-        var filling =
-            IsRecordingFine
-            && Controller.Recorder.HeldSeconds < (Controller.Recorder.Options?.Seconds ?? 0);
+        var filling = Controller.IsFilling;
         if (filling == _filling is not null)
         {
             return;

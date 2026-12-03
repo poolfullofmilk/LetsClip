@@ -1,4 +1,3 @@
-using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Interop;
@@ -112,19 +111,6 @@ public partial class CaptureSettings : IDisposable
             $"Above {ResolutionLabel(recommended)} looks a little sharper, costs more CPU and disk, and a clip fitted for Discord is 1080p anyway"
         );
         Controller.UpdateSettings(settings => settings with { Resolution = lines });
-    }
-
-    private void SetQuality(CaptureQuality quality)
-    {
-        // VMAF Measured Under One Noticeable Step For Much More Disk
-        WarnOnRaise(
-            quality > Controller.Settings.Quality && quality > CaptureController.RecommendedQuality,
-            quality == CaptureQuality.Max
-                ? "Max looks almost the same as Normal and takes up to 70% more disk"
-                : "High looks almost the same as Normal and takes about 30% more disk",
-            everywhere: true
-        );
-        Controller.UpdateSettings(settings => settings with { Quality = quality });
     }
 
     private void SetFrameRate(int rate)

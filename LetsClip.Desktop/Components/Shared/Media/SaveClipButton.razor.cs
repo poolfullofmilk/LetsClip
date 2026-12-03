@@ -17,7 +17,10 @@ public partial class SaveClipButton : IDisposable
     [Inject]
     public required ISnackbar Snackbar { get; set; }
 
+    private static readonly TimeSpan s_tick = TimeSpan.FromSeconds(1);
+
     private bool _retrying;
+    private Timer? _filling;
 
     private CaptureStatus Status => Controller.Recorder.Status;
 
@@ -52,6 +55,19 @@ public partial class SaveClipButton : IDisposable
         _ = InvokeAsync(StateHasChanged);
     }
 
+    protected override void OnAfterRender(bool firstRender)
+    {
+        // The Label Counts Up Only While The Replay Fills
+        var filling = Controller.IsFilling;
+        if (filling == _filling is not null)
+        {
+            return;
+        }
+
+        _filling?.Dispose();
+        _filling = filling ? new Timer(_ => OnChanged(), null, s_tick, s_tick) : null;
+    }
+
     private async Task SaveAsync()
     {
         // The Same Save As The Hotkey, Off The Page's Thread
@@ -67,6 +83,7 @@ public partial class SaveClipButton : IDisposable
         Controller.Recorder.StatusChanged -= OnChanged;
         Controller.Changed -= OnChanged;
         Shell.HotkeyChanged -= OnChanged;
+        _filling?.Dispose();
         GC.SuppressFinalize(this);
     }
 }

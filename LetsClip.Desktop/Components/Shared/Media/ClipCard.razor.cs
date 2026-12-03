@@ -39,6 +39,9 @@ public partial class ClipCard
     public EventCallback Rename { get; set; }
 
     [Parameter]
+    public EventCallback Duplicate { get; set; }
+
+    [Parameter]
     public EventCallback Delete { get; set; }
 
     // A Discord Channel Is Connected

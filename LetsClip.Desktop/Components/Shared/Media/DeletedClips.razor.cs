@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Media;
@@ -16,6 +17,9 @@ public partial class DeletedClips
 
     [Inject]
     public required ISnackbar Snackbar { get; set; }
+
+    [Inject]
+    public required IDialogService DialogService { get; set; }
 
     // A Double Click's Second Lands On The Next Row
     private static readonly TimeSpan s_doubleClick = TimeSpan.FromMilliseconds(600);
@@ -42,6 +46,23 @@ public partial class DeletedClips
     private void Close()
     {
         _open = false;
+    }
+
+    private async Task RestoreAllAsync()
+    {
+        // Many Clips Coming Back At Once Ask First
+        var clips = _deleted ?? [];
+        if (
+            clips.Count < 2
+            || await YesNoDialog.ConfirmAsync(
+                DialogService,
+                "Restore All",
+                $"{clips.Count} clips come back to the clips folder"
+            )
+        )
+        {
+            await RestoreAsync(clips);
+        }
     }
 
     private async Task RestoreAsync(IReadOnlyList<DeletedClip> clips)

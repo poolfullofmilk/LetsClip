@@ -418,8 +418,7 @@ public static partial class ClipExporter
             60,
             null,
             DateTime.UnixEpoch,
-            false,
-            null
+            false
         );
         var choice = new ExportChoice(
             clip,

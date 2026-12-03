@@ -37,10 +37,16 @@ public partial class App : Application
         var previousVersion = Updater.WaitForPreviousVersion(eventArgs.Args);
         if (Updater.MoveToInstallFolder(eventArgs.Args))
         {
+            if (!eventArgs.Args.Contains("--tray"))
+            {
+                ShowInstalling();
+            }
+
             Shutdown();
             return;
         }
 
+        MoveOldLogs();
         LogManager
             .Setup()
             .LoadConfiguration(configuration =>
@@ -108,6 +114,85 @@ public partial class App : Application
                 MessageBoxImage.Error
             );
             Shutdown(1);
+        }
+    }
+
+    private static void ShowInstalling()
+    {
+        // The Copy Unpacks And Is Scanned For Seconds, Unseen Otherwise
+        var started = AppInfo.SignalName(Updater.ShowSignal);
+        if (EventWaitHandle.TryOpenExisting(started, out var running))
+        {
+            // An Install Taken Over Still Runs, Nothing To Wait For
+            running.Dispose();
+            return;
+        }
+
+        var window = new Window
+        {
+            Title = AppInfo.DisplayName,
+            Width = 320,
+            Height = 140,
+            ResizeMode = System.Windows.ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            Background = new System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Color.FromRgb(0x20, 0x20, 0x20)
+            ),
+            Content = new System.Windows.Controls.TextBlock
+            {
+                Text = "Installing LetsClip",
+                FontSize = 16,
+                Foreground = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF)
+                ),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        window.SourceInitialized += (_, _) => WindowCaptionTheme.Apply(window);
+
+        // Closed Once The Copy Runs, Or After Half A Minute
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        var timer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(250),
+        };
+        timer.Tick += (_, _) =>
+        {
+            if (EventWaitHandle.TryOpenExisting(started, out var signal))
+            {
+                signal.Dispose();
+            }
+            else if (waited.Elapsed < TimeSpan.FromSeconds(30))
+            {
+                return;
+            }
+
+            timer.Stop();
+            window.Close();
+        };
+        timer.Start();
+        window.ShowDialog();
+    }
+
+    private static void MoveOldLogs()
+    {
+        try
+        {
+            // Logs Sat In Documents Before, Moved Here Once
+            if (
+                Directory.Exists(AppInfo.OldLogsDirectory)
+                && !Directory.Exists(AppInfo.LogsDirectory)
+            )
+            {
+                Directory.CreateDirectory(AppInfo.LocalDirectory);
+                Directory.Move(AppInfo.OldLogsDirectory, AppInfo.LogsDirectory);
+                Directory.Delete(Path.GetDirectoryName(AppInfo.OldLogsDirectory)!);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Another Drive Or A Held Folder, Old Logs Stay
         }
     }
 

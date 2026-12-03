@@ -15,8 +15,8 @@ public static partial class Updater
 
         // Rebuilt By Any Start, Never Clips, Details Or Settings
         DeleteFolder(AppInfo.LocalDirectory);
-        DeleteFolder(AppInfo.LogsDirectory);
-        DeleteFolder(Path.GetDirectoryName(AppInfo.LogsDirectory)!, onlyEmpty: true);
+        DeleteFolder(AppInfo.OldLogsDirectory);
+        DeleteFolder(Path.GetDirectoryName(AppInfo.OldLogsDirectory)!, onlyEmpty: true);
         DeleteOldUnpackedVersions();
     }
 

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using LetsClip.Data.ViewModels;
+using LetsClip.Services.Capture;
 using NLog;
 
 namespace LetsClip.Services.Games;
@@ -39,7 +40,6 @@ public sealed partial class GameWatcher : IDisposable
         "TeamSpeak",
         "ts3client_win64",
         "mumble",
-        "steam",
     ];
 
     // Browsers, Players And Voice Apps, Full Screen But No Games
@@ -66,6 +66,7 @@ public sealed partial class GameWatcher : IDisposable
         "plex",
         "powerpnt",
         "mstsc",
+        "steam",
         "steamwebhelper",
         .. s_voiceNames.Select(GameScanner.NormalizeProcessKey),
     ];
@@ -102,6 +103,13 @@ public sealed partial class GameWatcher : IDisposable
 
     // The Same Game Rebuilt Or Brought Back Its Window
     public event Action? WindowChanged;
+
+    // A Game In Front Takes Over Only Filling One
+    public IReadOnlyList<MonitorInfo> Monitors { get; set; } = [];
+
+    public Func<bool> MayTakeOver { get; set; } = () => true;
+
+    private uint _lastFront;
 
     public string? GameName { get; private set; }
 
@@ -165,17 +173,6 @@ public sealed partial class GameWatcher : IDisposable
             // Either One Exited Meanwhile
             return 0;
         }
-    }
-
-    public static IReadOnlyList<int> ChildrenOf(int processId)
-    {
-        // Started By It, Never One That Reused An Old Number
-        return
-        [
-            .. ProcessTree()
-                .Where(entry => entry.Parent == processId && StarterOf(entry.Id) == processId)
-                .Select(entry => entry.Id),
-        ];
     }
 
     private static List<(int Id, int Parent)> ProcessTree()
@@ -541,15 +538,27 @@ public sealed partial class GameWatcher : IDisposable
                 WindowChanged?.Invoke();
             }
 
-            // A Game Stays, An App Gives Way To One
-            if (running is not null && _isGame)
+            // A Game Stays Until Another Fills A Monitor In Front
+            var window = GetForegroundWindow();
+            _ = GetWindowThreadProcessId(window, out var front);
+
+            // Twice In A Row, Never During Record Or Save
+            var stayed = front == _lastFront;
+            _lastFront = front;
+            var takesOver =
+                running is not null
+                && _isGame
+                && stayed
+                && MayTakeOver()
+                && front != GameProcessId
+                && MonitorCatalog.FilledBy(Monitors, window) is not null;
+            if (running is not null && _isGame && !takesOver)
             {
                 return;
             }
 
             // A New Game Needs A Window, One In Front First
-            processes = Process.GetProcesses();
-            _ = GetWindowThreadProcessId(GetForegroundWindow(), out var front);
+            processes = takesOver ? [Process.GetProcessById((int)front)] : Process.GetProcesses();
             var found = processes
                 .Select(process =>
                     (
@@ -562,9 +571,10 @@ public sealed partial class GameWatcher : IDisposable
                 .Where(candidate =>
                     candidate.Game is { } game
                     && (running is null || game.IsInstalledGame)
+                    && (!takesOver || game.Key != GameKey)
                     && candidate.Process.Id != Environment.ProcessId
-                    && BestWindowOf(candidate.Process.Id, s_noRefusals) is not 0 and var window
-                    && !IsIconic(window)
+                    && BestWindowOf(candidate.Process.Id, s_noRefusals) is not 0 and var best
+                    && !IsIconic(best)
                     && IsSameProgram(candidate.Process, game)
                 )
                 .OrderByDescending(candidate => candidate.Game!.IsInstalledGame)
@@ -590,9 +600,9 @@ public sealed partial class GameWatcher : IDisposable
                 }
 
                 s_logger.Info(
-                    running is null
-                        ? $"Found {next.Name} Running"
-                        : $"Found {next.Name} Running, A Game Goes Before {running}"
+                    running is null ? $"Found {next.Name} Running"
+                    : takesOver ? $"Found {next.Name} Filling A Monitor In Front Of {running}"
+                    : $"Found {next.Name} Running, A Game Goes Before {running}"
                 );
                 GameChanged?.Invoke(next.Name);
                 return;

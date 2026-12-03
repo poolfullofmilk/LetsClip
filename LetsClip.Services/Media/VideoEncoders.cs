@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Globalization;
-using LetsClip.Data.Enums;
 using LetsClip.Services.Capture;
 using NLog;
 
@@ -89,36 +88,15 @@ public static class VideoEncoders
         };
     }
 
-    public static long PeakBytesPerSecond(
-        int width,
-        int height,
-        int frameRate,
-        CaptureQuality quality
-    )
+    public static long PeakBytesPerSecond(int width, int height, int frameRate)
     {
-        return (long)(LoadOf(width, height, frameRate) * TuningOf(quality).Scale * 40_000_000 / 8);
+        return (long)(LoadOf(width, height, frameRate) * 40_000_000 / 8);
     }
 
-    public static long AverageBytesPerSecond(
-        int width,
-        int height,
-        int frameRate,
-        CaptureQuality quality
-    )
+    public static long AverageBytesPerSecond(int width, int height, int frameRate)
     {
         // AMF's Target, 28 Mbps At 1080p60, Seven Tenths Of Peak
-        return PeakBytesPerSecond(width, height, frameRate, quality) * 7 / 10;
-    }
-
-    private static (double Scale, string Level) TuningOf(CaptureQuality quality)
-    {
-        // Quality Steps Scale The Rates, Levels For NVENC, QSV, x264
-        return quality switch
-        {
-            CaptureQuality.High => (1.75, "19"),
-            CaptureQuality.Max => (2.5, "16"),
-            _ => (1, "22"),
-        };
+        return PeakBytesPerSecond(width, height, frameRate) * 7 / 10;
     }
 
     private static double LoadOf(int width, int height, int frameRate)
@@ -137,13 +115,13 @@ public static class VideoEncoders
         VideoEncoder encoder,
         int frameRate,
         int width,
-        int height,
-        CaptureQuality quality
+        int height
     )
     {
+        // The Level For NVENC, QSV And x264
+        const string level = "22";
         // Peaks Stay Capped So The Replay Cache Stays Bounded
-        var (scale, level) = TuningOf(quality);
-        var load = LoadOf(width, height, frameRate) * scale;
+        var load = LoadOf(width, height, frameRate);
         var peak = Megabits(40 * load);
         // A Keyframe Every Second, So Every Segment Starts Decodable
         var group = frameRate.ToString(CultureInfo.InvariantCulture);
@@ -239,7 +217,7 @@ public static class VideoEncoders
         // HEVC Only Exports, So Its Test Needs No Capture Tuning
         var encoding = encoder.IsHevc
             ? ["-c:v", encoder.Codec, "-profile:v", "main"]
-            : CaptureArguments(encoder, frameRate, width, height, CaptureQuality.Normal);
+            : CaptureArguments(encoder, frameRate, width, height);
         ProcessResult result;
         try
         {

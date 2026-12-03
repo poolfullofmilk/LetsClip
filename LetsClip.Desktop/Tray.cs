@@ -399,6 +399,20 @@ public sealed class Tray
                 Warn(title, error);
             }
             else if (
+                GameWatcher.MayBeGame(app)
+                && !IsListed(app)
+                && ToastInGame(
+                    title,
+                    $"{app.Name} was added, it is recorded from now on",
+                    isWarning: true
+                )
+            )
+            {
+                // Filling A Monitor, The Press Was The Yes
+                s_logger.Info($"Added {app.Name} On A Press, It Fills A Monitor");
+                _controller.SetRecorded([app], true);
+            }
+            else if (
                 !ToastInGame(
                     title,
                     $"{app.Name} is not recorded, add it in Games and Apps",

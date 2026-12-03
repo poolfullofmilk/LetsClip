@@ -17,7 +17,6 @@ public sealed record ClipInfo(
     int? Monitor,
     DateTime WrittenUtc,
     bool IsEdited,
-    string? Export,
     bool IsShrunk = false,
     string? CloudLink = null,
     bool IsCloudOnly = false

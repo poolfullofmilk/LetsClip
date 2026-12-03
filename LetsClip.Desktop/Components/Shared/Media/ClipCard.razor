@@ -118,13 +118,6 @@
                             <MudMenuItem Icon="@Icons.Material.Rounded.ContentCopy"
                                          Label="Copy File"
                                          OnClick="() => DesktopShell.CopyFile(Clip.Path, Snackbar)" />
-                            @if (Clip.Export is { } export)
-                            {
-                                @* Copy Export *@
-                                <MudMenuItem Icon="@Icons.Material.Rounded.IosShare"
-                                             Label="Copy Export"
-                                             OnClick="() => DesktopShell.CopyFile(export, Snackbar)" />
-                            }
                             @if (HasChannel)
                             {
                                 @* Upload To Discord *@
@@ -158,6 +151,11 @@
                                          Label="Rename"
                                          Disabled="Exporting"
                                          OnClick="Rename" />
+                            @* Duplicate Clip *@
+                            <MudMenuItem Icon="@Icons.Material.Rounded.FileCopy"
+                                         Label="Duplicate"
+                                         Disabled="Exporting"
+                                         OnClick="Duplicate" />
                             @* Show In Folder *@
                             <MudMenuItem Icon="@Icons.Material.Rounded.FolderOpen"
                                          Label="Show in Folder"

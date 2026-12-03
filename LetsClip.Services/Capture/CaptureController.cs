@@ -67,12 +67,10 @@ public sealed class CaptureController : IDisposable
     {
         Settings = UserSettings.Load();
         Library = new ClipLibrary(Settings.ClipsDirectory);
-
-        // Named Clips From Before Get Their Name On The File
-        _ = Task.Run(Library.NameFilesAsync);
         Recorder = new ReplayRecorder(Library);
         Recorder.Failed += failure => _ = RetryAsync(failure);
         Games.GameChanged += name => _ = OnGameChangedAsync(name);
+        Games.MayTakeOver = () => Recorder.RecordingSince is null && !Recorder.Status.IsSaving;
         Games.WindowChanged += () => _ = StepAsync(null);
         RefreshMonitors();
         _ = ScanGamesAsync();
@@ -165,8 +163,6 @@ public sealed class CaptureController : IDisposable
             .DefaultIfEmpty(ResolutionChoices[0])
             .Max();
 
-    public const CaptureQuality RecommendedQuality = CaptureQuality.Normal;
-
     public bool HasHardwareEncoder => _hasHardwareEncoder.Value;
 
     public int RecommendedFrameRate =>
@@ -194,9 +190,12 @@ public sealed class CaptureController : IDisposable
             _ => "Not Recording",
         };
 
-    // The Replay Length, Or What An Ended Session Kept
+    // Still Filling, A Press Gives Less Than The Replay Length
+    public bool IsFilling => IsRecording && Recorder.HeldSeconds < (Recorder.Options?.Seconds ?? 0);
+
+    // What A Press Gives Now, Or An Ended Session Kept
     public string SaveText =>
-        $"Save Last {Formatter.FormatDuration(IsRecording ? Recorder.Options?.Seconds ?? Settings.ReplaySeconds : Math.Ceiling(Recorder.KeptSeconds))}";
+        $"Save Last {Formatter.FormatDuration(IsRecording ? Math.Max(1, Math.Floor(Recorder.HeldSeconds)) : Math.Ceiling(Recorder.KeptSeconds))}";
 
     public string ReplaySizeText(int seconds, GameCapture? game = null)
     {
@@ -211,12 +210,7 @@ public sealed class CaptureController : IDisposable
             ? ReplayRecorder.OutputSize(monitor, game?.Resolution ?? Settings.Resolution)
             : (1920, 1080);
         var rate = FrameRateChoices.Where(choice => choice <= (game?.FrameRate ?? FrameRate)).Max();
-        return VideoEncoders.AverageBytesPerSecond(
-                width,
-                height,
-                rate,
-                game?.Quality ?? Settings.Quality
-            ) * seconds;
+        return VideoEncoders.AverageBytesPerSecond(width, height, rate) * seconds;
     }
 
     public bool GamesScanned => _installedGames is not null;
@@ -224,6 +218,7 @@ public sealed class CaptureController : IDisposable
     private void RefreshMonitors()
     {
         Monitors = MonitorCatalog.Enumerate();
+        Games.Monitors = Monitors;
         s_logger.Info(
             $"Found Monitors {string.Join("; ", Monitors.Select(monitor => $"{monitor.Label} At {monitor.RefreshRate} Hz{(monitor.IsPrimary ? ", Primary" : "")}{(monitor.IsHdr ? ", HDR" : "")}{(monitor.Rotation != 0 ? $", Turned {monitor.Rotation}" : "")}, Adapter {monitor.AdapterIndex} Output {monitor.OutputIndex}"))}"
         );
@@ -480,27 +475,7 @@ public sealed class CaptureController : IDisposable
             _ = Task.Run(WarmUpEncoderAsync);
         }
 
-        _ = Task.Run(DeleteSpeechEngine);
         return StepAsync(null);
-    }
-
-    private static void DeleteSpeechEngine()
-    {
-        // Ponytail: Speech Search Went In v2.0.30, Drop After Some Releases
-        try
-        {
-            var folder = Path.Combine(AppInfo.LocalDirectory, "Whisper");
-            if (Directory.Exists(folder))
-            {
-                Directory.Delete(folder, recursive: true);
-                s_logger.Info("Deleted The Speech Engine Speech Search Left Behind");
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // A Locked File Waits For The Next Start
-            s_logger.Warn($"Failed To Delete The Speech Engine {exception.GetType().Name}");
-        }
     }
 
     private async Task WarmUpEncoderAsync()
@@ -544,6 +519,17 @@ public sealed class CaptureController : IDisposable
             return new SaveOutcome(null, null);
         }
 
+        // A Monitor Clip Takes A Listed Front Game's Name
+        var front =
+            !Settings.GamesOnly && GameWatcher.ForegroundApp() is { } app
+                ? GameList()
+                    .FirstOrDefault(game =>
+                        !game.IsRemoved
+                        && game.Key.Equals(app.Key, StringComparison.OrdinalIgnoreCase)
+                    )
+                    ?.Name
+                : null;
+
         // A Press During A Restart Saves What Follows It
         var waited = Stopwatch.StartNew();
         while (
@@ -558,7 +544,7 @@ public sealed class CaptureController : IDisposable
             await Task.Delay(100);
         }
 
-        var outcome = await Recorder.SaveAsync(MonitorNumberOf);
+        var outcome = await Recorder.SaveAsync(MonitorNumberOf, front);
         if (outcome.Error is not null)
         {
             SaveFailed?.Invoke();
@@ -800,7 +786,7 @@ public sealed class CaptureController : IDisposable
         // One Line A Log Reader Can Compare Between Steps
         return options is null
             ? "Nothing"
-            : $"{(options.GameWindow != 0 ? "A Game Window On " : "")}{options.Monitor.Label}, {options.Seconds} s, {options.Resolution}p, {options.FrameRate} FPS, {options.Quality}, System Audio {(options.GameProcess != 0 ? $"Of The Game And Voice Chat At {options.VoiceVolume * 100:0}%{(options.CleanVoice ? ", Voice Chat Cleaned" : "")}" : options.SystemAudioId switch { null => "Off", "" => "Automatic", _ => "Picked" })}, Microphone {options.MicrophoneId switch { null => "Off", "" => "Automatic", _ => "Picked" }}{(options.CleanMicrophone ? " Cleaned" : "")}{(options.MicrophoneId is null ? "" : $" At {options.MicrophoneVolume * 100:0}%")}";
+            : $"{(options.GameWindow != 0 ? "A Game Window On " : "")}{options.Monitor.Label}, {options.Seconds} s, {options.Resolution}p, {options.FrameRate} FPS, System Audio {(options.GameProcess != 0 ? $"Of The Game And Voice Chat At {options.VoiceVolume * 100:0}%{(options.CleanVoice ? ", Voice Chat Cleaned" : "")}" : options.SystemAudioId switch { null => "Off", "" => "Automatic", _ => "Picked" })}, Microphone {options.MicrophoneId switch { null => "Off", "" => "Automatic", _ => "Picked" }}{(options.CleanMicrophone ? " Cleaned" : "")}{(options.MicrophoneId is null ? "" : $" At {options.MicrophoneVolume * 100:0}%")}";
     }
 
     private CaptureOptions? WantedOptions()
@@ -848,7 +834,6 @@ public sealed class CaptureController : IDisposable
             own?.Seconds ?? settings.ReplaySeconds,
             RatesFor(shown).Where(rate => rate <= (own?.FrameRate ?? settings.FrameRate)).Max(),
             own?.Resolution ?? settings.Resolution,
-            own?.Quality ?? settings.Quality,
             settings.SystemAudio ? settings.SystemAudioDeviceId : null,
             settings.Microphone ? settings.MicrophoneDeviceId : null,
             settings.Microphone && settings.NoiseCancellation,

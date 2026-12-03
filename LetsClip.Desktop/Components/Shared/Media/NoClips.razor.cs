@@ -27,9 +27,11 @@ public partial class NoClips : IDisposable
 
             if (Controller.IsRecording)
             {
+                // A Voice In A First Clip Should Surprise Nobody
+                var microphone = Controller.Settings.Microphone ? " and your microphone" : "";
                 return Controller.Games.GameName is { } game
-                    ? $"Recording {game} in the background"
-                    : $"Recording Monitor {MonitorNumber} in the background";
+                    ? $"Recording {game}{microphone} in the background"
+                    : $"Recording Monitor {MonitorNumber}{microphone} in the background";
             }
 
             // Games Switched On In Games And Apps, Counted Once Scanned

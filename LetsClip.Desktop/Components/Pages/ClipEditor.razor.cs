@@ -17,6 +17,9 @@ public partial class ClipEditor : IAsyncDisposable
 {
     // Writes Wait For Dragging Or Typing To Settle
     private static readonly TimeSpan s_saveDelay = TimeSpan.FromMilliseconds(400);
+
+    // A Usual Clip Lists Within This And Shows Whole
+    private static readonly TimeSpan s_listingWait = TimeSpan.FromMilliseconds(300);
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
     [Parameter]
@@ -219,7 +222,7 @@ public partial class ClipEditor : IAsyncDisposable
         }
     }
 
-    private async Task LoadAsync(bool opening)
+    private async Task LoadAsync(bool opening, MediaInfo? known = null)
     {
         // The Clip On Screen Stays Until The Next Is Ready
         var seamless = _clip is not null;
@@ -262,17 +265,31 @@ public partial class ClipEditor : IAsyncDisposable
             return;
         }
 
-        // The Streams, Then Every Packet If Its Listing Ends
+        // A Renamed Clip Keeps What Was Read, Else Its Streams
         var clip = await Task.Run(() => Controller.Library.GetAsync(path, token), token);
-        MediaInfo? media = null;
+        var media = known;
+        Task<PacketMap?>? listing = null;
         try
         {
-            media = clip is null
-                ? null
-                : await Task.Run(
-                    () => MediaProbe.ProbeAsync(path, token, withPackets: true),
-                    token
-                );
+            if (
+                clip is not null
+                && media is null
+                && await Task.Run(() => MediaProbe.ProbeThenListAsync(path, token), token)
+                    is ({ } streams, { } packets)
+            )
+            {
+                // A Long Clip Shows First, Its Packets Follow
+                var listed =
+                    seamless
+                    || await Task.WhenAny(packets, Task.Delay(s_listingWait, token)) == packets;
+                media = listed ? streams with { Packets = await packets } : streams;
+                listing = listed ? null : packets;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Left Or Replaced Meanwhile, Nothing To Show
+            return;
         }
         catch (Exception exception) when (exception is TimeoutException or Win32Exception)
         {
@@ -329,10 +346,46 @@ public partial class ClipEditor : IAsyncDisposable
             Show(loaded);
             _stripLoading = true;
             _ = LoadStripAsync(path, media.Duration, token);
+            if (listing is not null)
+            {
+                _ = ShowPacketsAsync(listing, path, token);
+            }
+
             return;
         }
 
         await SwapToAsync(loaded);
+    }
+
+    private async Task ShowPacketsAsync(
+        Task<PacketMap?> listing,
+        string path,
+        CancellationToken token
+    )
+    {
+        // Frames And Exact Sizes Arrive Behind A Long Clip
+        try
+        {
+            if (
+                await listing is { } packets
+                && !token.IsCancellationRequested
+                && _path == path
+                && _media is { } media
+            )
+            {
+                _media = media with { Packets = packets };
+                if (_attached)
+                {
+                    await JavaScript.CallAsync("letsClip.setFrames", packets.Times);
+                }
+
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or Win32Exception)
+        {
+            // Left Or Unlisted, The Clip Keeps Its Estimates
+        }
     }
 
     private async Task ShowCloudAsync(

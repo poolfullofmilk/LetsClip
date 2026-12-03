@@ -78,12 +78,7 @@ public sealed class CaptureSession(
             CacheByteFloor,
             (long)(
                 (Options.Seconds + KeepMarginSeconds)
-                * VideoEncoders.PeakBytesPerSecond(
-                    width,
-                    height,
-                    Options.FrameRate,
-                    Options.Quality
-                )
+                * VideoEncoders.PeakBytesPerSecond(width, height, Options.FrameRate)
                 * 1.2
             )
         );
@@ -406,13 +401,7 @@ public sealed class CaptureSession(
             string.Join(",", chain) + "[video]",
             "-map",
             "[video]",
-            .. VideoEncoders.CaptureArguments(
-                Encoder,
-                Options.FrameRate,
-                width,
-                height,
-                Options.Quality
-            ),
+            .. VideoEncoders.CaptureArguments(Encoder, Options.FrameRate, width, height),
             // A Keyframe Each Second, Game Windows Send Frames Unevenly
             "-force_key_frames",
             "expr:gte(t,n_forced)",

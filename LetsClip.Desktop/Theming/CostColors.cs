@@ -1,4 +1,3 @@
-using LetsClip.Data.Enums;
 using MudBlazor;
 
 namespace LetsClip.Desktop.Theming;
@@ -25,15 +24,5 @@ public static class CostColors
         return rate >= 165 ? Color.Error
             : rate >= 120 ? Color.Warning
             : Color.Default;
-    }
-
-    public static Color Quality(CaptureQuality quality)
-    {
-        return quality switch
-        {
-            CaptureQuality.Max => Color.Error,
-            CaptureQuality.High => Color.Warning,
-            _ => Color.Default,
-        };
     }
 }

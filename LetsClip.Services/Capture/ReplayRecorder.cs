@@ -12,7 +12,6 @@ public sealed record CaptureOptions(
     int Seconds,
     int FrameRate,
     int Resolution,
-    CaptureQuality Quality,
     string? SystemAudioId,
     string? MicrophoneId,
     bool CleanMicrophone,
@@ -109,7 +108,12 @@ public sealed partial class ReplayRecorder : IDisposable
     private int _saves;
     private int _healthTicks;
     private int _problemTicks;
-    private bool _windowQuiet;
+    private bool _windowProbed;
+
+    // A Still Window's Next Probe Waits Twice As Long
+    private const int LongestProbeWaitSeconds = 80;
+    private volatile int _probeAfterSeconds;
+    private long _probedOrigin;
 
     // A Stalled Session Fails Once, Its Shutdown Takes Seconds
     private long _stalledOrigin;
@@ -275,7 +279,7 @@ public sealed partial class ReplayRecorder : IDisposable
             UpdateStatus(session, CaptureState.Recording);
             _health.Change(s_healthPeriod, s_healthPeriod);
             s_logger.Info(
-                $"Started Recording {(session.Options.GameWindow != 0 ? "A Game Window On " : "")}{session.Options.Monitor.Label} With {session.Encoder.Name}{(session.Encoder.GpuFrames ? " On The GPU" : "")} At {session.Size.Width} × {session.Size.Height}, {session.Options.FrameRate} FPS, {session.Options.Quality}, Keeping {session.Options.Seconds} s"
+                $"Started Recording {(session.Options.GameWindow != 0 ? "A Game Window On " : "")}{session.Options.Monitor.Label} With {session.Encoder.Name}{(session.Encoder.GpuFrames ? " On The GPU" : "")} At {session.Size.Width} × {session.Size.Height}, {session.Options.FrameRate} FPS, Keeping {session.Options.Seconds} s"
             );
         }
         catch (Exception exception)
@@ -431,12 +435,8 @@ public sealed partial class ReplayRecorder : IDisposable
         Directory.CreateDirectory(AppInfo.CacheDirectory);
         var spills =
             (
-                VideoEncoders.AverageBytesPerSecond(
-                    width,
-                    height,
-                    options.FrameRate,
-                    options.Quality
-                ) * options.Seconds
+                VideoEncoders.AverageBytesPerSecond(width, height, options.FrameRate)
+                * options.Seconds
             ) - SegmentMemory.Budget;
         var needed = spills + StopFreeBytes;
         if (spills > 0 && FreeBytes(AppInfo.CacheDirectory) < needed)
@@ -622,13 +622,23 @@ public sealed partial class ReplayRecorder : IDisposable
         }
 
         // A Still Window And A Hung Encoder Look Alike
-        var windowQuiet = isWindow && video.SinceLastSegment > s_stallTimeout;
-        if (windowQuiet && !_windowQuiet)
+        var quietFor = isWindow ? video.SinceLastSegment : TimeSpan.Zero;
+        if (session.OriginTimestamp != _probedOrigin)
         {
-            _ = ProbeWindowAsync(session);
+            _probedOrigin = session.OriginTimestamp;
+            _probeAfterSeconds = (int)s_stallTimeout.TotalSeconds;
         }
 
-        _windowQuiet = windowQuiet;
+        // One Probe A Quiet Spell, Later Spells Wait Longer
+        if (quietFor <= s_stallTimeout)
+        {
+            _windowProbed = false;
+        }
+        else if (!_windowProbed && quietFor.TotalSeconds > _probeAfterSeconds)
+        {
+            _windowProbed = true;
+            _ = ProbeWindowAsync(session);
+        }
 
         if (_healthTicks % 10 == 0 && RecordingNeedsStop(session))
         {

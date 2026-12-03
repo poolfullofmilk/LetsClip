@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -12,12 +14,11 @@ using HotkeyGesture = LetsClip.Data.Helpers.Hotkey;
 
 namespace LetsClip.Services.Storage;
 
-public sealed record UserSettings(
+public sealed partial record UserSettings(
     string? MonitorDevicePath = null,
     int ReplaySeconds = 60,
     int FrameRate = 60,
     int Resolution = 1080,
-    CaptureQuality Quality = CaptureQuality.Normal,
     bool GamesOnly = true,
     string[]? RemovedGames = null,
     AddedGame[]? AddedGames = null,
@@ -73,6 +74,10 @@ public sealed record UserSettings(
 
     public static readonly int[] ReplayChoices = [30, 60, 120, 300, 600, 1200, 1800];
     public static readonly int[] FrameRateChoices = [30, 60, 120, 144, 165, 240];
+
+    // Marks A Secret Encrypted For This Windows User
+    private const string ProtectedPrefix = "dpapi:";
+    private const int NoPrompt = 1;
 
     // Lines Of A 16 By 9 Box
     public static readonly int[] ResolutionChoices = [480, 720, 1080, 1440, 2160];
@@ -157,6 +162,15 @@ public sealed record UserSettings(
         var settings = JsonSerializer.Deserialize<UserSettings>(json)
             ?? new UserSettings(DefaultsVersion: CurrentDefaults);
 
+        // Another PC's Or User's Secrets Read As Signed Out
+        var token = Unprotect(settings.CloudToken);
+        settings = settings with
+        {
+            DiscordWebhook = Unprotect(settings.DiscordWebhook),
+            CloudToken = token,
+            CloudUser = token is null ? null : settings.CloudUser,
+        };
+
         if (settings.DefaultsVersion >= CurrentDefaults)
         {
             return settings.Normalized();
@@ -182,7 +196,6 @@ public sealed record UserSettings(
                 ReplaySeconds = defaults.ReplaySeconds,
                 FrameRate = defaults.FrameRate,
                 Resolution = defaults.Resolution,
-                Quality = defaults.Quality,
                 GamesOnly = defaults.GamesOnly,
                 StartWithWindows = defaults.StartWithWindows,
                 SaveSound = defaults.SaveSound,
@@ -317,7 +330,12 @@ public sealed record UserSettings(
             using (var stream = File.Create(temporary))
             {
                 // On Disk Before The Rename, Power Cuts Never Empty It
-                JsonSerializer.Serialize(stream, this, s_json);
+                var stored = this with
+                {
+                    DiscordWebhook = Protect(DiscordWebhook),
+                    CloudToken = Protect(CloudToken),
+                };
+                JsonSerializer.Serialize(stream, stored, s_json);
                 stream.Flush(flushToDisk: true);
             }
 
@@ -340,7 +358,81 @@ public sealed record UserSettings(
                 is { DiscordLimit: 20, DiscordRefused: 50 }
             && fresh.WithDiscordAnswer(null, 20) is { DiscordLimit: 20, DiscordRefused: 20 }
             && (fresh with { DiscordLimit = 60 }).WithDiscordAnswer(20, 50.5)
-                is { DiscordLimit: 20, DiscordRefused: 50.5 };
+                is { DiscordLimit: 20, DiscordRefused: 50.5 }
+            // Secrets Come Back, Plain Ones Stay, Foreign Ones Go
+            && Protect("secret") is { } secret
+            && secret.StartsWith(ProtectedPrefix, StringComparison.Ordinal)
+            && Unprotect(secret) == "secret"
+            && Unprotect("plain") == "plain"
+            && Unprotect(ProtectedPrefix + "AAAA") is null
+            && Unprotect(ProtectedPrefix + "?") is null;
+    }
+
+    private static string? Protect(string? secret)
+    {
+        if (secret is null)
+        {
+            return null;
+        }
+
+        var plain = Encoding.UTF8.GetBytes(secret);
+        var handle = GCHandle.Alloc(plain, GCHandleType.Pinned);
+        try
+        {
+            var input = new DataBlob(plain.Length, handle.AddrOfPinnedObject());
+
+            // Windows Refusing Keeps The Value Plain, Never Loses It
+            return CryptProtectData(in input, 0, 0, 0, 0, NoPrompt, out var output)
+                ? ProtectedPrefix + Convert.ToBase64String(Taken(output))
+                : secret;
+        }
+        finally
+        {
+            handle.Free();
+        }
+    }
+
+    private static string? Unprotect(string? stored)
+    {
+        // Older Files Hold It Plain, Encrypted At The Next Save
+        if (stored?.StartsWith(ProtectedPrefix, StringComparison.Ordinal) != true)
+        {
+            return stored;
+        }
+
+        var sealedBytes = new byte[stored.Length];
+        if (
+            !Convert.TryFromBase64String(
+                stored[ProtectedPrefix.Length..],
+                sealedBytes,
+                out var length
+            )
+        )
+        {
+            return null;
+        }
+
+        var handle = GCHandle.Alloc(sealedBytes, GCHandleType.Pinned);
+        try
+        {
+            var input = new DataBlob(length, handle.AddrOfPinnedObject());
+            return CryptUnprotectData(in input, 0, 0, 0, 0, NoPrompt, out var output)
+                ? Encoding.UTF8.GetString(Taken(output))
+                : null;
+        }
+        finally
+        {
+            handle.Free();
+        }
+    }
+
+    private static byte[] Taken(DataBlob blob)
+    {
+        // Windows Allocated It, Copied Out And Freed
+        var bytes = new byte[blob.Size];
+        Marshal.Copy(blob.Data, bytes, 0, blob.Size);
+        Marshal.FreeHGlobal(blob.Data);
+        return bytes;
     }
 
     private UserSettings Normalized()
@@ -354,7 +446,6 @@ public sealed record UserSettings(
                 : defaults.ReplaySeconds,
             FrameRate = FrameRateChoices.Contains(FrameRate) ? FrameRate : defaults.FrameRate,
             Resolution = Resolution >= ResolutionChoices[0] ? Resolution : defaults.Resolution,
-            Quality = Enum.IsDefined(Quality) ? Quality : defaults.Quality,
             RemovedGames = RemovedGames?.Where(key => !string.IsNullOrWhiteSpace(key)).ToArray()
                 ?? [],
             AddedGames = AddedGames
@@ -375,8 +466,6 @@ public sealed record UserSettings(
                             : null,
                         Resolution =
                             game.Resolution >= ResolutionChoices[0] ? game.Resolution : null,
-                        Quality =
-                            game.Quality is { } quality && Enum.IsDefined(quality) ? quality : null,
                     }
                 )
                 .Where(game => !game.IsDefault)
@@ -425,4 +514,31 @@ public sealed record UserSettings(
                 : defaults.PlayerVolume,
         };
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct DataBlob(int Size, nint Data);
+
+    [LibraryImport("crypt32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CryptProtectData(
+        in DataBlob input,
+        nint description,
+        nint entropy,
+        nint reserved,
+        nint prompt,
+        int flags,
+        out DataBlob output
+    );
+
+    [LibraryImport("crypt32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CryptUnprotectData(
+        in DataBlob input,
+        nint description,
+        nint entropy,
+        nint reserved,
+        nint prompt,
+        int flags,
+        out DataBlob output
+    );
 }

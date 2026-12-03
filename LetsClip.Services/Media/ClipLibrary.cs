@@ -311,7 +311,6 @@ public sealed partial class ClipLibrary : IDisposable
 
         var thumbnail = PicturePathOf(file, ThumbnailSuffix);
         var firstSecond = PicturePathOf(file, FirstSecondSuffix);
-        var export = ExportPathOf(path, metadata.Export);
         return new ClipInfo(
             path,
             name,
@@ -329,7 +328,6 @@ public sealed partial class ClipLibrary : IDisposable
             metadata.Monitor,
             file.LastWriteTimeUtc,
             metadata.IsEdited,
-            File.Exists(export) ? export : null,
             metadata.Shrunk,
             metadata.CloudLink
         );
@@ -366,16 +364,15 @@ public sealed partial class ClipLibrary : IDisposable
             stored.Monitor,
             stored.FileWriteTimeUtc,
             stored.IsEdited,
-            null,
             stored.Shrunk,
             stored.CloudLink,
             IsCloudOnly: true
         );
     }
 
-    public static string? ExportPathOf(string clip, string? export)
+    private static string? ExportPathOf(string clip, string? export)
     {
-        // The Last Export Is Remembered By Its Name In Exports
+        // A Clip's One Export, Remembered By Its Name
         return export is null
             ? null
             : Path.Combine(Path.GetDirectoryName(clip) ?? "", ExportsFolder, export);

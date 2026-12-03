@@ -70,7 +70,6 @@ public partial class Clips : IDisposable
 
     private HashSet<string> _draft = [];
     private bool _draftUnedited;
-    private string? _search;
     private bool _filterOpen;
     private DateTimeOffset? _seenAt;
 
@@ -121,12 +120,6 @@ public partial class Clips : IDisposable
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Order(StringComparer.CurrentCultureIgnoreCase),
         ];
-
-    private IEnumerable<string> SearchedGames =>
-        Games.Where(game =>
-            string.IsNullOrWhiteSpace(_search)
-            || game.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase)
-        );
 
     // Hidden For Deleting Or Back, The Editor Follows
     public static event Action? DeletingChanged;
@@ -222,7 +215,7 @@ public partial class Clips : IDisposable
 
     private void OnExportFinished(ExportOutcome outcome)
     {
-        // Its Card Offers The New Export At Once
+        // A Cut Or Cloud Link Shows On Its Card
         _ = InvokeAsync(LoadAsync);
     }
 
@@ -520,7 +513,6 @@ public partial class Clips : IDisposable
         // Checks Answer At Once, The Cards Follow Through Their Fade
         _draft = new HashSet<string>(s_shownGames ?? [.. Games], StringComparer.OrdinalIgnoreCase);
         _draftUnedited = s_uneditedOnly;
-        _search = null;
         _filterOpen = true;
     }
 
@@ -545,7 +537,6 @@ public partial class Clips : IDisposable
     {
         _draft = new HashSet<string>(Games, StringComparer.OrdinalIgnoreCase);
         _draftUnedited = false;
-        _search = null;
         await ApplyFilterAsync();
     }
 
@@ -621,6 +612,22 @@ public partial class Clips : IDisposable
             when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             Snackbar.Add("The clip could not be renamed, it may be in use", Severity.Warning);
+        }
+    }
+
+    private async Task DuplicateAsync(ClipInfo clip)
+    {
+        // A Copy Beside It, The Watcher Draws Its Card
+        try
+        {
+            await Task.Run(() => ClipLibrary.Duplicate(clip.Path));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Snackbar.Add(
+                "The clip could not be duplicated, the disk may be full",
+                Severity.Warning
+            );
         }
     }
 

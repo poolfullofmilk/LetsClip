@@ -289,7 +289,17 @@ public sealed partial class ClipLibrary
             .. path,
         ];
         byte[] older = [.. BitConverter.GetBytes(1L), .. record[8..]];
-        return InfoOf(record) is { } read
+
+        // Only An Export No Clip Could Own Is Swept
+        HashSet<string> stems = [with(StringComparer.OrdinalIgnoreCase), "Kept", "Twin (2)"];
+        HashSet<string> named = [with(StringComparer.OrdinalIgnoreCase), "Renamed Before.ogg"];
+        return IsOrphanExport(@"C:\Clips\Exports\Gone.mp4", stems, named)
+            && IsOrphanExport(@"C:\Clips\Exports\Gone (2).m4a", stems, named)
+            && !IsOrphanExport(@"C:\Clips\Exports\kept.mp4", stems, named)
+            && !IsOrphanExport(@"C:\Clips\Exports\Kept (3).ogg", stems, named)
+            && !IsOrphanExport(@"C:\Clips\Exports\Twin (2).mp4", stems, named)
+            && !IsOrphanExport(@"C:\Clips\Exports\Renamed Before.ogg", stems, named)
+            && InfoOf(record) is { } read
             && read.Original == Original
             && read.DeletedAt == deleted
             && InfoOf(older) is null

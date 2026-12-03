@@ -65,7 +65,7 @@
 
 .filter-list {
     max-height: 280px;
-    padding: 0 12px 8px;
+    padding: 4px 12px 8px;
     overflow-y: auto;
 }
 

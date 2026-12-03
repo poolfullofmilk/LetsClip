@@ -216,6 +216,10 @@ public sealed partial class ReplayRecorder
             }
         }
 
-        s_logger.Debug("Kept The Capture Of A Still Window");
+        // Only Stillness Again, The Next Quiet Spell Waits Longer
+        _probeAfterSeconds = Math.Min(_probeAfterSeconds * 2, LongestProbeWaitSeconds);
+        s_logger.Debug(
+            $"Kept The Capture Of A Still Window, The Next Probe Waits {_probeAfterSeconds} s"
+        );
     }
 }

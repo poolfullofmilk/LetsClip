@@ -38,34 +38,40 @@ public sealed partial class ClipLibrary
         return target;
     }
 
-    public async Task NameFilesAsync()
+    public static void Duplicate(string path)
     {
-        // Clips Named Before Names Moved Into Files Get Theirs Once
-        foreach (var path in ClipsIn(Folder))
+        // A Second Clip Of Its Own, Each Cut Apart
+        var folder = Path.GetDirectoryName(path)!;
+        var stored = MetadataOf(path);
+        var target = ClipSaver.UniquePath(folder, Path.GetFileNameWithoutExtension(path));
+        var temporary = PartialPathIn(folder);
+        try
         {
-            var title = MetadataOf(path)?.Title;
-            if (
-                ClipNames.FileSafe(title) is { } stem
-                && !Path.GetFileNameWithoutExtension(path)
-                    .StartsWith(stem, StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                try
-                {
-                    await RenameAsync(path, title);
-                }
-                catch (Exception exception)
-                    when (exception
-                            is IOException
-                                or UnauthorizedAccessException
-                                or InvalidDataException
-                    )
-                {
-                    // In Use Now, The Next Start Names It
-                    s_logger.Warn($"Failed To Name A Clip File {exception.GetType().Name}");
-                }
-            }
+            File.Copy(path, temporary);
+            File.Move(temporary, target);
         }
+        finally
+        {
+            TryDelete(temporary);
+        }
+
+        // Its Cloud Copy, Export And Whole Clip Stay The First's
+        if (stored is not null)
+        {
+            WriteMetadata(
+                target,
+                stored with
+                {
+                    CloudLink = null,
+                    Uploaded = null,
+                    Export = null,
+                    WholeClip = null,
+                    WholeClipRecycled = null,
+                }
+            );
+        }
+
+        s_logger.Info($"Duplicated {Path.GetFileName(path)} As {Path.GetFileName(target)}");
     }
 
     public static async Task<(int Moved, int Failed)> MoveAllAsync(

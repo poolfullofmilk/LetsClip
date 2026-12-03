@@ -42,7 +42,8 @@ public sealed partial class ClipLibrary
     private static void SweepLeftovers(string folder, string[] paths)
     {
         // Details And Pictures Of Clips Deleted While LetsClip Was Closed
-        var kept = KeysOf([.. paths, .. CloudOnlyIn(folder).Select(clip => clip.Path)]);
+        string[] clips = [.. paths, .. CloudOnlyIn(folder).Select(clip => clip.Path)];
+        var kept = KeysOf(clips);
         var details = LeftDetails(folder, kept);
         var pictures = FilesIn(AppInfo.ThumbnailsDirectory, "*.jpg")
             .Concat(FilesIn(AppInfo.ThumbnailsDirectory, "*.txt"))
@@ -62,11 +63,57 @@ public sealed partial class ClipLibrary
 
         RemoveEmptyFolder(s_legacyDetailsDirectory);
         RecycleSetAside(folder);
-        if (details.Count + pictures.Count > 0)
+        var exports = SweepExports(folder, clips);
+        if (details.Count + pictures.Count + exports > 0)
         {
             s_logger.Info(
-                $"Swept {details.Count} Details And {pictures.Count} Pictures Of Clips Gone While LetsClip Was Closed"
+                $"Swept {details.Count} Details, {pictures.Count} Pictures And {exports} Exports Of Clips Gone While LetsClip Was Closed"
             );
+        }
+    }
+
+    private static int SweepExports(string folder, string[] clips)
+    {
+        // Only A Drive With A Recycle Bin, Never Deleted Outright
+        var exports = ClipsIn(Path.Combine(folder, ExportsFolder), exports: true);
+        if (exports.Count == 0 || !HasRecycleBin(folder))
+        {
+            return 0;
+        }
+
+        // An Export Stays While Any Clip Could Own It
+        var stems = clips
+            .Select(Path.GetFileNameWithoutExtension)
+            .OfType<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var named = clips
+            .Select(clip => ReadStored(clip)?.Export)
+            .OfType<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return exports.Count(export => IsOrphanExport(export, stems, named) && Recycle(export));
+    }
+
+    private static bool IsOrphanExport(string export, HashSet<string> stems, HashSet<string> named)
+    {
+        // Named By No Details, Like No Clip, Numbered Or Not
+        var stem = Path.GetFileNameWithoutExtension(export);
+        var numbered = stem.EndsWith(')') ? stem.LastIndexOf(" (", StringComparison.Ordinal) : -1;
+        return !named.Contains(Path.GetFileName(export))
+            && !stems.Contains(stem)
+            && !(numbered > 0 && stems.Contains(stem[..numbered]));
+    }
+
+    private static bool HasRecycleBin(string folder)
+    {
+        try
+        {
+            return new DriveInfo(Path.GetFullPath(folder)).DriveType == DriveType.Fixed;
+        }
+        catch (Exception exception)
+            when (exception is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            // A Share Or An Odd Path Has None
+            return false;
         }
     }
 

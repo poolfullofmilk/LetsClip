@@ -199,7 +199,11 @@ public partial class ClipEditor
         (_swapping, _paused) = (true, true);
         SaveNow();
         await DetachAsync(holdFrame: true);
+
+        // Its Strip, Outline And Listing Stop Reading The File
+        _lifetime?.Cancel();
         var replaced = false;
+        MediaInfo? known = null;
         try
         {
             var replacedPath = await Task.Run(replace);
@@ -209,10 +213,11 @@ public partial class ClipEditor
                 Clips.Replaced(changed);
             }
 
-            // A Rename Opens The Clip Under Its New Name
+            // A Rename Opens Under Its New Name, Read Before
             if (Path.GetFileName(replacedPath) is var name && name != _loadedName)
             {
                 _loadedName = name;
+                known = _media is { Packets: not null } ? _media : null;
                 NavigationManager.NavigateTo(Clips.EditorOf(replacedPath), replace: true);
             }
         }
@@ -233,7 +238,7 @@ public partial class ClipEditor
         // Left Meanwhile, The File Is Replaced And Nothing Reloads
         if (!_closed)
         {
-            await LoadAsync(opening: false);
+            await LoadAsync(opening: false, known);
         }
 
         return replaced;

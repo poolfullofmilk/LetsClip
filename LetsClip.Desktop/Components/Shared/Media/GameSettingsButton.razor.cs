@@ -1,4 +1,3 @@
-using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Services.Capture;
@@ -31,7 +30,6 @@ public partial class GameSettingsButton
                 saved.Seconds is { } seconds ? Formatter.FormatDuration(seconds) : null,
                 saved.Resolution is { } lines ? Formatter.FormatLines(lines) : null,
                 saved.FrameRate is { } rate ? Formatter.FormatFrameRate(rate) : null,
-                saved.Quality?.ToString(),
             ];
             return saved.IsDefault ? null : string.Join(", ", parts.OfType<string>());
         }
@@ -53,12 +51,6 @@ public partial class GameSettingsButton
     {
         get => _draft.FrameRate;
         set => _draft = _draft with { FrameRate = value };
-    }
-
-    private CaptureQuality? Quality
-    {
-        get => _draft.Quality;
-        set => _draft = _draft with { Quality = value };
     }
 
     private void Open()
@@ -102,10 +94,5 @@ public partial class GameSettingsButton
     private static string FrameRateLabel(int? rate)
     {
         return rate is { } picked ? Formatter.FormatFrameRate(picked) : "Default";
-    }
-
-    private static string QualityLabel(CaptureQuality? quality)
-    {
-        return quality?.ToString() ?? "Default";
     }
 }

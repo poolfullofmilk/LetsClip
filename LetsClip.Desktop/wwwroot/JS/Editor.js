@@ -43,13 +43,15 @@ Object.assign(
             if (state && !state.frame) state.frame = requestAnimationFrame(loop);
         };
 
+        // Frame Starts, Then The Clip's End
+        const boundsOf = (frames, length) => [...new Set(frames.map((time) => Math.max(0, time)).filter((time) => time < length)), length].sort((first, second) => first - second);
+
         // Opening A Clip Plays It, A Cut Or Restore Waits
         const attach = (video, source, playhead, timeline, dotnet, length, start, end, volume, muted, separator, frames, autoPlay) => {
             detach();
             // Detach Removed The Source Behind Blazor's Back
             if (video.getAttribute("src") !== source) video.setAttribute("src", source);
-            // Frame Starts, Then The Clip's End
-            const bounds = [...new Set(frames.map((time) => Math.max(0, time)).filter((time) => time < length)), length].sort((first, second) => first - second);
+            const bounds = boundsOf(frames, length);
             // One Signal Takes Every Listener Off On Detach
             const listening = new AbortController();
             const { signal } = listening;
@@ -421,6 +423,20 @@ Object.assign(
             place(edge, frame !== undefined && Math.abs(frame - video.currentTime) <= step / 2 ? frame : video.currentTime);
         };
 
+        // A Long Clip's Frames Arrive Late, Points Move Onto Them
+        const setFrames = (frames) => {
+            if (!state) return;
+            state.bounds = boundsOf(frames, duration());
+            if (state.drag) return;
+            const kept = readRange();
+            const range = { ...kept };
+            setEdge(range, "start", kept.start);
+            setEdge(range, "end", kept.end);
+            if (range.start === kept.start && range.end === kept.end) return;
+            paint(range);
+            commit(range);
+        };
+
         const setVolume = (volume, muted) => {
             if (!state) return;
             state.video.volume = volume;
@@ -546,6 +562,6 @@ Object.assign(
             frame.addEventListener("pointercancel", done, { signal: dragged.signal, once: true });
         };
 
-        return { attach, detach, play, pause, place, stepEdge, mark, showStrip, showWave, setVolume, fullScreen, placeCrop };
+        return { attach, detach, play, pause, place, stepEdge, mark, setFrames, showStrip, showWave, setVolume, fullScreen, placeCrop };
     })()
 );

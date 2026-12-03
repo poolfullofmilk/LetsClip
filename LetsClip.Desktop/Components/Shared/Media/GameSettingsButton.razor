@@ -91,28 +91,6 @@
                         }
                     </ChoiceSelect>
                 </FieldDetail>
-                @* Quality Select *@
-                <FieldDetail Color="@CostColors.Quality(_draft.Quality ?? Controller.Settings.Quality)"
-                             Detail="@(_draft.Quality is null ? Controller.Settings.Quality.ToString() : null)">
-                    <ChoiceSelect T="CaptureQuality?"
-                                  @bind-Value="Quality"
-                                  ToStringFunc="QualityLabel"
-                                  Label="Quality">
-                        <MudSelectItem T="CaptureQuality?"
-                                       Value="null">
-                            <ItemLabel Text="Default"
-                                       Detail="@Controller.Settings.Quality.ToString()" />
-                        </MudSelectItem>
-                        @foreach (var quality in Enum.GetValues<CaptureQuality>())
-                        {
-                            <MudSelectItem T="CaptureQuality?"
-                                           Value="quality">
-                                <ItemLabel Text="@quality.ToString()"
-                                           Color="@CostColors.Quality(quality)" />
-                            </MudSelectItem>
-                        }
-                    </ChoiceSelect>
-                </FieldDetail>
             </MudStack>
         </ChildContent>
         <Footer>

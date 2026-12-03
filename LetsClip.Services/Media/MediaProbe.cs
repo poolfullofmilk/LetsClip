@@ -45,6 +45,29 @@ public static class MediaProbe
         bool withPackets = false
     )
     {
+        // Packets Come From Their Own Run, Which May Fail Alone
+        return await ProbeStreamsAsync(path, token) is not { } probed ? null
+            : withPackets
+                ? probed.Media with
+                {
+                    Packets = await ListPacketsAsync(path, probed, token),
+                }
+            : probed.Media;
+    }
+
+    public static async Task<(MediaInfo Media, Task<PacketMap?> Packets)?> ProbeThenListAsync(
+        string path,
+        CancellationToken token
+    )
+    {
+        // The Streams At Once, The Listing Runs On Behind Them
+        return await ProbeStreamsAsync(path, token) is { } probed
+            ? (probed.Media, ListPacketsAsync(path, probed, token))
+            : null;
+    }
+
+    private static async Task<Probed?> ProbeStreamsAsync(string path, CancellationToken token)
+    {
         var result = await FFmpeg.RunAsync(
             FFmpeg.FFprobePath,
             ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", path],
@@ -56,24 +79,15 @@ public static class MediaProbe
             return null;
         }
 
-        Probed? probed;
         try
         {
-            probed = Parse(result.Output);
+            return Parse(result.Output);
         }
         catch (JsonException)
         {
             // A Damaged File Reads As Unreadable, Never As A Crash
             return null;
         }
-
-        // Packets Come From Their Own Run, Which May Fail Alone
-        return withPackets && probed is not null
-            ? probed.Media with
-            {
-                Packets = await ListPacketsAsync(path, probed, token),
-            }
-            : probed?.Media;
     }
 
     private static async Task<PacketMap?> ListPacketsAsync(

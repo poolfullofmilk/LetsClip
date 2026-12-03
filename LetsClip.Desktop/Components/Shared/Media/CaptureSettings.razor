@@ -108,27 +108,3 @@
         </ChoiceSelect>
     </FieldDetail>
 </SettingRow>
-<MudDivider />
-@* Quality Row *@
-<SettingRow Title="Quality">
-    @* Quality Select *@
-    <FieldDetail Class="fixed-width"
-                 Color="@CostColors.Quality(Controller.Settings.Quality)"
-                 Detail="@RecommendedText(Controller.Settings.Quality == CaptureController.RecommendedQuality)">
-        <ChoiceSelect T="CaptureQuality"
-                      Value="Controller.Settings.Quality"
-                      ValueChanged="SetQuality"
-                      ToStringFunc="@(quality => quality.ToString())"
-                      aria-label="Quality">
-            @foreach (var quality in Enum.GetValues<CaptureQuality>())
-            {
-                <MudSelectItem T="CaptureQuality"
-                               Value="quality">
-                    <ItemLabel Text="@quality.ToString()"
-                               Color="@CostColors.Quality(quality)"
-                               Detail="@RecommendedText(quality == CaptureController.RecommendedQuality)" />
-                </MudSelectItem>
-            }
-        </ChoiceSelect>
-    </FieldDetail>
-</SettingRow>

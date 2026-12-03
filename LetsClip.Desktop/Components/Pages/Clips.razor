@@ -93,16 +93,8 @@
                             </MudCheckBox>
                         </MudElement>
                         <MudElement HtmlTag="div"
-                                    Class="pa-3">
-                            @* Game Search *@
-                            <SearchField @bind-Value="_search"
-                                         Placeholder="Search Sources"
-                                         Disabled="@OneSource"
-                                         aria-label="Search Sources" />
-                        </MudElement>
-                        <MudElement HtmlTag="div"
                                     Class="filter-list">
-                            @foreach (var game in SearchedGames)
+                            @foreach (var game in Games)
                             {
                                 @* Game Checkbox *@
                                 <MudCheckBox T="bool"
@@ -117,10 +109,7 @@
                                               AlignItems="AlignItems.Center"
                                               Justify="Justify.SpaceBetween"
                                               Spacing="4">
-                                        <MudText Typo="Typo.body2">
-                                            <MudHighlighter Text="@game"
-                                                            HighlightedText="@_search" />
-                                        </MudText>
+                                        <MudText Typo="Typo.body2">@game</MudText>
                                         <MudText Typo="Typo.body2"
                                                  Class="mud-text-secondary flex-shrink-0">
                                             @CountOf(game)
@@ -219,6 +208,7 @@
                                   MakingPicture="@(clip.ThumbnailPath is null && Controller.Library.IsMakingPictures)"
                                   Open="() => Open(clip)"
                                   Rename="() => RenameAsync(clip)"
+                                  Duplicate="() => DuplicateAsync(clip)"
                                   Delete="() => DeleteAsync(clip)"
                                   HasChannel="@(Controller.Settings.DiscordWebhook is not null)"
                                   Discord="() => DiscordAsync(clip)"
