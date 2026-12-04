@@ -1,13 +1,17 @@
 name: Build
 
-# Every Branch Push And Pull Request Builds, Releases Are Made By Hand
+# Pushes And Pull Requests Build, Releases Are Made By Hand
 on:
   push:
     branches:
       - "**"
   pull_request:
 
-# A Newer Push Replaces A Run Still Going On The Same Branch
+# The Build Only Reads The Repository
+permissions:
+  contents: read
+
+# A Newer Push Cancels The Branch's Running Build
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true

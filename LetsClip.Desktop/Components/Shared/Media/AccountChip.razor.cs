@@ -2,12 +2,12 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-// Who Or Where A Settings Row Is Connected To, Opened From Here
 public partial class AccountChip
 {
     [Parameter]
     public required string Icon { get; set; }
 
+    // Who Or Where A Settings Row Is Connected To
     [Parameter]
     public required string Text { get; set; }
 

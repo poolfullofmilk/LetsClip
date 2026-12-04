@@ -25,7 +25,6 @@ public partial class GamesDialog : IDisposable
 
     private bool IsLoading => _apps is null || !Controller.GamesScanned;
 
-    // Settings And The Capture Panel Open It Alike
     public static Task ShowAsync(IDialogService dialogService)
     {
         return dialogService.ShowAsync<GamesDialog>(

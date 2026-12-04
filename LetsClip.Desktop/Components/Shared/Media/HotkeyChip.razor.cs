@@ -1,3 +1,4 @@
+using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Interop;
 using Microsoft.AspNetCore.Components;
 
@@ -19,7 +20,7 @@ public partial class HotkeyChip : IDisposable
     private void OpenSettings()
     {
         // The Hotkey Row Sits There, With The Reason Under It
-        Navigation.NavigateTo("settings/1");
+        Navigation.NavigateTo(Settings.SavingRoute);
     }
 
     private void OnChanged()

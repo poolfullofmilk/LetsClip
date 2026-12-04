@@ -36,6 +36,17 @@ public static class FilePaths
             || full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
     }
 
+    public static string ShownPath(string path)
+    {
+        // Relative To The Profile, Whole Only Outside It
+        var profile =
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            + Path.DirectorySeparatorChar;
+        return path.StartsWith(profile, StringComparison.OrdinalIgnoreCase)
+            ? path[profile.Length..]
+            : path;
+    }
+
     public static string KeyOf(string path)
     {
         // One File Name Safe Key Per Path, Any Spelling
@@ -63,7 +74,11 @@ public static class FilePaths
 
     private static bool SelfTestPasses()
     {
-        return AreSame(@"C:\Users\Me\Videos\LetsClip", @"c:\users\me\videos\letsclip\")
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return ShownPath(Path.Combine(profile, "Videos", "LetsClip")) == @"Videos\LetsClip"
+            && ShownPath(@"D:\Clips") == @"D:\Clips"
+            && ShownPath(profile + @" Old\Clips") == profile + @" Old\Clips"
+            && AreSame(@"C:\Users\Me\Videos\LetsClip", @"c:\users\me\videos\letsclip\")
             && AreSame(@"C:\Users\Me\Videos\..\Videos\LetsClip", @"C:\Users\Me\Videos\LetsClip")
             && !AreSame(@"C:\Users\Me\Videos\LetsClip", @"C:\Users\Me\Videos\LetsClip 2")
             && !AreSame(null, @"C:\")

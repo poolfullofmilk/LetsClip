@@ -281,7 +281,6 @@ public static partial class Updater
             // Still Running After The Wait, Its Exe Stays
             if (!previous.WaitForExit(s_previousExitWait))
             {
-                s_logger.Warn($"Found Previous Version {processId} Still Running");
                 return null;
             }
         }
@@ -304,11 +303,9 @@ public static partial class Updater
             return;
         }
 
+        // Older Versions And Downloads Cut Off Midway Alike
         foreach (
-            var older in Directory.EnumerateFiles(
-                AppInfo.InstallDirectory,
-                ExecutablePrefix + "*.exe"
-            )
+            var older in Directory.EnumerateFiles(AppInfo.InstallDirectory, ExecutablePrefix + "*")
         )
         {
             try

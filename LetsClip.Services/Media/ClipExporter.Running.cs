@@ -242,9 +242,7 @@ public static partial class ClipExporter
                     }
 
                     // Over The Limit, Retry Lower By What The Encoder Showed
-                    s_logger.Info(
-                        $"Export came out at {Formatter.FormatSize(size)}, retrying smaller"
-                    );
+                    s_logger.Info($"Came Out At {Formatter.FormatSize(size)}, Retrying Smaller");
                     tries.Add((bitrate, size));
                     bitrate = NextBitrate(tries, budget.TargetBytes);
                 }
@@ -336,7 +334,7 @@ public static partial class ClipExporter
         }
     }
 
-    private static bool LengthHolds(double written, double asked, bool video)
+    internal static bool LengthHolds(double written, double asked, bool video)
     {
         // Sound Alone May End Before A Window's Held Last Frame
         return video

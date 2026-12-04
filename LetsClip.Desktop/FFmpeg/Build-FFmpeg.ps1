@@ -9,7 +9,7 @@ $msysUrl = 'https://github.com/msys2/msys2-installer/releases/download/2026-09-2
 $msysHash = 'AD336CCCFDA47758B5E15CDA993FBBA421115CB0B126697DAEF1EE4DFE37209F'
 $sourceUrl = 'https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz'
 $sourceHash = '8C3850283EB25FA026482078A04051E0BE17347B09EF81A0849BEC15A96E002E'
-# One Name For Every Build, The Release Asset Is Replaced In Place
+# One Name For Every Build, Its Asset Replaced In Place
 $name = 'ffmpeg'
 
 function Get-Pinned([string]$url, [string]$path, [string]$hash) {
@@ -28,6 +28,8 @@ if (-not (Test-Path (Join-Path $msys 'usr\bin\bash.exe'))) {
 
 $source = Join-Path $Work 'ffmpeg-9.0.2.tar.xz'
 Get-Pinned $sourceUrl $source $sourceHash
+# Only The Repository's Patches Apply, Dropped Ones Go
+Remove-Item (Join-Path $Work '*.patch') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $PSScriptRoot '*.patch') $Work -Force
 
 # Bash Ignores The Carriage Returns Of This CRLF File
@@ -56,8 +58,8 @@ for patch in ../*.patch; do sed 's/\r$//' "`$patch" | patch -p1; done
   --disable-encoders --enable-encoder=libx264,h264_amf,hevc_amf,h264_nvenc,hevc_nvenc,h264_qsv,hevc_qsv,aac,libopus,mjpeg,wrapped_avframe,rawvideo,pcm_f32le,pcm_s16le \
   --disable-decoders --enable-decoder=h264,hevc,libdav1d,vp8,vp9,mpeg4,mpeg2video,mjpeg,aac,aac_latm,mp3,mp3float,opus,vorbis,flac,ac3,eac3,alac,pcm_f32le,pcm_f64le,pcm_s16le,pcm_s24le,pcm_s32le,pcm_u8,rawvideo,wrapped_avframe \
   --disable-muxers --enable-muxer=mp4,mpegts,segment,ogg,null,image2,pcm_f32le \
-  --disable-demuxers --enable-demuxer=mov,mpegts,concat,ogg,pcm_f32le \
-  --disable-protocols --enable-protocol=file,pipe,concat \
+  --disable-demuxers --enable-demuxer=mov,mpegts,ogg,pcm_f32le \
+  --disable-protocols --enable-protocol=file,pipe \
   --disable-devices --enable-indev=lavfi \
   --disable-hwaccels
 make -j`$(nproc)

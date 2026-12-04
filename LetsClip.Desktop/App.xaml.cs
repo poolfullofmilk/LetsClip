@@ -108,7 +108,7 @@ public partial class App : Application
             }
 
             MessageBox.Show(
-                $"{AppInfo.DisplayName} could not start, see the log in {AppInfo.LogsDirectory}",
+                $"{AppInfo.DisplayName} could not start, see the log in {FilePaths.ShownPath(AppInfo.LogsDirectory)}",
                 AppInfo.DisplayName,
                 MessageBoxButton.OK,
                 MessageBoxImage.Error
@@ -349,14 +349,14 @@ public partial class App : Application
     {
         // Windows Asked Already, So It Just Goes, Clips Stay
         var clips = Services.Storage.UserSettings.Load().ClipsDirectory;
-        Updater.Uninstall();
+        Updater.Uninstall(clips);
         MessageBox.Show(
-            $"{AppInfo.DisplayName} is uninstalled, your clips stay in {clips}",
+            $"{AppInfo.DisplayName} is uninstalled, your clips stay in {FilePaths.ShownPath(clips)}",
             AppInfo.DisplayName,
             MessageBoxButton.OK,
             MessageBoxImage.Information
         );
-        Updater.DeleteInstallAfterExit();
+        Updater.DeleteInstallAfterExit(clips);
         Shutdown();
     }
 

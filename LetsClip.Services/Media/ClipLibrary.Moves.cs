@@ -289,6 +289,9 @@ public sealed partial class ClipLibrary
                 {
                     ArrayPool<byte>.Shared.Return(buffer);
                 }
+
+                // On The Disk Before The Source Is Deleted
+                output.Flush(flushToDisk: true);
             }
 
             // The Same Times As Before, So Its Details Still Match
@@ -320,13 +323,19 @@ public sealed partial class ClipLibrary
         {
             if (ReadStored(from) is { } stored)
             {
+                // Only Its Capitals Changing, It Is The Same File
+                var sameFile = FilePaths.AreSame(from, to);
+
                 // A Cloud Card's Details Move Without Its File
                 if (File.Exists(to))
                 {
                     WriteMetadata(to, stored);
-                    DeleteDetails(from);
+                    if (!sameFile)
+                    {
+                        DeleteDetails(from);
+                    }
                 }
-                else if (WriteJson(MetadataPathOf(to), stored))
+                else if (WriteJson(MetadataPathOf(to), stored) && !sameFile)
                 {
                     DeleteDetails(from);
                 }

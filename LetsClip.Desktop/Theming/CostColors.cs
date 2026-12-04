@@ -4,9 +4,9 @@ namespace LetsClip.Desktop.Theming;
 
 public static class CostColors
 {
-    // Heavier Picks Read Amber, The Heaviest Red
     public static Color Replay(int seconds)
     {
+        // Heavier Picks Read Amber, The Heaviest Red
         return seconds >= 600 ? Color.Error
             : seconds >= 300 ? Color.Warning
             : Color.Default;

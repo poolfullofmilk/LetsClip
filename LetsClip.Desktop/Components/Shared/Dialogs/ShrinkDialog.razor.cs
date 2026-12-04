@@ -23,7 +23,7 @@ public partial class ShrinkDialog : IDisposable
     [Inject]
     public required ISnackbar Snackbar { get; set; }
 
-    // Rows Keep Their Order, Newest First Like The Clips Page
+    // Rows Keep Their Order, Oldest First
     private List<ClipInfo>? _rows;
     private readonly HashSet<string> _picked = [];
     private Shrinking? _running;
@@ -174,10 +174,15 @@ public partial class ShrinkDialog : IDisposable
         _running = null;
         IsRunning = false;
         MudDialog.Close();
-        Snackbar.Add(
-            $"Shrank {shrunk} {(shrunk == 1 ? "clip" : "clips")} by {Formatter.FormatSize(saved)}{(failed > 0 ? $", {failed} could not be shrunk" : "")}{(shrunk > 0 ? ", empty the Recycle Bin to free it" : "")}",
-            failed > 0 ? Severity.Warning : Severity.Success
-        );
+
+        // A Cancel That Changed Nothing Says Nothing
+        if (shrunk > 0 || failed > 0)
+        {
+            Snackbar.Add(
+                $"Shrank {shrunk} {(shrunk == 1 ? "clip" : "clips")} by {Formatter.FormatSize(saved)}{(failed > 0 ? $", {failed} could not be shrunk" : "")}{(shrunk > 0 ? ", empty the Recycle Bin to free it" : "")}",
+                failed > 0 ? Severity.Warning : Severity.Success
+            );
+        }
     }
 
     private void Cancel()

@@ -41,7 +41,8 @@
 <SettingRow Title="Replay Length">
     @* Replay Length Select *@
     <FieldDetail Class="fixed-width"
-                 Color="@CostColors.Replay(Controller.Settings.ReplaySeconds)">
+                 Color="@CostColors.Replay(Controller.Settings.ReplaySeconds)"
+                 Detail="@RecommendedText(Controller.Settings.ReplaySeconds == UserSettings.RecommendedReplaySeconds)">
         <ChoiceSelect T="int"
                       Value="Controller.Settings.ReplaySeconds"
                       ValueChanged="SetReplay"
@@ -53,7 +54,7 @@
                                Value="seconds">
                     <ItemLabel Text="@ReplayLabel(seconds)"
                                Color="@CostColors.Replay(seconds)"
-                               Detail="@Controller.ReplaySizeText(seconds)" />
+                               Detail="@RecommendedText(seconds == UserSettings.RecommendedReplaySeconds)" />
                 </MudSelectItem>
             }
         </ChoiceSelect>

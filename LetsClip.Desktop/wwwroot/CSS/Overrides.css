@@ -7,7 +7,7 @@
         translate: calc(-1 * var(--tip-shift, 0px)) 0;
     }
 
-/* Clip Horizontally Only So Sticky Children Still Work */
+/* Clip Sideways Spill Without Making A Scroll Box */
 .mud-main-content {
     min-height: 0 !important;
     overflow-x: clip !important;
@@ -34,31 +34,38 @@
     box-shadow: var(--mud-elevation-4);
 }
 
-    /* Dark Like The Notices, Coloured By Severity */
-    .mud-snackbar[class*="mud-alert-filled-"] {
-        background-color: color-mix(in srgb, var(--severity) 16%, var(--mud-palette-surface));
+/* Snackbars And Notices: One Dark Fill, Coloured By Severity */
+.mud-snackbar[class*="mud-alert-filled-"],
+.mud-alert[class*="mud-alert-text-"] {
+    background-color: color-mix(in srgb, var(--severity) 16%, var(--mud-palette-surface));
+    color: var(--severity);
+}
+
+    .mud-snackbar[class*="mud-alert-filled-"] .mud-snackbar-icon,
+    .mud-alert[class*="mud-alert-text-"] .mud-alert-icon {
         color: var(--severity);
     }
 
-        .mud-snackbar[class*="mud-alert-filled-"] .mud-snackbar-icon {
-            color: var(--severity);
-        }
+/* Each Severity Takes The Theme's Colour */
+.mud-snackbar.mud-alert-filled-success,
+.mud-alert-text-success {
+    --severity: var(--mud-palette-success);
+}
 
-    .mud-snackbar.mud-alert-filled-success {
-        --severity: var(--mud-palette-success);
-    }
+.mud-snackbar.mud-alert-filled-info,
+.mud-alert-text-info {
+    --severity: var(--mud-palette-info);
+}
 
-    .mud-snackbar.mud-alert-filled-info {
-        --severity: var(--mud-palette-info);
-    }
+.mud-snackbar.mud-alert-filled-warning,
+.mud-alert-text-warning {
+    --severity: var(--mud-palette-warning);
+}
 
-    .mud-snackbar.mud-alert-filled-warning {
-        --severity: var(--mud-palette-warning);
-    }
-
-    .mud-snackbar.mud-alert-filled-error {
-        --severity: var(--mud-palette-error);
-    }
+.mud-snackbar.mud-alert-filled-error,
+.mud-alert-text-error {
+    --severity: var(--mud-palette-error);
+}
 
 /* Chips Carry A Slight Shadow, Icon Clear Of Text */
 .mud-chip {
@@ -225,32 +232,6 @@
         background-color: var(--tonal-info-hover);
     }
 
-/* Notices Coloured Like Snackbars, One Fill And The Theme's Colour */
-.mud-alert-text-success {
-    --severity: var(--mud-palette-success);
-}
-
-.mud-alert-text-info {
-    --severity: var(--mud-palette-info);
-}
-
-.mud-alert-text-warning {
-    --severity: var(--mud-palette-warning);
-}
-
-.mud-alert-text-error {
-    --severity: var(--mud-palette-error);
-}
-
-    .mud-alert[class*="mud-alert-text-"] {
-        background-color: color-mix(in srgb, var(--severity) 16%, var(--mud-palette-surface));
-    }
-
-        .mud-alert[class*="mud-alert-text-"],
-        .mud-alert[class*="mud-alert-text-"] .mud-alert-icon {
-            color: var(--severity);
-        }
-
 /* MudBlazor's Own Movements Take The App's Two Speeds */
 .mud-icon-root,
 .mud-input-label {
@@ -334,7 +315,7 @@
 }
 
 /* Alerts Keep The Same 16 Px Edge As Buttons */
-.mud-alert.mud-alert-dense {
+.mud-alert.mud-dense {
     padding-inline: 16px;
 }
 

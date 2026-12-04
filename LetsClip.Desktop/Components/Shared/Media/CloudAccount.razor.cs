@@ -39,7 +39,7 @@ public partial class CloudAccount
 
     protected override async Task OnInitializedAsync()
     {
-        // Back On The Page While The Browser Signs In, It Shows Once Done
+        // Back While The Browser Signs In, Shown Once Done
         if (CloudUpload.SigningIn is { } running)
         {
             await running;
@@ -53,7 +53,7 @@ public partial class CloudAccount
             return;
         }
 
-        // One Sign In At A Time, Pressed Again Its Page Opens Again
+        // One Sign In At A Time, Pressed Again It Reopens
         if (CloudUpload.SigningIn is { } running)
         {
             CloudUpload.OpenSignInAgain(Explorer.Open);
@@ -89,7 +89,7 @@ public partial class CloudAccount
         return s_received.TryGetValue(path, out var fraction) ? fraction : null;
     }
 
-    public static Task<bool> DownloadAsync(ISnackbar snackbar, ClipInfo clip)
+    public static Task<bool> DownloadAsync(ISnackbar snackbar, ClipInfo clip, bool quiet = false)
     {
         // Still Here While Its Undo Shows, Kept Rather Than Fetched
         if (File.Exists(clip.Path))
@@ -103,7 +103,7 @@ public partial class CloudAccount
         {
             if (!s_downloads.TryGetValue(clip.Path, out var running))
             {
-                running = FetchAsync(snackbar, clip);
+                running = FetchAsync(snackbar, clip, quiet);
                 if (!running.IsCompleted)
                 {
                     s_downloads[clip.Path] = running;
@@ -114,9 +114,9 @@ public partial class CloudAccount
         }
     }
 
-    private static async Task<bool> FetchAsync(ISnackbar snackbar, ClipInfo clip)
+    private static async Task<bool> FetchAsync(ISnackbar snackbar, ClipInfo clip, bool quiet)
     {
-        // Beside Its Details Again, Said Either Way
+        // Beside Its Details Again, A Save Fetches Without A Word
         if (clip.CloudLink is not { } link)
         {
             return false;
@@ -137,7 +137,11 @@ public partial class CloudAccount
                 return false;
             }
 
-            snackbar.Add("Downloaded, the clip is on this PC again", Severity.Success);
+            if (!quiet)
+            {
+                snackbar.Add("Downloaded, the clip is on this PC again", Severity.Success);
+            }
+
             return true;
         }
         finally

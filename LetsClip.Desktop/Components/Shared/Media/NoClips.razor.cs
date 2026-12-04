@@ -1,3 +1,4 @@
+using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using Microsoft.AspNetCore.Components;
@@ -56,7 +57,7 @@ public partial class NoClips : IDisposable
     private void OpenSettings()
     {
         // The Hotkey Row Sits In Saving
-        Navigation.NavigateTo("settings/1");
+        Navigation.NavigateTo(Settings.SavingRoute);
     }
 
     private void OnChanged()

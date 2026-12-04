@@ -32,7 +32,7 @@ public sealed partial class AudioMixer
         // An Idle Loopback Sends Nothing, A Handover Waits This Long
         private static readonly TimeSpan s_handover = TimeSpan.FromSeconds(1);
 
-        // A Lost Device Is Tried Again This Often
+        // A Lost Source Is Tried Again This Often
         private static readonly TimeSpan s_reconnect = TimeSpan.FromSeconds(10);
 
         private readonly float[] _ring = new float[RingFrames * Channels];
@@ -300,16 +300,21 @@ public sealed partial class AudioMixer
 
                 _ = Task.Run(async () =>
                 {
-                    // Some Losses Send No Event, A Device Is Retried
-                    var wait = TimeSpan.FromSeconds(1);
-                    do
+                    // Some Losses Send No Event, Every Source Is Retried
+                    try
                     {
-                        await Task.Delay(wait);
-                        Connect();
-                        wait = s_reconnect;
-                    } while (processId == 0 && Problem is not null && !_disposed);
-
-                    _reconnecting = 0;
+                        var wait = TimeSpan.FromSeconds(1);
+                        do
+                        {
+                            await Task.Delay(wait);
+                            Connect();
+                            wait = s_reconnect;
+                        } while (Problem is not null && !_disposed);
+                    }
+                    finally
+                    {
+                        _reconnecting = 0;
+                    }
                 });
             }
         }

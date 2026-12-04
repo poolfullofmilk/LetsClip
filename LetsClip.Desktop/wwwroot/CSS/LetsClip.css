@@ -35,7 +35,7 @@
     --row-hover: color-mix(in srgb, var(--mud-palette-black) var(--row-hover-amount), transparent);
     --popover-opacity: 92%;
     --inset-fill: color-mix(in srgb, var(--mud-palette-black) 22%, transparent);
-    --shade: color-mix(in srgb, var(--mud-palette-black) 50%, transparent);
+    --shade: var(--mud-palette-overlay-dark);
     --tonal-info: color-mix(in srgb, var(--mud-palette-secondary) 20%, transparent);
     --tonal-info-hover: color-mix(in srgb, var(--mud-palette-secondary) 30%, transparent);
     --lifted-surface: color-mix(in srgb, var(--mud-palette-white) 10%, var(--mud-palette-surface));
@@ -86,8 +86,9 @@
         transition-delay: 0ms !important;
     }
 
-/* Menus And Selects Frost Nearly Opaque */
-.mud-popover.mud-paper {
+/* Menus, Selects And The Volume Overlay Frost Nearly Opaque */
+.mud-popover.mud-paper,
+.player-overlay {
     background-color: color-mix(in srgb, var(--mud-palette-surface) var(--popover-opacity), transparent);
     backdrop-filter: var(--glass-blur);
 }
@@ -98,7 +99,7 @@
     }
 
     /* Items Darken Like Every Row, The Picked One Too */
-    .mud-popover :is(.mud-list-item-clickable, .mud-menu-item):not(.mud-list-item-disabled, .mud-menu-item-disabled):hover,
+    .mud-popover :is(.mud-list-item-clickable, .mud-menu-item):hover,
     .mud-popover .mud-selected-item {
         background-color: var(--row-hover) !important;
     }
@@ -177,15 +178,20 @@
     min-height: 0;
 }
 
-/* Below A Header Only Content Scrolls, To The Window's Edges */
-.page-scroll {
-    flex: 1 1 0;
-    min-height: 0;
+/* Content Scrolls To The Window's Edges, Shadows Kept Clear */
+.page-scroll,
+.split.editor > .side-panel {
     margin: -8px calc(-1 * var(--page-gutter)) calc(-1 * var(--page-bottom)) -16px;
     padding: 8px calc(var(--page-gutter) - var(--scrollbar-width)) var(--page-bottom) 16px;
     overflow-y: auto;
     scrollbar-gutter: stable;
 }
+
+    /* Below A Header, A Page's Scroll Takes The Room Left */
+    .page-scroll {
+        flex: 1 1 0;
+        min-height: 0;
+    }
 
 /* Into Both Gutters, With Room Under Its Buttons */
     .scroll-header > .header-row {
@@ -321,7 +327,7 @@
     }
 
     /* Switches Drop Their Hover Padding, So They End Flush */
-    .setting-row .mud-switch-span {
+    :is(.setting-row, .game-switch) .mud-switch-span {
         margin-inline: -9px;
     }
 
@@ -340,9 +346,10 @@
 
 /* Two Columns Side By Side At Every Window Width */
 .split {
+    --split-gap: 24px;
     display: flex;
     align-items: flex-start;
-    gap: 24px;
+    gap: var(--split-gap);
 }
 
 .side-panel {
@@ -354,10 +361,8 @@
     min-width: 0;
 }
 
-/* The Navigation Panel Stays Beside The Page While It Scrolls */
+/* The Navigation Panel Keeps One Width Beside The Page */
 .nav-panel {
-    position: sticky;
-    top: var(--page-top);
     width: var(--nav-width);
     flex-shrink: 0;
 }
@@ -461,18 +466,14 @@
     white-space: nowrap;
 }
 
-/* An Empty Or Error State Sits Centred In Its Panel */
-.empty-state {
-    min-height: 320px;
-    height: 100%;
-}
-
-/* One Spinner, Centred In The Room It Has */
+/* Empty, Error And Loading States Sit Centred In Their Room */
+.empty-state,
 .loading-state {
     min-height: 320px;
 }
 
-    /* Fills The Scrolling Room Below The Header */
+    /* An Empty State Or A Page's Spinner Fills Its Room */
+    .empty-state,
     .loading-state.page-loading {
         height: 100%;
     }

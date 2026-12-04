@@ -28,7 +28,7 @@ public partial class TrimField
     [Parameter]
     public EventCallback OnSet { get; set; }
 
-    // One Step Later Or Earlier, Like A Handle's Arrow Key
+    // Start And End Step Arrows, One Step Later Or Earlier
     [Parameter]
     public EventCallback<int> OnStep { get; set; }
 

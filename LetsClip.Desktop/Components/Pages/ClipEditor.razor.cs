@@ -72,7 +72,7 @@ public partial class ClipEditor : IAsyncDisposable
     private bool _cutting;
     private bool _restoring;
 
-    // Streamed From The Cloud Until An Edit Fetches It
+    // Streamed From The Cloud Until A Save Fetches It
     private bool _cloudOnly;
 
     // The Fetch That Brings This Clip Back, Asked Once
@@ -155,22 +155,13 @@ public partial class ClipEditor : IAsyncDisposable
 
     private string TimelineClass => _ready ? "timeline" : "timeline loading";
 
-    // Coming Back From The Cloud, Shown Like A Save
-    private ExportProgress? Fetching =>
-        _cloudOnly && _path is { } path && CloudAccount.ReceivedOf(path) is { } fraction
-            ? new(ExportRunner.DownloadPhase, fraction)
-            : null;
+    // Coming Back From The Cloud Behind A Save, Never Named
+    private bool Fetching => _cloudOnly && _bringing is not null;
 
     protected override void OnInitialized()
     {
         Controller.Exports.Changed += OnExportsChanged;
         Clips.DeletingChanged += OnDeletingChanged;
-        CloudAccount.DownloadsChanged += OnDownloadsChanged;
-    }
-
-    private void OnDownloadsChanged()
-    {
-        _ = InvokeAsync(StateHasChanged);
     }
 
     private void OnDeletingChanged()
@@ -225,7 +216,7 @@ public partial class ClipEditor : IAsyncDisposable
         }
     }
 
-    private async Task LoadAsync(bool opening, MediaInfo? known = null)
+    private async Task LoadAsync(bool opening)
     {
         // The Clip On Screen Stays Until The Next Is Ready
         var seamless = _clip is not null;
@@ -255,22 +246,20 @@ public partial class ClipEditor : IAsyncDisposable
 
         var path = Path.Combine(Controller.Settings.ClipsDirectory, fileName);
 
-        // A Cloud Clip Streams Until An Edit Fetches It
+        // A Cloud Clip Streams Until A Save Fetches It
         if (IsCloudOnly(path) && ClipLibrary.CloudCardAt(path) is { } cloud)
         {
             await ShowCloudAsync(cloud, seamless, opening, token);
             return;
         }
 
-        // A Renamed Clip Keeps What Was Read, Else Its Streams
         var clip = await Task.Run(() => Controller.Library.GetAsync(path, token), token);
-        var media = known;
+        MediaInfo? media = null;
         Task<PacketMap?>? listing = null;
         try
         {
             if (
                 clip is not null
-                && media is null
                 && await Task.Run(() => MediaProbe.ProbeThenListAsync(path, token), token)
                     is ({ } streams, { } packets)
             )
@@ -470,7 +459,7 @@ public partial class ClipEditor : IAsyncDisposable
             _ = LoadWaveAsync(loaded.Path, loaded.Media.Duration, loaded.Token);
         }
 
-        (_swapping, _playError, _paused) = (false, false, true);
+        (_swapping, _playError, _paused, _stripLoading) = (false, false, true, false);
 
         // Opens At The Last Level, A Cut Keeps Its Own
         if (loaded.Opening)
@@ -662,7 +651,7 @@ public partial class ClipEditor : IAsyncDisposable
             return;
         }
 
-        // The Preview Lets Go First, A Typed Name Goes Too
+        // The Preview Lets Go First
         await DetachAsync();
         Clips.DeleteLater(path, Snackbar);
         _path = null;
@@ -697,7 +686,6 @@ public partial class ClipEditor : IAsyncDisposable
         _closed = true;
         Controller.Exports.Changed -= OnExportsChanged;
         Clips.DeletingChanged -= OnDeletingChanged;
-        CloudAccount.DownloadsChanged -= OnDownloadsChanged;
         LetGoOfCuts();
         _saveTimer?.Dispose();
         EndClip();

@@ -62,6 +62,8 @@ public partial class UpdateDialog
                 "The update could not be verified and was not installed",
                 Severity.Warning
             );
+            _isInstalling = false;
+            await SetClosableAsync(true);
         }
         catch (UnauthorizedAccessException exception)
         {
@@ -79,7 +81,7 @@ public partial class UpdateDialog
             )
         {
             s_logger.Error(exception, "Failed To Update");
-            Snackbar.Add("The update failed, try again later", Severity.Error);
+            Snackbar.Add("The update failed, try again later", Severity.Warning);
             _isInstalling = false;
             await SetClosableAsync(true);
         }

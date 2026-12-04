@@ -258,7 +258,12 @@ public partial class MainWindow : Window
             s_logger.Debug($"Disposed A Dead Page With {exception.GetType().Name}");
         }
 
-        Content = null;
+        // A Page Built Meanwhile Stays
+        if (Content == page)
+        {
+            Content = null;
+        }
+
         if (!browserGone)
         {
             // The Page's Heap Goes Back Now, Measured 50 MB
@@ -360,6 +365,12 @@ public partial class MainWindow : Window
             CoreWebView2HostResourceAccessKind.DenyCors
         );
         MapClipsFolder();
+
+        // Hidden Before It Loaded, The Page Rests Now
+        if (!IsVisible)
+        {
+            _ = RestPageAsync();
+        }
     }
 
     private void ShowFullScreen(bool isFullScreen)

@@ -45,14 +45,18 @@ public partial class ClipEditor
             StateHasChanged();
         });
         StateHasChanged();
-        var cut = await ReplaceFileAsync(async () =>
+        try
         {
-            await ClipLibrary.CutAsync(path, range, crop, progress, CancellationToken.None);
-            return path;
-        });
-        (_cutting, _saving) = (false, null);
-        StateHasChanged();
-        return cut;
+            return await ReplaceFileAsync(() =>
+                ClipLibrary.CutAsync(path, range, crop, progress, CancellationToken.None)
+            );
+        }
+        finally
+        {
+            // Cleared Even When Its Reload Is Cancelled
+            (_cutting, _saving) = (false, null);
+            StateHasChanged();
+        }
     }
 
     private async Task RestoreOriginalAsync()
@@ -72,15 +76,17 @@ public partial class ClipEditor
         }
 
         _restoring = true;
-        var restored = await ReplaceFileAsync(async () =>
+        try
         {
-            await ClipLibrary.RestoreAsync(path, wholeClip);
-            return path;
-        });
-        _restoring = false;
-        if (restored)
+            if (await ReplaceFileAsync(() => ClipLibrary.RestoreAsync(path, wholeClip)))
+            {
+                Snackbar.Add("Restored the whole clip", Severity.Success);
+            }
+        }
+        finally
         {
-            Snackbar.Add("Restored the whole clip", Severity.Success);
+            // Cleared Even When Its Reload Is Cancelled
+            _restoring = false;
         }
     }
 
@@ -112,15 +118,9 @@ public partial class ClipEditor
         }
     }
 
-    private void BringBackSoon()
-    {
-        // An Edit Began, Its File Is Fetched Behind It
-        _ = BringBackAsync();
-    }
-
     private Task<bool> BringBackAsync()
     {
-        // Every Edit And Action Needs The File Here, Fetched Once
+        // A Save Or Copy Needs The File Here, Fetched Once
         if (!_cloudOnly || _clip is not { } clip || _path is not { } path)
         {
             return Task.FromResult(!_cloudOnly);
@@ -132,6 +132,7 @@ public partial class ClipEditor
             var done = new TaskCompletionSource<bool>();
             _bringing = bringing = (path, done.Task);
             _ = FetchAsync(clip, path, done);
+            StateHasChanged();
         }
 
         return bringing.Task;
@@ -142,7 +143,7 @@ public partial class ClipEditor
         var here = false;
         try
         {
-            if (!await CloudAccount.DownloadAsync(Snackbar, clip))
+            if (!await CloudAccount.DownloadAsync(Snackbar, clip, quiet: true))
             {
                 return;
             }
@@ -193,17 +194,18 @@ public partial class ClipEditor
         }
         finally
         {
-            // A Failed Fetch May Be Asked Again
-            if (!here && _bringing?.Path == path)
+            // Done Either Way, The Next Cloud View Fetches Anew
+            if (_bringing?.Path == path)
             {
                 _bringing = null;
+                StateHasChanged();
             }
 
             done.SetResult(here);
         }
     }
 
-    private async Task<bool> ReplaceFileAsync(Func<Task<string>> replace)
+    private async Task<bool> ReplaceFileAsync(Func<Task> replace)
     {
         // One At A Time, Nothing May Reattach Meanwhile
         if (_swapping)
@@ -219,22 +221,13 @@ public partial class ClipEditor
         // Its Strip, Outline And Listing Stop Reading The File
         _lifetime?.Cancel();
         var replaced = false;
-        MediaInfo? known = null;
         try
         {
-            var replacedPath = await Task.Run(replace);
+            await Task.Run(replace);
             replaced = true;
             if (_path is { } changed)
             {
                 Clips.Replaced(changed);
-            }
-
-            // A Rename Opens Under Its New Name, Read Before
-            if (Path.GetFileName(replacedPath) is var name && name != _loadedName)
-            {
-                _loadedName = name;
-                known = _media is { Packets: not null } ? _media : null;
-                NavigationManager.NavigateTo(Clips.EditorOf(replacedPath), replace: true);
             }
         }
         catch (Exception exception)
@@ -254,7 +247,7 @@ public partial class ClipEditor
         // Left Meanwhile, The File Is Replaced And Nothing Reloads
         if (!_closed)
         {
-            await LoadAsync(opening: false, known);
+            await LoadAsync(opening: false);
         }
 
         return replaced;

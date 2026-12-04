@@ -19,8 +19,8 @@ public sealed record CaptureOptions(
     nint GameWindow,
     string? GameName,
     int GameProcess,
-    double VoiceVolume = 1,
-    bool CleanVoice = false
+    double VoiceVolume,
+    bool CleanVoice
 )
 {
     // Voice Apps Record Apart Only Beside A Game's Own Sound
@@ -65,7 +65,7 @@ public sealed partial class ReplayRecorder : IDisposable
     // A Disk Froze 9 s Once, Only Longer Is Dead
     private static readonly TimeSpan s_stallTimeout = TimeSpan.FromSeconds(20);
 
-    // What A Save Keeps Past The Press, The Moment Just After It
+    // A Save Keeps The Moment Just After The Press
     private const double AfterPressSeconds = 2;
 
     // A Press Waits This Long For A Start To Finish
@@ -223,14 +223,15 @@ public sealed partial class ReplayRecorder : IDisposable
         }
     }
 
-    // What An Ended Session Still Saves, Zero Once Let Go
+    // What A Press Still Saves Of An Ended Session
     public double KeptSeconds
     {
         get
         {
             lock (_gate)
             {
-                return _kept is { IsFresh: true } kept
+                var running = Status.State == CaptureState.Recording ? _session : null;
+                return KeptToSave(running) is { } kept
                     ? Math.Clamp(
                         kept.Session.NewestEnd - CaptureSession.LeadSeconds,
                         0,

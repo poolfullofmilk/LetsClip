@@ -25,8 +25,4 @@ public partial class Notice
             Severity.Info or Severity.Normal => AppTheme.InfoIcon,
             _ => Icons.Material.Rounded.Warning,
         };
-
-    // Warnings Read In Their Own Colour
-    private string ClassName =>
-        $"{(Severity == Severity.Warning ? "mud-warning-text" : "")} {Class}";
 }

@@ -17,10 +17,8 @@ using NLog;
 
 namespace LetsClip.Services.Integration;
 
-// What A Link's Page Shows, Its Preview In Discord Too
 public sealed record CloudPage(string Title, string? Poster, int Width, int Height);
 
-// Signed In With Microsoft, Clips Go Straight To The Owner's Storage
 public static class CloudUpload
 {
     public const double LongestSeconds = 30;
@@ -29,7 +27,8 @@ public static class CloudUpload
 
     public const string CopiedText = "Link copied, paste it anywhere with Ctrl+V";
 
-    public const string AlreadyThere = "This clip is in the cloud already, Copy Link shares it";
+    public const string AlreadyThere =
+        "This clip is in the cloud already, Copy Cloud Link shares it";
 
     public const string ReplacesText =
         "The cloud copy is replaced, links already shared stop working";
@@ -60,7 +59,7 @@ public static class CloudUpload
     private const string Scope =
         "https://storage.azure.com/user_impersonation openid profile offline_access";
 
-    // Ponytail: LETSCLIP_CLOUD Points Both At A Local Stand In For Tests
+    // Ponytail: LETSCLIP_CLOUD Points Both At A Test Stand In
     private static readonly string? s_standIn = Environment.GetEnvironmentVariable(
         "LETSCLIP_CLOUD"
     );
@@ -89,11 +88,11 @@ public static class CloudUpload
 
     public static bool IsSigningIn => SigningIn is not null;
 
-    // A Key Used Comes Back Renewed, Or Null Once It Stopped Working
+    // A Used Key Returns Renewed, Or Null Once Refused
     public static event Action<string, string?>? Renewed;
 
-    // A Full Quality Clip Takes Its Time
-    private static readonly HttpClient s_client = new() { Timeout = TimeSpan.FromMinutes(10) };
+    // Small Requests And Headers, Clips Stream Outside This Limit
+    private static readonly HttpClient s_client = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     private static readonly TimeSpan s_signInTime = TimeSpan.FromMinutes(5);
 
@@ -110,7 +109,6 @@ public static class CloudUpload
         int ExpiresIn = 0
     );
 
-    // A Storage Key Lasts An Hour, Renewed Near Its End
     private sealed record KeptAccess(string Key, string Access, DateTime Until);
 
     private static KeptAccess? s_access;
@@ -129,7 +127,7 @@ public static class CloudUpload
 
     public static Task<(string Token, string Name)?> SignInAsync(Action<string> open)
     {
-        // Every Browser Tab Of This Sign In Reaches The Same Port
+        // Every Tab Of This Sign In Reaches One Port
         var signIn = SignInOnceAsync(open);
         SigningIn = signIn;
         return signIn;
@@ -145,7 +143,7 @@ public static class CloudUpload
 
     private static async Task<(string Token, string Name)?> SignInOnceAsync(Action<string> open)
     {
-        // Microsoft Signs In, Then Hands This Port A Code To Trade
+        // Microsoft Signs In, Then Hands This Port A Code
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var redirect = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}";
@@ -160,7 +158,7 @@ public static class CloudUpload
             + $"&state={state}&code_challenge={challenge}&code_challenge_method=S256"
             + "&prompt=select_account";
 
-        // Explorer Cuts A Link At 260 Characters, This Port Sends It On
+        // Explorer Cuts Links At 260 Characters, This Port Forwards
         s_signInPage = $"{redirect}/";
         open(s_signInPage);
         using var waiting = new CancellationTokenSource(s_signInTime);
@@ -267,7 +265,7 @@ public static class CloudUpload
         CancellationToken cancel
     )
     {
-        // The Code Becomes A Key That Lasts, And The Account's Name
+        // The Code Becomes A Lasting Key And The Account's Name
         try
         {
             var tokens = await TokensAsync(
@@ -281,7 +279,10 @@ public static class CloudUpload
             );
             return tokens is { RefreshToken: { } key } ? (key, NameOf(tokens.IdToken)) : null;
         }
-        catch (Exception exception) when (exception is HttpRequestException or JsonException)
+        catch (Exception exception)
+            when (exception is HttpRequestException or JsonException
+                || (exception is TaskCanceledException && !cancel.IsCancellationRequested)
+            )
         {
             s_logger.Warn($"Failed To Sign In To The Cloud {exception.GetType().Name}");
             return null;
@@ -313,6 +314,7 @@ public static class CloudUpload
     {
         // Clip, Still, Card, Then Page, Under A Name Nobody Guesses
         var size = Formatter.FormatSize(new FileInfo(file).Length);
+        string? stranded = null;
         try
         {
             if (await AccessAsync(token, cancel) is not { } access)
@@ -330,6 +332,13 @@ public static class CloudUpload
                 "video/mp4",
                 cancel
             );
+
+            // Stored From Here, Removed Again Unless Its Page Lands
+            if (status is null)
+            {
+                stranded = link;
+            }
+
             if (page.Poster is { } still)
             {
                 status ??= await PutAsync(
@@ -363,6 +372,7 @@ public static class CloudUpload
             }
 
             s_logger.Info($"Uploaded {Path.GetFileName(file)} To The Cloud, {size}");
+            stranded = null;
             return (link, null);
         }
         catch (Exception exception)
@@ -372,6 +382,14 @@ public static class CloudUpload
         {
             s_logger.Warn($"Failed To Upload To The Cloud {exception.GetType().Name}");
             return (null, Unreachable);
+        }
+        finally
+        {
+            // Refused, Failed Or Cancelled After The Clip Was Stored
+            if (stranded is not null)
+            {
+                _ = RemoveAsync(token, stranded);
+            }
         }
     }
 
@@ -497,7 +515,7 @@ public static class CloudUpload
             return kept.Access;
         }
 
-        // The Lasting Key Buys A Storage Key, Renewed Or Signed Out
+        // Lasting Key Buys A Storage Key, Renewed Or Signed Out
         var tokens = await TokensAsync(
             [new("grant_type", "refresh_token"), new("refresh_token", token)],
             cancel
@@ -520,6 +538,7 @@ public static class CloudUpload
             Renewed?.Invoke(token, renewed);
         }
 
+        // A Storage Key Lasts An Hour, Renewed Near Its End
         s_access = new(
             tokens.RefreshToken ?? token,
             access,

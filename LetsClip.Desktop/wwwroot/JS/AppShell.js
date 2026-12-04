@@ -16,7 +16,6 @@ window.letsClip = (() => {
     };
 
     // Each Page Remembers Its Scroll, Its Header Shadowed Once Scrolled
-    // A Scroll Driven Animation Stalled Precision Trackpads For Seconds
     const scrolled = new Map();
     document.addEventListener(
         "scroll",

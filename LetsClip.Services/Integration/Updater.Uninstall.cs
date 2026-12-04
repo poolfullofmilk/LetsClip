@@ -6,7 +6,7 @@ namespace LetsClip.Services.Integration;
 
 public static partial class Updater
 {
-    public static void Uninstall()
+    public static void Uninstall(string clipsFolder)
     {
         // The Running LetsClip Exits First, So Its Files Let Go
         Signal(ExitSignal);
@@ -14,16 +14,20 @@ public static partial class Updater
         StartupRegistration.Remove();
 
         // Rebuilt By Any Start, Never Clips, Details Or Settings
-        DeleteFolder(AppInfo.LocalDirectory);
-        DeleteFolder(AppInfo.OldLogsDirectory);
-        DeleteFolder(Path.GetDirectoryName(AppInfo.OldLogsDirectory)!, onlyEmpty: true);
+        DeleteFolder(AppInfo.LocalDirectory, clipsFolder);
+        DeleteFolder(AppInfo.OldLogsDirectory, clipsFolder);
+        DeleteFolder(
+            Path.GetDirectoryName(AppInfo.OldLogsDirectory)!,
+            clipsFolder,
+            onlyEmpty: true
+        );
         DeleteOldUnpackedVersions();
     }
 
-    public static void DeleteInstallAfterExit()
+    public static void DeleteInstallAfterExit(string clipsFolder)
     {
         // A Running Exe Cannot Delete Itself, Cmd Does It After
-        if (AppInfo.SandboxRoot is not null)
+        if (!CanInstall)
         {
             return;
         }
@@ -42,6 +46,8 @@ public static partial class Updater
             folders.Add(unpacked.FullName);
         }
 
+        // Never A Folder Holding The Clips
+        folders.RemoveAll(folder => FilePaths.IsInside(clipsFolder, folder));
         var removals = string.Join(" & ", folders.Select(folder => $"rmdir /s /q \"{folder}\""));
         // Cmd Reads Its Line Raw, Quoted Paths Only
         Process
@@ -58,7 +64,13 @@ public static partial class Updater
 
     private static void WaitForOtherCopies()
     {
-        // Every Other LetsClip, Any Version, Gets Its Minute
+        // Debug And Sandboxed Runs Never Signal The Installed Copy
+        if (!StartupRegistration.Registers)
+        {
+            return;
+        }
+
+        // Every Other LetsClip, Any Version, Gets Its Three Minutes
         foreach (var process in Process.GetProcesses())
         {
             using (process)
@@ -79,12 +91,14 @@ public static partial class Updater
         }
     }
 
-    private static void DeleteFolder(string folder, bool onlyEmpty = false)
+    private static void DeleteFolder(string folder, string clipsFolder, bool onlyEmpty = false)
     {
         try
         {
+            // Never A Folder Holding The Clips
             if (
                 Directory.Exists(folder)
+                && !FilePaths.IsInside(clipsFolder, folder)
                 && (!onlyEmpty || !Directory.EnumerateFileSystemEntries(folder).Any())
             )
             {

@@ -16,7 +16,7 @@ namespace LetsClip.Services.Storage;
 
 public sealed partial record UserSettings(
     string? MonitorDevicePath = null,
-    int ReplaySeconds = 60,
+    int ReplaySeconds = UserSettings.RecommendedReplaySeconds,
     int FrameRate = 60,
     int Resolution = 1080,
     bool GamesOnly = true,
@@ -72,12 +72,16 @@ public sealed partial record UserSettings(
     // A Quiet Microphone Or Friend Can Be Doubled
     public const double MaximumVolume = 2;
 
+    public const int RecommendedReplaySeconds = 60;
     public static readonly int[] ReplayChoices = [30, 60, 120, 300, 600, 1200, 1800];
     public static readonly int[] FrameRateChoices = [30, 60, 120, 144, 165, 240];
 
     // Marks A Secret Encrypted For This Windows User
     private const string ProtectedPrefix = "dpapi:";
     private const int NoPrompt = 1;
+
+    // What The Log Shows For A Secret Held
+    private const string MaskedSecret = "Set";
 
     // Lines Of A 16 By 9 Box
     public static readonly int[] ResolutionChoices = [480, 720, 1080, 1440, 2160];
@@ -133,7 +137,7 @@ public sealed partial record UserSettings(
             }
             catch (IOException) when (attempt < 10)
             {
-                // Held By A Scanner At Sign In, Retried For 5 s
+                // Held By A Scanner At Sign In, Retried 5 s
                 Thread.Sleep(500);
             }
             catch (Exception exception)
@@ -285,17 +289,19 @@ public sealed partial record UserSettings(
         // No Secret, Account Or Channel Name Reaches The Log
         return this with
         {
-            DiscordWebhook = DiscordWebhook is null ? null : "Set",
-            DiscordChannel = DiscordChannel is null ? null : "Set",
-            DiscordChannelUrl = DiscordChannelUrl is null ? null : "Set",
-            CloudToken = CloudToken is null ? null : "Set",
-            CloudUser = CloudUser is null ? null : "Set",
+            DiscordWebhook = DiscordWebhook is null ? null : MaskedSecret,
+            DiscordChannel = DiscordChannel is null ? null : MaskedSecret,
+            DiscordChannelUrl = DiscordChannelUrl is null ? null : MaskedSecret,
+            CloudToken = CloudToken is null ? null : MaskedSecret,
+            CloudUser = CloudUser is null ? null : MaskedSecret,
         };
     }
 
     public IEnumerable<string> ChangesFrom(UserSettings before)
     {
         // Each Saved Value That Moved, Old Then New
+        var masked = ForLog();
+        var maskedBefore = before.ForLog();
         foreach (var property in typeof(UserSettings).GetProperties())
         {
             if (property.IsDefined(typeof(JsonIgnoreAttribute), true))
@@ -307,13 +313,9 @@ public sealed partial record UserSettings(
             var now = JsonSerializer.Serialize(property.GetValue(this), property.PropertyType);
             if (old != now)
             {
-                // No Secret, Account Or Channel Name Reaches The Log
-                yield return property.Name
-                    is nameof(DiscordWebhook)
-                        or nameof(DiscordChannel)
-                        or nameof(DiscordChannelUrl)
-                        or nameof(CloudToken)
-                        or nameof(CloudUser)
+                // Masked By ForLog, Only Set Or Removed Shows
+                yield return property.GetValue(masked) is MaskedSecret
+                || property.GetValue(maskedBefore) is MaskedSecret
                     ? $"{property.Name} {(property.GetValue(this) is null ? "Removed" : "Set")}"
                     : $"{property.Name} {old} -> {now}";
             }
@@ -352,6 +354,8 @@ public sealed partial record UserSettings(
     {
         // Taken, Refused Above, At The Limit And At The Floor
         var fresh = new UserSettings();
+        static List<string> Changes(UserSettings now, UserSettings before) =>
+            [.. now.ChangesFrom(before)];
         return fresh.WithDiscordAnswer(50, null) is { DiscordLimit: 50, DiscordRefused: null }
             && fresh.WithDiscordAnswer(20, 50) is { DiscordLimit: 20, DiscordRefused: 50 }
             && (fresh with { DiscordLimit = 50 }).WithDiscordAnswer(null, 50)
@@ -365,7 +369,12 @@ public sealed partial record UserSettings(
             && Unprotect(secret) == "secret"
             && Unprotect("plain") == "plain"
             && Unprotect(ProtectedPrefix + "AAAA") is null
-            && Unprotect(ProtectedPrefix + "?") is null;
+            && Unprotect(ProtectedPrefix + "?") is null
+            // A Renewed Key Reads Set, Plain Values Old Then New
+            && Changes(fresh with { CloudToken = "new" }, fresh with { CloudToken = "old" })
+                is ["CloudToken Set"]
+            && Changes(fresh, fresh with { DiscordWebhook = "old" }) is ["DiscordWebhook Removed"]
+            && Changes(fresh with { FrameRate = 30 }, fresh) is ["FrameRate 60 -> 30"];
     }
 
     private static string? Protect(string? secret)

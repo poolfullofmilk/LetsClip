@@ -25,9 +25,11 @@ public partial class Settings : IDisposable
     // One Plug Fires Several Events, One Refresh Follows
     private static readonly TimeSpan s_deviceSettle = TimeSpan.FromMilliseconds(400);
 
-    // The Tab A Fix Opens: Recording, Saving, Audio, Storage
+    // The Tab A Fix Opens: Recording, Saving, Audio
     [Parameter]
     public int Tab { get; set; }
+
+    public const string SavingRoute = "settings/1";
 
     private int _tab;
 
@@ -69,29 +71,11 @@ public partial class Settings : IDisposable
             ? $"{Formatter.FormatSize(used)} Used · {Formatter.FormatSize(free)} Free"
             : null;
 
-    // Room For Fewer Than Three Replays, At Least A Gigabyte
     private bool IsAlmostFull =>
         _space is var (_, free)
-        && free
-            < Math.Max(
-                1_000_000_000,
-                3 * Controller.ReplayBytes(Controller.Settings.ReplaySeconds)
-            );
+        && DiskChip.IsAlmostFull(free, Controller.ReplayBytes(Controller.Settings.ReplaySeconds));
 
-    // A Folder Under The Profile Reads From There, Like Videos\LetsClip
-    private string ClipsFolderText
-    {
-        get
-        {
-            var folder = Controller.Settings.ClipsDirectory;
-            var profile =
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
-                + Path.DirectorySeparatorChar;
-            return folder.StartsWith(profile, StringComparison.OrdinalIgnoreCase)
-                ? folder[profile.Length..]
-                : folder;
-        }
-    }
+    private string ClipsFolderText => FilePaths.ShownPath(Controller.Settings.ClipsDirectory);
 
     // The Saved Keys, Or While Picking The Last Keys Pressed
     private string HotkeyButtonText =>
@@ -468,7 +452,7 @@ public partial class Settings : IDisposable
     }
     #endregion
 
-    #region Recording And Storage
+    #region Recording And Clips Folder
     private async Task ResetAsync()
     {
         // Picking Keys Ends First, The Question Takes Keys Too
@@ -527,11 +511,15 @@ public partial class Settings : IDisposable
             return;
         }
 
-        // The Cache Is Wiped Freely, So Clips Never Live There
+        // LetsClip's Own Folders Get Deleted, Clips Never Live There
         var full = Path.GetFullPath(folder);
-        if (FilePaths.IsInside(full, AppInfo.LocalDirectory))
+        if (
+            FilePaths.IsInside(full, AppInfo.LocalDirectory)
+            || FilePaths.IsInside(full, AppInfo.InstallDirectory)
+            || FilePaths.IsInside(full, Path.Combine(AppInfo.DataDirectory, "WebView2"))
+        )
         {
-            Snackbar.Add("Pick a folder outside LetsClip's own cache", Severity.Warning);
+            Snackbar.Add("Pick a folder outside LetsClip's own folders", Severity.Warning);
             return;
         }
 
@@ -589,7 +577,7 @@ public partial class Settings : IDisposable
             if (await MoveDialog.MoveAsync(DialogService, from, to) is not var (moved, failed))
             {
                 Snackbar.Add(
-                    $"The clips could not be moved, they stay in {from}",
+                    $"The clips could not be moved, they stay in {FilePaths.ShownPath(from)}",
                     Severity.Warning
                 );
                 return;
@@ -597,8 +585,8 @@ public partial class Settings : IDisposable
 
             Snackbar.Add(
                 failed > 0
-                    ? $"Moved {Plural(moved, "clip")}, {Plural(failed, "file")} in use stayed in {from}"
-                    : $"Moved {Plural(moved, "clip")} to {to}",
+                    ? $"Moved {Plural(moved, "clip")}, {Plural(failed, "file")} in use stayed in {FilePaths.ShownPath(from)}"
+                    : $"Moved {Plural(moved, "clip")} to {FilePaths.ShownPath(to)}",
                 failed > 0 ? Severity.Warning : Severity.Success
             );
         }
@@ -615,7 +603,7 @@ public partial class Settings : IDisposable
                 when (exception is IOException or UnauthorizedAccessException)
             {
                 Snackbar.Add(
-                    $"The clips could not be moved, they stay in {from}",
+                    $"The clips could not be moved, they stay in {FilePaths.ShownPath(from)}",
                     Severity.Warning
                 );
                 return;

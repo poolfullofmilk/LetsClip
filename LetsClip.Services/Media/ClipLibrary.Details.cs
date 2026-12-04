@@ -238,7 +238,18 @@ public sealed partial class ClipLibrary
             Width: media.Width,
             Height: media.Height
         );
-        WriteMetadata(file.FullName, metadata);
+
+        // A Cut Or Restore Stamped Meanwhile Keeps Its Details
+        lock (s_metadataGate)
+        {
+            if (MetadataOf(file.FullName) is { } landed)
+            {
+                return landed;
+            }
+
+            WriteMetadata(file.FullName, metadata);
+        }
+
         return metadata;
     }
 

@@ -231,26 +231,16 @@ else
                                     <MudElement HtmlTag="div"
                                                 Class="timeline-handle"
                                                 Style="@HandleStyle(_range.Start)"
-                                                role="slider"
                                                 data-handle="start"
                                                 data-time="@Exact(_range.Start)"
-                                                aria-label="Cut Start"
-                                                aria-valuemin="0"
-                                                aria-valuemax="@Exact(_range.End)"
-                                                aria-valuenow="@Exact(_range.Start)"
-                                                aria-valuetext="@Formatter.FormatDuration(_range.Start)" />
+                                                aria-label="Cut Start" />
                                     @* End Handle *@
                                     <MudElement HtmlTag="div"
                                                 Class="timeline-handle"
                                                 Style="@HandleStyle(_range.End)"
-                                                role="slider"
                                                 data-handle="end"
                                                 data-time="@Exact(_range.End)"
-                                                aria-label="Cut End"
-                                                aria-valuemin="@Exact(_range.Start)"
-                                                aria-valuemax="@Exact(_duration)"
-                                                aria-valuenow="@Exact(_range.End)"
-                                                aria-valuetext="@Formatter.FormatDuration(_range.End)" />
+                                                aria-label="Cut End" />
                                 </MudElement>
                             </MudElement>
                         </MudElement>
@@ -269,10 +259,10 @@ else
                                  Clip="clip"
                                  SaveCut="SaveCutAsync"
                                  SettledPath="SettledPathAsync"
-                                 CanCut="@(Editable && !Exporting)"
-                                 Cutting="_cutting"
-                                 Saving="@(_saving ?? Fetching)"
-                                 Busy="_swapping"
+                                 CanCut="@(Editable && !Exporting && !Fetching)"
+                                 Cutting="@(_cutting || Fetching)"
+                                 Saving="_saving"
+                                 Busy="@(_swapping || Fetching)"
                                  KeptRange="_range"
                                  KeptCrop="_crop"
                                  StreamsChanged="OnStreamsChanged"

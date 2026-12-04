@@ -22,6 +22,9 @@ public static class SegmentMemory
     private static long s_held;
     private static long s_lastSpill;
 
+    // One Warning For A Streak Of Failed Spills
+    private static bool s_spillFailing;
+
     public static long Held => Interlocked.Read(ref s_held);
 
     internal static void Count(long bytes)
@@ -83,12 +86,20 @@ public static class SegmentMemory
                 try
                 {
                     segment.Spill();
+                    s_spillFailing = false;
                 }
                 catch (Exception exception)
                     when (exception is IOException or UnauthorizedAccessException)
                 {
                     // Kept In Memory, A Full Disk Stops The Session Soon
-                    s_logger.Warn($"Failed To Move A Segment To Disk {exception.GetType().Name}");
+                    if (!s_spillFailing)
+                    {
+                        s_spillFailing = true;
+                        s_logger.Warn(
+                            $"Failed To Move A Segment To Disk {exception.GetType().Name}"
+                        );
+                    }
+
                     return;
                 }
             }

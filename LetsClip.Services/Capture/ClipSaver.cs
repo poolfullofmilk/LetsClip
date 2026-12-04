@@ -262,6 +262,12 @@ public static class ClipSaver
                 await segment.CopyToAsync(pipe, token);
             }
         }
+        catch (Exception exception)
+            when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // A Spilled File Went Missing, The Clip Ends There
+            s_logger.Warn($"Failed To Read A Spilled Segment {exception.GetType().Name}");
+        }
         catch (Exception exception) when (exception is OperationCanceledException or IOException)
         {
             // FFmpeg Stopped Reading Early, Its Own Result Says Why

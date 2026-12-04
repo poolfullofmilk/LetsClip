@@ -5,7 +5,7 @@
     --timeline-height: 72px;
     /* Cut Start And End Fit 1m59,9s, Icon And Arrows */
     --trim-field-width: 150px;
-    /* Both Fields, The Clock And Three Icon Buttons */
+    /* Both Fields, The Clock And Four Icon Buttons */
     --controls-min-width: calc(2 * var(--trim-field-width) + 288px);
 }
 
@@ -22,15 +22,11 @@
     --clip-room: calc(100cqh - 48px - 32px - var(--controls-height) - var(--timeline-height));
 }
 
-    /* Scrolls Like A Page, Scrollbar In The Gutter, Shadows Clear */
+    /* Scrolls Like A Page, Content 300 To 480 Px Wide */
     .split.editor > .side-panel {
-        --side-content: clamp(300px, calc(100cqw - 24px - 48px - max(var(--clip-room) * var(--clip-aspect), var(--controls-min-width))), 480px);
+        --side-content: clamp(300px, calc(100cqw - var(--split-gap) - 48px - max(var(--clip-room) * var(--clip-aspect), var(--controls-min-width))), 480px);
         width: calc(var(--side-content) + 16px + var(--page-gutter));
         align-self: stretch;
-        margin: -8px calc(-1 * var(--page-gutter)) calc(-1 * var(--page-bottom)) -16px;
-        padding: 8px calc(var(--page-gutter) - var(--scrollbar-width)) var(--page-bottom) 16px;
-        overflow-y: auto;
-        scrollbar-gutter: stable;
     }
 
 /* As Tall As Its Clip, Up To The Room Left */
@@ -56,8 +52,6 @@
     gap: 8px;
     padding: 12px 20px;
     border-radius: var(--radius-inner);
-    background-color: color-mix(in srgb, var(--mud-palette-surface) var(--popover-opacity), transparent);
-    backdrop-filter: var(--glass-blur);
     box-shadow: var(--mud-elevation-4);
     font-variant-numeric: tabular-nums;
     pointer-events: none;
@@ -130,13 +124,17 @@
     }
 
     /* The Kept Part, Rounded Less, Its Spread Paints The Frame */
-    .crop-frame::before {
+    .crop-frame::before,
+    .timeline-selection::before {
         content: "";
         position: absolute;
-        inset: calc(var(--bar-width) + var(--device-pixel));
         border-radius: var(--radius-thumb);
         box-shadow: 0 0 0 100px var(--grabber), var(--edge-shadow-inset);
         pointer-events: none;
+    }
+
+    .crop-frame::before {
+        inset: calc(var(--bar-width) + var(--device-pixel));
     }
 
 /* An L In Each Corner, Dragged To Size The Box */
@@ -387,13 +385,9 @@
     pointer-events: none;
 }
 
-    /* The Kept Part, Rounded Less, Its Spread Paints The Frame */
+    /* The Kept Part Lies Inside The Bars And Handles */
     .timeline-selection::before {
-        content: "";
-        position: absolute;
         inset: var(--bar-width) var(--handle-width);
-        border-radius: var(--radius-thumb);
-        box-shadow: 0 0 0 100px var(--grabber), var(--edge-shadow-inset);
     }
 
 /* Each Handle's Inner Edge On The Frame Is The Time */

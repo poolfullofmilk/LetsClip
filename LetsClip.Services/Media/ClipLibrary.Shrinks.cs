@@ -86,7 +86,7 @@ public sealed partial class ClipLibrary
         CancellationToken token
     )
     {
-        // A Crop Keeps Its Bits Per Pixel, A Shrink Becomes HEVC
+        // A Crop Keeps Bits Per Pixel, A Shrink Becomes HEVC
         var media = await MediaProbe.ProbeAsync(path, token, withPackets: crop is not null)
             ?? throw new InvalidDataException("The clip could not be read");
         var (width, height, left, top) = crop?.PixelsOf(media.Width, media.Height)

@@ -184,12 +184,25 @@ public sealed class CaptureSession(
     {
         // Audio Devices And Encoders Really Stop Before Stopped Shows
         Stopping = true;
-        Mixer?.Dispose();
-        Video?.Stop();
-        Audio?.Stop();
+        StopSafely("Audio Devices", () => Mixer?.Dispose());
+        StopSafely("Video Capture", () => Video?.Stop());
+        StopSafely("Audio Capture", () => Audio?.Stop());
         if (!keepReplay)
         {
             Discard();
+        }
+    }
+
+    private static void StopSafely(string part, Action stop)
+    {
+        try
+        {
+            stop();
+        }
+        catch (Exception exception)
+        {
+            // A Teardown Never Strands The Recorder, The Rest Still Stops
+            s_logger.Warn($"Failed To Stop {part} {exception.GetType().Name}");
         }
     }
 

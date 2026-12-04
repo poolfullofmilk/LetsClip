@@ -18,6 +18,8 @@ try {
 
     Expand-Archive $zip -DestinationPath $work
     $root = Get-ChildItem $work -Directory | Select-Object -First 1
+    # Libraries Named For An Older Major Never Ship
+    Remove-Item (Join-Path $target '*.dll'), (Join-Path $target '*.exe') -ErrorAction SilentlyContinue
     Get-ChildItem (Join-Path $root.FullName 'bin') | Copy-Item -Destination $target -Force
     Copy-Item (Join-Path $root.FullName 'LICENSE.txt') (Join-Path $target 'LICENSE.txt') -Force
     Write-Output "FFmpeg 9.0.2 for LetsClip ready in $target"

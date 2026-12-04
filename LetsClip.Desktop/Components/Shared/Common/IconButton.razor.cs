@@ -21,7 +21,7 @@ public partial class IconButton
     [Parameter]
     public bool Filled { get; set; }
 
-    // A Full Button's Height And Corners, For The Player
+    // A Full Button's Height And Corners, To Sit Beside One
     [Parameter]
     public bool Square { get; set; }
 

@@ -22,6 +22,6 @@ What the build keeps, and nothing else:
 - Converting: `hwdownload`, `scale` with Lanczos and `transpose` on the CPU, `scale_d3d11` on AMD and NVIDIA when nothing is scaled, or `hwmap` and `vpp_qsv` on Intel
 - Encoding: `h264_amf`, `hevc_amf`, `h264_nvenc`, `hevc_nvenc`, `h264_qsv`, `hevc_qsv` and `libx264`, `aac`, `libopus` for sound only exports, `mjpeg` for pictures, every bitstream filter (`h264_metadata` writes the BT.709 colour description)
 - Decoding: H.264, HEVC, AV1 (dav1d), VP8, VP9, MPEG-4, MPEG-2, AAC, MP3, Opus, Vorbis, FLAC, AC-3, E-AC-3, ALAC and PCM, and PNG left from captions until the next rebuild, so clips copied in from other recorders still play, cut and export
-- Every native filter, among them the microphone's `highpass`, `afftdn`, `sidechaingate`, `speechnorm`, `alimiter`, `pan`, `amix` and `asplit`, and `showwavespic` for the timeline's sound
-- Files: `mov` and `mp4`, `mpegts`, `segment`, `ogg`, `image2` and `png_pipe`, `wav`, left from speech search until the next rebuild, raw `f32le`, `null`, the `file`, `pipe` and `concat` protocols
+- Every native filter, among them the microphone's `highpass`, `afftdn`, `sidechaingate`, `speechnorm`, `alimiter`, `pan`, `amix` and `asplit`, and `aeval` for the timeline's sound
+- Files: `mov` and `mp4`, `mpegts`, `segment`, `ogg`, `image2`, `png_pipe`, left from captions until the next rebuild, `wav`, left from speech search until the next rebuild, raw `f32le`, `null`, the `file` and `pipe` protocols, and the `concat` demuxer and protocol, left from the old segment join until the next rebuild
 - Probing: `ffprobe` JSON output, packet times included when the editor opens a clip

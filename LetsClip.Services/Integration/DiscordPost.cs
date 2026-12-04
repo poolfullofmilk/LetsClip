@@ -14,8 +14,8 @@ public static partial class DiscordPost
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    // An Upload Up To A Server's Limit Takes Its Time
-    private static readonly HttpClient s_client = new() { Timeout = TimeSpan.FromMinutes(10) };
+    // Reading A Webhook's Name, A Small Answer
+    private static readonly HttpClient s_client = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     // An Upload Has No Fixed Limit, A Stall Ends It
     private static readonly HttpClient s_uploads = new() { Timeout = Timeout.InfiniteTimeSpan };

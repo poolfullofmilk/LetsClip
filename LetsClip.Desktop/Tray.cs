@@ -232,9 +232,32 @@ public sealed class Tray
 
             var path = await Task.Run(() => Updater.DownloadAsync(release, progress));
 
+            // Saves End First, The New Exe Waits Only Minutes
+            await _controller.HoldAsync(
+                CaptureHolds.Exiting,
+                "Stopped because LetsClip is updating"
+            );
+            await _controller.Recorder.WaitForSavesAsync(TimeSpan.MaxValue);
+
+            // An Exit Asked Meanwhile Wins, No New Version Starts
+            if (_window.IsExiting)
+            {
+                return;
+            }
+
             // Remembered First, One That Cannot Start Is Not Retried
             _controller.UpdateSettings(settings => settings with { AttemptedUpdate = release.Tag });
-            Updater.Launch(path, inTray: !_window.IsVisible);
+            try
+            {
+                Updater.Launch(path, inTray: !_window.IsVisible);
+            }
+            catch
+            {
+                // Not Started, Recording Starts Again
+                await _controller.ReleaseAsync(CaptureHolds.Exiting);
+                throw;
+            }
+
             await ExitAsync();
         }
         finally

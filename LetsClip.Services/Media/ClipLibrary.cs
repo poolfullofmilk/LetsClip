@@ -24,9 +24,6 @@ public sealed partial class ClipLibrary : IDisposable
     private const int CopyBuffer = 4 * 1024 * 1024;
     private const string ThumbnailSuffix = ".end.jpg";
 
-    // Pictures From A Second In, Shown Until Remade
-    private const string FirstSecondSuffix = ".jpg";
-
     // Frames In A Strip, Each Twice The Timeline's Height
     public const int StripCells = 40;
     private const int StripHeight = 144;
@@ -320,16 +317,13 @@ public sealed partial class ClipLibrary : IDisposable
         }
 
         var thumbnail = PicturePathOf(file, ThumbnailSuffix);
-        var firstSecond = PicturePathOf(file, FirstSecondSuffix);
         return new ClipInfo(
             path,
             name,
             metadata.RecordedAt,
             metadata.Duration,
             file.Length,
-            Has(thumbnail, present) ? thumbnail
-                : Has(firstSecond, present) ? firstSecond
-                : null,
+            Has(thumbnail, present) ? thumbnail : null,
             metadata.Title,
             metadata.Game,
             metadata.Width,
@@ -355,18 +349,19 @@ public sealed partial class ClipLibrary : IDisposable
     private static ClipInfo CloudCardOf(string path, ClipMetadata stored)
     {
         // Gone From The PC, Its Last Picture Still Shows
-        string[] pictures =
-        [
-            PicturePathOf(path, stored.FileSize, stored.FileWriteTimeUtc, ThumbnailSuffix),
-            PicturePathOf(path, stored.FileSize, stored.FileWriteTimeUtc, FirstSecondSuffix),
-        ];
+        var thumbnail = PicturePathOf(
+            path,
+            stored.FileSize,
+            stored.FileWriteTimeUtc,
+            ThumbnailSuffix
+        );
         return new ClipInfo(
             path,
             Path.GetFileNameWithoutExtension(path),
             stored.RecordedAt,
             stored.Duration,
             stored.FileSize,
-            pictures.FirstOrDefault(File.Exists),
+            File.Exists(thumbnail) ? thumbnail : null,
             stored.Title,
             stored.Game,
             stored.Width,
@@ -383,10 +378,14 @@ public sealed partial class ClipLibrary : IDisposable
 
     private static string? ExportPathOf(string clip, string? export)
     {
-        // A Clip's One Export, Remembered By Its Name
+        // A Clip's One Export, Its Name Alone, Never Elsewhere
         return export is null
             ? null
-            : Path.Combine(Path.GetDirectoryName(clip) ?? "", ExportsFolder, export);
+            : Path.Combine(
+                Path.GetDirectoryName(clip) ?? "",
+                ExportsFolder,
+                Path.GetFileName(export)
+            );
     }
 
     private void Watch()

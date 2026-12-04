@@ -230,9 +230,9 @@ public sealed class CaptureController : IDisposable
     // Still Filling, A Press Gives Less Than The Replay Length
     public bool IsFilling => IsRecording && Recorder.HeldSeconds < (Recorder.Options?.Seconds ?? 0);
 
-    // What A Press Gives Now, Or An Ended Session Kept
+    // The Longest Clip A Press Gives Now
     public string SaveText =>
-        $"Save Last {Formatter.FormatDuration(IsRecording ? Math.Max(1, Math.Floor(Recorder.HeldSeconds)) : Math.Ceiling(Recorder.KeptSeconds))}";
+        $"Save Last {Formatter.FormatDuration(Math.Max(IsRecording ? Math.Max(1, Math.Floor(Recorder.HeldSeconds)) : 0, Math.Ceiling(Recorder.KeptSeconds)))}";
 
     public string ReplaySizeText(int seconds, GameCapture? game = null)
     {

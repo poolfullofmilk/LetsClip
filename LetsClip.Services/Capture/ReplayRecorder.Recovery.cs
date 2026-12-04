@@ -33,14 +33,10 @@ public sealed partial class ReplayRecorder
                 waited.Cancel();
             }
 
-            if (current.Stopping || current.HasEnded)
-            {
-                return;
-            }
-
+            // A Stopped Or Dead Session Tries Nothing More
             foreach (var encoder in better)
             {
-                if (await TryMoveToAsync(current, encoder))
+                if (current.Stopping || current.HasEnded || await TryMoveToAsync(current, encoder))
                 {
                     return;
                 }
@@ -82,7 +78,11 @@ public sealed partial class ReplayRecorder
                     current.Ended
                 );
                 waited.Cancel();
-                return !standby.HasEnded;
+
+                // Only Recent Video Beside A Living Session Takes Over
+                return !standby.HasEnded
+                    && !current.HasEnded
+                    && standby.Video!.SinceLastSegment < s_stallTimeout;
             },
             isUpgrade: true,
             $"Stayed On {current.Encoder.Name},"
@@ -178,9 +178,7 @@ public sealed partial class ReplayRecorder
     private async Task ProbeWindowAsync(CaptureSession current)
     {
         // Only A Hung Encoder Loses To A Fresh Capture
-        var encoders = VideoEncoders
-            .Candidates()
-            .Where(encoder => encoder == current.Encoder || !encoder.IsHardware);
+        var encoders = new[] { current.Encoder, VideoEncoders.Software }.Distinct();
         foreach (var encoder in encoders)
         {
             if (current.Stopping || current.HasEnded)

@@ -28,7 +28,11 @@ public sealed partial class ClipLibrary
             var made = crop is null
                 ? await CopyRangeAsync(path, range, ["-map", "0"], temporary, token)
                 : await ReencodeAsync(path, range, crop, temporary, progress, token);
-            if (made is not { HasVideo: true, Duration: > 0 } media)
+            // Held To Its Selection, Like A Copy Or A Shrink
+            if (
+                made is not { HasVideo: true, Duration: > 0 } media
+                || !ClipExporter.LengthHolds(media.Duration, range.Length, video: true)
+            )
             {
                 throw new IOException("Failed To Cut The Clip");
             }

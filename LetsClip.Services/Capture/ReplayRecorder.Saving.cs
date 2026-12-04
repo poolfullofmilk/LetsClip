@@ -23,16 +23,7 @@ public sealed partial class ReplayRecorder
         lock (_gate)
         {
             session = Status.State == CaptureState.Recording ? _session : null;
-
-            // An Ended Session Counts While The Running One Holds Less
-            kept =
-                _kept is { IsFresh: true } fresh
-                && (
-                    session is null
-                    || session.MediaNow() - CaptureSession.LeadSeconds < session.Options.Seconds
-                )
-                    ? fresh
-                    : null;
+            kept = KeptToSave(session);
             if (session is null && kept is null)
             {
                 s_logger.Info(
@@ -48,7 +39,7 @@ public sealed partial class ReplayRecorder
                 return new SaveOutcome(null, null);
             }
 
-            // The Clip Ends Two Seconds After The Press, However Long Saving Takes
+            // The Clip Ends Two Seconds After The Press, Never Later
             _saves++;
             if (session is not null)
             {
@@ -93,21 +84,26 @@ public sealed partial class ReplayRecorder
 
             if (session is not null)
             {
-                outcomes.Add(
-                    await SaveSafelyAsync(
-                        () =>
-                            SaveFromAsync(
-                                session,
-                                end,
-                                recordedAt,
-                                monitorOf(session.Options),
-                                gameInFront
-                            ),
-                        pressed,
-                        " Of",
-                        "A Clip"
-                    )
+                var saved = await SaveSafelyAsync(
+                    () =>
+                        SaveFromAsync(
+                            session,
+                            end,
+                            recordedAt,
+                            monitorOf(session.Options),
+                            gameInFront
+                        ),
+                    pressed,
+                    " Of",
+                    "A Clip"
                 );
+
+                // Beside A Kept Clip, A Window Never Drawn Fails Quietly
+                var neverDrawn = session.Options.GameWindow != 0 && session.VideoEnd == 0;
+                if (saved.Clip is not null || kept is null || !neverDrawn)
+                {
+                    outcomes.Add(saved);
+                }
             }
 
             // Any Part That Failed Is Said, Else The Newest Clip
@@ -298,6 +294,19 @@ public sealed partial class ReplayRecorder
         return Math.Min(session.NewestEnd, session.Options.Seconds);
     }
 
+    private KeptReplay? KeptToSave(CaptureSession? session)
+    {
+        // An Ended Session Counts While The Running One Holds Less
+        return
+            _kept is { IsFresh: true } fresh
+            && (
+                session is null
+                || session.MediaNow() - CaptureSession.LeadSeconds < session.Options.Seconds
+            )
+            ? fresh
+            : null;
+    }
+
     private async Task ForgetLaterAsync(KeptReplay kept)
     {
         await Task.Delay(TimeSpan.FromSeconds(kept.Session.Options.Seconds + PressWaitSeconds));
@@ -417,7 +426,7 @@ public sealed partial class ReplayRecorder
         double? since = null
     )
     {
-        // Waits For The Clip's End, A Still Window Sends No Segment
+        // Waits For The End, A Still Window Sends No Segment
         var isWindow = session.Options.GameWindow != 0;
         var ahead = TimeSpan.FromSeconds(Math.Max(0, end - session.MediaNow()));
         var waited = Stopwatch.StartNew();

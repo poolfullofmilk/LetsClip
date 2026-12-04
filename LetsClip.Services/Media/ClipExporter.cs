@@ -38,7 +38,6 @@ public sealed record DiscordSend(
     bool Trial = false
 );
 
-// The Clip's Own File Goes Up, Then Leaves The PC
 public sealed record CloudSend(string Token);
 
 public sealed record ExportChoice(
@@ -55,7 +54,6 @@ public sealed record ExportProgress(string Phase, double Fraction);
 
 public sealed class ExportException(string message) : Exception(message);
 
-// Itself Means The Clip's Own File Already Fits
 public sealed record DiscordCopy(
     ExportRequest? Request,
     string? Problem,
@@ -76,7 +74,6 @@ public static partial class ClipExporter
     internal const double HardwareAim = 0.9;
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
-    private static readonly TimeSpan s_timeout = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan s_stall = TimeSpan.FromSeconds(15);
 
     // AMF Shows Progress Within A Second, A Silent Start Hung
@@ -296,6 +293,8 @@ public static partial class ClipExporter
         var everyTrack = media.HasSeparateTracks
             ? track == 0 && !balanced
             : track is not null == media.HasAudio;
+
+        // Itself Means The Clip's Own File Already Fits
         var itself =
             !cropped && !planned && keepsVideo && everyTrack && !range.CutsShort(media.Duration);
 
@@ -448,6 +447,17 @@ public static partial class ClipExporter
         // Quick Sync's Measured Miss, 51.4 Then 50.7 MB For 47.5
         var first = NextBitrate([(10_000_000, 51_400_000)], 47_500_000);
         var second = NextBitrate([(10_000_000, 51_400_000), (first, 50_700_000)], 47_500_000);
+
+        // Parts Apart, One Alone, Both Whole, Balanced Or Heard Only
+        var parts = media with
+        {
+            AudioTrackCount = 3,
+            Stems = [AudioTracks.Game, AudioTracks.Microphone],
+        };
+        var quietMicrophone = parts with
+        {
+            Packets = new PacketMap([], [], [], 0, 0, [16_000, 100]),
+        };
         return sent
                 is {
                     Limit: null,
@@ -487,6 +497,11 @@ public static partial class ClipExporter
             && Rounded(0.2) == 1
             && Rounded(7.4) == 7
             && Rounded(23) == 25
-            && Rounded(84) == 80;
+            && Rounded(84) == 80
+            && SoundOf(parts, new SoundMix(Microphone: false)) is (1, null)
+            && SoundOf(parts, new SoundMix()) is (0, null)
+            && SoundOf(parts, new SoundMix(MicrophoneVolume: 0.5))
+                is (0, [{ Track: 1, Volume: 1 }, { Track: 2, Volume: 0.5 }])
+            && SoundOf(quietMicrophone, new SoundMix()) is (1, null);
     }
 }

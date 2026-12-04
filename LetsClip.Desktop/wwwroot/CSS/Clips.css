@@ -21,11 +21,6 @@
     padding-inline-start: 12px;
 }
 
-    /* Its Hover Padding Dropped, Like A Setting Row's Switch */
-    .games-table .game-switch .mud-switch-span {
-        margin-inline: -9px;
-    }
-
 /* A Clip To Shrink Leads With Its Picture */
 .games-table td.mud-table-cell.shrink-picture {
     width: 72px;
@@ -200,19 +195,21 @@ mark {
         color: var(--mud-palette-info);
     }
 
-        /* Chips On A Picture: Glass, Wider, The Icon's Shadow */
+        /* Chips On A Picture: Wider, The Icon's Shadow */
         .clip-thumb .mud-chip {
             padding-inline: var(--picture-chip-padding);
-            background-color: var(--picture-chip-fill) !important;
             box-shadow: var(--icon-shadow);
+        }
+
+        /* Glass Behind Each, The Cloud Chip Stays Solid */
+        .clip-thumb .mud-chip:not(.cloud-chip) {
+            background-color: var(--picture-chip-fill) !important;
             backdrop-filter: var(--glass-blur);
         }
 
-        /* In The Cloud: A Solid Blue Chip, Its Icon Alone */
+        /* In The Cloud: Solid Blue, Its Dark Icon Alone */
         .clip-thumb .mud-chip.cloud-chip {
-            background-color: var(--mud-palette-info) !important;
             color: var(--mud-palette-appbar-background);
-            backdrop-filter: none;
         }
 
             .clip-thumb .cloud-chip .mud-chip-icon {

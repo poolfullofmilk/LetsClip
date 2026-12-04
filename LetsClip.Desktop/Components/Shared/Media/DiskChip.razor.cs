@@ -1,4 +1,5 @@
 using LetsClip.Data.ViewModels;
+using LetsClip.Desktop.Components.Pages;
 using LetsClip.Services.Capture;
 using Microsoft.AspNetCore.Components;
 
@@ -26,17 +27,21 @@ public partial class DiskChip : IDisposable
         Measure();
     }
 
+    public static bool IsAlmostFull(long freeBytes, long replayBytes)
+    {
+        // Room For Fewer Than Three Replays, At Least A Gigabyte
+        return freeBytes < Math.Max(ReplayRecorder.StopFreeBytes, 3 * replayBytes);
+    }
+
     private void Measure()
     {
         // One Drive Read Off The Page's Thread
         var folder = Controller.Settings.ClipsDirectory;
-        var needed = Math.Max(
-            ReplayRecorder.StopFreeBytes,
-            2 * Controller.ReplayBytes(Controller.Settings.ReplaySeconds)
-        );
+        var replayBytes = Controller.ReplayBytes(Controller.Settings.ReplaySeconds);
         _ = Task.Run(() =>
         {
-            var isAlmostFull = ClipSaver.FreeBytes(folder) < needed;
+            var isAlmostFull =
+                ClipSaver.FreeBytes(folder) is { } free && IsAlmostFull(free, replayBytes);
             if (isAlmostFull != _isAlmostFull)
             {
                 _isAlmostFull = isAlmostFull;
@@ -48,7 +53,7 @@ public partial class DiskChip : IDisposable
     private void OpenSettings()
     {
         // Disk Space And Shrink Clips Sit There
-        Navigation.NavigateTo("settings/1");
+        Navigation.NavigateTo(Settings.SavingRoute);
     }
 
     public void Dispose()

@@ -4,7 +4,7 @@ namespace LetsClip.Data.Helpers;
 
 public readonly record struct TrimRange(double Start, double End)
 {
-    // One Keyboard Step, Also The Shortest Selection
+    // One Start Or End Arrow Step, Also The Shortest Selection
     public const double Step = 0.1;
 
     // Points Sit On Frame Starts, FFmpeg Seeks This Much Earlier

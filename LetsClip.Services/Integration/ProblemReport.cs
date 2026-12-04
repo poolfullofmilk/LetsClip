@@ -8,11 +8,15 @@ public static class ProblemReport
     private const int LogLines = 200;
     private const int MostCharacters = 60_000;
 
+    // Atop The Pasted Log, Since Explorer Cuts Long Links
+    private const string PrivacyNote =
+        "It names your games, clips and sound devices, so read it first";
+
     public static string IssueUrl()
     {
         // Version And Windows Build Filled In, The Log Pasted Later
         var body =
-            $"LetsClip {AppInfo.VersionText} on {AppInfo.WindowsText}\n\nWhat happened:\n\n\nThe log is on your clipboard, paste it here. It names your games, clips and sound devices, so read it first:\n";
+            $"LetsClip {AppInfo.VersionText} on {AppInfo.WindowsText}\n\nWhat happened:\n\n\nThe log is on your clipboard, paste it here:\n";
         return $"{AppInfo.RepositoryUrl}/issues/new?body={Uri.EscapeDataString(body)}";
     }
 
@@ -39,9 +43,11 @@ public static class ProblemReport
                 .Replace(profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
 
             // Long Command Lines Fill It, The Newest Whole Lines Stay
-            return recent.Length <= MostCharacters
-                ? recent
-                : recent[(recent.IndexOf('\n', recent.Length - MostCharacters) + 1)..];
+            var kept =
+                recent.Length <= MostCharacters
+                    ? recent
+                    : recent[(recent.IndexOf('\n', recent.Length - MostCharacters) + 1)..];
+            return $"{PrivacyNote}\n\n{kept}";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

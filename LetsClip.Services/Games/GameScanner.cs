@@ -19,7 +19,6 @@ internal static partial class GameScanner
         "handler",
         "video",
         "service",
-        "crash",
         "report",
         "uninstall",
         "setup",
@@ -127,9 +126,9 @@ internal static partial class GameScanner
     }
 
     #region Scan
-    // Reads Many Folders, Its One Caller Keeps The Result
     public static IReadOnlyDictionary<string, AddedGame> Scan(string? frontExecutable)
     {
+        // Reads Many Folders, Its One Caller Keeps The Result
         Dictionary<string, AddedGame> installedGames = [with(StringComparer.OrdinalIgnoreCase)];
         var played = PlayedGames();
 
@@ -273,9 +272,9 @@ internal static partial class GameScanner
     #endregion
 
     #region Start Menu
-    // Start Menu Shortcuts To Installed Exes, Windows' Own Left Out
     public static List<AddedGame> ScanStartMenu()
     {
+        // Start Menu Shortcuts To Installed Exes, Windows' Own Left Out
         var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         List<AddedGame> apps = [];
         try
@@ -293,7 +292,18 @@ internal static partial class GameScanner
             );
             foreach (var shortcut in shortcuts)
             {
-                string target = shell.CreateShortcut(shortcut).TargetPath;
+                string target;
+                try
+                {
+                    target = shell.CreateShortcut(shortcut).TargetPath;
+                }
+                catch (Exception exception)
+                    when (exception is COMException or InvalidOperationException)
+                {
+                    // An Unreadable Shortcut Costs Only Itself
+                    continue;
+                }
+
                 // Web Apps Run Inside The Browser's Own Process
                 if (
                     target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
@@ -517,15 +527,17 @@ internal static partial class GameScanner
             .Where(directory => File.Exists(Path.Combine(directory, "RobloxPlayerBeta.exe")))
             .Take(1);
 
-    // The Xbox App Installs Each Game In A Content Folder
-    private static IEnumerable<string> DiscoverXboxGameRoots() =>
-        DriveInfo
+    private static IEnumerable<string> DiscoverXboxGameRoots()
+    {
+        // The Xbox App Installs Each Game In A Content Folder
+        return DriveInfo
             .GetDrives()
             .Where(drive => drive.DriveType == DriveType.Fixed)
             .SelectMany(drive => EnumerateDirectoriesSafely(Path.Combine(drive.Name, "XboxGames")))
             .Where(directory =>
                 !directory.EndsWith("Launcher", StringComparison.OrdinalIgnoreCase)
             );
+    }
     #endregion
 
     #region Windows Games
@@ -747,7 +759,9 @@ internal static partial class GameScanner
             "SomeService",
         ];
 
-        return rejected.All(IsRejectedExecutable) && !IsRejectedExecutable("Rust");
+        return rejected.All(IsRejectedExecutable)
+            && !IsRejectedExecutable("Rust")
+            && !IsRejectedExecutable("CrashBandicootNSaneTrilogy");
     }
     #endregion
 

@@ -28,7 +28,6 @@ public partial class ClipEditor
     {
         // The Page Script Dragged The Handles, Here The Range Settles
         _dragging = false;
-        BringBackSoon();
         SetRange(TrimRange.Fit(start, end, _duration));
         StateHasChanged();
         _panel?.ShowLive(null, null);
@@ -39,7 +38,6 @@ public partial class ClipEditor
     {
         // Mid Drag The Export's Numbers Follow, Nothing Is Saved
         _dragging = true;
-        BringBackSoon();
         _panel?.ShowLive(TrimRange.Fit(start, end, _duration), null);
     }
 
@@ -56,7 +54,6 @@ public partial class ClipEditor
     {
         // Moved Or Sized In The Page, Remembered With The Clip
         _dragging = false;
-        BringBackSoon();
         if (_path is not { } path || _media is not { } media)
         {
             return;
@@ -76,14 +73,12 @@ public partial class ClipEditor
     {
         // Mid Drag Only The Export's Numbers Follow
         _dragging = true;
-        BringBackSoon();
         _panel?.ShowLive(null, new CropBox(left, top, width, height).Clamped());
     }
 
     private void ToggleCrop()
     {
         // Turned Off, The Box And What It Kept Are Gone
-        BringBackSoon();
         _cropping = !_cropping;
         _placeCrop = _cropping;
         if (!_cropping && _crop is not null && _path is { } path)
@@ -99,7 +94,6 @@ public partial class ClipEditor
     private void OnStreamsChanged()
     {
         // A Crop Box Shown Again Is Placed Again
-        BringBackSoon();
         _placeCrop = true;
     }
 

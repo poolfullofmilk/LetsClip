@@ -11,6 +11,7 @@ public static unsafe partial class MonitorCatalog
     private const int SourceNameRequest = 1;
     private const int TargetNameRequest = 2;
     private const int AdvancedColorRequest = 9;
+    private const int InsufficientBuffer = 122;
     private static readonly Guid s_factoryId = new("770aae78-f26f-4dba-a829-253c83d1b387");
 
     public static IReadOnlyList<MonitorInfo> Enumerate()
@@ -194,29 +195,38 @@ public static unsafe partial class MonitorCatalog
     private static Dictionary<string, DisplayDetail> DisplayDetails()
     {
         var details = new Dictionary<string, DisplayDetail>(StringComparer.OrdinalIgnoreCase);
-        if (GetDisplayConfigBufferSizes(OnlyActivePaths, out var pathCount, out var modeCount) != 0)
-        {
-            return details;
-        }
+        PathInfo[] paths;
+        uint pathCount;
+        int result;
+        var attempts = 0;
 
-        var paths = new PathInfo[pathCount];
-        var modes = new ModeInfo[modeCount];
-        fixed (PathInfo* pathPointer = paths)
-        fixed (ModeInfo* modePointer = modes)
+        // A Display Change Between The Two Calls Asks Again
+        do
         {
-            if (
-                QueryDisplayConfig(
+            if (GetDisplayConfigBufferSizes(OnlyActivePaths, out pathCount, out var modeCount) != 0)
+            {
+                return details;
+            }
+
+            paths = new PathInfo[pathCount];
+            var modes = new ModeInfo[modeCount];
+            fixed (PathInfo* pathPointer = paths)
+            fixed (ModeInfo* modePointer = modes)
+            {
+                result = QueryDisplayConfig(
                     OnlyActivePaths,
                     ref pathCount,
                     pathPointer,
                     ref modeCount,
                     modePointer,
                     0
-                ) != 0
-            )
-            {
-                return details;
+                );
             }
+        } while (result == InsufficientBuffer && ++attempts < 3);
+
+        if (result != 0)
+        {
+            return details;
         }
 
         foreach (var path in paths.AsSpan(0, (int)pathCount))

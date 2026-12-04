@@ -366,5 +366,4 @@ FodyWeavers.xsd
 /LetsClip.Desktop/FFmpeg/*.exe
 /LetsClip.Desktop/FFmpeg/*.dll
 /LetsClip.Desktop/FFmpeg/LICENSE.txt
-/instructions.txt
 /.claude/launch.json

@@ -377,10 +377,11 @@ public static partial class ClipExporter
         ProcessResult result;
         try
         {
+            // No Overall Limit, A Stall Alone Ends A Pass
             result = await FFmpeg.RunAsync(
                 FFmpeg.FFmpegPath,
                 arguments,
-                s_timeout,
+                Timeout.InfiniteTimeSpan,
                 stall.Token,
                 line =>
                 {
@@ -424,7 +425,7 @@ public static partial class ClipExporter
             throw new ExportException(
                 result.LastError.Contains("No space", StringComparison.OrdinalIgnoreCase)
                     ? "The disk is full, free some space and try again"
-                    : $"Could not make the copy, {result.LastError}"
+                    : "Could not make the copy, try again"
             );
         }
     }

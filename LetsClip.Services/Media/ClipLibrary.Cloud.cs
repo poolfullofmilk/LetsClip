@@ -98,21 +98,24 @@ public sealed partial class ClipLibrary
 
     private static string DetailsOf(string path, ClipMetadata stored)
     {
-        // The Card For Another PC, Nothing Of This PC's Files
+        // The Card For Another PC
         return Convert.ToBase64String(
             JsonSerializer.SerializeToUtf8Bytes(
-                new CloudCard(
-                    Path.GetFileName(path),
-                    stored with
-                    {
-                        Export = null,
-                        WholeClip = null,
-                        WholeClipRecycled = null,
-                        CloudBehind = false,
-                    }
-                )
+                new CloudCard(Path.GetFileName(path), WithoutLocalFiles(stored))
             )
         );
+    }
+
+    private static ClipMetadata WithoutLocalFiles(ClipMetadata details)
+    {
+        // Nothing Of One PC's Files Crosses To Another
+        return details with
+        {
+            Export = null,
+            WholeClip = null,
+            WholeClipRecycled = null,
+            CloudBehind = false,
+        };
     }
 
     private static CloudCard? CardOf(string details)
@@ -126,7 +129,10 @@ public sealed partial class ClipLibrary
                 && name == Path.GetFileName(name)
                 && name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
                 && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
-                ? card
+                ? card with
+                {
+                    Details = WithoutLocalFiles(card.Details),
+                }
                 : null;
         }
         catch (Exception exception) when (exception is FormatException or JsonException)
@@ -142,13 +148,17 @@ public sealed partial class ClipLibrary
             Game = "Overwatch",
             Export = "Kept.mp4",
         };
-        static string Named(string name) =>
+        static string Named(string name, object? details = null) =>
             Convert.ToBase64String(
-                JsonSerializer.SerializeToUtf8Bytes(new { Name = name, Details = new { } })
+                JsonSerializer.SerializeToUtf8Bytes(
+                    new { Name = name, Details = details ?? new { } }
+                )
             );
         return CardOf(DetailsOf(@"C:\Clips\Overwatch 2026-12-03 21-05-33.mp4", stored))
                 is { Name: "Overwatch 2026-12-03 21-05-33.mp4", Details: var read }
             && read == stored with { Export = null }
+            && CardOf(Named("Clip.mp4", stored with { WholeClip = @"C:\Elsewhere.mp4" }))
+                is { Details: { Export: null, WholeClip: null, Game: "Overwatch" } }
             && CardOf(Named(@"..\Elsewhere.mp4")) is null
             && CardOf(Named("C:Clip.mp4")) is null
             && CardOf(Named("Clip.exe")) is null

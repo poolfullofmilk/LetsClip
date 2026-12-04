@@ -30,8 +30,6 @@ public sealed class ExportRunner
 
     public const string CloudPhase = "Uploading to Cloud";
 
-    public const string DownloadPhase = "Downloading From Cloud";
-
     private const string MakePhase = "Making the Copy";
 
     // Passing Trouble Is Posted Again, Up To This Many Times
@@ -335,7 +333,18 @@ public sealed class ExportRunner
             return made.File;
         }
 
-        var file = await Task.Run(() => ClipExporter.ExportAsync(request, progress, token), token);
+        var file = await Task.Run(
+            () =>
+            {
+                // The One Before Goes First, So This Takes Its Name
+                ClipLibrary.RecycleExport(
+                    request.SourcePath,
+                    ClipLibrary.MetadataOf(request.SourcePath)?.Export
+                );
+                return ClipExporter.ExportAsync(request, progress, token);
+            },
+            token
+        );
         _made = (plain, source, file);
         return file;
     }
@@ -510,12 +519,12 @@ public sealed class ExportRunner
         }
     }
 
-    // A Job's Own Words, Never An Encoder's Or A Try's
     private sealed class Phased(IProgress<ExportProgress> inner, string phase)
         : IProgress<ExportProgress>
     {
         public void Report(ExportProgress value)
         {
+            // A Job's Own Words, Never An Encoder's Or A Try's
             inner.Report(value with { Phase = phase });
         }
     }

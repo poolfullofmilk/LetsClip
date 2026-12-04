@@ -339,7 +339,6 @@ public static class MediaProbe
             && ReadPacket("side_data,1,2,3") is null;
     }
 
-    // The Clip As Read, And What Its Packet Listing Needs
     private sealed record Probed(
         MediaInfo Media,
         int? VideoIndex,

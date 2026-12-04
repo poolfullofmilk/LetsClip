@@ -87,6 +87,8 @@ Object.assign(
             // The Crop Follows The Picture, Dragged To Move Or Size
             video.parentElement.addEventListener("pointerdown", cropDown, { signal });
             cropSizes.observe(video);
+            // A Wider Player Moves The Picture Without Resizing It
+            cropSizes.observe(video.parentElement);
             timeline.addEventListener("pointerdown", down, { signal });
             timeline.addEventListener("pointermove", move, { signal });
             timeline.addEventListener("pointerup", up, { signal });
@@ -117,9 +119,12 @@ Object.assign(
             cancelAnimationFrame(state.frame);
             state.listening.abort();
             const { video } = state;
-            cropSizes.unobserve(video);
+            cropSizes.disconnect();
+            // A Frame Held In Full Screen Takes The Monitor's Size
             if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-            if (holdFrame) hold(video);
+            else if (holdFrame) hold(video);
+            // Full Screen's Controls Leave With The Clip
+            video.controls = false;
             video.pause();
             video.removeAttribute("src");
             video.load();
@@ -353,17 +358,17 @@ Object.assign(
         };
         // The Columns As One Rounded, Curved Shape
         const drawWave = (context, levels, side, across, middle, half) => {
-            const x = (share) => side + share * across;
+            const leftOf = (share) => side + share * across;
             // Ends Taper To The Middle, Never A Hard Edge
-            const points = [[x(0), 0], ...levels.map((level, index) => [x((index + 0.5) / levels.length), Math.max(level, 0.04) * half]), [x(1), 0]];
+            const points = [[leftOf(0), 0], ...levels.map((level, index) => [leftOf((index + 0.5) / levels.length), Math.max(level, 0.04) * half]), [leftOf(1), 0]];
             context.beginPath();
             context.moveTo(points[0][0], middle);
             for (const sign of [-1, 1]) {
                 const path = sign < 0 ? points : [...points].reverse();
                 for (let index = 1; index < path.length; index++) {
-                    const [px, py] = path[index - 1];
-                    const [cx, cy] = path[index];
-                    context.quadraticCurveTo(px, middle + sign * py, (px + cx) / 2, middle + sign * ((py + cy) / 2));
+                    const [lastLeft, lastLevel] = path[index - 1];
+                    const [left, level] = path[index];
+                    context.quadraticCurveTo(lastLeft, middle + sign * lastLevel, (lastLeft + left) / 2, middle + sign * ((lastLevel + level) / 2));
                 }
             }
             context.closePath();
