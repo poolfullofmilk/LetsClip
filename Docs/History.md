@@ -4,6 +4,14 @@ Every dated round, newest first: what changed, the owner's picks, what was measu
 
 ## 4 December 2026
 
+### Evening: Rename After An Upload, New Goes Once Opened, v2.1.8
+
+The owner's words: `why can't I name clips anymore? I see no setting anywhere? I also don't like the "New" badge, like it could dissapear if I have viewed the video ... I can change the title BEFORE uploading ... I want to change it afterwards`, then `Publish too`.
+
+- Rename had stayed in every local card's menu, but a cloud card's menu left it out, and Upload to Cloud moves a clip there, so after an upload there was no way to rename. A cloud card's menu now has Rename too (`ClipCard`), which renames its details (`ClipLibrary.RenameAsync` skips the file move when no file is here). Any rename of a clip with a cloud link writes the cloud's page and card again (`CloudUpload.RetitleAsync`), so a shared link shows the new name; the video is never sent again.
+- New marked a clip saved since LetsClip was last hidden until the next hide, opened or not. It now also goes once the clip is opened in the editor (`Clips.Opened`, filled by `ClipEditor`), kept under a new name after a rename.
+- Measured in a sandbox against the cloud stand-in: two New cards, one opened and back, one New left; Monitor 2 uploaded (moved to the cloud) and renamed Big Play as a cloud card, the page's `<title>`, the oEmbed `author_name` and the blob's details all read Big Play with the still kept; downloaded again and renamed Ceiling Shot, the file moved and the page read Ceiling Shot; with the stand-in stopped a rename still renamed here and showed `The cloud link keeps its old name, the cloud could not be reached`.
+
 ### Late Afternoon: Every Point Of The Sweep Built, v2.1.7
 
 The sweep of the whole app that ran beside the afternoon's round went to the owner as 32 items, four of them asking for his pick. His answer: `Proceed with all points. If you're unsure, just apply whatever makes the most sense.` And for the end: `To finish, also do the publish flow with new demo.` The four picks took what made the most sense: Disk Almost Full at three replays in both places, Save naming what a press saves during a restart, folders shown from the profile on, and `CLAUDE.md` keeping only standing rules. This round and the afternoon's below make up v2.1.7.

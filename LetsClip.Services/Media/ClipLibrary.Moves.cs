@@ -8,8 +8,9 @@ public sealed partial class ClipLibrary
 {
     public static async Task<string> RenameAsync(string path, string? title)
     {
-        // The File Carries The Name, So Shared Copies Do Too
+        // The File Carries The Name, A Cloud Card Just Details
         var metadata = MetadataOf(path)
+            ?? ReadStored(path)
             ?? throw new InvalidDataException("The clip could not be read");
         var folder = Path.GetDirectoryName(path)!;
         var stem = ClipNames.FileSafe(title)
@@ -28,13 +29,27 @@ public sealed partial class ClipLibrary
             : ClipSaver.UniquePath(folder, stem);
         if (target != path)
         {
-            await ReplaceWhileBusyAsync(() => File.Move(path, target));
-            MoveDetails(path, target);
+            if (File.Exists(path))
+            {
+                await ReplaceWhileBusyAsync(() => File.Move(path, target));
+            }
 
+            MoveDetails(path, target);
             s_logger.Info($"Renamed {Path.GetFileName(path)} To {Path.GetFileName(target)}");
         }
 
-        UpdateMetadata(target, stored => stored with { Title = title });
+        lock (s_metadataGate)
+        {
+            if (File.Exists(target))
+            {
+                UpdateMetadata(target, stored => stored with { Title = title });
+            }
+            else if (ReadStored(target) is { } card)
+            {
+                WriteJson(MetadataPathOf(target), card with { Title = title });
+            }
+        }
+
         return target;
     }
 

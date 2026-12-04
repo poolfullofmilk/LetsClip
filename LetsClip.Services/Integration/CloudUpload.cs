@@ -686,6 +686,57 @@ public static class CloudUpload
         }
     }
 
+    public static async Task<bool> RetitleAsync(
+        string token,
+        string link,
+        CloudPage page,
+        string details,
+        CancellationToken cancel
+    )
+    {
+        // A New Page Drops Its Details, They Ride Again
+        try
+        {
+            if (await AccessAsync(token, cancel) is not { } access)
+            {
+                return false;
+            }
+
+            using var head = new HttpRequestMessage(HttpMethod.Head, $"{link}.jpg");
+            using var still = await s_client.SendAsync(head, cancel);
+            var poster = still.IsSuccessStatusCode ? $"{link}.jpg" : null;
+            var status = await PutAsync(
+                access,
+                $"{link}.json",
+                new StringContent(CardOf(page)),
+                "application/json; charset=utf-8",
+                cancel
+            );
+            status ??= await PutAsync(
+                access,
+                link,
+                new StringContent(PageOf(page, link, poster)),
+                "text/html; charset=utf-8",
+                cancel
+            );
+            if (status is { } refused)
+            {
+                s_logger.Warn($"Failed To Rename A Cloud Clip, {(int)refused}");
+                return false;
+            }
+        }
+        catch (Exception exception)
+            when (exception is HttpRequestException or JsonException or OperationCanceledException)
+        {
+            s_logger.Warn($"Failed To Rename A Cloud Clip {exception.GetType().Name}");
+            return false;
+        }
+
+        await DescribeAsync(token, link, details, cancel);
+        s_logger.Info("Renamed A Cloud Clip");
+        return true;
+    }
+
     public static async Task<bool> IsGoneAsync(string link, CancellationToken cancel)
     {
         try

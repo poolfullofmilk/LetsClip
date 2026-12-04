@@ -68,6 +68,9 @@ public partial class Clips : IDisposable
     // Deleted Clips Wait Out Their Undo, Then Get Recycled
     private static readonly HashSet<string> s_deleting = [with(StringComparer.OrdinalIgnoreCase)];
 
+    // Clips Opened In The Editor Read New No More
+    public static HashSet<string> Opened { get; } = [with(StringComparer.OrdinalIgnoreCase)];
+
     private HashSet<string> _draft = [];
     private bool _draftUnedited;
     private bool _filterOpen;
@@ -506,8 +509,9 @@ public partial class Clips : IDisposable
 
     private bool IsNew(ClipInfo clip)
     {
-        // Saved Since LetsClip Was Last Hidden
-        return clip.RecordedAt > Controller.Settings.ClipsSeenAt;
+        // Saved Since LetsClip Was Last Hidden, Not Yet Opened
+        return clip.RecordedAt > Controller.Settings.ClipsSeenAt
+            && !Opened.Contains(Path.GetFileName(clip.Path));
     }
 
     private static int CountOf(string source)
@@ -615,14 +619,35 @@ public partial class Clips : IDisposable
             return;
         }
 
+        string renamed;
         try
         {
-            await Task.Run(() => ClipLibrary.RenameAsync(clip.Path, title));
+            renamed = await Task.Run(() => ClipLibrary.RenameAsync(clip.Path, title));
         }
         catch (Exception exception)
             when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             Snackbar.Add("The clip could not be renamed, it may be in use", Severity.Warning);
+            return;
+        }
+
+        // An Opened Clip Stays Seen Under Its New Name
+        if (Opened.Contains(Path.GetFileName(clip.Path)))
+        {
+            Opened.Add(Path.GetFileName(renamed));
+        }
+
+        // Its Cloud Link Shows The New Name Too
+        if (
+            clip.CloudLink is not null
+            && Controller.Settings.CloudToken is { } token
+            && !await Task.Run(() => ClipLibrary.RetitleCloudAsync(token, renamed))
+        )
+        {
+            Snackbar.Add(
+                "The cloud link keeps its old name, the cloud could not be reached",
+                Severity.Warning
+            );
         }
     }
 

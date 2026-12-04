@@ -212,6 +212,7 @@ public partial class ClipEditor : IAsyncDisposable
         if (FileName != _loadedName)
         {
             _loadedName = FileName;
+            Clips.Opened.Add(FileName);
             await LoadAsync(opening: true);
         }
     }

@@ -158,12 +158,15 @@
                                              Disabled="Exporting"
                                              OnClick="() => RemoveCloud.InvokeAsync()" />
                             }
-                            <MudDivider />
-                            @* Rename Clip *@
-                            <MudMenuItem Icon="@Icons.Material.Rounded.DriveFileRenameOutline"
-                                         Label="Rename"
-                                         Disabled="Exporting"
-                                         OnClick="Rename" />
+                        }
+                        <MudDivider />
+                        @* Rename Clip *@
+                        <MudMenuItem Icon="@Icons.Material.Rounded.DriveFileRenameOutline"
+                                     Label="Rename"
+                                     Disabled="Exporting"
+                                     OnClick="Rename" />
+                        @if (!Clip.IsCloudOnly)
+                        {
                             @* Duplicate Clip *@
                             <MudMenuItem Icon="@Icons.Material.Rounded.FileCopy"
                                          Label="Duplicate"

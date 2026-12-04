@@ -67,6 +67,24 @@ public sealed partial class ClipLibrary
         }
     }
 
+    public static async Task<bool> RetitleCloudAsync(string token, string path)
+    {
+        // Its Page And Card Again, The Video Untouched
+        if (ReadStored(path) is not { CloudLink: { } link } stored || !CloudUpload.IsOurs(link))
+        {
+            return true;
+        }
+
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        return await CloudUpload.RetitleAsync(
+            token,
+            link,
+            new CloudPage(TitleOf(path, stored), null, stored.Width, stored.Height),
+            DetailsOf(path, stored),
+            limit.Token
+        );
+    }
+
     private static List<(string Path, ClipMetadata Stored, string Link)> CloudClipsIn(string folder)
     {
         // Every Clip Linking Into Our Storage, Here Or Not
