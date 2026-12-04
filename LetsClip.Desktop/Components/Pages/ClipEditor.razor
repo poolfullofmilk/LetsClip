@@ -32,10 +32,24 @@ else
             <IconButton Icon="@Icons.Material.Rounded.ArrowBack"
                         Text="Back to Clips"
                         OnClick="Back" />
-            <MudText Typo="Typo.h5"
-                     Class="header-title mx-2">
-                @Title
-            </MudText>
+            @* Clip Name Field *@
+            <MudTextField @ref="_titleField"
+                          T="string"
+                          Value="@Title"
+                          ValueChanged="RenameAsync"
+                          Placeholder="@(_clip?.DefaultTitle)"
+                          Underline="false"
+                          OnKeyDown="TitleKeyAsync"
+                          Disabled="@(_clip is null || Renaming || _swapping)"
+                          aria-label="Clip Name"
+                          Class="header-title title-field" />
+            @if (Renaming)
+            {
+                <MudProgressCircular Indeterminate
+                                     Color="Color.Info"
+                                     Size="Size.Small"
+                                     aria-label="Renaming" />
+            }
             <MudSpacer />
             @if (_wholeClip is not null && _clip is { CloudLink: null })
             {

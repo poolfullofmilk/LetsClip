@@ -214,7 +214,7 @@
                                   Discord="() => DiscordAsync(clip)"
                                   CanCloud="@(Controller.Settings.CloudToken is not null)"
                                   Cloud="() => ToCloudAsync(clip)"
-                                  Received="CloudAccount.ReceivedOf(clip.Path)"
+                                  Received="@(CloudAccount.ReceivedOf(clip.Path) ?? (IsRenaming(clip.Path) ? 0 : null))"
                                   RemoveCloud="() => RemoveCloudAsync(clip)"
                                   Download="() => DownloadAsync(clip)" />
                     }

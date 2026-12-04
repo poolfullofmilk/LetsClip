@@ -117,6 +117,10 @@ public partial class ClipEditor : IAsyncDisposable
 
     private string Title => _clip?.Title ?? "";
 
+    private MudTextField<string>? _titleField;
+
+    private bool Renaming => _path is { } path && Clips.IsRenaming(path);
+
     private string RecordedText =>
         _clip is { } clip ? Formatter.FormatDateTime(clip.RecordedAt) : "";
 
@@ -161,16 +165,17 @@ public partial class ClipEditor : IAsyncDisposable
     protected override void OnInitialized()
     {
         Controller.Exports.Changed += OnExportsChanged;
-        Clips.DeletingChanged += OnDeletingChanged;
+        Clips.ClipsChanged += OnClipsChanged;
     }
 
-    private void OnDeletingChanged()
+    private void OnClipsChanged()
     {
         _ = InvokeAsync(async () =>
         {
             // Moved Or Undone, The Same Clip Opens The Other Way
             if (
-                _path is { } path
+                !_swapping
+                && _path is { } path
                 && _clip?.CloudLink is not null
                 && IsCloudOnly(path) != _cloudOnly
             )
@@ -686,7 +691,7 @@ public partial class ClipEditor : IAsyncDisposable
         // Writes A Pending Trim, Then Lets Go Of The File
         _closed = true;
         Controller.Exports.Changed -= OnExportsChanged;
-        Clips.DeletingChanged -= OnDeletingChanged;
+        Clips.ClipsChanged -= OnClipsChanged;
         LetGoOfCuts();
         _saveTimer?.Dispose();
         EndClip();

@@ -205,6 +205,42 @@ public partial class ClipEditor
         }
     }
 
+    private async Task TitleKeyAsync(KeyboardEventArgs key)
+    {
+        // Enter Keeps The Name Like Leaving The Field
+        if (key.Key == "Enter" && _titleField is { } field)
+        {
+            await field.BlurAsync();
+        }
+    }
+
+    private async Task RenameAsync(string typed)
+    {
+        // The Player Lets Go, The Clip Opens Under Its Name
+        if (
+            _clip is not { } clip
+            || clip.CustomTitleFrom(typed) is var title && title == clip.CustomTitle
+        )
+        {
+            return;
+        }
+
+        (_swapping, _paused) = (true, true);
+        SaveNow();
+        await DetachAsync(holdFrame: true);
+        _lifetime?.Cancel();
+        if (await Clips.RenameClipAsync(clip, title, Controller, Snackbar) is { } renamed)
+        {
+            _loadedName = Path.GetFileName(renamed);
+            NavigationManager.NavigateTo(Clips.EditorOf(renamed), replace: true);
+        }
+
+        if (!_closed)
+        {
+            await LoadAsync(opening: false);
+        }
+    }
+
     private async Task<bool> ReplaceFileAsync(Func<Task> replace)
     {
         // One At A Time, Nothing May Reattach Meanwhile

@@ -4,6 +4,15 @@ Every dated round, newest first: what changed, the owner's picks, what was measu
 
 ## 4 December 2026
 
+### Night: The Editor's Title Renames, And A Rename Shows At Once
+
+The owner's words after v2.1.8: `I'd also like to update the name BEFORE uploading? Like somewhere top-left, the title should be a field and allow me to change?`, and `after uploading, I tried renaming on the Clips page at least and it didn't do anything? It should at least do something and show some loading somewhere cleanly? Same for the editor, should be consistent ... after clicking on the clip, it said "clip not found"`.
+
+- Cause of the second: a cloud card has no file, so the folder watcher that redraws a renamed card never fired; the card kept its old name until the next sync or reload, and opening it asked for a file name that no longer existed. Renaming now reloads the list at once (`Clips.ClipsChanged`, the event `DeletingChanged` was renamed to since it now carries every list change).
+- One rename for both places (`Clips.RenameClipAsync`): renamed here first, then the cloud link behind a ring, the card's where its menu was (the download ring, its aria label now Working) and the editor's beside the title.
+- The editor's title is a field again, as the header's title rather than the Details row the owner removed on 3 December: saves on Enter or on leaving it, detaches the player, renames, and replaces the page's address with the new name.
+- Measured in a sandbox with the cloud stand-in: the field matches the Clips header (24 px, 700, 32 px line) and is 36 px high like the icon buttons, its text where the plain title sat; an editor rename moved the file and the address in about 1.5 s with the field back on after; a cloud card renamed on Clips showed its new name within 100 ms, its ring for about 150 ms against the stand-in, and opened at once without Clip Not Found; a cloud card renamed in the editor moved the address within 70 ms and its page read the new title.
+
 ### Evening: Rename After An Upload, New Goes Once Opened, v2.1.8
 
 The owner's words: `why can't I name clips anymore? I see no setting anywhere? I also don't like the "New" badge, like it could dissapear if I have viewed the video ... I can change the title BEFORE uploading ... I want to change it afterwards`, then `Publish too`.

@@ -68,6 +68,9 @@ public partial class Clips : IDisposable
     // Deleted Clips Wait Out Their Undo, Then Get Recycled
     private static readonly HashSet<string> s_deleting = [with(StringComparer.OrdinalIgnoreCase)];
 
+    // Renamed Clips Waiting On Their Cloud Link
+    private static readonly HashSet<string> s_renaming = [with(StringComparer.OrdinalIgnoreCase)];
+
     // Clips Opened In The Editor Read New No More
     public static HashSet<string> Opened { get; } = [with(StringComparer.OrdinalIgnoreCase)];
 
@@ -125,7 +128,7 @@ public partial class Clips : IDisposable
         ];
 
     // Hidden For Deleting Or Back, The Editor Follows
-    public static event Action? DeletingChanged;
+    public static event Action? ClipsChanged;
 
     protected override async Task OnInitializedAsync()
     {
@@ -137,7 +140,7 @@ public partial class Clips : IDisposable
 
         _seenAt = Controller.Settings.ClipsSeenAt;
         Controller.Changed += OnControllerChanged;
-        DeletingChanged += OnLibraryChanged;
+        ClipsChanged += OnLibraryChanged;
         CloudAccount.DownloadsChanged += OnExportsChanged;
 
         // Saves List At Once, The Watcher Covers Explorer
@@ -619,6 +622,17 @@ public partial class Clips : IDisposable
             return;
         }
 
+        await RenameClipAsync(clip, title, Controller, Snackbar);
+    }
+
+    public static async Task<string?> RenameClipAsync(
+        ClipInfo clip,
+        string? title,
+        CaptureController controller,
+        ISnackbar snackbar
+    )
+    {
+        // Renamed Here At Once, The Cloud Link Behind A Ring
         string renamed;
         try
         {
@@ -627,8 +641,8 @@ public partial class Clips : IDisposable
         catch (Exception exception)
             when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            Snackbar.Add("The clip could not be renamed, it may be in use", Severity.Warning);
-            return;
+            snackbar.Add("The clip could not be renamed, it may be in use", Severity.Warning);
+            return null;
         }
 
         // An Opened Clip Stays Seen Under Its New Name
@@ -637,18 +651,39 @@ public partial class Clips : IDisposable
             Opened.Add(Path.GetFileName(renamed));
         }
 
-        // Its Cloud Link Shows The New Name Too
-        if (
-            clip.CloudLink is not null
-            && Controller.Settings.CloudToken is { } token
-            && !await Task.Run(() => ClipLibrary.RetitleCloudAsync(token, renamed))
-        )
+        if (clip.CloudLink is not null && controller.Settings.CloudToken is { } token)
         {
-            Snackbar.Add(
-                "The cloud link keeps its old name, the cloud could not be reached",
-                Severity.Warning
-            );
+            s_renaming.Add(renamed);
+            _ = RetitleAsync(token, renamed, snackbar);
         }
+
+        ClipsChanged?.Invoke();
+        return renamed;
+    }
+
+    private static async Task RetitleAsync(string token, string path, ISnackbar snackbar)
+    {
+        // Its Cloud Link Shows The New Name Too
+        try
+        {
+            if (!await Task.Run(() => ClipLibrary.RetitleCloudAsync(token, path)))
+            {
+                snackbar.Add(
+                    "The cloud link keeps its old name, the cloud could not be reached",
+                    Severity.Warning
+                );
+            }
+        }
+        finally
+        {
+            s_renaming.Remove(path);
+            ClipsChanged?.Invoke();
+        }
+    }
+
+    public static bool IsRenaming(string path)
+    {
+        return s_renaming.Contains(path);
     }
 
     private async Task DuplicateAsync(ClipInfo clip)
@@ -680,7 +715,7 @@ public partial class Clips : IDisposable
     {
         // Hidden At Once, Recycled After Undo, Cloud Copies Stay
         s_deleting.Add(path);
-        DeletingChanged?.Invoke();
+        ClipsChanged?.Invoke();
         var undone = false;
         var shown = snackbar.Add(
             said
@@ -700,7 +735,7 @@ public partial class Clips : IDisposable
                     undone = true;
                     if (s_deleting.Remove(path))
                     {
-                        DeletingChanged?.Invoke();
+                        ClipsChanged?.Invoke();
                     }
 
                     return Task.CompletedTask;
@@ -736,7 +771,7 @@ public partial class Clips : IDisposable
         // Like Undo, Its Closing Snackbar Then Recycles Nothing
         if (s_deleting.Remove(path))
         {
-            DeletingChanged?.Invoke();
+            ClipsChanged?.Invoke();
         }
     }
 
@@ -745,12 +780,12 @@ public partial class Clips : IDisposable
         // Exit May Have Recycled It, Or The File Moved
         if (!s_deleting.Remove(path) || !File.Exists(path) || ClipLibrary.RecycleClip(path))
         {
-            DeletingChanged?.Invoke();
+            ClipsChanged?.Invoke();
             return;
         }
 
         snackbar.Add("The clip could not be deleted, it may be in use", Severity.Warning);
-        DeletingChanged?.Invoke();
+        ClipsChanged?.Invoke();
     }
 
     public static void FinishDeletes()
@@ -787,7 +822,7 @@ public partial class Clips : IDisposable
     public void Dispose()
     {
         Controller.Changed -= OnControllerChanged;
-        DeletingChanged -= OnLibraryChanged;
+        ClipsChanged -= OnLibraryChanged;
         CloudAccount.DownloadsChanged -= OnExportsChanged;
         Controller.Library.Changed -= OnLibraryChanged;
         Controller.Library.PicturesDone -= OnPicturesDone;
