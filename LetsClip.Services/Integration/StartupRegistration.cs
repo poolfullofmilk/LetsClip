@@ -35,9 +35,9 @@ public static partial class StartupRegistration
 
     // Debug Builds And Test Runs Never Register With Windows
 #if DEBUG
-    internal static readonly bool Registers = false;
+    internal static bool Registers { get; } = false;
 #else
-    internal static readonly bool Registers = AppInfo.SandboxRoot is null;
+    internal static bool Registers { get; } = AppInfo.SandboxRoot is null;
 #endif
 
     public static void Apply(bool isEnabled, bool isInstall = false)
