@@ -434,15 +434,14 @@ public partial class Clips : IDisposable
         var range = metadata is { TrimStart: { } start, TrimEnd: { } end }
             ? TrimRange.Fit(start, end, media.Duration)
             : TrimRange.Whole(media.Duration);
-        var settings = Controller.Settings;
         return new ExportChoice(
             clip,
             media,
             range,
-            settings.ExportSound,
-            settings.ExportVideo,
+            metadata?.Mix ?? new(),
+            metadata?.NoVideo != true,
             metadata?.Box,
-            settings.ExportsDirectory
+            Controller.Settings.ExportsDirectory
         );
     }
 
@@ -491,6 +490,8 @@ public partial class Clips : IDisposable
         return ClipLibrary.MetadataOf(clip.Path) is { } metadata
             && (
                 metadata.Box is not null
+                || metadata.Sound is not null
+                || metadata.NoVideo
                 || metadata is { TrimStart: { } start, TrimEnd: { } end }
                     && TrimRange.Fit(start, end, clip.Duration).CutsShort(clip.Duration)
             );

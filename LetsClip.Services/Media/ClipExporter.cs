@@ -201,11 +201,9 @@ public static partial class ClipExporter
         return kept.Count switch
         {
             0 => (null, null),
+            _ when kept.Count == media.HeardParts.Count
+                    && (kept.Count == 1 || picks.All(pick => pick.Volume == 1)) => (0, null),
             1 => (picks[0].Track, null),
-            _ when kept.Count == media.HeardParts.Count && picks.All(pick => pick.Volume == 1) => (
-                0,
-                null
-            ),
             _ => (0, picks),
         };
     }
@@ -230,9 +228,10 @@ public static partial class ClipExporter
             return clipBytes;
         }
 
-        // Without Packets, A Share Of The File Or Usual Sound
+        // Without Packets, The File's Share Less Sound Left Out
+        var leftOut = (media.AudioTrackCount - tracks.Count) * SizeBudget.AudioBitsPerSecond / 8;
         var estimate = video
-            ? clipBytes * range.Length / media.Duration
+            ? Math.Max(0, (clipBytes / media.Duration) - leftOut) * range.Length
             : tracks.Count * range.Length * SizeBudget.AudioBitsPerSecond / 8;
         return Math.Min(
             clipBytes,
@@ -502,6 +501,7 @@ public static partial class ClipExporter
             && SoundOf(parts, new SoundMix()) is (0, null)
             && SoundOf(parts, new SoundMix(MicrophoneVolume: 0.5))
                 is (0, [{ Track: 1, Volume: 1 }, { Track: 2, Volume: 0.5 }])
-            && SoundOf(quietMicrophone, new SoundMix()) is (1, null);
+            && SoundOf(quietMicrophone, new SoundMix()) is (0, null)
+            && SoundOf(quietMicrophone, new SoundMix(GameVolume: 0.5)) is (0, null);
     }
 }

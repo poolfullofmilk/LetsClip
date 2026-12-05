@@ -28,9 +28,34 @@ public sealed record ClipMetadata(
     string? CloudLink = null,
     string? WholeClip = null,
     DateTimeOffset? WholeClipRecycled = null,
-    bool CloudBehind = false
+    bool CloudBehind = false,
+    SoundMix? Sound = null,
+    bool NoVideo = false
 )
 {
+    // What A Copy Keeps, Synced Levels Kept In Range
+    [JsonIgnore]
+    public SoundMix Mix =>
+        Sound is { } sound
+            ? sound with
+            {
+                GameVolume = LevelOf(sound.GameVolume),
+                MicrophoneVolume = LevelOf(sound.MicrophoneVolume),
+                VoiceVolume = LevelOf(sound.VoiceVolume),
+            }
+            : new();
+
+    private static double LevelOf(double level)
+    {
+        return double.IsFinite(level) ? Math.Clamp(Math.Round(level, 1), 0.1, 1) : 1;
+    }
+
+    public ClipMetadata WithPicks(SoundMix sound, bool video)
+    {
+        // As Recorded Keeps Nothing
+        return this with { Sound = sound == new SoundMix() ? null : sound, NoVideo = !video };
+    }
+
     // Older Clips Kept A Shape, CropShape 2 Is Square
     [JsonIgnore]
     public CropBox? Box =>
@@ -60,13 +85,15 @@ public sealed record ClipMetadata(
         };
     }
 
-    // Named, Cut, Cropped Or Trimmed, Only Unedited Leaves It Out
+    // Named, Cut, Cropped, Trimmed Or Sound Picked
     [JsonIgnore]
     public bool IsEdited =>
         Title is not null
         || Cut
         || CropArea is not null
         || Crop is not null
+        || Sound is not null
+        || NoVideo
         || (
             TrimStart is { } start
             && TrimEnd is { } end

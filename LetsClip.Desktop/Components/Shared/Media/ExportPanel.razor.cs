@@ -65,7 +65,7 @@ public partial class ExportPanel : IDisposable
 
     // Video, Game, Voice Chat Or Microphone Kept Or Left Out
     [Parameter]
-    public EventCallback StreamsChanged { get; set; }
+    public EventCallback<bool> StreamsChanged { get; set; }
 
     [Inject]
     public required CaptureController Controller { get; set; }
@@ -87,14 +87,25 @@ public partial class ExportPanel : IDisposable
         set;
     }
 
-    private bool CanSaveCut => CanCut && (IsCut || IsCropped || NamePending);
+    // A Shorter Selection, Crop Or Sound Change Rewrites The File
+    private bool ChangesFile => IsCut || IsCropped || !IsAsRecorded;
 
+    // A Clip Always Keeps Its Picture
+    private bool CanSaveCut => CanCut && (NamePending || (ChangesFile && KeepsVideo));
+
+    private string[] Changes =>
+        [
+            .. NamePending ? ["Name"] : Array.Empty<string>(),
+            .. IsCut ? ["Cut"] : Array.Empty<string>(),
+            .. IsCropped ? ["Crop"] : Array.Empty<string>(),
+            .. IsAsRecorded ? Array.Empty<string>() : ["Sound"],
+        ];
+
+    // One Change Named, Several Together
     private string SaveCutText =>
-        NamePending && (IsCut || IsCropped) ? "Save Changes"
-        : NamePending ? "Save Name"
-        : !IsCropped ? "Save Cut"
-        : IsCut ? "Save Cut and Crop"
-        : "Save Crop";
+        !KeepsVideo ? (NamePending ? "Save Name" : "Save Needs Video")
+        : Changes is [var change] ? $"Save {change}"
+        : "Save Changes";
 
     // Typed Here, The Clip Keeps It Once Saved
     private string? _name;
@@ -135,8 +146,10 @@ public partial class ExportPanel : IDisposable
     private bool IsCropped =>
         Crop is { } crop && KeepsVideo && crop.Changes(Media.Width, Media.Height);
 
-    private bool KeepsVideo =>
-        ClipExporter.KeepsVideo(Media, Controller.Settings.ExportVideo, Sound);
+    private bool KeepsVideo => ClipExporter.KeepsVideo(Media, VideoPicked, Sound);
+
+    // This Clip's Own Picks, As Recorded Until Changed
+    private bool VideoPicked => _marks?.NoVideo != true;
 
     // The Frame An Export Starts From, Cropped Or Whole
     private (int Width, int Height) Frame =>
@@ -148,7 +161,9 @@ public partial class ExportPanel : IDisposable
     private ExportShape Shape =>
         new(Range.Length, Frame.Width, Frame.Height, ClipFrameRate, WithAudio, KeepsVideo);
 
-    private SoundMix Sound => Controller.Settings.ExportSound;
+    private SoundMix Sound => _marks?.Mix ?? s_asRecorded;
+
+    private static readonly SoundMix s_asRecorded = new();
 
     // One Track Copied, Or Parts Mixed Anew At Their Levels
     private (int? Track, IReadOnlyList<SoundPick>? Balance) Picked =>
@@ -253,7 +268,10 @@ public partial class ExportPanel : IDisposable
     private bool CopiesClip => OnlyCopies || (IsCut && IsAsRecorded);
 
     // Copied Either Way, A Crop Or Muted Sound Made First
-    private string ExportText => IsCut ? "Save and Copy" : "Copy File";
+    private string ExportText => SavesCut ? "Save and Copy" : "Copy File";
+
+    // A Clip Keeps Its Picture, Sound Alone Is Only Copied
+    private bool SavesCut => IsCut && KeepsVideo;
 
     private bool CanExport => CopiesClip ? !Busy && (!IsCut || CanSaveCut) : CanSend;
 
@@ -268,7 +286,7 @@ public partial class ExportPanel : IDisposable
             Media,
             Range,
             Sound,
-            Controller.Settings.ExportVideo,
+            VideoPicked,
             IsCropped ? Crop : null,
             Controller.Settings.ExportsDirectory
         );
@@ -286,27 +304,23 @@ public partial class ExportPanel : IDisposable
 
     private bool CloudFits => CloudUpload.Fits(Range.Length);
 
-    // Any Change Is Saved Into The Clip Before The Upload
-    private bool SavesFirst => IsCut || IsCropped || !IsAsRecorded;
-
     // The Cloud Holds It As Shown, Its Link Is Shared
     private bool IsInCloud =>
-        CloudLink is not null && !Clip.IsCloudBehind && !SavesFirst && !NamePending;
+        CloudLink is not null && !Clip.IsCloudBehind && !ChangesFile && !NamePending;
 
     private bool CanCloud =>
-        IsInCloud || (CanSend && CloudFits && KeepsVideo && (!SavesFirst || CanCut));
+        IsInCloud || (CanSend && CloudFits && KeepsVideo && (!ChangesFile || CanCut));
 
     // What A Press Does, A Save First Said Too
     private string CloudText =>
         IsInCloud ? "Copy Cloud Link"
         : !KeepsVideo ? "Cloud Needs Video"
         : !CloudFits ? "Cloud Takes Up to 30s"
-        : SavesFirst ? "Save and Upload to Cloud"
+        : ChangesFile ? "Save and Upload to Cloud"
         : "Upload to Cloud";
 
-    // A Rename Or Save Lands First, Then It Goes On
-    private bool _cloudAfterChange;
-    private bool _cloudSaved;
+    // What Goes On Once A Rename Or Save Shows Here
+    private Func<Task>? _afterChange;
 
     // This Clip's Job Is A Send, Exported Or Waiting
     private bool IsSending => Exports.RequestOf(Clip.Path)?.Send is not null;
@@ -340,9 +354,17 @@ public partial class ExportPanel : IDisposable
 
     // A Crop's Encode Size, Mixed Sound At The Usual Rate
     private long ExportBytes =>
-        Budget is { } budget ? budget.TypicalBytes
+        Budget is { } budget ? budget.TypicalBytes + SavedTracksBytes(budget)
         : IsBalanced ? CopyBytesOf([]) + (long)(KeptSoundBits / 8 * Range.Length)
         : CopyBytesOf(CopiedTracks);
+
+    private long SavedTracksBytes(ExportBudget budget)
+    {
+        // A Crop Saved Into The Clip Copies Every Track
+        return CopiesClip && WithAudio
+            ? (long)((SoundBitsOf(AllTracks) - budget.AudioBitsPerSecond) / 8 * Range.Length)
+            : 0;
+    }
 
     private string ClipSizeText => Formatter.FormatSize(Clip.SizeBytes);
 
@@ -392,11 +414,23 @@ public partial class ExportPanel : IDisposable
     private string? HintText =>
         OtherExporting ? "Another clip is being made, this one waits its turn" : null;
 
-    private async Task SetStreamsAsync(Func<UserSettings, UserSettings> change)
+    private async Task SetPicksAsync(SoundMix sound, bool video)
     {
-        // Remembered, And The Player's Crop Box Follows
-        Controller.UpdateSettings(change);
-        await StreamsChanged.InvokeAsync();
+        // Kept With This Clip, And The Player's Crop Box Follows
+        sound = Effective(sound);
+        ClipLibrary.UpdateMetadata(Clip.Path, metadata => metadata.WithPicks(sound, video));
+        _marks = _marks?.WithPicks(sound, video);
+        await StreamsChanged.InvokeAsync(KeepsVideo);
+    }
+
+    private SoundMix Effective(SoundMix sound)
+    {
+        // Once Listed, Picks On Silent Parts Are As Recorded
+        return
+            Media.Packets is not null
+            && ClipExporter.SoundOf(Media, sound) == ClipExporter.SoundOf(Media, s_asRecorded)
+            ? s_asRecorded
+            : sound;
     }
 
     // Leaving Out The Video Needs Sound To Keep
@@ -412,13 +446,7 @@ public partial class ExportPanel : IDisposable
 
     private SoundMix Toggled(string part)
     {
-        var sound = Sound;
-        return part switch
-        {
-            AudioTracks.Microphone => sound with { Microphone = !sound.Microphone },
-            AudioTracks.Voice => sound with { Voice = !sound.Voice },
-            _ => sound with { Game = !sound.Game },
-        };
+        return WithPart(Sound, part, !Sound.Keeps(part), null);
     }
 
     private bool Slides(string part)
@@ -457,40 +485,36 @@ public partial class ExportPanel : IDisposable
         };
     }
 
-    private Task ToggleVideo() =>
-        SetStreamsAsync(settings => settings with { ExportVideo = !KeepsVideo });
+    private Task ToggleVideo() => SetPicksAsync(Sound, !KeepsVideo);
 
     private Task TogglePartAsync(string part) =>
-        SetStreamsAsync(settings => WithPart(settings, part, !Sound.Keeps(part), null));
+        SetPicksAsync(WithPart(Sound, part, !Sound.Keeps(part), null), VideoPicked);
 
     private Task SetLevelAsync(string part, double level) =>
-        SetStreamsAsync(settings => WithPart(settings, part, level > 0, level > 0 ? level : null));
+        SetPicksAsync(WithPart(Sound, part, level > 0, level > 0 ? level : null), VideoPicked);
 
-    private static UserSettings WithPart(
-        UserSettings settings,
-        string part,
-        bool kept,
-        double? level
-    )
+    private SoundMix WithPart(SoundMix sound, string part, bool kept, double? level)
     {
+        // One Button Without Separate Tracks, Every Part Follows
+        if (!Media.HasSeparateTracks)
+        {
+            return sound with { Game = kept, Voice = kept, Microphone = kept };
+        }
+
         // Sliding To Zero Mutes, The Last Level Stays For Unmuting
         return part switch
         {
-            AudioTracks.Microphone => settings with
+            AudioTracks.Microphone => sound with
             {
-                ExportMicrophone = kept,
-                ExportMicrophoneVolume = level ?? settings.ExportMicrophoneVolume,
+                Microphone = kept,
+                MicrophoneVolume = level ?? sound.MicrophoneVolume,
             },
-            AudioTracks.Voice => settings with
+            AudioTracks.Voice => sound with
             {
-                ExportVoice = kept,
-                ExportVoiceVolume = level ?? settings.ExportVoiceVolume,
+                Voice = kept,
+                VoiceVolume = level ?? sound.VoiceVolume,
             },
-            _ => settings with
-            {
-                ExportAudio = kept,
-                ExportGameVolume = level ?? settings.ExportGameVolume,
-            },
+            _ => sound with { Game = kept, GameVolume = level ?? sound.GameVolume },
         };
     }
 
@@ -500,34 +524,51 @@ public partial class ExportPanel : IDisposable
     private async Task SaveCutAsync()
     {
         // Said Here Alone, Copy And Upload Say Their Own
-        var saved =
-            !IsCropped ? "the cut"
-            : IsCut ? "the cut and crop"
-            : "the crop";
-
-        // Asked First, A Streamed Clip's File Comes Back After
-        if (IsCut || IsCropped)
+        var saved = $"Saved the {SaveCutText["Save ".Length..].ToLowerInvariant()}";
+        if (ChangesFile && KeepsVideo)
         {
+            // Asked First, A Streamed Clip's File Comes Back After
+            var written = Clip.WrittenUtc;
             if (
-                !await ConfirmSaveAsync()
+                !await ConfirmSaveAsync(SaveCutText)
                 || await SettledPath() is not { } path
-                || !await SaveCut(path, Range, IsCropped ? Crop : null)
+                || !await SaveFileAsync(path)
             )
             {
                 return;
             }
 
-            Snackbar.Add($"Saved {saved}", Severity.Success);
+            // The Name Once The Saved Clip Shows Here
+            if (NamePending && Clip.WrittenUtc == written)
+            {
+                _afterChange = () => RenameThenSayAsync(saved);
+                return;
+            }
         }
 
-        // The Name Last, The Cut Already In Place
-        await RenameNowAsync();
+        await RenameThenSayAsync(saved);
     }
 
-    private Task<bool> ConfirmSaveAsync()
+    private async Task RenameThenSayAsync(string saved)
+    {
+        if (await RenameNowAsync())
+        {
+            Snackbar.Add(saved, Severity.Success);
+        }
+    }
+
+    private Task<bool> SaveFileAsync(string path)
+    {
+        // Cuts And Crops Keep Every Track, Sound Is Made Anew
+        return IsAsRecorded
+            ? SaveCut(path, Range, IsCropped ? Crop : null)
+            : SaveSelection(RequestOf(path));
+    }
+
+    private Task<bool> ConfirmSaveAsync(string title)
     {
         // The Rest Goes To The Bin, Where Restore Finds It
-        return YesNoDialog.ConfirmAsync(DialogService, SaveCutText, SaveQuestion);
+        return YesNoDialog.ConfirmAsync(DialogService, title, SaveQuestion);
     }
 
     protected override void OnInitialized()
@@ -556,32 +597,44 @@ public partial class ExportPanel : IDisposable
     protected override void OnParametersSet()
     {
         // Another Clip Or A Cut, Its Own Marks
-        if (_marks is null || _markedPath != Clip.Path || _markedWrite != Clip.WrittenUtc)
+        if (
+            _marks is null
+            || _markedPath != Clip.Path
+            || _markedWrite != Clip.WrittenUtc
+            || _markedTitle != Clip.CustomTitle
+        )
         {
             ReadMarks();
-            if (_cloudAfterChange)
+            if (_afterChange is { } next)
             {
-                var saved = _cloudSaved;
-                (_cloudAfterChange, _cloudSaved) = (false, false);
-                _ = CloudAsync(asked: true, saved);
+                _afterChange = null;
+                _ = next();
             }
+        }
+
+        // Packets Arrived, A Pick That Changes Nothing Goes
+        if (_marks?.Sound is not null && Effective(Sound) == s_asRecorded)
+        {
+            _ = SetPicksAsync(s_asRecorded, VideoPicked);
         }
     }
 
     private string? _markedPath;
     private DateTime _markedWrite;
+    private string? _markedTitle;
 
     private void ReadMarks()
     {
-        (_markedPath, _markedWrite) = (Clip.Path, Clip.WrittenUtc);
-        _marks = ClipLibrary.MetadataOf(Clip.Path);
+        (_markedPath, _markedWrite, _markedTitle) = (Clip.Path, Clip.WrittenUtc, Clip.CustomTitle);
+        _marks = ClipLibrary.DetailsOf(Clip.Path);
     }
 
     private async Task ExportAsync()
     {
         // Asked First, A Streamed Clip's File Comes Back After
-        var cut = IsCut;
-        if ((cut && !await ConfirmSaveAsync()) || await SettledPath() is not { } path)
+        var cut = SavesCut;
+        var title = IsCropped ? "Save Cut and Crop" : "Save Cut";
+        if ((cut && !await ConfirmSaveAsync(title)) || await SettledPath() is not { } path)
         {
             return;
         }
@@ -656,7 +709,7 @@ public partial class ExportPanel : IDisposable
         }
 
         // Asked Once, Each Thing The Press Changes On A Line
-        var saves = SavesFirst && !saved;
+        var saves = ChangesFile && !saved;
         string?[] changes =
         [
             saves ? SaveQuestion : null,
@@ -676,10 +729,10 @@ public partial class ExportPanel : IDisposable
         // The Name First, The Press Goes On Under It
         if (NamePending)
         {
-            _cloudAfterChange = true;
+            _afterChange = () => CloudAsync(asked: true, saved);
             if (!await RenameNowAsync())
             {
-                _cloudAfterChange = false;
+                _afterChange = null;
             }
 
             return;
@@ -694,13 +747,13 @@ public partial class ExportPanel : IDisposable
         // Saved First, The Changed Clip Uploads Once It Shows Here
         if (saves)
         {
-            var (range, crop, written) = (Range, IsCropped ? Crop : null, Clip.WrittenUtc);
+            var written = Clip.WrittenUtc;
 
             // Another Clip Opened Meanwhile, The Press Does Nothing
             if (
                 await SettledPath() is not { } path
                 || path != Clip.Path
-                || !await (IsAsRecorded ? SaveCut(path, range, crop) : SaveSelectionAsync(path))
+                || !await SaveFileAsync(path)
             )
             {
                 return;
@@ -709,7 +762,7 @@ public partial class ExportPanel : IDisposable
             // Already Shown Here, Else Once It Arrives
             if (Clip.WrittenUtc == written)
             {
-                (_cloudAfterChange, _cloudSaved) = (true, true);
+                _afterChange = () => CloudAsync(asked: true, saved: true);
                 return;
             }
         }
@@ -723,26 +776,6 @@ public partial class ExportPanel : IDisposable
         {
             Snackbar.Add(say, Severity.Warning);
         }
-    }
-
-    private async Task<bool> SaveSelectionAsync(string path)
-    {
-        // The Clip Holds The Picks Now, Every Part Shows Kept
-        if (!await SaveSelection(RequestOf(path)))
-        {
-            return false;
-        }
-
-        await SetStreamsAsync(settings =>
-            settings with
-            {
-                ExportVideo = true,
-                ExportAudio = true,
-                ExportVoice = true,
-                ExportMicrophone = true,
-            }
-        );
-        return true;
     }
 
     private void Cancel()

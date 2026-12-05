@@ -37,13 +37,6 @@ public sealed partial record UserSettings(
     bool NoiseCancellation = true,
     string Hotkey = "F10",
     string? ClipsFolder = null,
-    bool ExportAudio = true,
-    bool ExportMicrophone = true,
-    double ExportGameVolume = 1,
-    double ExportMicrophoneVolume = 1,
-    bool ExportVideo = true,
-    bool ExportVoice = true,
-    double ExportVoiceVolume = 1,
     int DefaultsVersion = 0,
     ClipSort ClipSort = ClipSort.Newest,
     string? AttemptedUpdate = null,
@@ -103,18 +96,6 @@ public sealed partial record UserSettings(
 
     [JsonIgnore]
     public string ExportsDirectory => Path.Combine(ClipsDirectory, ClipLibrary.ExportsFolder);
-
-    // What An Export Keeps Of Each Part Of The Sound
-    [JsonIgnore]
-    public SoundMix ExportSound =>
-        new(
-            ExportAudio,
-            ExportMicrophone,
-            ExportVoice,
-            ExportGameVolume,
-            ExportMicrophoneVolume,
-            ExportVoiceVolume
-        );
 
     static UserSettings()
     {
@@ -234,13 +215,6 @@ public sealed partial record UserSettings(
             RemovedGames = RemovedGames,
             AddedGames = AddedGames,
             GameSettings = GameSettings,
-            ExportAudio = ExportAudio,
-            ExportMicrophone = ExportMicrophone,
-            ExportGameVolume = ExportGameVolume,
-            ExportMicrophoneVolume = ExportMicrophoneVolume,
-            ExportVideo = ExportVideo,
-            ExportVoice = ExportVoice,
-            ExportVoiceVolume = ExportVoiceVolume,
             DefaultsVersion = DefaultsVersion,
             ClipSort = ClipSort,
             AttemptedUpdate = AttemptedUpdate,
@@ -496,15 +470,6 @@ public sealed partial record UserSettings(
             VoiceVolume = double.IsFinite(VoiceVolume)
                 ? Math.Clamp(Math.Round(VoiceVolume, 1), 0.1, MaximumVolume)
                 : defaults.VoiceVolume,
-            ExportGameVolume = double.IsFinite(ExportGameVolume)
-                ? Math.Clamp(Math.Round(ExportGameVolume, 1), 0.1, 1)
-                : defaults.ExportGameVolume,
-            ExportMicrophoneVolume = double.IsFinite(ExportMicrophoneVolume)
-                ? Math.Clamp(Math.Round(ExportMicrophoneVolume, 1), 0.1, 1)
-                : defaults.ExportMicrophoneVolume,
-            ExportVoiceVolume = double.IsFinite(ExportVoiceVolume)
-                ? Math.Clamp(Math.Round(ExportVoiceVolume, 1), 0.1, 1)
-                : defaults.ExportVoiceVolume,
             OfferedApps = OfferedApps?.Where(key => !string.IsNullOrWhiteSpace(key)).ToArray(),
             DiscordWebhook = DiscordPost.WebhookOf(DiscordWebhook),
             DiscordChannel = DiscordPost.WebhookOf(DiscordWebhook) is null

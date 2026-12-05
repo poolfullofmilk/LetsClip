@@ -102,6 +102,8 @@ public sealed partial class ClipLibrary
                         Cut = true,
                         Width = media.Width,
                         Height = media.Height,
+                        Sound = null,
+                        NoVideo = false,
                     },
                 media.Duration
             );

@@ -144,14 +144,10 @@ public partial class ClipEditor : IAsyncDisposable
     // A Cut Or Restore Swapping The File Locks Every Edit
     private bool Editable => _ready && !_swapping;
 
-    private bool CanCrop =>
-        _ready
-        && _media is { } media
-        && ClipExporter.KeepsVideo(
-            media,
-            Controller.Settings.ExportVideo,
-            Controller.Settings.ExportSound
-        );
+    private bool CanCrop => _ready && _media is not null && _keepsVideo;
+
+    // The Clip's Own Pick, Told By The Panel
+    private bool _keepsVideo = true;
 
     // A Clip Without Sound Has No Volume To Change
     private bool Audible => Editable && _media?.HasAudio == true;
@@ -367,6 +363,7 @@ public partial class ClipEditor : IAsyncDisposable
             )
             {
                 _media = media with { Packets = packets };
+                _keepsVideo = KeepsVideoOf(path, _media);
                 if (_attached)
                 {
                     await JavaScript.CallAsync("letsClip.setFrames", packets.Times);
@@ -409,13 +406,16 @@ public partial class ClipEditor : IAsyncDisposable
             return;
         }
 
+        var details = ClipLibrary.DetailsOf(cloud.Path);
         var loaded = new LoadedClip(
             cloud,
             media,
             cloud.Path,
             strip is null ? null : DesktopShell.ThumbnailUrl(strip),
-            TrimRange.Whole(cloud.Duration),
-            null,
+            details is { TrimStart: { } start, TrimEnd: { } end }
+                ? TrimRange.Fit(start, end, cloud.Duration)
+                : TrimRange.Whole(cloud.Duration),
+            details?.Box,
             null,
             opening,
             token,
@@ -460,6 +460,7 @@ public partial class ClipEditor : IAsyncDisposable
         (_stripUrl, _duration, _range) = (loaded.StripUrl, loaded.Media.Duration, loaded.Range);
         (_crop, _cropping, _placeCrop) = (loaded.Crop, loaded.Crop is not null, true);
         (_wholeClip, _cloudOnly) = (loaded.WholeClip, loaded.CloudOnly);
+        _keepsVideo = KeepsVideoOf(loaded.Path, loaded.Media);
         _waveFile = null;
         if (loaded.Media.HasAudio)
         {
@@ -478,6 +479,13 @@ public partial class ClipEditor : IAsyncDisposable
         s_logger.Info(
             $"Opened {_loadedName} In The Editor, {Formatter.FormatDuration(_duration)} At {loaded.Media.Width} × {loaded.Media.Height}, {loaded.Media.FrameRate:0} FPS, Kept {Formatter.FormatDuration(_range.Start)} To {Formatter.FormatDuration(_range.End)}"
         );
+    }
+
+    private static bool KeepsVideoOf(string path, MediaInfo media)
+    {
+        // The Clip's Own Picks, Silent Parts Read Once Listed
+        return ClipLibrary.DetailsOf(path) is not { } details
+            || ClipExporter.KeepsVideo(media, !details.NoVideo, details.Mix);
     }
 
     private void ShowMissing()

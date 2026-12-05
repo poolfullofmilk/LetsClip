@@ -91,10 +91,10 @@ public partial class ClipEditor
         }
     }
 
-    private void OnStreamsChanged()
+    private void OnStreamsChanged(bool keepsVideo)
     {
         // A Crop Box Shown Again Is Placed Again
-        _placeCrop = true;
+        (_keepsVideo, _placeCrop) = (keepsVideo, true);
     }
 
     private static string CropStyle(CropBox crop)

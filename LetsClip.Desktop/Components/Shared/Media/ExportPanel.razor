@@ -57,7 +57,7 @@
     }
     <SettingRow Title="Length">
         <ChangedValue Was="@Formatter.FormatDuration(Media.Duration)"
-                      Value="@Formatter.FormatDuration(Range.Length)" />
+                      Value="@Formatter.FormatDuration(IsCut ? Range.Length : Media.Duration)" />
     </SettingRow>
     <SettingRow Title="Size">
         <ChangedValue Was="@ClipSizeText"

@@ -14,6 +14,12 @@ public sealed partial class ClipLibrary
         return file.Exists ? ReadMetadata(file) : null;
     }
 
+    // The Clip's Details, A Cloud Card's Without A File
+    public static ClipMetadata? DetailsOf(string path)
+    {
+        return MetadataOf(path) ?? (File.Exists(path) ? null : ReadStored(path));
+    }
+
     public static void UpdateMetadata(string path, Func<ClipMetadata, ClipMetadata> change)
     {
         lock (s_metadataGate)
@@ -21,6 +27,11 @@ public sealed partial class ClipLibrary
             if (MetadataOf(path) is { } metadata)
             {
                 WriteMetadata(path, change(metadata));
+            }
+            // A Cloud Card Keeps Its Edits Until Downloaded
+            else if (!File.Exists(path) && ReadStored(path) is { CloudLink: not null } stored)
+            {
+                WriteJson(MetadataPathOf(path), change(stored));
             }
         }
     }
