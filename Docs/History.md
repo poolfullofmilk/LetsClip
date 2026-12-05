@@ -4,6 +4,17 @@ Every dated round, newest first: what changed, the owner's picks, what was measu
 
 ## 5 December 2026
 
+### Afternoon: The Name In Details, Every Change Uploads Again, A Spinner That Shows
+
+The owner's words after v2.1.10: `I don't like the download icon.. And both should be the light blue color we have`, `when pressing 3 dot menu and download to PC, it doesn't show anything when it's actually downloading, the 3dot could be a small loading spinner maybe?`, `the cursor when hovering download or cloud button should be the normal pointer and not the hand`, `When changing the video, game audio or microphone audio, it should also tell me to "upload to the cloud" after it's already uploaded ... any change should ask me to upload`, `Same for the changing of the name, it should not just change immediately after enter or something, it should use this button again`, and `the title of the clip can move to the right to the Details, right above Game is fine, the field should be clearly editable and not after hover`.
+
+- The download's ring was there all along: an 18 px ring at its progress, thin and at 0% for most of a short download, so nothing seemed to happen. It is now an indeterminate 20 px spinner in the More button's place, measured shown for the whole 2.9 s of a slowed stand-in download; a finished download reloads the list at once, where its card showed the More button for about 0.6 s before the watcher saw the file.
+- Six download marks were shown in a real title row: `DownloadForOffline`, `Computer`, `LaptopWindows` (which draw alike), `Folder`, `OfflinePin` and `SaveAlt`; the owner picked 6, `SaveAlt`.
+- The name moved from the header to Details as an outlined field and waits for Save or Upload to Cloud; the header's title is plain text again, its 4 December field styles gone.
+- Any change uploads again: the cloud sent the recorded clip regardless of the panel before, so a muted part never reached it. Saving the selection into the clip first keeps one file per clip and its details true, so a Download to PC still matches by size; the alternative of uploading a copy beside the clip would leave the cloud's file and the details apart. The picks reset to kept after such a save, or the cloud view, which assumes one sound track from the details, read the saved clip as changed again.
+- Measured in a sandbox with the stand-in: a typed name changed nothing until Save Name, then the file and address moved; an uploaded clip read Copy Cloud Link, muting its sound made it Save and Upload to Cloud, a typed name too, and one press asked once (the save and the replaced link), renamed, saved the clip without its sound (1.74 to 1.36 MB), uploaded it, deleted the old cloud copy and ended on Copy Cloud Link.
+- Not done: a cloud card still shows an Audio row for a clip saved without sound, since its details keep no sound tracks.
+
 ### Where A Clip Lives Beside Its Menu, And At Before A Time
 
 The owner's words after v2.1.9: `I want another MudChip next to the "Cloud" one that shows that this clip is also downloaded to the device`, `The MudChip for the Cloud isn't the best ... something is off`, `If only hour is displaying for clips of today or yesterday and stuff, it should say "at .." before it`, and `Maybe this Cloud and Download icon could be on the left of the 3 dot button instead of the card itself?`

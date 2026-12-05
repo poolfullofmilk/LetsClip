@@ -32,17 +32,10 @@ else
             <IconButton Icon="@Icons.Material.Rounded.ArrowBack"
                         Text="Back to Clips"
                         OnClick="Back" />
-            @* Clip Name Field *@
-            <MudTextField @ref="_titleField"
-                          T="string"
-                          Value="@Title"
-                          ValueChanged="RenameAsync"
-                          Placeholder="@(_clip?.DefaultTitle)"
-                          Underline="false"
-                          OnKeyDown="TitleKeyAsync"
-                          Disabled="@(_clip is null || Renaming || _swapping)"
-                          aria-label="Clip Name"
-                          Class="header-title title-field" />
+            <MudText Typo="Typo.h5"
+                     Class="header-title mx-2">
+                @Title
+            </MudText>
             @if (Renaming)
             {
                 <MudProgressCircular Indeterminate
@@ -268,13 +261,15 @@ else
                 @if (_media is { } media && _clip is { } clip)
                 {
                     @* Details Panel *@
-                    <ExportPanel @key="clip.Path"
+                    <ExportPanel @key="_panelKey"
                                  @ref="_panel"
                                  Clip="clip"
                                  SaveCut="SaveCutAsync"
+                                 SaveSelection="SaveSelectionAsync"
+                                 Rename="RenameAsync"
                                  SettledPath="SettledPathAsync"
                                  CanCut="@(Editable && !Exporting && !Fetching)"
-                                 Cutting="@(_cutting || Fetching)"
+                                 Cutting="@(_cutting || Fetching || Renaming)"
                                  Saving="_saving"
                                  Busy="@(_swapping || Fetching)"
                                  KeptRange="_range"

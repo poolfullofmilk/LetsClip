@@ -535,30 +535,9 @@
         height: auto;
     }
 
-/* The Name Reads As The Title, Darkened Under The Pointer */
-.title-field {
-    flex: 0 1 auto;
-    width: auto;
+/* The Name Fills Its Row Beside Its Title */
+.name-field {
+    flex: 1 1 0;
+    min-width: 0;
     margin-top: 0;
 }
-
-    .title-field .mud-input {
-        font-size: 1.5rem;
-        font-weight: 700;
-        line-height: 1.334;
-    }
-
-    .title-field input.mud-input-slot {
-        field-sizing: content;
-        min-width: 4ch;
-        max-width: 100%;
-        height: auto;
-        padding: 2px 8px;
-        border-radius: 10px;
-        transition: background-color var(--quick);
-    }
-
-    .title-field:hover .mud-input-slot,
-    .title-field .mud-input-slot:focus {
-        background-color: var(--row-hover);
-    }

@@ -1,6 +1,19 @@
 @* Details Panel *@
 <Panel Title="Details"
        Class="compact fade-in">
+    <SettingRow Title="Name">
+        @* Name Field *@
+        <MudTextField T="string"
+                      Value="@NameText"
+                      ValueChanged="SetName"
+                      Immediate
+                      Placeholder="@Clip.DefaultTitle"
+                      Variant="Variant.Outlined"
+                      Margin="Margin.Dense"
+                      Disabled="@(IsExporting || Busy || Cutting)"
+                      aria-label="Clip Name"
+                      Class="name-field" />
+    </SettingRow>
     @ChildContent
     <SettingRow Title="Video">
         @* Video Button *@

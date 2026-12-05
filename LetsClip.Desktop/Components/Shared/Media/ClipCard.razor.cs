@@ -65,9 +65,9 @@ public partial class ClipCard
     [Parameter]
     public EventCallback Download { get; set; }
 
-    // How Far Its Download Is, Its Menu Waits
+    // Downloading Or Renaming, Its Menu Waits
     [Parameter]
-    public double? Received { get; set; }
+    public bool Working { get; set; }
 
     [Inject]
     public required ISnackbar Snackbar { get; set; }
@@ -118,7 +118,7 @@ public partial class ClipCard
             MakingPicture,
             HasChannel,
             CanCloud,
-            Received,
+            Working,
             _menuBuilt
         );
 
@@ -137,7 +137,7 @@ public partial class ClipCard
 
     private Task OpenMenuAsync()
     {
-        if (Received is not null)
+        if (Working)
         {
             return Task.CompletedTask;
         }

@@ -24,6 +24,8 @@ public sealed class ExportRunner
 
     public const string CropPhase = "Saving the Crop";
 
+    public const string SelectionPhase = "Saving the Clip";
+
     public const string SendPhase = "Uploading to Discord";
 
     public const string FitPhase = "Fitting for Discord";

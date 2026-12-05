@@ -506,8 +506,11 @@ public partial class Clips : IDisposable
 
     private async Task DownloadAsync(ClipInfo clip)
     {
-        // Back On The PC, The Watcher Redraws Its Card
-        await CloudAccount.DownloadAsync(Snackbar, clip);
+        // Back On The PC, Its Card Redrawn At Once
+        if (await CloudAccount.DownloadAsync(Snackbar, clip))
+        {
+            await LoadAsync();
+        }
     }
 
     private bool IsNew(ClipInfo clip)

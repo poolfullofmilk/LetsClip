@@ -7,7 +7,6 @@ using LetsClip.Desktop.Interop;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Pages;
@@ -49,6 +48,36 @@ public partial class ClipEditor
         {
             return await ReplaceFileAsync(() =>
                 ClipLibrary.CutAsync(path, range, crop, progress, CancellationToken.None)
+            );
+        }
+        finally
+        {
+            // Cleared Even When Its Reload Is Cancelled
+            (_cutting, _saving) = (false, null);
+            StateHasChanged();
+        }
+    }
+
+    private async Task<bool> SaveSelectionAsync(ExportRequest request)
+    {
+        // Sound Or Picture Changed, Made Anew Into The Clip
+        if (request.SourcePath != _path)
+        {
+            return false;
+        }
+
+        _cutting = true;
+        _saving = new(ExportRunner.SelectionPhase, 0);
+        var progress = new Progress<ExportProgress>(report =>
+        {
+            _saving = _saving is null ? null : new(ExportRunner.SelectionPhase, report.Fraction);
+            StateHasChanged();
+        });
+        StateHasChanged();
+        try
+        {
+            return await ReplaceFileAsync(() =>
+                ClipLibrary.SaveSelectionAsync(request, progress, CancellationToken.None)
             );
         }
         finally
@@ -205,31 +234,26 @@ public partial class ClipEditor
         }
     }
 
-    private async Task TitleKeyAsync(KeyboardEventArgs key)
-    {
-        // Enter Keeps The Name Like Leaving The Field
-        if (key.Key == "Enter" && _titleField is { } field)
-        {
-            await field.BlurAsync();
-        }
-    }
-
-    private async Task RenameAsync(string typed)
+    private async Task<bool> RenameAsync(string typed)
     {
         // The Player Lets Go, The Clip Opens Under Its Name
-        if (
-            _clip is not { } clip
-            || clip.CustomTitleFrom(typed) is var title && title == clip.CustomTitle
-        )
+        if (_clip is not { } clip || _swapping)
         {
-            return;
+            return false;
+        }
+
+        var title = clip.CustomTitleFrom(typed);
+        if (title == clip.CustomTitle)
+        {
+            return true;
         }
 
         (_swapping, _paused) = (true, true);
         SaveNow();
         await DetachAsync(holdFrame: true);
         _lifetime?.Cancel();
-        if (await Clips.RenameClipAsync(clip, title, Controller, Snackbar) is { } renamed)
+        var renamed = await Clips.RenameClipAsync(clip, title, Controller, Snackbar);
+        if (renamed is not null)
         {
             _loadedName = Path.GetFileName(renamed);
             NavigationManager.NavigateTo(Clips.EditorOf(renamed), replace: true);
@@ -239,6 +263,8 @@ public partial class ClipEditor
         {
             await LoadAsync(opening: false);
         }
+
+        return renamed is not null;
     }
 
     private async Task<bool> ReplaceFileAsync(Func<Task> replace)

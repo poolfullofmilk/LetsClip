@@ -87,7 +87,7 @@
         {
             @* On PC Icon *@
             <Tooltip Text="On This PC">
-                <MudIcon Icon="@Icons.Material.Rounded.DownloadForOffline"
+                <MudIcon Icon="@Icons.Material.Rounded.SaveAlt"
                          Size="Size.Small"
                          Class="clip-place"
                          aria-label="On This PC" />
@@ -98,15 +98,14 @@
                     Class="d-flex"
                     ClickPropagation="false">
             <Tooltip Text="More"
-                     Disabled="@(Received is not null)">
-                @if (Received is { } received)
+                     Disabled="Working">
+                @if (Working)
                 {
-                    @* Download Ring *@
-                    <MudProgressCircular Value="@(received * 100)"
-                                         Indeterminate="@(received == 0)"
+                    @* Working Spinner *@
+                    <MudProgressCircular Indeterminate
                                          Color="Color.Info"
                                          Size="Size.Small"
-                                         Class="download-ring"
+                                         Class="working-spinner"
                                          aria-label="Working" />
                 }
                 else if (_menuBuilt)

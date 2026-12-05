@@ -65,6 +65,56 @@ public sealed partial class ClipLibrary
         }
     }
 
+    public static async Task SaveSelectionAsync(
+        ExportRequest request,
+        IProgress<ExportProgress> progress,
+        CancellationToken token
+    )
+    {
+        // Made Like A Copy, Then Swapped In Like A Cut
+        var path = request.SourcePath;
+        if (MetadataOf(path) is null)
+        {
+            throw new InvalidDataException("The clip could not be read");
+        }
+
+        var temporary = PartialPathIn(Path.GetDirectoryName(path) ?? "");
+        try
+        {
+            File.Move(await ClipExporter.ExportAsync(request, progress, token), temporary);
+            var made = await MediaProbe.ProbeAsync(temporary, token);
+            if (
+                made is not { HasVideo: true, Duration: > 0 } media
+                || !ClipExporter.LengthHolds(media.Duration, request.Range.Length, video: true)
+            )
+            {
+                throw new IOException("Failed To Save The Selection");
+            }
+
+            var left = await ReplaceClipAsync(path, temporary);
+            await ReplacedAsync(
+                path,
+                stored =>
+                    Remembering(stored, left).WithBox(null) with
+                    {
+                        TrimStart = null,
+                        TrimEnd = null,
+                        Cut = true,
+                        Width = media.Width,
+                        Height = media.Height,
+                    },
+                media.Duration
+            );
+            s_logger.Info(
+                $"Saved {Path.GetFileName(path)} As Selected, {Formatter.FormatDuration(media.Duration)} At {media.Width} × {media.Height} With {media.AudioTrackCount} Sound Tracks"
+            );
+        }
+        finally
+        {
+            await FFmpeg.DeleteOutputAsync(temporary);
+        }
+    }
+
     private static bool Recycle(string file)
     {
         // To The Recycle Bin, So A Mistake Comes Back

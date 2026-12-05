@@ -153,17 +153,18 @@ mark {
             transition: visibility 0s var(--fade-time);
         }
 
-    /* Where It Lives, Beside The More Button In Its Colour */
+    /* Where It Lives, Beside The More Button, Nothing To Press */
     .hover-card .clip-place {
         margin: 5px;
-        color: var(--mud-palette-text-secondary);
+        color: var(--mud-palette-info);
+        cursor: default;
     }
 
-    /* A Download's Ring Fills The More Button's Box */
-    .hover-card .download-ring {
-        width: 18px;
-        height: 18px;
-        margin: 4px;
+    /* A Spinner The Size Of The More Button's Icon */
+    .hover-card .working-spinner {
+        width: 20px;
+        height: 20px;
+        margin: 3px;
     }
 
     /* Length And Time, Bottom Right */

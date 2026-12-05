@@ -31,7 +31,7 @@ public partial class CloudAccount
         with(StringComparer.OrdinalIgnoreCase),
     ];
 
-    private static readonly ConcurrentDictionary<string, double> s_received = new(
+    private static readonly ConcurrentDictionary<string, bool> s_received = new(
         StringComparer.OrdinalIgnoreCase
     );
 
@@ -84,9 +84,9 @@ public partial class CloudAccount
         _ = Controller.SyncCloudAsync();
     }
 
-    public static double? ReceivedOf(string path)
+    public static bool IsDownloading(string path)
     {
-        return s_received.TryGetValue(path, out var fraction) ? fraction : null;
+        return s_received.ContainsKey(path);
     }
 
     public static Task<bool> DownloadAsync(ISnackbar snackbar, ClipInfo clip, bool quiet = false)
@@ -123,13 +123,11 @@ public partial class CloudAccount
         }
 
         var path = clip.Path;
-        Receive(path, 0);
+        Receive(path);
         try
         {
             var problem = await Task.Run(() =>
-                CloudUpload.DownloadAsync(link, path, clip.WrittenUtc, fraction =>
-                    Receive(path, fraction)
-                )
+                CloudUpload.DownloadAsync(link, path, clip.WrittenUtc, _ => { })
             );
             if (problem is not null)
             {
@@ -156,9 +154,9 @@ public partial class CloudAccount
         }
     }
 
-    private static void Receive(string path, double fraction)
+    private static void Receive(string path)
     {
-        s_received[path] = fraction;
+        s_received[path] = true;
         DownloadsChanged?.Invoke();
     }
 

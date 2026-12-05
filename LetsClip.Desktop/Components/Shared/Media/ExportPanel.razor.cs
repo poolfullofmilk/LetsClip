@@ -31,6 +31,14 @@ public partial class ExportPanel : IDisposable
     [Parameter]
     public required Func<string, TrimRange, CropBox?, Task<bool>> SaveCut { get; set; }
 
+    // Sound Or Picture Left Out, Made Anew Into The Clip
+    [Parameter]
+    public required Func<ExportRequest, Task<bool>> SaveSelection { get; set; }
+
+    // The Typed Name, Kept Once Save Or Upload Is Pressed
+    [Parameter]
+    public required Func<string, Task<bool>> Rename { get; set; }
+
     // The Clip's File, Fetched First When Only In The Cloud
     [Parameter]
     public required Func<Task<string?>> SettledPath { get; set; }
@@ -79,12 +87,44 @@ public partial class ExportPanel : IDisposable
         set;
     }
 
-    private bool CanSaveCut => CanCut && (Range.CutsShort(Media.Duration) || IsCropped);
+    private bool CanSaveCut => CanCut && (IsCut || IsCropped || NamePending);
 
     private string SaveCutText =>
-        !IsCropped ? "Save Cut"
+        NamePending && (IsCut || IsCropped) ? "Save Changes"
+        : NamePending ? "Save Name"
+        : !IsCropped ? "Save Cut"
         : IsCut ? "Save Cut and Crop"
         : "Save Crop";
+
+    // Typed Here, The Clip Keeps It Once Saved
+    private string? _name;
+
+    private string NameText => _name ?? Clip.Title;
+
+    private bool NamePending =>
+        _name is not null && Clip.CustomTitleFrom(_name) != Clip.CustomTitle;
+
+    private void SetName(string typed)
+    {
+        _name = typed;
+    }
+
+    private async Task<bool> RenameNowAsync()
+    {
+        // Nothing Typed, Nothing To Do
+        if (!NamePending)
+        {
+            return true;
+        }
+
+        var renamed = await Rename(_name!);
+        if (renamed)
+        {
+            _name = null;
+        }
+
+        return renamed;
+    }
 
     // What Was Uploaded
     private ClipMetadata? _marks;
@@ -246,23 +286,27 @@ public partial class ExportPanel : IDisposable
 
     private bool CloudFits => CloudUpload.Fits(Range.Length);
 
-    // A Cut Or Crop Is Saved Before The Upload
-    private bool SavesFirst => IsCut || IsCropped;
+    // Any Change Is Saved Into The Clip Before The Upload
+    private bool SavesFirst => IsCut || IsCropped || !IsAsRecorded;
 
-    // The Cloud Already Holds This Clip, Its Link Is Shared
-    private bool IsInCloud => CloudLink is not null && !Clip.IsCloudBehind && !SavesFirst;
+    // The Cloud Holds It As Shown, Its Link Is Shared
+    private bool IsInCloud =>
+        CloudLink is not null && !Clip.IsCloudBehind && !SavesFirst && !NamePending;
 
-    private bool CanCloud => IsInCloud || (CanSend && CloudFits && (!SavesFirst || CanSaveCut));
+    private bool CanCloud =>
+        IsInCloud || (CanSend && CloudFits && KeepsVideo && (!SavesFirst || CanCut));
 
     // What A Press Does, A Save First Said Too
     private string CloudText =>
         IsInCloud ? "Copy Cloud Link"
+        : !KeepsVideo ? "Cloud Needs Video"
         : !CloudFits ? "Cloud Takes Up to 30s"
         : SavesFirst ? "Save and Upload to Cloud"
         : "Upload to Cloud";
 
-    // Set While A Cut Saves, The New Clip Then Uploads
-    private bool _cloudAfterCut;
+    // A Rename Or Save Lands First, Then It Goes On
+    private bool _cloudAfterChange;
+    private bool _cloudSaved;
 
     // This Clip's Job Is A Send, Exported Or Waiting
     private bool IsSending => Exports.RequestOf(Clip.Path)?.Send is not null;
@@ -462,15 +506,22 @@ public partial class ExportPanel : IDisposable
             : "the crop";
 
         // Asked First, A Streamed Clip's File Comes Back After
-        if (!await ConfirmSaveAsync() || await SettledPath() is not { } path)
+        if (IsCut || IsCropped)
         {
-            return;
-        }
+            if (
+                !await ConfirmSaveAsync()
+                || await SettledPath() is not { } path
+                || !await SaveCut(path, Range, IsCropped ? Crop : null)
+            )
+            {
+                return;
+            }
 
-        if (await SaveCut(path, Range, IsCropped ? Crop : null))
-        {
             Snackbar.Add($"Saved {saved}", Severity.Success);
         }
+
+        // The Name Last, The Cut Already In Place
+        await RenameNowAsync();
     }
 
     private Task<bool> ConfirmSaveAsync()
@@ -508,10 +559,11 @@ public partial class ExportPanel : IDisposable
         if (_marks is null || _markedPath != Clip.Path || _markedWrite != Clip.WrittenUtc)
         {
             ReadMarks();
-            if (_cloudAfterCut)
+            if (_cloudAfterChange)
             {
-                _cloudAfterCut = false;
-                _ = CloudAsync(asked: true);
+                var saved = _cloudSaved;
+                (_cloudAfterChange, _cloudSaved) = (false, false);
+                _ = CloudAsync(asked: true, saved);
             }
         }
     }
@@ -535,10 +587,9 @@ public partial class ExportPanel : IDisposable
         }
 
         // Saved First With Its Crop, Then The Clip Is Copied
-        var (range, crop) = (Range, IsCropped ? Crop : null);
         if (CopiesClip)
         {
-            if (!cut || await SaveCut(path, range, crop))
+            if (!cut || await SaveCut(path, Range, IsCropped ? Crop : null))
             {
                 DesktopShell.CopyFile(path, Snackbar);
             }
@@ -546,25 +597,25 @@ public partial class ExportPanel : IDisposable
             return;
         }
 
-        var (frameRate, track, video) = (ClipFrameRate, Track, KeepsVideo);
-        var cropBytes = CropBytes;
-        var balance = Picked.Balance;
-        var folder = Controller.Settings.ExportsDirectory;
-
         // Made At Full Quality, Copied Once Ready, Even After Leaving
-        var request = new ExportRequest(
+        _ = Exports.RunAsync(RequestOf(path), cut);
+    }
+
+    private ExportRequest RequestOf(string path)
+    {
+        // The Selection As Shown, Its Crop And Sound
+        return new ExportRequest(
             path,
-            range,
+            Range,
             null,
-            frameRate,
-            track,
-            folder,
-            Crop: crop,
-            Video: video,
-            Balance: balance,
-            CropBytes: cropBytes
+            ClipFrameRate,
+            Track,
+            Controller.Settings.ExportsDirectory,
+            Crop: IsCropped ? Crop : null,
+            Video: KeepsVideo,
+            Balance: Picked.Balance,
+            CropBytes: CropBytes
         );
-        _ = Exports.RunAsync(request, cut);
     }
 
     private async Task DiscordAsync()
@@ -595,7 +646,7 @@ public partial class ExportPanel : IDisposable
         return CloudAsync(asked: false);
     }
 
-    private async Task CloudAsync(bool asked)
+    private async Task CloudAsync(bool asked, bool saved = false)
     {
         // The Cloud Holds This Clip, Its Link Is Copied Again
         if (IsInCloud && CloudLink is { } link)
@@ -605,14 +656,13 @@ public partial class ExportPanel : IDisposable
         }
 
         // Asked Once, Each Thing The Press Changes On A Line
-        var saves = SavesFirst;
+        var saves = SavesFirst && !saved;
         string?[] changes =
         [
             saves ? SaveQuestion : null,
-            IsAsRecorded
-                ? null
-                : "The cloud gets the clip as saved, with its video and all its sound",
-            CloudLink is null ? null : CloudUpload.ReplacesText,
+            CloudLink is not null && (saves || Clip.IsCloudBehind)
+                ? CloudUpload.ReplacesText
+                : null,
         ];
         if (
             !asked
@@ -623,13 +673,25 @@ public partial class ExportPanel : IDisposable
             return;
         }
 
+        // The Name First, The Press Goes On Under It
+        if (NamePending)
+        {
+            _cloudAfterChange = true;
+            if (!await RenameNowAsync())
+            {
+                _cloudAfterChange = false;
+            }
+
+            return;
+        }
+
         // A Streamed Clip's File Comes Back Only Now
         if (Clip.IsCloudOnly && await SettledPath() is null)
         {
             return;
         }
 
-        // Saved First, The Cut Clip Uploads Once It Shows Here
+        // Saved First, The Changed Clip Uploads Once It Shows Here
         if (saves)
         {
             var (range, crop, written) = (Range, IsCropped ? Crop : null, Clip.WrittenUtc);
@@ -638,7 +700,7 @@ public partial class ExportPanel : IDisposable
             if (
                 await SettledPath() is not { } path
                 || path != Clip.Path
-                || !await SaveCut(path, range, crop)
+                || !await (IsAsRecorded ? SaveCut(path, range, crop) : SaveSelectionAsync(path))
             )
             {
                 return;
@@ -647,7 +709,7 @@ public partial class ExportPanel : IDisposable
             // Already Shown Here, Else Once It Arrives
             if (Clip.WrittenUtc == written)
             {
-                _cloudAfterCut = true;
+                (_cloudAfterChange, _cloudSaved) = (true, true);
                 return;
             }
         }
@@ -661,6 +723,26 @@ public partial class ExportPanel : IDisposable
         {
             Snackbar.Add(say, Severity.Warning);
         }
+    }
+
+    private async Task<bool> SaveSelectionAsync(string path)
+    {
+        // The Clip Holds The Picks Now, Every Part Shows Kept
+        if (!await SaveSelection(RequestOf(path)))
+        {
+            return false;
+        }
+
+        await SetStreamsAsync(settings =>
+            settings with
+            {
+                ExportVideo = true,
+                ExportAudio = true,
+                ExportVoice = true,
+                ExportMicrophone = true,
+            }
+        );
+        return true;
     }
 
     private void Cancel()

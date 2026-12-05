@@ -117,7 +117,8 @@ public partial class ClipEditor : IAsyncDisposable
 
     private string Title => _clip?.Title ?? "";
 
-    private MudTextField<string>? _titleField;
+    // One Panel Per Opened Clip, Kept Through A Rename
+    private string? _panelKey;
 
     private bool Renaming => _path is { } path && Clips.IsRenaming(path);
 
@@ -216,7 +217,7 @@ public partial class ClipEditor : IAsyncDisposable
         // The Tray Balloon Can Open Another Clip Here
         if (FileName != _loadedName)
         {
-            _loadedName = FileName;
+            (_loadedName, _panelKey) = (FileName, FileName);
             Clips.Opened.Add(FileName);
             await LoadAsync(opening: true);
         }
