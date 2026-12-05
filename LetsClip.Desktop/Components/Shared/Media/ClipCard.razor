@@ -37,17 +37,6 @@
         @* Top Chips *@
         <MudElement HtmlTag="div"
                     Class="clip-top-chips">
-            @if (Clip.CloudLink is not null)
-            {
-                @* Cloud Chip *@
-                <MudChip T="string"
-                         Icon="@Icons.Material.Rounded.Cloud"
-                         Size="Size.Small"
-                         Variant="Variant.Filled"
-                         Color="Color.Info"
-                         Class="cloud-chip"
-                         aria-label="In the Cloud" />
-            }
             @if (IsNew)
             {
                 <MudChip T="string"
@@ -84,6 +73,26 @@
             <MudHighlighter Text="@Clip.Title"
                             HighlightedText="@Query" />
         </MudText>
+        @if (Clip.CloudLink is not null)
+        {
+            @* Cloud Icon *@
+            <Tooltip Text="In the Cloud">
+                <MudIcon Icon="@Icons.Material.Rounded.Cloud"
+                         Size="Size.Small"
+                         Class="clip-place"
+                         aria-label="In the Cloud" />
+            </Tooltip>
+        }
+        @if (Clip.CloudLink is not null && !Clip.IsCloudOnly)
+        {
+            @* On PC Icon *@
+            <Tooltip Text="On This PC">
+                <MudIcon Icon="@Icons.Material.Rounded.DownloadForOffline"
+                         Size="Size.Small"
+                         Class="clip-place"
+                         aria-label="On This PC" />
+            </Tooltip>
+        }
         @* Clip Menu *@
         <MudElement HtmlTag="span"
                     Class="d-flex"

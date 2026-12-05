@@ -405,7 +405,7 @@ public partial class Clips : IDisposable
     {
         // Today Or Yesterday Shows The Time, Elsewhere The Date Too
         return IsGrouped && clip.RecordedAt.LocalDateTime.Date >= DateTime.Today.AddDays(-1)
-            ? Formatter.FormatTime(clip.RecordedAt)
+            ? $"at {Formatter.FormatTime(clip.RecordedAt)}"
             : Formatter.FormatDateTime(clip.RecordedAt);
     }
 

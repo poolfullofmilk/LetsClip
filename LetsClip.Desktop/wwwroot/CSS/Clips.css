@@ -153,6 +153,12 @@ mark {
             transition: visibility 0s var(--fade-time);
         }
 
+    /* Where It Lives, Beside The More Button In Its Colour */
+    .hover-card .clip-place {
+        margin: 5px;
+        color: var(--mud-palette-text-secondary);
+    }
+
     /* A Download's Ring Fills The More Button's Box */
     .hover-card .download-ring {
         width: 18px;
@@ -169,7 +175,7 @@ mark {
         gap: 8px;
     }
 
-    /* Cloud And New Left, The Source Right, Along The Top */
+    /* New Left, The Source Right, Along The Top */
     .clip-thumb .clip-top-chips {
         position: absolute;
         top: 8px;
@@ -201,20 +207,11 @@ mark {
             box-shadow: var(--icon-shadow);
         }
 
-        /* Glass Behind Each, The Cloud Chip Stays Solid */
-        .clip-thumb .mud-chip:not(.cloud-chip) {
+        /* Glass Behind Each */
+        .clip-thumb .mud-chip {
             background-color: var(--picture-chip-fill) !important;
             backdrop-filter: var(--glass-blur);
         }
-
-        /* In The Cloud: Solid Blue, Its Dark Icon Alone */
-        .clip-thumb .mud-chip.cloud-chip {
-            color: var(--mud-palette-appbar-background);
-        }
-
-            .clip-thumb .cloud-chip .mud-chip-icon {
-                margin-inline: 0;
-            }
 
     /* A Playing Preview Has The Picture To Itself */
     .clip-thumb :is(.clip-chips, .clip-top-chips) {

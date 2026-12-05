@@ -2,6 +2,17 @@
 
 Every dated round, newest first: what changed, the owner's picks, what was measured and why. The other files in `Docs` hold the current rules and what LetsClip does now; this one keeps the reasons and numbers behind them, so search it for a name or a number rather than reading it whole. A new round adds its own day at the top.
 
+## 5 December 2026
+
+### Where A Clip Lives Beside Its Menu, And At Before A Time
+
+The owner's words after v2.1.9: `I want another MudChip next to the "Cloud" one that shows that this clip is also downloaded to the device`, `The MudChip for the Cloud isn't the best ... something is off`, `If only hour is displaying for clips of today or yesterday and stuff, it should say "at .." before it`, and `Maybe this Cloud and Download icon could be on the left of the 3 dot button instead of the card itself?`
+
+- What was off: the Cloud chip was the one solid blue chip among the glass ones on the picture, its icon alone in a chip made for words. It left the picture for the title row as a plain icon in the More button's grey, with a second icon for a clip also on this PC (`clip-place`); the chip's two rules and its `:not(.cloud-chip)` exception went.
+- The second glyph was first `DownloadDone`, a thin tick beside the solid cloud in the sandbox; `DownloadForOffline` is solid like it, the shared rule that icons are solid.
+- Today and Yesterday's time chip reads `at 13:00` (`Clips.TimeOf`), like `Today at 13:00` where the clips are not grouped.
+- Measured in a sandbox with the cloud stand-in: both icons 20 px at the More button's 60% white, centred on its 26 px box, 14 px apart; a cloud card shows the cloud alone and Download to PC adds the second at once; a local clip shows neither.
+
 ## 4 December 2026
 
 ### Night: The Editor's Title Renames, And A Rename Shows At Once

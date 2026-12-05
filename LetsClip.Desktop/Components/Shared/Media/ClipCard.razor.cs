@@ -20,7 +20,7 @@ public partial class ClipCard
     [Parameter]
     public string? Query { get; set; }
 
-    // The Time Alone Under A Day, The Date Too Elsewhere
+    // Today And Yesterday Read At A Time, Else The Date
     [Parameter]
     public required string Time { get; set; }
 
