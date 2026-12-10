@@ -447,6 +447,7 @@
     .header-sections > *,
     .header-labels > * {
         grid-area: 1 / 1;
+        transition: translate var(--fade);
     }
 
 /* Prose Reads Relaxed */

@@ -28,7 +28,7 @@ window.letsClip = (() => {
         true
     );
 
-    // A Passing Section Header Pushes Out The Title
+    // A Passing Section Header Swaps In For The Title
     let sectionFrame = 0;
     const showSections = () =>
         (sectionFrame ||= requestAnimationFrame(() => {
@@ -39,19 +39,28 @@ window.letsClip = (() => {
             const [title, labels] = rail.children;
             const edge = scroller.getBoundingClientRect().top;
             const sections = [...scroller.querySelectorAll("[data-section]")];
-            const index = sections.findLastIndex((section) => section.getBoundingClientRect().top <= edge);
-            if (index < 0 && !labels.childElementCount) return;
-            if (!labels.childElementCount) labels.append(title.cloneNode(true), title.cloneNode(true));
-            const box = sections[index]?.getBoundingClientRect();
-            const pass = box ? Math.min(1, (edge - box.top) / box.height) : 0;
-            // Each Section Keeps Its Label, A Handover Swaps No Text
-            const [first, second] = labels.children;
-            const [incoming, outgoing] = index % 2 ? [second, first] : [first, second];
-            nameLabel(incoming, sections[index]);
-            nameLabel(outgoing, sections[index - 1]);
-            moveLabel(title, index < 0 ? 0 : index ? -1 : -pass);
-            moveLabel(incoming, 1 - pass);
-            moveLabel(outgoing, index > 0 ? -pass : 1);
+            const index = sections.findLastIndex((section) => {
+                const box = section.getBoundingClientRect();
+                return box.top + box.height / 2 <= edge;
+            });
+            const state = (rail.sectionState ??= { active: title, index: -1 });
+            if (index !== state.index) {
+                if (!labels.childElementCount) {
+                    labels.append(title.cloneNode(true), title.cloneNode(true));
+                    for (const label of labels.children) moveLabel(label, 1, true);
+                }
+                const [first, second] = labels.children;
+                const entering = index < 0 ? title : state.active === first ? second : first;
+                const down = index > state.index;
+                if (entering !== title) nameLabel(entering, sections[index]);
+                moveLabel(entering, down ? 1 : -1, true);
+                moveLabel(entering, 0);
+                if (state.active !== entering) moveLabel(state.active, down ? -1 : 1);
+                state.active = entering;
+                state.index = index;
+            }
+            // Counts Follow A Filter Without A Slide
+            if (state.active !== title) nameLabel(state.active, sections[index]);
         }));
     const nameLabel = (label, section) => {
         if (!section) return;
@@ -59,7 +68,13 @@ window.letsClip = (() => {
         if (name.textContent !== section.dataset.section) name.textContent = section.dataset.section;
         if (count && count.textContent !== section.dataset.count) count.textContent = section.dataset.count;
     };
-    const moveLabel = (label, shift) => (label.style.translate = `0 ${shift * 100}%`);
+    const moveLabel = (label, shift, instant = false) => {
+        if (instant) label.style.transition = "none";
+        label.style.translate = `0 ${shift * 100}%`;
+        if (!instant) return;
+        label.getBoundingClientRect();
+        label.style.transition = "";
+    };
 
     // Sections Changing Unscrolled Move The Title Too
     const watched = new WeakSet();

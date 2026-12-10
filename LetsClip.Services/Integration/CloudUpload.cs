@@ -124,12 +124,19 @@ public static class CloudUpload
         string? RefreshToken,
         string? IdToken,
         string? Error,
-        int ExpiresIn = 0
+        int ExpiresIn = 0,
+        int[]? ErrorCodes = null
     );
 
-    private sealed record KeptAccess(string Key, string Access, DateTime Until);
+    private sealed record KeptAccess(string Key, string Used, string Access, DateTime Until);
 
     private static KeptAccess? s_access;
+
+    // One Renewal At A Time, The Rest Share Its Key
+    private static readonly SemaphoreSlim s_renewing = new(1, 1);
+
+    // Many Renewals In A Row, Not A Sign Out
+    private const int RequestLoop = 50196;
 
     private static readonly TimeSpan s_accessMargin = TimeSpan.FromMinutes(5);
 
@@ -565,41 +572,61 @@ public static class CloudUpload
 
     private static async Task<string?> AccessAsync(string token, CancellationToken cancel)
     {
-        if (s_access is { } kept && kept.Key == token && DateTime.UtcNow < kept.Until)
+        await s_renewing.WaitAsync(cancel);
+        try
         {
-            return kept.Access;
-        }
-
-        // Lasting Key Buys A Storage Key, Renewed Or Signed Out
-        var tokens = await TokensAsync(
-            [new("grant_type", "refresh_token"), new("refresh_token", token)],
-            cancel
-        );
-        if (tokens is not { AccessToken: { } access })
-        {
-            s_logger.Warn($"Failed To Reach The Cloud: Reason={tokens?.Error ?? "No Key"}");
-
-            // Microsoft Stumbling Signs Nobody Out, A Refused Key Does
-            if (tokens?.Error is not ("temporarily_unavailable" or "server_error"))
+            // The Key Before A Renewal Finds The Kept Key
+            if (
+                s_access is { } kept
+                && (kept.Key == token || kept.Used == token)
+                && DateTime.UtcNow < kept.Until
+            )
             {
-                Renewed?.Invoke(token, null);
+                return kept.Access;
             }
 
-            return null;
-        }
+            // Lasting Key Buys A Storage Key, Renewed Or Signed Out
+            var tokens = await TokensAsync(
+                [new("grant_type", "refresh_token"), new("refresh_token", token)],
+                cancel
+            );
+            if (tokens is not { AccessToken: { } access })
+            {
+                var code = tokens?.ErrorCodes?.FirstOrDefault() ?? 0;
+                s_logger.Warn(
+                    $"Failed To Reach The Cloud: Reason={tokens?.Error ?? "No Key"}, Code={code}"
+                );
 
-        if (tokens.RefreshToken is { } renewed)
+                // Microsoft Stumbling Signs Nobody Out, A Refused Key Does
+                if (
+                    tokens?.Error is not ("temporarily_unavailable" or "server_error")
+                    && code != RequestLoop
+                )
+                {
+                    Renewed?.Invoke(token, null);
+                }
+
+                return null;
+            }
+
+            if (tokens.RefreshToken is { } renewed)
+            {
+                Renewed?.Invoke(token, renewed);
+            }
+
+            // A Storage Key Lasts An Hour, Renewed Near Its End
+            s_access = new(
+                tokens.RefreshToken ?? token,
+                token,
+                access,
+                DateTime.UtcNow.AddSeconds(tokens.ExpiresIn) - s_accessMargin
+            );
+            return access;
+        }
+        finally
         {
-            Renewed?.Invoke(token, renewed);
+            s_renewing.Release();
         }
-
-        // A Storage Key Lasts An Hour, Renewed Near Its End
-        s_access = new(
-            tokens.RefreshToken ?? token,
-            access,
-            DateTime.UtcNow.AddSeconds(tokens.ExpiresIn) - s_accessMargin
-        );
-        return access;
     }
 
     private static string ProblemOf(HttpStatusCode refused)
