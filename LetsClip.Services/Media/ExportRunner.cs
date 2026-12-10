@@ -426,13 +426,7 @@ public sealed class ExportRunner
                 return outcome with
                 {
                     File = file,
-                    Problem = answer switch
-                    {
-                        PostAnswer.Busy => "Discord could not be reached, try again",
-                        PostAnswer.Gone =>
-                            "The Discord link stopped working, connect it again in Settings",
-                        _ => "Discord did not take the clip",
-                    },
+                    Problem = ProblemOf(answer),
                     RefusedLimit = refused,
                 };
             }
@@ -477,7 +471,8 @@ public sealed class ExportRunner
                 ClipLibrary.TitleOf(path, metadata),
                 await making,
                 metadata?.Width ?? 0,
-                metadata?.Height ?? 0
+                metadata?.Height ?? 0,
+                ClipLibrary.RecordedAtOf(path, metadata, path)
             );
             var (link, problem) = await Task.Run(
                 () =>
@@ -502,7 +497,7 @@ public sealed class ExportRunner
         }
     }
 
-    private static async Task<PostAnswer> PostWithRetriesAsync(
+    private static Task<PostAnswer> PostWithRetriesAsync(
         DiscordSend send,
         string file,
         IProgress<ExportProgress> progress,
@@ -510,26 +505,58 @@ public sealed class ExportRunner
     )
     {
         // A Final Post Retries Passing Trouble Thrice, A Trial Never
+        return RetriedAsync(
+            () =>
+                DiscordPost.PostAsync(
+                    send.Webhook,
+                    file,
+                    send.Message,
+                    fraction => progress.Report(new(SendPhase, fraction)),
+                    token
+                ),
+            send.Trial ? 1 : PostAttempts,
+            token
+        );
+    }
+
+    public static Task<PostAnswer> SendLinkAsync(string webhook, string link, string clip)
+    {
+        // The Cloud Link As A Message, Retried Like Uploads
+        return RetriedAsync(
+            () => DiscordPost.PostLinkAsync(webhook, link, clip, CancellationToken.None),
+            PostAttempts,
+            CancellationToken.None
+        );
+    }
+
+    private static async Task<PostAnswer> RetriedAsync(
+        Func<Task<(PostAnswer Answer, TimeSpan? Wait)>> post,
+        int attempts,
+        CancellationToken token
+    )
+    {
+        // Passing Trouble Waits As Discord Asks, Else Longer Each Time
         for (var attempt = 1; ; attempt++)
         {
-            var (answer, wait) = await Task.Run(
-                () =>
-                    DiscordPost.PostAsync(
-                        send.Webhook,
-                        file,
-                        send.Message,
-                        fraction => progress.Report(new(SendPhase, fraction)),
-                        token
-                    ),
-                token
-            );
-            if (answer != PostAnswer.Busy || send.Trial || attempt == PostAttempts)
+            var (answer, wait) = await Task.Run(post, token);
+            if (answer != PostAnswer.Busy || attempt >= attempts)
             {
                 return answer;
             }
 
             await Task.Delay(wait ?? TimeSpan.FromSeconds(2 * attempt), token);
         }
+    }
+
+    public static string ProblemOf(PostAnswer answer)
+    {
+        // What A Person Reads When Discord Said No
+        return answer switch
+        {
+            PostAnswer.Busy => "Discord could not be reached, try again",
+            PostAnswer.Gone => "The Discord link stopped working, connect it again in Settings",
+            _ => "Discord did not take the clip",
+        };
     }
 
     private sealed class Phased(IProgress<ExportProgress> inner, string phase)

@@ -60,7 +60,6 @@
     --picture-chip-padding: 12px;
     --picture-chip-fill: color-mix(in srgb, var(--mud-palette-dark) 70%, transparent);
     --preview-bar-height: 6px;
-    --preview-bar-bottom: 10px;
     --quick-time: 120ms;
     --quick: var(--quick-time) ease-out;
     /* Every Crossfade, Popover And Card Move Takes This Long */
@@ -424,16 +423,30 @@
 }
 
 /* Header Actions Keep One Line, Only The Title Gives Way */
-.header-row > * {
+.header-row > *,
+.header-section > * {
     flex-shrink: 0;
     white-space: nowrap;
 }
 
-    .header-row > .header-title {
+    .header-row > :is(.header-title, .header-sections),
+    .header-section > .header-title {
         flex-shrink: 1;
         min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
+    }
+
+/* Section Names Stack In The Title's Place, Script Moved */
+.header-sections,
+.header-labels {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+    .header-sections > *,
+    .header-labels > * {
+        grid-area: 1 / 1;
     }
 
 /* Prose Reads Relaxed */

@@ -23,9 +23,53 @@ window.letsClip = (() => {
             if (!(event.target instanceof Element) || !event.target.classList.contains("page-scroll")) return;
             scrolled.set(location.pathname, event.target.scrollTop);
             event.target.closest(".scroll-header")?.toggleAttribute("data-scrolled", event.target.scrollTop > 0);
+            watchSections(event.target);
         },
         true
     );
+
+    // A Passing Section Header Pushes Out The Title
+    let sectionFrame = 0;
+    const showSections = () =>
+        (sectionFrame ||= requestAnimationFrame(() => {
+            sectionFrame = 0;
+            const scroller = document.querySelector(".page-scroll");
+            const rail = scroller?.closest(".scroll-header")?.querySelector(".header-sections");
+            if (!rail) return;
+            const [title, labels] = rail.children;
+            const edge = scroller.getBoundingClientRect().top;
+            const sections = [...scroller.querySelectorAll("[data-section]")];
+            const index = sections.findLastIndex((section) => section.getBoundingClientRect().top <= edge);
+            if (index < 0 && !labels.childElementCount) return;
+            if (!labels.childElementCount) labels.append(title.cloneNode(true), title.cloneNode(true));
+            const box = sections[index]?.getBoundingClientRect();
+            const pass = box ? Math.min(1, (edge - box.top) / box.height) : 0;
+            // Each Section Keeps Its Label, A Handover Swaps No Text
+            const [first, second] = labels.children;
+            const [incoming, outgoing] = index % 2 ? [second, first] : [first, second];
+            nameLabel(incoming, sections[index]);
+            nameLabel(outgoing, sections[index - 1]);
+            moveLabel(title, index < 0 ? 0 : index ? -1 : -pass);
+            moveLabel(incoming, 1 - pass);
+            moveLabel(outgoing, index > 0 ? -pass : 1);
+        }));
+    const nameLabel = (label, section) => {
+        if (!section) return;
+        const [name, count] = label.children;
+        if (name.textContent !== section.dataset.section) name.textContent = section.dataset.section;
+        if (count && count.textContent !== section.dataset.count) count.textContent = section.dataset.count;
+    };
+    const moveLabel = (label, shift) => (label.style.translate = `0 ${shift * 100}%`);
+
+    // Sections Changing Unscrolled Move The Title Too
+    const watched = new WeakSet();
+    const watchSections = (scroller) => {
+        showSections();
+        if (watched.has(scroller)) return;
+        watched.add(scroller);
+        new MutationObserver(showSections).observe(scroller, { childList: true, subtree: true, attributeFilter: ["data-section", "data-count"] });
+    };
+    window.addEventListener("resize", showSections);
     const restoreScroll = () => {
         const scroller = document.querySelector(".page-scroll");
         if (scroller) scroller.scrollTop = scrolled.get(location.pathname) ?? 0;

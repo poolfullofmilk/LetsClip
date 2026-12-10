@@ -194,9 +194,7 @@ public static partial class ClipExporter
                     catch (ExportException) when (encoder.IsHardware && !restarted)
                     {
                         // AMF Can Fail Starting Right After Another Session
-                        s_logger.Warn(
-                            $"Restarted An Export: Encoder={encoder.Name}, Reason=Failed To Start"
-                        );
+                        s_logger.Warn($"Restarted An Export: Encoder={encoder.Name}");
                         restarted = true;
                         attempt--;
                         continue;

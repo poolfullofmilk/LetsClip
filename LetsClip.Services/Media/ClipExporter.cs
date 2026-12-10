@@ -76,8 +76,8 @@ public static partial class ClipExporter
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private static readonly TimeSpan s_stall = TimeSpan.FromSeconds(15);
 
-    // AMF Shows Progress Within A Second, A Silent Start Hung
-    private static readonly TimeSpan s_hardwareStart = TimeSpan.FromSeconds(5);
+    // AMF Shows Progress In A Second, Quick Sync In Three
+    private static readonly TimeSpan s_hardwareStart = TimeSpan.FromSeconds(10);
 
     // A Copy As It Is, Never Shrunk For A Limit
     internal const double UnlimitedMegabytes = 1_000_000;
@@ -249,6 +249,17 @@ public static partial class ClipExporter
             CultureInfo.InvariantCulture,
             $"{range.Start:0.000}|{range.End:0.000}|{mix}|{video}|{crop}|{clip.WrittenUtc.Ticks}|{destination}"
         );
+        return HashOf(text);
+    }
+
+    public static string LinkKeyOf(string link, string destination)
+    {
+        // A Sent Link Holds Until The Link Or Channel Changes
+        return HashOf($"{link}|{destination}");
+    }
+
+    private static string HashOf(string text)
+    {
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
     }
 

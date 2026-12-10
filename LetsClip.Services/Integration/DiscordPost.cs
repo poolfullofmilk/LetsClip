@@ -115,29 +115,82 @@ public static partial class DiscordPost
             s_logger.Warn(
                 $"Failed To Upload A Clip To Discord: Clip={Path.GetFileName(file)}, Status={(int)response.StatusCode}, Size={size}"
             );
-            return response.StatusCode switch
-            {
-                HttpStatusCode.RequestEntityTooLarge => (PostAnswer.TooBig, null),
-                HttpStatusCode.NotFound or HttpStatusCode.Unauthorized => (PostAnswer.Gone, null),
-                HttpStatusCode.TooManyRequests => (
-                    PostAnswer.Busy,
-                    response.Headers.RetryAfter?.Delta
-                ),
-                >= HttpStatusCode.InternalServerError => (PostAnswer.Busy, null),
-                _ => (PostAnswer.Refused, null),
-            };
+            return AnswerOf(response);
         }
         catch (Exception exception)
             when (exception is HttpRequestException or IOException
                 || (exception is TaskCanceledException && !token.IsCancellationRequested)
             )
         {
-            // Offline Or Slow, Nothing Was Posted
+            // Offline Or Slow, Counted As Not Posted
             s_logger.Warn(
                 $"Failed To Upload A Clip To Discord: Clip={Path.GetFileName(file)}, Error={exception.GetType().Name}, Size={size}"
             );
             return (PostAnswer.Busy, null);
         }
+    }
+
+    public static async Task<(PostAnswer Answer, TimeSpan? Wait)> PostLinkAsync(
+        string webhook,
+        string link,
+        string clip,
+        CancellationToken token
+    )
+    {
+        // The Cloud Link Alone, Discord Draws The Card
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{webhook}?wait=true")
+            {
+                Content = new StringContent(
+                    JsonSerializer.Serialize(
+                        new
+                        {
+                            content = link,
+                            allowed_mentions = new { parse = Array.Empty<string>() },
+                        }
+                    ),
+                    Encoding.UTF8,
+                    "application/json"
+                ),
+            };
+            request.Headers.UserAgent.ParseAdd(AppInfo.DisplayName);
+            using var response = await s_client.SendAsync(request, token);
+            if (response.IsSuccessStatusCode)
+            {
+                s_logger.Info($"Sent A Cloud Link To Discord: Clip={clip}");
+                return (PostAnswer.Sent, null);
+            }
+
+            s_logger.Warn(
+                $"Failed To Send A Cloud Link To Discord: Clip={clip}, Status={(int)response.StatusCode}"
+            );
+            return AnswerOf(response);
+        }
+        catch (Exception exception)
+            when (exception is HttpRequestException or IOException
+                || (exception is TaskCanceledException && !token.IsCancellationRequested)
+            )
+        {
+            // Offline Or Slow, Counted As Not Posted
+            s_logger.Warn(
+                $"Failed To Send A Cloud Link To Discord: Clip={clip}, Error={exception.GetType().Name}"
+            );
+            return (PostAnswer.Busy, null);
+        }
+    }
+
+    private static (PostAnswer Answer, TimeSpan? Wait) AnswerOf(HttpResponseMessage response)
+    {
+        // Too Big, Dead Link, Passing Trouble Or Plain No
+        return response.StatusCode switch
+        {
+            HttpStatusCode.RequestEntityTooLarge => (PostAnswer.TooBig, null),
+            HttpStatusCode.NotFound or HttpStatusCode.Unauthorized => (PostAnswer.Gone, null),
+            HttpStatusCode.TooManyRequests => (PostAnswer.Busy, response.Headers.RetryAfter?.Delta),
+            >= HttpStatusCode.InternalServerError => (PostAnswer.Busy, null),
+            _ => (PostAnswer.Refused, null),
+        };
     }
 
     internal static async Task<HttpResponseMessage> SendAsync(

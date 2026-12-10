@@ -168,6 +168,7 @@ public static partial class Formatter
             && FormatDay(morning.AddDays(17), today) == "23rd of November"
             && FormatDay(morning.AddDays(-6), today) == "31st of October"
             && FormatDateTime(morning.AddYears(-1), today) == "6th of November 2025 at 8:05"
+            && FormatDateTime(morning, DateTime.MinValue) == "6th of November 2026 at 8:05"
             && FormatGroup(morning, today) == "Today"
             && FormatGroup(morning.AddDays(-1), today) == "Yesterday"
             && FormatGroup(evening, today) == "This Week"

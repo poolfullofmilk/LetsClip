@@ -268,7 +268,7 @@ public sealed partial class ClipLibrary
             );
     }
 
-    private static DateTimeOffset RecordedAtOf(string clip, ClipMetadata? metadata, string file)
+    internal static DateTimeOffset RecordedAtOf(string clip, ClipMetadata? metadata, string file)
     {
         // Its Details, Else Its Saved Name, Else Its Write Time
         return metadata?.RecordedAt

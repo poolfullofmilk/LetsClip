@@ -484,11 +484,20 @@ public partial class Clips : IDisposable
 
     private async Task DiscordAsync(ClipInfo clip)
     {
-        // Its Kept Selection, The Card Working While It Is Read
+        // The Cloud's Link, Else Its Kept Selection
         _preparing.Add(clip.Path);
         try
         {
-            if (await ChoiceOfAsync(clip) is { } choice)
+            if (clip.SharesLink && clip.CloudLink is { } link)
+            {
+                await ExportPanel.SendLinkToDiscordAsync(
+                    clip.Path,
+                    link,
+                    Controller.Settings,
+                    Snackbar
+                );
+            }
+            else if (await ChoiceOfAsync(clip) is { } choice)
             {
                 ExportPanel.SendToDiscord(
                     Controller.Exports,
@@ -707,7 +716,7 @@ public partial class Clips : IDisposable
         // Its Cloud Link Shows The New Name Too
         try
         {
-            if (!await Task.Run(() => ClipLibrary.RetitleCloudAsync(token, path)))
+            if (!await Task.Run(() => ClipLibrary.RewriteCloudPageAsync(token, path)))
             {
                 snackbar.Add(
                     "The cloud link keeps its old name, the cloud could not be reached",

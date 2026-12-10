@@ -104,15 +104,14 @@ mark {
     color: inherit;
 }
 
-/* Cards Darken In A Faint Blue Ring And Never Move */
+/* Cards Darken And Never Move */
 .hover-card {
     cursor: pointer;
-    transition: background-color var(--quick), box-shadow var(--quick);
+    transition: background-color var(--quick);
 }
 
     .hover-card:hover {
         background-color: color-mix(in srgb, var(--mud-palette-black) var(--row-hover-amount), var(--mud-palette-surface));
-        box-shadow: 0 0 0 2px var(--tonal-info-hover), var(--mud-elevation-4);
     }
 
 /* Five Across On A 2560 Wide Screen At 125% */
@@ -248,15 +247,14 @@ mark {
         opacity: 1;
     }
 
-/* Where The Chips Were, In Line With Their Edges */
+/* Along The Picture's Bottom Edge, Square, Its Shadow Kept */
 .clip-preview-bar {
     position: absolute;
-    right: 8px;
-    bottom: var(--preview-bar-bottom);
-    left: 8px;
+    right: 0;
+    bottom: 0;
+    left: 0;
     height: var(--preview-bar-height);
     overflow: hidden;
-    border-radius: var(--radius-pill);
     background-color: var(--shade);
     box-shadow: var(--picture-shadow);
     opacity: 0;

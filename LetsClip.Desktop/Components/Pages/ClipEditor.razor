@@ -53,6 +53,13 @@ else
                             Busy="_restoring"
                             OnClick="RestoreOriginalAsync" />
             }
+            @if (!_cloudOnly)
+            {
+                @* Show In Folder Button *@
+                <IconButton Icon="@Icons.Material.Rounded.FolderOpen"
+                            Text="Show in Folder"
+                            OnClick="ShowInFolderAsync" />
+            }
             @if (_clip?.CloudLink is not null && Controller.Settings.CloudToken is not null)
             {
                 @* Remove From Cloud Button *@
@@ -64,10 +71,6 @@ else
             }
             @if (!_cloudOnly)
             {
-                @* Show In Folder Button *@
-                <IconButton Icon="@Icons.Material.Rounded.FolderOpen"
-                            Text="Show in Folder"
-                            OnClick="ShowInFolderAsync" />
                 @* Delete Button *@
                 <IconButton Icon="@Icons.Material.Rounded.Delete"
                             Text="@(_clip?.DeleteText ?? "Delete Clip")"

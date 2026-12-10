@@ -18,7 +18,13 @@ using NLog;
 
 namespace LetsClip.Services.Integration;
 
-public sealed record CloudPage(string Title, string? Poster, int Width, int Height);
+public sealed record CloudPage(
+    string Title,
+    string? Poster,
+    int Width,
+    int Height,
+    DateTimeOffset Recorded
+);
 
 public sealed record CloudBlob(string? Details, int Version);
 
@@ -57,6 +63,9 @@ public static class CloudUpload
 
     // The Phone Gallery's Page, Raised Whenever It Changes
     private const int GalleryVersion = 2;
+
+    // A Clip's Page, Older Ones Written Again By A Sync
+    public const int PageVersion = 1;
 
     // The Owner's Tenant And The LetsClip App Registered In It
     private const string Tenant = "59163363-79db-4c9d-a5d8-7babebfec208";
@@ -388,7 +397,8 @@ public static class CloudUpload
                 new StringContent(PageOf(page, link, poster)),
                 "text/html; charset=utf-8",
                 Changing,
-                cancel
+                cancel,
+                PageVersion
             );
 
             if (status is { } refused)
@@ -779,8 +789,13 @@ public static class CloudUpload
                 return;
             }
 
+            // Metadata Is Replaced Whole, So The Page's Version Rides Along
             using var put = Request(HttpMethod.Put, $"{link}?comp=metadata", access);
             put.Headers.Add($"x-ms-meta-{DetailsName}", details);
+            put.Headers.Add(
+                $"x-ms-meta-{VersionName}",
+                PageVersion.ToString(CultureInfo.InvariantCulture)
+            );
             using var answer = await s_client.SendAsync(put, cancel);
             if (!answer.IsSuccessStatusCode)
             {
@@ -795,7 +810,7 @@ public static class CloudUpload
         }
     }
 
-    public static async Task<bool> RetitleAsync(
+    public static async Task<bool> RewritePageAsync(
         string token,
         string link,
         CloudPage page,
@@ -803,6 +818,12 @@ public static class CloudUpload
         CancellationToken cancel
     )
     {
+        // Links To The Clip Itself Have No Page
+        if (!IsPage(link))
+        {
+            return true;
+        }
+
         // A New Page Drops Its Details, They Ride Again
         try
         {
@@ -814,6 +835,20 @@ public static class CloudUpload
             using var head = new HttpRequestMessage(HttpMethod.Head, $"{link}.jpg");
             using var still = await s_client.SendAsync(head, cancel);
             var poster = still.IsSuccessStatusCode ? $"{link}.jpg" : null;
+
+            // The Video Is Untouched, So Its Size Stays As Uploaded
+            using var old = await s_client.GetAsync(link, cancel);
+            if (old.IsSuccessStatusCode)
+            {
+                var html = await old.Content.ReadAsStringAsync(cancel);
+                if (
+                    SizeOf(html, "width") is > 0 and var width
+                    && SizeOf(html, "height") is > 0 and var height
+                )
+                {
+                    page = page with { Width = width, Height = height };
+                }
+            }
             var status = await PutAsync(
                 access,
                 $"{link}.json",
@@ -828,23 +863,24 @@ public static class CloudUpload
                 new StringContent(PageOf(page, link, poster)),
                 "text/html; charset=utf-8",
                 Changing,
-                cancel
+                cancel,
+                PageVersion
             );
             if (status is { } refused)
             {
-                s_logger.Warn($"Failed To Rename A Cloud Clip: Status={(int)refused}");
+                s_logger.Warn($"Failed To Write A Cloud Page: Status={(int)refused}");
                 return false;
             }
         }
         catch (Exception exception)
             when (exception is HttpRequestException or JsonException or OperationCanceledException)
         {
-            s_logger.Warn($"Failed To Rename A Cloud Clip: Error={exception.GetType().Name}");
+            s_logger.Warn($"Failed To Write A Cloud Page: Error={exception.GetType().Name}");
             return false;
         }
 
         await DescribeAsync(token, link, details, cancel);
-        s_logger.Info("Renamed A Cloud Clip");
+        s_logger.Info($"Wrote A Cloud Page: Version={PageVersion}");
         return true;
     }
 
@@ -989,7 +1025,25 @@ public static class CloudUpload
         }
     }
 
-    private static bool IsPage(string link)
+    private static int SizeOf(string page, string side)
+    {
+        var marker = $"og:video:{side}\" content=\"";
+        var start = page.IndexOf(marker, StringComparison.Ordinal);
+        if (start < 0)
+        {
+            return 0;
+        }
+
+        start += marker.Length;
+        var end = page.IndexOf('"', start);
+        return
+            end > start
+            && int.TryParse(page[start..end], CultureInfo.InvariantCulture, out var size)
+            ? size
+            : 0;
+    }
+
+    public static bool IsPage(string link)
     {
         // Links Before v2.1.3 Were The Clip Itself
         return !Path.HasExtension(new Uri(link).AbsolutePath);
@@ -1056,18 +1110,32 @@ public static class CloudUpload
         static string Tag(string property, string value) =>
             $"<meta property=\"{property}\" content=\"{WebUtility.HtmlEncode(value)}\">";
         var title = WebUtility.HtmlEncode(page.Title);
+        var sized = page.Width > 0 && page.Height > 0;
+
+        // Recorded Time: Discord Words It Per Viewer, WhatsApp Reads Ours
+        var recorded = page.Recorded.ToString(
+            "yyyy-MM-dd'T'HH:mm:sszzz",
+            CultureInfo.InvariantCulture
+        );
+
+        // Measured From Year One, So The Year Always Shows
+        var words = Formatter.FormatDateTime(page.Recorded, DateTime.MinValue);
         string?[] tags =
         [
             Tag("og:site_name", "LetsClip"),
             $"<link rel=\"alternate\" type=\"application/json+oembed\" href=\"{link}.json\">",
             Tag("og:type", "video.other"),
             Tag("og:url", link),
+            Tag("og:description", words),
+            Tag("og:pubdate", recorded),
             poster is null ? null : Tag("og:image", poster),
             Tag("og:video", $"{link}.mp4"),
             Tag("og:video:secure_url", $"{link}.mp4"),
             Tag("og:video:type", "video/mp4"),
-            Tag("og:video:width", page.Width.ToString(CultureInfo.InvariantCulture)),
-            Tag("og:video:height", page.Height.ToString(CultureInfo.InvariantCulture)),
+            sized ? Tag("og:video:width", page.Width.ToString(CultureInfo.InvariantCulture)) : null,
+            sized
+                ? Tag("og:video:height", page.Height.ToString(CultureInfo.InvariantCulture))
+                : null,
             "<meta name=\"theme-color\" content=\"#3d8bfd\">",
         ];
         var posterAttribute = poster is null ? "" : $" poster=\"{poster}\"";
@@ -1175,6 +1243,7 @@ public static class CloudUpload
     {
         // {"name":"Pool"} In An ID Token's Middle
         Dictionary<string, CloudBlob> listed = [];
+        var recorded = new DateTimeOffset(new DateTime(2026, 12, 10, 14, 5, 0, DateTimeKind.Local));
         return QueryOf("GET /?state=AB&code=x%2By HTTP/1.1") is { } query
             && query["state"] == "AB"
             && query["code"] == "x+y"
@@ -1186,13 +1255,22 @@ public static class CloudUpload
             && !IsPage("https://a.net/clips/0f.mp4")
             && VideoOf("https://a.net/clips/Q") == "https://a.net/clips/Q.mp4"
             && VideoOf("https://a.net/clips/0f.mp4") == "https://a.net/clips/0f.mp4"
-            && PageOf(new("<b>\"x\"", null, 1920, 1080), "https://a.net/clips/Q", null) is var page
+            && PageOf(new("<b>\"x\"", null, 1920, 1080, recorded), "https://a.net/clips/Q", null)
+                is var page
             && page.Contains("&lt;b&gt;&quot;x&quot;", StringComparison.Ordinal)
             && !page.Contains("<b>", StringComparison.Ordinal)
             && page.Contains("content=\"https://a.net/clips/Q.mp4\"", StringComparison.Ordinal)
             && page.Contains("href=\"https://a.net/clips/Q.json\"", StringComparison.Ordinal)
             && !page.Contains("og:title", StringComparison.Ordinal)
             && !page.Contains("og:image", StringComparison.Ordinal)
+            && page.Contains("content=\"10th of December 2026 at 14:05\"", StringComparison.Ordinal)
+            && page.Contains("og:pubdate\" content=\"2026-12-10T14:05:00", StringComparison.Ordinal)
+            && page.Contains("og:video:width\" content=\"1920\"", StringComparison.Ordinal)
+            && !PageOf(new("x", null, 0, 0, recorded), "https://a.net/clips/Q", null)
+                .Contains("og:video:width", StringComparison.Ordinal)
+            && SizeOf(page, "width") == 1920
+            && SizeOf(page, "height") == 1080
+            && SizeOf("<meta>", "width") == 0
             && ListedIn(
                 XDocument.Parse(
                     "<EnumerationResults><Blobs><Blob><Name>Q</Name><Metadata><Details>e30=</Details></Metadata></Blob><Blob><Name>Q.mp4</Name></Blob><Blob><Name>gallery</Name><Metadata><version>2</version></Metadata></Blob></Blobs><NextMarker>2!8</NextMarker></EnumerationResults>"
@@ -1209,7 +1287,7 @@ public static class CloudUpload
                 == ""
             && ListedIn(XDocument.Parse("<Error><Code>AuthenticationFailed</Code></Error>"), [])
                 is null
-            && CardOf(new("<b>", null, 1920, 1080))
+            && CardOf(new("<b>", null, 1920, 1080, recorded))
                 .Contains(
                     "\"provider_url\":\"https://github.com/poolfullofmilk/LetsClip\"",
                     StringComparison.Ordinal

@@ -309,12 +309,28 @@ public partial class ExportPanel : IDisposable
         );
     }
 
-    // The Connected Channel Gets It, Fitted When Too Big
+    // The Cloud Holds This Selection, So Discord Gets Its Link
+    private bool SendsLink => Clip.SharesLink && !ChangesFile;
+
+    // The Channel Gets The Link, Or The Clip Fitted
     private bool IsSentToDiscord =>
         Controller.Settings.DiscordWebhook is { } webhook
-        && _marks?.Uploaded == ClipExporter.KeyOf(CurrentChoice(), webhook);
+        && _marks?.Uploaded
+            == (
+                SendsLink && CloudLink is { } link
+                    ? ClipExporter.LinkKeyOf(link, webhook)
+                    : ClipExporter.KeyOf(CurrentChoice(), webhook)
+            );
 
-    private string DiscordText => IsSentToDiscord ? "Upload to Discord Again" : "Upload to Discord";
+    private string DiscordText =>
+        SendsLink
+            ? (IsSentToDiscord ? "Send Cloud Link Again" : "Send Cloud Link to Discord")
+            : (IsSentToDiscord ? "Upload to Discord Again" : "Upload to Discord");
+
+    // A Link Goes At Once, An Upload Needs A Selection
+    private bool CanDiscord => SendsLink ? !IsExporting && !Busy && !SendingLink : CanSend;
+
+    private bool SendingLink { get; set; }
 
     // One Cloud Copy Per Clip, A Changed Clip Replaces It
     private string? CloudLink => Clip.CloudLink;
@@ -322,8 +338,7 @@ public partial class ExportPanel : IDisposable
     private bool CloudFits => CloudUpload.Fits(Range.Length);
 
     // The Cloud Holds It As Shown, Its Link Is Shared
-    private bool IsInCloud =>
-        CloudLink is not null && !Clip.IsCloudBehind && !ChangesFile && !NamePending;
+    private bool IsInCloud => SendsLink && !NamePending;
 
     private bool CanCloud =>
         IsInCloud || (CanSend && CloudFits && KeepsVideo && (!ChangesFile || CanCut));
@@ -718,11 +733,63 @@ public partial class ExportPanel : IDisposable
 
     private async Task DiscordAsync()
     {
-        // Renamed, Then A Streamed Clip's File Comes Back First
-        if (!await RenamesFirstAsync(DiscordAsync) && await SettledPath() is not null)
+        // Renamed First, Its Link Retitled With It
+        if (await RenamesFirstAsync(DiscordAsync))
+        {
+            return;
+        }
+
+        // The Cloud's Link Needs No File Back
+        if (SendsLink && CloudLink is { } link)
+        {
+            SendingLink = true;
+            try
+            {
+                await SendLinkToDiscordAsync(Clip.Path, link, Controller.Settings, Snackbar);
+            }
+            finally
+            {
+                SendingLink = false;
+                ReadMarks();
+            }
+
+            return;
+        }
+
+        // A Streamed Clip's File Comes Back First
+        if (await SettledPath() is not null)
         {
             SendToDiscord(Exports, CurrentChoice(), Controller.Settings, Snackbar);
         }
+    }
+
+    public static async Task SendLinkToDiscordAsync(
+        string path,
+        string link,
+        UserSettings settings,
+        ISnackbar snackbar
+    )
+    {
+        // Posted As A Message, Remembered Like An Upload
+        if (settings.DiscordWebhook is not { } webhook)
+        {
+            return;
+        }
+
+        var answer = await ExportRunner.SendLinkAsync(webhook, link, Path.GetFileName(path));
+        if (answer != PostAnswer.Sent)
+        {
+            snackbar.Add(ExportRunner.ProblemOf(answer), Severity.Warning);
+            return;
+        }
+
+        ClipLibrary.UpdateMetadata(path, stored =>
+            stored with
+            {
+                Uploaded = ClipExporter.LinkKeyOf(link, webhook),
+            }
+        );
+        snackbar.Add("Sent the cloud link to Discord", Severity.Success);
     }
 
     public static void SendToDiscord(

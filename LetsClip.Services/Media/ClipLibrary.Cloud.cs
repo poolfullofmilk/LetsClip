@@ -36,8 +36,13 @@ public sealed partial class ClipLibrary
             }
             else
             {
+                // A Page From Before Its Date Is Written Once Again
+                if (CloudUpload.IsPage(link) && blob.Version < CloudUpload.PageVersion)
+                {
+                    await RewriteCloudPageAsync(token, path);
+                }
                 // Uploaded Here, Other PCs List It From Now On
-                if (blob.Details is null)
+                else if (blob.Details is null)
                 {
                     await CloudUpload.DescribeAsync(token, link, DetailsOf(path, stored), cancel);
                 }
@@ -86,7 +91,7 @@ public sealed partial class ClipLibrary
         }
     }
 
-    public static async Task<bool> RetitleCloudAsync(string token, string path)
+    public static async Task<bool> RewriteCloudPageAsync(string token, string path)
     {
         // Its Page And Card Again, The Video Untouched
         if (ReadStored(path) is not { CloudLink: { } link } stored || !CloudUpload.IsOurs(link))
@@ -95,10 +100,16 @@ public sealed partial class ClipLibrary
         }
 
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        return await CloudUpload.RetitleAsync(
+        return await CloudUpload.RewritePageAsync(
             token,
             link,
-            new CloudPage(TitleOf(path, stored), null, stored.Width, stored.Height),
+            new CloudPage(
+                TitleOf(path, stored),
+                null,
+                stored.Width,
+                stored.Height,
+                RecordedAtOf(path, stored, path)
+            ),
             DetailsOf(path, stored),
             limit.Token
         );

@@ -8,6 +8,9 @@ public partial class Header
     public required string Title { get; set; }
 
     [Parameter]
+    public RenderFragment? Detail { get; set; }
+
+    [Parameter]
     public RenderFragment? TitleContent { get; set; }
 
     [Parameter]

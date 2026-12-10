@@ -87,7 +87,7 @@ public sealed partial class ClipLibrary
 
     public static async Task<string?> PosterAsync(string path, double duration)
     {
-        // The Card's Moment At Full Size, A Cloud Link's Preview
+        // The Card's Moment, A Cloud Link's Preview Under WhatsApp's Limit
         var poster = Path.Combine(
             AppInfo.ThumbnailsDirectory,
             $"poster-{Guid.NewGuid():N}.tmp.jpg"
@@ -105,6 +105,8 @@ public sealed partial class ClipLibrary
                     "error",
                     "-y",
                     .. StillOf(path, duration),
+                    "-vf",
+                    "scale='min(1280,iw)':-2",
                     "-q:v",
                     "3",
                     poster,

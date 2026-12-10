@@ -133,10 +133,12 @@ public static partial class FFmpeg
         CancellationToken token,
         Action<string>? errorLine = null,
         string? workingDirectory = null,
-        Action<string>? outputLine = null
+        Action<string>? outputLine = null,
+        Action? started = null
     )
     {
         var process = Start(executable, purpose, arguments, false, workingDirectory);
+        started?.Invoke();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(timeout);
 
@@ -174,6 +176,11 @@ public static partial class FFmpeg
                 Kill(process);
                 await process.WaitForExitAsync(CancellationToken.None);
                 token.ThrowIfCancellationRequested();
+
+                // Past Its Limit Says So, Its Caller Decides What Follows
+                s_logger.Warn(
+                    $"Stopped {NameOf(executable)}: Purpose={purpose}, Id={process.Id}, Reason=Took Too Long, Limit={timeout.TotalSeconds:0} s"
+                );
                 throw new TimeoutException($"{NameOf(executable)} Took Too Long");
             }
 

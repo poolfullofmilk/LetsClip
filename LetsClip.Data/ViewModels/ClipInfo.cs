@@ -33,6 +33,9 @@ public sealed record ClipInfo(
     // A Cloud Copy Outlives The File Here
     public string DeleteText => CloudLink is null ? "Delete Clip" : "Remove From PC";
 
+    // The Cloud Copy Is Current, So Discord Gets Its Link
+    public bool SharesLink => CloudLink is not null && !IsCloudBehind;
+
     public string? CustomTitleFrom(string text)
     {
         // Empty Or The Shown Default Stores No Name

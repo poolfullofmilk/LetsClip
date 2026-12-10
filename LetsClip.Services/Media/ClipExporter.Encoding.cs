@@ -420,7 +420,6 @@ public static partial class ClipExporter
         var lastPercent = -1;
         var lastMicroseconds = -1L;
         using var stall = CancellationTokenSource.CreateLinkedTokenSource(token);
-        stall.CancelAfter(firstProgress ?? s_stall);
         ProcessResult result;
         try
         {
@@ -457,12 +456,18 @@ public static partial class ClipExporter
                         lastPercent = percent;
                         progress.Report(new ExportProgress(phase, offset + (fraction * share)));
                     }
-                }
+                },
+                // Timed Once FFmpeg Runs, A Slow Start Is No Hang
+                started: () => stall.CancelAfter(firstProgress ?? s_stall)
             );
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
             // A Hung Driver Hands Over Like A Failed Encode
+            var waited = lastMicroseconds < 0 ? firstProgress ?? s_stall : s_stall;
+            s_logger.Warn(
+                $"Stopped An Encoding Pass: Reason=No Progress, Waited={waited.TotalSeconds:0} s"
+            );
             throw new ExportException("The encoder stopped responding, try again");
         }
 

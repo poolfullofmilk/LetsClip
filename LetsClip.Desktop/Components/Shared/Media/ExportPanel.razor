@@ -138,7 +138,7 @@
                             <MudButton Variant="Variant.Filled"
                                        StartIcon="@(IsSentToDiscord ? Icons.Material.Rounded.TaskAlt : Icons.Material.Rounded.Send)"
                                        IconColor="@(IsSentToDiscord ? Color.Success : Color.Inherit)"
-                                       Disabled="@(!CanSend)"
+                                       Disabled="@(!CanDiscord)"
                                        Class="fill wrap-button"
                                        OnClick="DiscordAsync">
                                 @DiscordText

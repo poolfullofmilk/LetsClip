@@ -113,10 +113,6 @@
                             <MudMenuItem Icon="@Icons.Material.Rounded.Link"
                                          Label="Copy Cloud Link"
                                          OnClick="CopyLink" />
-                            @* Download To PC *@
-                            <MudMenuItem Icon="@Icons.Material.Rounded.Download"
-                                         Label="Download to PC"
-                                         OnClick="() => Download.InvokeAsync()" />
                         }
                         else
                         {
@@ -124,14 +120,24 @@
                             <MudMenuItem Icon="@Icons.Material.Rounded.ContentCopy"
                                          Label="Copy File"
                                          OnClick="() => DesktopShell.CopyFile(Clip.Path, Snackbar)" />
-                            @if (HasChannel)
-                            {
-                                @* Upload To Discord *@
-                                <MudMenuItem Icon="@Icons.Material.Rounded.Send"
-                                             Label="Upload to Discord"
-                                             Disabled="Exporting"
-                                             OnClick="() => Discord.InvokeAsync()" />
-                            }
+                        }
+                        @if (HasChannel)
+                        {
+                            @* Discord Item *@
+                            <MudMenuItem Icon="@Icons.Material.Rounded.Send"
+                                         Label="@(Clip.SharesLink ? "Send Cloud Link to Discord" : "Upload to Discord")"
+                                         Disabled="Exporting"
+                                         OnClick="() => Discord.InvokeAsync()" />
+                        }
+                        @if (Clip.IsCloudOnly)
+                        {
+                            @* Download To PC *@
+                            <MudMenuItem Icon="@Icons.Material.Rounded.Download"
+                                         Label="Download to PC"
+                                         OnClick="() => Download.InvokeAsync()" />
+                        }
+                        else
+                        {
                             @if (Clip.CloudLink is not null)
                             {
                                 @* Copy Cloud Link *@
@@ -146,15 +152,6 @@
                                              Label="@CloudText"
                                              Disabled="@(Exporting || !CloudUpload.Fits(Clip.Duration))"
                                              OnClick="() => Cloud.InvokeAsync()" />
-                            }
-                            @if (Clip.CloudLink is not null)
-                            {
-                                @* Remove From Cloud *@
-                                <MudMenuItem Icon="@Icons.Material.Rounded.CloudOff"
-                                             IconColor="Color.Error"
-                                             Label="Remove From Cloud"
-                                             Disabled="Exporting"
-                                             OnClick="() => RemoveCloud.InvokeAsync()" />
                             }
                         }
                         <MudDivider />
@@ -192,12 +189,24 @@
                             </MudElement>
                         </MudMenu>
                         <MudDivider />
-                        @* Delete Clip *@
-                        <MudMenuItem Icon="@(Clip.IsCloudOnly ? Icons.Material.Rounded.CloudOff : Icons.Material.Rounded.Delete)"
-                                     IconColor="Color.Error"
-                                     Label="@(Clip.IsCloudOnly ? "Remove From Cloud" : Clip.DeleteText)"
-                                     Disabled="Exporting"
-                                     OnClick="@(Clip.IsCloudOnly ? RemoveCloud : Delete)" />
+                        @if (Clip.CloudLink is not null)
+                        {
+                            @* Remove From Cloud *@
+                            <MudMenuItem Icon="@Icons.Material.Rounded.CloudOff"
+                                         IconColor="Color.Error"
+                                         Label="Remove From Cloud"
+                                         Disabled="Exporting"
+                                         OnClick="() => RemoveCloud.InvokeAsync()" />
+                        }
+                        @if (!Clip.IsCloudOnly)
+                        {
+                            @* Delete Clip *@
+                            <MudMenuItem Icon="@Icons.Material.Rounded.Delete"
+                                         IconColor="Color.Error"
+                                         Label="@Clip.DeleteText"
+                                         Disabled="Exporting"
+                                         OnClick="() => Delete.InvokeAsync()" />
+                        }
                     </MudMenu>
                 }
                 else

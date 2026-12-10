@@ -104,13 +104,28 @@ public static class MediaProbe
 
     private static async Task<Probed?> ProbeStreamsAsync(string path, CancellationToken token)
     {
-        var result = await FFmpeg.RunAsync(
-            FFmpeg.FFprobePath,
-            "Probe",
-            ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", path],
-            s_timeout,
-            token
-        );
+        Task<ProcessResult> ProbeOnceAsync()
+        {
+            return FFmpeg.RunAsync(
+                FFmpeg.FFprobePath,
+                "Probe",
+                ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", path],
+                s_timeout,
+                token
+            );
+        }
+
+        // A Read Held Past Its Limit Gets One More Try
+        ProcessResult result;
+        try
+        {
+            result = await ProbeOnceAsync();
+        }
+        catch (TimeoutException)
+        {
+            result = await ProbeOnceAsync();
+        }
+
         if (!result.Succeeded)
         {
             return null;
