@@ -15,4 +15,8 @@ public partial class Header
 
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
+
+    // Content Taking All The Room Left, Never Scrolled
+    [Parameter]
+    public bool Fills { get; set; }
 }

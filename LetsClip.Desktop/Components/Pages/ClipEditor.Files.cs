@@ -147,7 +147,13 @@ public partial class ClipEditor
         }
     }
 
-    private Task<bool> BringBackAsync()
+    private Task<bool> DownloadAsync()
+    {
+        // Same Fetch As A Save, With The Card's Message
+        return BringBackAsync(quiet: false);
+    }
+
+    private Task<bool> BringBackAsync(bool quiet = true)
     {
         // A Save Or Copy Needs The File Here, Fetched Once
         if (!_cloudOnly || _clip is not { } clip || _path is not { } path)
@@ -160,19 +166,24 @@ public partial class ClipEditor
             // Named Before It Runs, So A Fetch Never Starts Twice
             var done = new TaskCompletionSource<bool>();
             _bringing = bringing = (path, done.Task);
-            _ = FetchAsync(clip, path, done);
+            _ = FetchAsync(clip, path, done, quiet);
             StateHasChanged();
         }
 
         return bringing.Task;
     }
 
-    private async Task FetchAsync(ClipInfo clip, string path, TaskCompletionSource<bool> done)
+    private async Task FetchAsync(
+        ClipInfo clip,
+        string path,
+        TaskCompletionSource<bool> done,
+        bool quiet
+    )
     {
         var here = false;
         try
         {
-            if (!await CloudAccount.DownloadAsync(Snackbar, clip, quiet: true))
+            if (!await CloudAccount.DownloadAsync(Snackbar, clip, quiet))
             {
                 return;
             }

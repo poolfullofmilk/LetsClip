@@ -9,6 +9,7 @@
                    Size="@(Square ? Size.Medium : Size.Small)"
                    Class="@(Square ? "square" : null)"
                    Disabled="Disabled"
+                   Style="@Style"
                    ChildContent="@(Busy ? s_spinner : null)"
                    OnClick="PressAsync" />
 </Tooltip>

@@ -53,7 +53,16 @@ else
                             Busy="_restoring"
                             OnClick="RestoreOriginalAsync" />
             }
-            @if (!_cloudOnly)
+            @if (_cloudOnly)
+            {
+                @* Download Button *@
+                <IconButton Icon="@Icons.Material.Rounded.Download"
+                            Text="Download to PC"
+                            Disabled="@(Exporting || _swapping)"
+                            Busy="Fetching"
+                            OnClick="DownloadAsync" />
+            }
+            else
             {
                 @* Show In Folder Button *@
                 <IconButton Icon="@Icons.Material.Rounded.FolderOpen"

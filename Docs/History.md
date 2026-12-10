@@ -2,6 +2,17 @@
 
 Every dated round, newest first: what changed, the owner's picks, what was measured and why. The other files in `Docs` hold the current rules and what LetsClip does now; this one keeps the reasons and numbers behind them, so search it for a name or a number rather than reading it whole. A new round adds its own day at the top.
 
+## 11 December 2026
+
+### Cloud Links Through The Webhook, Download In The Editor
+
+The owner's words at 00:30: `it for some reason doesn't load the embed if I use the WebHook thing, if I send it myself, it looks like it works, but check if this is just coincidence`, and `I also want the "Download to PC" button in the editor page itself`.
+
+- The webhook is not the cause. His log sent each link 1.4 to 6 s after its upload; the pages of a webhook-sent clip (`Jumpscare (2)`) and of the one he sent himself were the same to Discord's agent (200, `text/html`, `no-cache`, `og:video` 1920 x 1080, poster and `.mp4` both 200). Posted again through his webhook, the webhook-sent link drew its full card in 6 s. Two fresh copies of that page under new names, posted 1.4 s and 20.3 s after the page landed, drew theirs in 8 and 5 s. Every test message was deleted and every copy removed (404 after). So it was most likely Discord being slow to draw, or his client not refreshing the message; nothing in LetsClip to change. To tell next time, a link's message is read back 30 s later and the log says whether its card was drawn (`Docs/Export.md`).
+- Download to PC in the editor's header for a cloud clip, where Show in Folder sits for a clip on this PC, its icon and words the card's (`Docs/Behaviour.md`). Measured in a sandbox with a clip only in the stand-in cloud: the header read Back to Clips, Download to PC, Remove From Cloud.
+- How the editor's actions and the card's menu should line up is left to the owner: three layouts drawn side by side, nothing applied.
+- `LetsShared.Look` synced to 683c5ca (Panel's optional count, IconButton's style, Header's fill), checked by `Sync.ps1 -Check`; the settings panels looked the same in the sandbox. `THIRD-PARTY-NOTICES.txt` points to the font licence's new place under `LetsShared.Look`.
+
 ## 10 December 2026
 
 ### Work Laptop: Six Asks, Finished On The Gaming PC

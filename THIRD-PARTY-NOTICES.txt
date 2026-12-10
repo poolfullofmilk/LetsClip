@@ -100,7 +100,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 Nunito font
 https://github.com/googlefonts/nunito
 
-SIL Open Font License 1.1, see wwwroot\Fonts\OFL.txt
+SIL Open Font License 1.1, see LetsShared.Look\wwwroot\Fonts\OFL.txt
 
 ----------------------------------------------------------------------
 

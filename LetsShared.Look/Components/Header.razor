@@ -27,7 +27,7 @@
 
     @* Page Scroll *@
     <MudElement HtmlTag="div"
-                Class="page-scroll">
+                Class="@(Fills ? "fill fill-column" : "page-scroll")">
         @ChildContent
     </MudElement>
 </MudStack>
