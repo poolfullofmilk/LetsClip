@@ -1,6 +1,6 @@
 using MudBlazor;
 
-namespace LetsClip.Desktop.Theming;
+namespace LetsClip.Desktop;
 
 public static class CostColors
 {

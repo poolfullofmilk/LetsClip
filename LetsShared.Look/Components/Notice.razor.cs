@@ -1,8 +1,7 @@
-using LetsClip.Desktop.Theming;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
-namespace LetsClip.Desktop.Components.Shared.Common;
+namespace LetsShared.Look.Components;
 
 public partial class Notice
 {

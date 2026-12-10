@@ -4,7 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using LetsClip.Data.ViewModels;
-using LetsClip.Desktop.Theming;
+using LetsShared.Look;
 using MudBlazor.Utilities;
 
 namespace LetsClip.Desktop.Interop;

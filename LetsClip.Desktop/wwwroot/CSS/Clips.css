@@ -53,11 +53,7 @@
     width: 240px;
 }
 
-/* A Popover Form Opens Under Its Button, Its List Scrolls */
-.form-popover {
-    width: 280px;
-}
-
+/* The Filter List Scrolls */
 .filter-list {
     max-height: 280px;
     padding: 4px 12px 8px;
@@ -68,10 +64,6 @@
 .filter-option {
     padding: 4px 12px;
     border-bottom: 1px solid var(--mud-palette-lines-default);
-}
-
-.popover-footer {
-    border-top: 1px solid var(--mud-palette-lines-default);
 }
 
 /* Deleted Clips Scroll Like The Filter, Each Row Two Lines */
@@ -94,14 +86,6 @@
 .form-popover .mud-checkbox > .mud-typography {
     flex: 1;
     min-width: 0;
-}
-
-/* Search Matches Read Tonal, With No Padding */
-mark {
-    padding: 0 !important;
-    border-radius: var(--radius-thumb);
-    background-color: var(--tonal-info-hover);
-    color: inherit;
 }
 
 /* Cards Darken And Never Move */

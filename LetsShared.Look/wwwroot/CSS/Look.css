@@ -1,0 +1,859 @@
+/* Nunito, Self Hosted, Latin And Latin Extended */
+@font-face {
+    font-family: "Nunito";
+    font-style: normal;
+    font-weight: 200 1000;
+    font-display: swap;
+    src: url("../Fonts/Nunito-Latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: "Nunito";
+    font-style: normal;
+    font-weight: 200 1000;
+    font-display: swap;
+    src: url("../Fonts/Nunito-LatinExt.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* Shared Tokens */
+:root {
+    --radius-panel: 20px;
+    --radius-inner: 10px;
+    --radius-thumb: 6px;
+    --radius-pill: 999px;
+    --page-gutter: 28px;
+    --page-top: 80px;
+    --page-bottom: 28px;
+    /* Every Field, Compact Row And The Player's Controls Line */
+    --field-height: 40px;
+    --nav-width: 240px;
+    --glass-opacity: 66%;
+    --glass-blur: blur(12px);
+    --row-hover-amount: 12%;
+    --row-hover: color-mix(in srgb, var(--mud-palette-black) var(--row-hover-amount), transparent);
+    --popover-opacity: 92%;
+    --inset-fill: color-mix(in srgb, var(--mud-palette-black) 22%, transparent);
+    --tonal-info: color-mix(in srgb, var(--mud-palette-secondary) 20%, transparent);
+    --tonal-info-hover: color-mix(in srgb, var(--mud-palette-secondary) 30%, transparent);
+    --lifted-surface: color-mix(in srgb, var(--mud-palette-white) 10%, var(--mud-palette-surface));
+    /* The Frame Is The Line Step, The Grip Text Grey */
+    --grabber: color-mix(in srgb, var(--mud-palette-white) 15%, var(--mud-palette-surface));
+    --grip: color-mix(in srgb, var(--mud-palette-white) 85%, var(--mud-palette-surface));
+    /* A Full Button's Height, Which Square Icon Buttons Share */
+    --action-size: calc(var(--mud-typography-button-size) * var(--mud-typography-button-lineheight) + 12px);
+    /* One Screen Pixel In CSS Pixels, Kept Current By Script */
+    --device-pixel: 1px;
+    /* The Scrollbar As Drawn, Whole Screen Pixels Rounded Down */
+    --scrollbar-width: round(down, 10px, var(--device-pixel));
+    --scrollbar-thumb: color-mix(in srgb, var(--mud-palette-white) 15%, transparent);
+    --scrollbar-thumb-hover: color-mix(in srgb, var(--mud-palette-white) 35%, transparent);
+    --quick-time: 120ms;
+    --quick: var(--quick-time) ease-out;
+    /* Every Crossfade, Popover And Card Move Takes This Long */
+    --fade-time: 150ms;
+    --fade: var(--fade-time) ease-out;
+}
+
+/* Scaled 1080p Screens Get A Slimmer Frame */
+@media (max-width: 1440px) {
+    :root {
+        --nav-width: 200px;
+        --page-gutter: 20px;
+    }
+}
+
+/* Popovers Open And Close In The Crossfades' Time */
+.mud-popover {
+    transition-duration: var(--fade-time) !important;
+}
+
+    /* A Waiting Tooltip Still Closes At Once */
+    .mud-tooltip:not(.mud-popover-open) {
+        transition-delay: 0ms !important;
+    }
+
+/* Menus And Selects Frost Nearly Opaque */
+.mud-popover.mud-paper {
+    background-color: color-mix(in srgb, var(--mud-palette-surface) var(--popover-opacity), transparent);
+    backdrop-filter: var(--glass-blur);
+}
+
+    /* A Picked Item Reads Light Blue, Never Dimmed Grey */
+    .mud-popover .mud-selected-item.mud-primary-text {
+        color: var(--mud-palette-info) !important;
+    }
+
+    /* Items Darken Like Every Row, The Picked One Too */
+    .mud-popover :is(.mud-list-item-clickable, .mud-menu-item):hover,
+    .mud-popover .mud-selected-item {
+        background-color: var(--row-hover) !important;
+    }
+
+    /* The Submenu Arrow Drawn Rounded, Like Every Other Icon */
+    .mud-menu-submenu-icon path:first-child {
+        d: path("M11.71 15.29l2.59-2.59c.39-.39.39-1.02 0-1.41L11.71 8.7c-.63-.62-1.71-.18-1.71.71v5.17c0 .9 1.08 1.34 1.71.71z");
+    }
+
+/* Thin Scrollbars With No Arrows, Like The Rest Of Windows */
+::-webkit-scrollbar {
+    width: var(--scrollbar-width);
+    height: var(--scrollbar-width);
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+::-webkit-scrollbar-button {
+    display: none;
+}
+
+::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: var(--radius-pill);
+    background-clip: padding-box;
+    background-color: var(--scrollbar-thumb);
+}
+
+    ::-webkit-scrollbar-thumb:hover {
+        background-color: var(--scrollbar-thumb-hover);
+    }
+
+/* Dialogs Blur The Page Behind Them */
+.mud-overlay-scrim.mud-overlay-dark {
+    backdrop-filter: var(--glass-blur);
+}
+
+/* Inset Surfaces Sit Below Their Panel */
+.inset {
+    background-color: var(--inset-fill) !important;
+}
+
+/* A Panel Scrolled Into View Keeps The Page's Bottom Gap */
+.rounded-panel {
+    border-radius: var(--radius-panel) !important;
+    scroll-margin-bottom: var(--page-bottom);
+}
+
+.rounded-inner {
+    border-radius: var(--radius-inner) !important;
+    overflow: hidden;
+}
+
+/* Page Gutters, Top Clears The App Bar */
+.page-gutter {
+    padding: var(--page-top) var(--page-gutter) var(--page-bottom) !important;
+}
+
+/* Fill Pages End On The Bottom Gutter */
+.page-fill {
+    height: calc(100vh - var(--page-top) - var(--page-bottom));
+    min-height: 0;
+}
+
+.fill-column {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.fill {
+    flex: 1 1 0;
+    min-height: 0;
+}
+
+/* Content Scrolls To The Window's Edges, Shadows Kept Clear */
+.page-scroll {
+    margin: -8px calc(-1 * var(--page-gutter)) calc(-1 * var(--page-bottom)) -16px;
+    padding: 8px calc(var(--page-gutter) - var(--scrollbar-width)) var(--page-bottom) 16px;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+}
+
+    /* Below A Header, A Page's Scroll Takes The Room Left */
+    .page-scroll {
+        flex: 1 1 0;
+        min-height: 0;
+    }
+
+/* Into Both Gutters, With Room Under Its Buttons */
+    .scroll-header > .header-row {
+        position: relative;
+        margin-inline: -16px calc(-1 * var(--page-gutter));
+        padding: 0 var(--page-gutter) 8px 16px;
+    }
+
+        /* The App Bar's Drop, Under The Bottom Edge Only */
+        .scroll-header > .header-row::after {
+            content: "";
+            position: absolute;
+            z-index: 1;
+            inset: 0 -24px;
+            clip-path: inset(0 24px -32px);
+            /* Fades In At The Left, Unclipped So Its Shadow Shows */
+            mask-image: linear-gradient(to right, transparent 24px, #000 72px);
+            mask-clip: no-clip;
+            box-shadow: var(--mud-elevation-4);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity var(--quick);
+        }
+
+/* Shadowed Once Content Passes Under, Set By The Page Script */
+.scroll-header[data-scrolled] > .header-row::after {
+    opacity: 1;
+}
+
+/* Dialog Tables Scroll Inside A Box Rounded Like Fields */
+.mud-table.fit {
+    max-height: 50vh;
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--mud-default-borderradius);
+    overflow: hidden;
+}
+
+    .mud-table.fit > .mud-table-container {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: auto;
+    }
+
+/* A Closed Select Reads Like Its Item */
+.field-detail {
+    position: relative;
+    min-width: 0;
+}
+
+    .field-detail[data-detail]::after {
+        content: attr(data-detail);
+        position: absolute;
+        top: 50%;
+        right: 44px;
+        max-width: 45%;
+        overflow: hidden;
+        color: var(--mud-palette-text-secondary);
+        font-size: var(--mud-typography-body2-size);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        pointer-events: none;
+        translate: 0 -50%;
+    }
+
+    /* MudBlazor's End Adornment Zeroes This Padding, So It Must Win */
+    .field-detail[data-detail] input.mud-input-root {
+        padding-right: calc(45% + 16px) !important;
+        text-overflow: ellipsis;
+    }
+
+    .field-detail.field-warning input {
+        color: var(--mud-palette-warning);
+    }
+
+    .field-detail.field-error input {
+        color: var(--mud-palette-error);
+    }
+
+/* Device Fields Beside A Switch Keep One Width */
+.fixed-width {
+    flex: none !important;
+    width: 400px;
+    max-width: 100%;
+}
+
+/* Setting Rows Share One Height, Switch Or Button Alike */
+.setting-row {
+    min-height: 56px;
+    padding-block: 8px;
+}
+
+    /* The Title Pushes Others Right, On Its Value's Baseline */
+    .setting-row > :first-child {
+        margin-inline-end: auto;
+        line-height: var(--mud-typography-body2-lineheight);
+    }
+
+    /* Switches Drop Their Hover Padding, So They End Flush */
+    .setting-row .mud-switch-span {
+        margin-inline: -9px;
+    }
+
+/* Editor Panels Sit Closer, Rows As Tall As Fields */
+.compact .setting-row {
+    min-height: var(--field-height);
+    padding-block: 0;
+}
+
+/* Short Windows Keep Every Row On Screen, No Scrollbar */
+@media (max-height: 720px) {
+    .compact .setting-row {
+        min-height: 32px;
+    }
+}
+
+/* Two Columns Side By Side At Every Window Width */
+.split {
+    --split-gap: 24px;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--split-gap);
+}
+
+.side-panel {
+    flex-shrink: 0;
+}
+
+.main-panel {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+/* The Navigation Panel Keeps One Width Beside The Page */
+.nav-panel {
+    width: var(--nav-width);
+    flex-shrink: 0;
+}
+
+/* Badges Lift Off Their Surface Like Chips */
+.mud-badge {
+    box-shadow: var(--mud-elevation-1);
+}
+
+/* A Real Size Thumb, A Scaled One Rasterizes Lopsided */
+.mud-slider.mud-slider-medium .mud-slider-input::-webkit-slider-thumb {
+    width: 16px;
+    height: 16px;
+    margin-top: -6px;
+    transform: none;
+}
+
+/* Tracks Run Rounded, The Filled Part Too */
+.mud-slider .mud-slider-filled {
+    border-radius: var(--radius-pill);
+}
+
+/* A Greyed Slider Greys Its Fill Like Its Thumb */
+.mud-slider:has(.mud-slider-input:disabled) .mud-slider-filled {
+    background-color: var(--mud-palette-text-disabled);
+}
+
+/* A Held Or Focused Thumb Rings In The Tonal Blue */
+.mud-slider.mud-slider-info .mud-slider-input:is(:active, :focus-visible)::-webkit-slider-thumb {
+    box-shadow: 0 0 0 8px var(--tonal-info);
+}
+
+/* Header Actions Keep One Line, Only The Title Gives Way */
+.header-row > *,
+.header-section > * {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+    .header-row > :is(.header-title, .header-sections),
+    .header-section > .header-title {
+        flex-shrink: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+/* Section Names Stack In The Title's Place, Script Moved */
+.header-sections,
+.header-labels {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+    .header-sections > *,
+    .header-labels > * {
+        grid-area: 1 / 1;
+        transition: translate var(--fade);
+    }
+
+/* Prose Reads Relaxed */
+.text-relaxed {
+    line-height: 1.6 !important;
+}
+
+/* Two Lines Before The Dots */
+.two-lines {
+    flex: 1 1 0;
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+/* Long Names Stop At The Edge Of Their Box */
+.ellipsis {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Empty, Error And Loading States Sit Centred In Their Room */
+.empty-state,
+.loading-state {
+    min-height: 320px;
+}
+
+    /* An Empty State Or A Page's Spinner Fills Its Room */
+    .empty-state,
+    .loading-state.page-loading {
+        height: 100%;
+    }
+
+/* A Strip's Or Thumbnail's Spinner Waits Centred In Its Place */
+.centred-spinner {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+}
+
+/* Tooltips Rise On A Lighter Surface, Long Ones Wrap */
+.mud-tooltip.mud-tooltip-default {
+    width: max-content;
+    max-width: 320px !important;
+    padding: 6px 10px;
+    border-radius: var(--radius-inner);
+    background-color: var(--lifted-surface);
+    color: var(--mud-palette-text-primary);
+    box-shadow: var(--mud-elevation-4);
+    font-size: var(--mud-typography-caption-size);
+    font-weight: 400;
+}
+
+    .mud-tooltip.mud-tooltip-default.mud-tooltip-arrow::after {
+        border-color: var(--lifted-surface) transparent transparent transparent;
+    }
+
+/* Tooltips Step Aside While A Menu Or Form Is Open */
+.mud-popover-provider:has(.mud-popover-open .mud-menu-list, .mud-popover-open.form-popover)
+    .mud-tooltip {
+    visibility: hidden;
+}
+
+/* Blazor Shows This Only After A Crash */
+#blazor-error-ui {
+    display: none;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 2000;
+    padding: 12px 24px;
+    background: var(--mud-palette-error);
+    color: var(--mud-palette-error-text);
+}
+
+    #blazor-error-ui .reload {
+        color: inherit;
+        margin-left: 8px;
+    }
+
+/* Keyboard Focus Shows Wherever Focus Lands, Key Picking Too */
+[data-keyclick]:focus-visible,
+.mud-button-root.waiting {
+    outline: 2px solid var(--mud-palette-info);
+    outline-offset: 2px;
+}
+
+/* Moved Inside The Window, Tooltips Still Point At Buttons */
+.mud-tooltip {
+    translate: var(--tip-shift, 0px) 0;
+}
+
+    .mud-tooltip.mud-tooltip-arrow::after {
+        translate: calc(-1 * var(--tip-shift, 0px)) 0;
+    }
+
+/* Clip Sideways Spill Without Making A Scroll Box */
+.mud-main-content {
+    min-height: 0 !important;
+    overflow-x: clip !important;
+}
+
+/* Dialogs Are Panels, Rounded And Lifted Like Them */
+.mud-dialog {
+    border-radius: var(--radius-panel) !important;
+    box-shadow: var(--mud-elevation-4);
+}
+
+    /* Raised Sections Keep Their Shadow Clear Of The Actions */
+    .mud-dialog .mud-dialog-content {
+        padding-bottom: 24px;
+    }
+
+    /* Actions Line Up With The Content's Edges */
+    .mud-dialog .mud-dialog-actions {
+        padding: 0 24px 24px;
+    }
+
+/* Snackbars Drop Like Panels, Not Material's Three Layers */
+.mud-snackbar {
+    box-shadow: var(--mud-elevation-4);
+}
+
+/* Snackbars And Notices: One Dark Fill, Coloured By Severity */
+.mud-snackbar[class*="mud-alert-filled-"],
+.mud-alert[class*="mud-alert-text-"] {
+    background-color: color-mix(in srgb, var(--severity) 16%, var(--mud-palette-surface));
+    color: var(--severity);
+}
+
+    .mud-snackbar[class*="mud-alert-filled-"] .mud-snackbar-icon,
+    .mud-alert[class*="mud-alert-text-"] .mud-alert-icon {
+        color: var(--severity);
+    }
+
+/* Each Severity Takes The Theme's Colour */
+.mud-snackbar.mud-alert-filled-success,
+.mud-alert-text-success {
+    --severity: var(--mud-palette-success);
+}
+
+.mud-snackbar.mud-alert-filled-info,
+.mud-alert-text-info {
+    --severity: var(--mud-palette-info);
+}
+
+.mud-snackbar.mud-alert-filled-warning,
+.mud-alert-text-warning {
+    --severity: var(--mud-palette-warning);
+}
+
+.mud-snackbar.mud-alert-filled-error,
+.mud-alert-text-error {
+    --severity: var(--mud-palette-error);
+}
+
+/* Chips Carry A Slight Shadow, Icon Clear Of Text */
+.mud-chip {
+    margin: 0;
+    border-radius: var(--radius-pill) !important;
+    box-shadow: var(--mud-elevation-1);
+    transition: background-color var(--quick);
+}
+
+    .mud-chip .mud-chip-icon {
+        margin-inline-end: 6px;
+    }
+
+    /* A Chip That Opens Its Fix Is Underlined */
+    .mud-chip.action-chip .mud-chip-content {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
+
+/* Switch Tracks Run Rounded Like Every Thin Bar */
+.mud-switch-track {
+    border-radius: var(--radius-pill) !important;
+}
+
+/* An Off Switch Keeps The Light Grey Labels Show */
+.mud-switch-base:not(.mud-checked) .mud-switch-thumb-medium {
+    background-color: var(--grip);
+}
+
+/* No Material Ripple, Buttons Fade Their Colour Instead */
+.mud-ripple-effect {
+    display: none !important;
+}
+
+/* A Label Never Breaks Over Two Lines */
+.mud-button-root {
+    white-space: nowrap;
+    transition: background-color var(--quick), color var(--quick), opacity var(--quick);
+}
+
+    /* Half Width Uploads Wrap Between Words, Icon Centred Beside */
+    .mud-button-root.wrap-button {
+        min-height: var(--action-size);
+        white-space: normal;
+        text-align: center;
+        line-height: 1.25;
+    }
+
+/* Small Buttons Keep Their Padding, Not Their Smaller Text */
+:is(.mud-button-text-size-small, .mud-button-filled-size-small) {
+    font-size: var(--mud-typography-button-size);
+}
+
+/* Filled Buttons Take The Theme Shadow Instead Of Material's Own */
+.mud-button-filled,
+.mud-button-filled:hover,
+.mud-button-filled:focus-visible,
+.mud-button-filled:active,
+.mud-switch-button .mud-switch-thumb-medium {
+    box-shadow: var(--mud-elevation-1);
+}
+
+/* Filled Icon Buttons Match The Plain 26 Px Circle */
+.mud-icon-button.mud-button-filled {
+    width: 26px;
+    height: 26px;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+}
+
+/* Square Icon Buttons Match Full Buttons, As Tall, As Rounded */
+.mud-icon-button.square {
+    width: var(--action-size);
+    height: var(--action-size);
+    padding: 0;
+    border-radius: var(--mud-default-borderradius);
+}
+
+/* The Old Value Struck Through, The New One Beside It */
+.changed-value {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    column-gap: 8px;
+    color: var(--mud-palette-text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+    .changed-value > * {
+        white-space: nowrap;
+    }
+
+    /* An Equal Value Shows Once, Grey, A Changed One Green */
+    .changed-value:not([data-changed]) > :not(:last-child) {
+        display: none;
+    }
+
+    .changed-value[data-changed] > :last-child {
+        color: var(--mud-palette-success);
+    }
+
+/* A Select Is Picked, Never Typed In */
+.mud-select input {
+    caret-color: transparent;
+}
+
+/* Blue Buttons, Picks And Info Alerts Are Tonal */
+.mud-button-filled.mud-button-filled-info:not(:disabled, .mud-disabled) {
+    background-color: var(--tonal-info);
+    color: var(--mud-palette-info);
+}
+
+    .mud-button-filled.mud-button-filled-info:not(:disabled, .mud-disabled):is(:hover, :focus-visible, :active) {
+        background-color: var(--tonal-info-hover);
+    }
+
+/* MudBlazor's Own Movements Take The App's Two Speeds */
+.mud-icon-root,
+.mud-input-label {
+    transition-duration: var(--quick-time);
+}
+
+.mud-input.mud-input-outlined .mud-input-outlined-border {
+    transition-duration: 0s, var(--quick-time);
+}
+
+.mud-paper,
+.mud-tabs-tabbar-content .mud-tabs-tabbar-wrapper,
+.mud-tabs-panels {
+    transition-duration: var(--fade-time);
+}
+
+/* The Tab Line's Speed Is Written Inline */
+.mud-tab-slider {
+    transition-duration: var(--fade-time) !important;
+}
+
+/* What Arrives Fades In, Notices And Export Results Alike */
+.appear,
+.mud-alert {
+    animation: appear var(--fade);
+}
+
+@keyframes appear {
+    from {
+        opacity: 0;
+        translate: 0 4px;
+    }
+}
+
+/* Pages, Panels And Pictures Only Fade, Moving Could Add Scrollbars */
+.fade-in,
+.page > * {
+    animation: fade-in var(--fade);
+}
+
+/* Swaps Blend As Quickly As Everything Else */
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+    animation-duration: var(--fade-time);
+}
+
+@keyframes fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+/* Quick Loads Show No Spinner, A Pressed Button's Does */
+.mud-progress-circular:not(.button-spinner) .mud-progress-circular-svg {
+    animation: fade-in var(--fade) 300ms backwards;
+}
+
+/* When Windows Shows No Animations, Neither Does The App */
+@media (prefers-reduced-motion: reduce) {
+    .appear,
+    .mud-alert,
+    .fade-in,
+    .page > *,
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none;
+    }
+
+    /* Still Hidden 300 Ms, Then Shown Without A Fade */
+    .mud-progress-circular:not(.button-spinner) .mud-progress-circular-svg {
+        animation-duration: 1ms;
+    }
+}
+
+/* Alerts Keep The Same 16 Px Edge As Buttons */
+.mud-alert.mud-dense {
+    padding-inline: 16px;
+}
+
+/* Alerts Read At Body Size, Centred Like The Save Button */
+.mud-alert .mud-alert-message {
+    flex: 1;
+    padding-inline: 28px;
+    font-size: var(--mud-typography-body2-size);
+    line-height: var(--mud-typography-body2-lineheight);
+    text-align: center;
+    text-wrap: balance;
+}
+
+    /* Icon Left, Text Centred In The Same Width */
+    .mud-alert .mud-alert-position {
+        position: relative;
+        align-items: center;
+    }
+
+    .mud-alert .mud-alert-icon {
+        position: absolute;
+        left: 0;
+        margin: 0;
+    }
+
+        .mud-alert .mud-alert-icon svg {
+            width: 20px;
+            height: 20px;
+        }
+
+/* Fields Sit Inset At Row Size, Blue Edge On Focus */
+.mud-input.mud-input-outlined {
+    min-height: var(--field-height);
+    border-radius: var(--mud-default-borderradius);
+    background-color: var(--inset-fill);
+    font-size: var(--mud-typography-body2-size);
+}
+
+    .mud-input.mud-input-outlined .mud-input-outlined-border,
+    .mud-input.mud-input-outlined.mud-disabled .mud-input-outlined-border {
+        border-color: transparent;
+    }
+
+    .mud-input.mud-input-outlined:focus-within .mud-input-outlined-border {
+        border-color: var(--mud-palette-info);
+    }
+
+    /* Picked By Pointer, A Closed Select Drops Its Ring */
+    html[data-input="pointer"] .mud-input.mud-input-outlined:has(input[role="combobox"][aria-expanded="false"]):focus-within .mud-input-outlined-border {
+        border-color: transparent;
+    }
+
+/* The Navigation Marks Its Page Tonal And Darkens On Hover */
+.mud-navmenu.mud-navmenu-info .mud-nav-link.active:not(.mud-nav-link-disabled) {
+    background-color: var(--tonal-info);
+    color: var(--mud-palette-info);
+}
+
+    .mud-navmenu.mud-navmenu-info .mud-nav-link.active:not(.mud-nav-link-disabled):hover {
+        background-color: var(--tonal-info-hover);
+    }
+
+    .mud-navmenu.mud-navmenu-info .mud-nav-link.active:not(.mud-nav-link-disabled) .mud-nav-link-icon {
+        color: var(--mud-palette-info);
+    }
+
+.mud-navmenu .mud-nav-link:not(.active):hover {
+    background-color: var(--row-hover);
+}
+
+.mud-nav-link {
+    transition: background-color var(--quick), color var(--quick);
+}
+
+    .mud-nav-link .mud-nav-link-text {
+        font-weight: 500;
+    }
+
+/* The Picked Tab Darker, Tabs As Narrow As Their Icon */
+.mud-tabs .mud-tab-active {
+    background-color: color-mix(in srgb, var(--mud-palette-background) 38%, transparent);
+}
+
+.mud-tab {
+    min-width: initial !important;
+}
+
+/* A Spinner Replaces A Button's Icon, As Specific As MudBlazor */
+.mud-progress-circular.button-spinner {
+    /* A Block, Or Its Text Line Grows The Button */
+    display: block;
+    width: 20px;
+    height: 20px;
+    color: inherit;
+}
+
+    /* Small Buttons Hold 18 Px Icons, Square Ones 24 */
+    .mud-button-icon-size-small .button-spinner {
+        width: 18px;
+        height: 18px;
+    }
+
+    .square .button-spinner {
+        width: 24px;
+        height: 24px;
+    }
+
+/* Progress Bars Run Rounded */
+.mud-progress-linear,
+.mud-progress-linear .mud-progress-linear-bar {
+    border-radius: var(--radius-pill);
+}
+
+/* A Popover Form Opens Under Its Button */
+.form-popover {
+    width: 280px;
+}
+
+/* Its Footer Sits Under A Line */
+.popover-footer {
+    border-top: 1px solid var(--mud-palette-lines-default);
+}
+
+/* Search Matches Read Tonal, With No Padding */
+mark {
+    padding: 0 !important;
+    border-radius: var(--radius-thumb);
+    background-color: var(--tonal-info-hover);
+    color: inherit;
+}

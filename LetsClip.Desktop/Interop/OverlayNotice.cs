@@ -8,7 +8,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using LetsClip.Data.ViewModels;
-using LetsClip.Desktop.Theming;
+using LetsShared.Look;
 using MudBlazor.Utilities;
 using Drawing = System.Drawing;
 

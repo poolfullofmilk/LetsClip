@@ -1,6 +1,6 @@
 using MudBlazor;
 
-namespace LetsClip.Desktop.Theming;
+namespace LetsShared.Look;
 
 public static class AppTheme
 {

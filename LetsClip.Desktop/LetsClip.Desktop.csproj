@@ -93,6 +93,7 @@
     <ItemGroup>
         <ProjectReference Include="..\LetsClip.Data\LetsClip.Data.csproj" />
         <ProjectReference Include="..\LetsClip.Services\LetsClip.Services.csproj" />
+        <ProjectReference Include="..\LetsShared.Look\LetsShared.Look.csproj" />
     </ItemGroup>
     <ItemGroup>
         <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">

@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
-namespace LetsClip.Desktop.Components.Shared.Dialogs;
+namespace LetsShared.Look.Components;
 
 public partial class DialogTitle
 {
