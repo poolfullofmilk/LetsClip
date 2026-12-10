@@ -151,7 +151,7 @@ public sealed partial class AudioMixer : IDisposable
         catch (Exception exception)
         {
             // A Throwing Timer Ends LetsClip, The Game Still Records
-            s_logger.Debug($"Failed To Look For Voice Apps {exception.GetType().Name}");
+            s_logger.Debug($"Failed To Look For Voice Apps: Error={exception.GetType().Name}");
         }
         finally
         {
@@ -313,7 +313,7 @@ public sealed partial class AudioMixer : IDisposable
         catch (Exception exception)
         {
             // A Throwing Thread Ends LetsClip, The Stall Check Restarts
-            s_logger.Warn($"Failed To Write Audio {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Write Audio: Error={exception.GetType().Name}");
         }
     }
 

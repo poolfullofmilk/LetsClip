@@ -13,6 +13,9 @@ public partial class ExportChip : IDisposable
     public required CaptureController Controller { get; set; }
 
     [Inject]
+    public required DesktopShell Shell { get; set; }
+
+    [Inject]
     public required NavigationManager Navigation { get; set; }
 
     [Inject]
@@ -49,9 +52,12 @@ public partial class ExportChip : IDisposable
 
     private void Announce(ExportOutcome outcome)
     {
-        if (outcome.Problem is { } problem)
+        var request = outcome.Request;
+        var sending = request.Send is not null || request.Cloud is not null;
+        if (outcome.Problem is { } problem && (outcome.File is null || sending))
         {
             Snackbar.Add(problem, Severity.Warning);
+            Shell.Announce(sending ? "Upload Failed" : "Copy Failed", problem, true);
             return;
         }
 
@@ -59,35 +65,51 @@ public partial class ExportChip : IDisposable
         if (outcome.SentLimit is not null)
         {
             Snackbar.Add("Uploaded to Discord", Severity.Success);
+            Shell.Announce(
+                "Uploaded to Discord",
+                Path.GetFileNameWithoutExtension(request.SourcePath),
+                false
+            );
             return;
         }
 
         // Moved To The Cloud, Link Copied, The Editor Follows
         if (outcome.Link is { } moved)
         {
+            var copied = DesktopShell.TryCopy(moved);
             Clips.DeleteLater(
-                outcome.Request.SourcePath,
+                request.SourcePath,
                 Snackbar,
-                DesktopShell.TryCopy(moved)
+                copied
                     ? "Uploaded to the cloud and removed here, link copied"
                     : "Uploaded to the cloud and removed here, Copy Cloud Link shares it"
+            );
+            Shell.Announce(
+                "Uploaded to Cloud",
+                copied ? "Removed here, link copied" : "Removed here, Copy Cloud Link shares it",
+                false
             );
             return;
         }
 
         if (outcome.File is not { } file)
         {
-            Snackbar.Add(
-                outcome.Request.Send is null && outcome.Request.Cloud is null
-                    ? "Copy cancelled"
-                    : "Upload cancelled",
-                Severity.Info
-            );
+            Snackbar.Add(sending ? "Upload cancelled" : "Copy cancelled", Severity.Info);
             return;
         }
 
-        // Every Export Ends On The Clipboard, Any Page
-        DesktopShell.CopyFile(file, Snackbar);
+        // Copies Land On The Clipboard, Failed Cuts Say So
+        var said = DesktopShell.CopyFile(file, Snackbar);
+        if (outcome.Problem is { } cutProblem)
+        {
+            Snackbar.Add(cutProblem, Severity.Warning);
+        }
+
+        Shell.Announce(
+            "Copy Ready",
+            outcome.Problem ?? said,
+            outcome.Problem is not null || said != DesktopShell.FileCopied
+        );
     }
 
     private void Show()

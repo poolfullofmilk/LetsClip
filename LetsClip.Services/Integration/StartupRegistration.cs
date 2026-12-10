@@ -76,7 +76,7 @@ public static partial class StartupRegistration
         catch (Exception exception)
         {
             // A Locked Registry Must Not Stop Recording
-            s_logger.Warn($"Failed To Register With Windows {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Register With Windows: Error={exception.GetType().Name}");
         }
     }
 
@@ -102,7 +102,7 @@ public static partial class StartupRegistration
         catch (Exception exception)
         {
             // Whatever Stays Is Harmless Without The Exe, Uninstall Goes On
-            s_logger.Warn($"Failed To Unregister From Windows {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Unregister From Windows: Error={exception.GetType().Name}");
         }
     }
 

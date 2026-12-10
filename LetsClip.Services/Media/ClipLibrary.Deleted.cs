@@ -34,34 +34,41 @@ public sealed partial class ClipLibrary
         Debug.Assert(CloudSelfTestPasses());
     }
 
-    public static bool RecycleClip(string path)
+    public static bool RecycleClip(string path, bool waitWhileBusy = true)
     {
         // Its Details Follow, A Restore Returns Both
         var details = MetadataPathOf(path);
         var stored = ReadJson(details);
         var inCloud = stored?.CloudLink is not null;
-        if (!Recycle(path))
+        var reason = inCloud ? "Removed From PC" : "Deleted";
+        var attempts = waitWhileBusy ? ReplaceAttempts : 1;
+        if (!Recycle(path, reason, attempts))
         {
             return false;
         }
 
-        RecycleExport(path, stored?.Export);
+        RecycleExport(path, stored?.Export, reason, attempts);
 
         // A Clip In The Cloud Keeps Its Card There
         if (!inCloud && File.Exists(details))
         {
-            _ = Recycle(details);
+            _ = Recycle(details, reason, attempts);
         }
 
         return true;
     }
 
-    internal static void RecycleExport(string clip, string? export)
+    internal static void RecycleExport(
+        string clip,
+        string? export,
+        string reason,
+        int attempts = ReplaceAttempts
+    )
     {
         // One Export A Clip, It Leaves With Its Clip Too
         if (ExportPathOf(clip, export) is { } path && File.Exists(path))
         {
-            _ = Recycle(path);
+            _ = Recycle(path, reason, attempts);
         }
     }
 
@@ -109,7 +116,7 @@ public sealed partial class ClipLibrary
 
         // Explorer's Bin And Its Icon Show The Change
         _ = SHUpdateRecycleBinIcon();
-        s_logger.Info($"Restored {Path.GetFileName(target)} From The Recycle Bin");
+        s_logger.Info($"Restored A Clip: Clip={Path.GetFileName(target)}, From=Recycle Bin");
         return target;
     }
 
@@ -182,7 +189,7 @@ public sealed partial class ClipLibrary
             )
         {
             // An Unreadable Bin Lists What It Read So Far
-            s_logger.Warn($"Failed To Read The Recycle Bin {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Read The Recycle Bin: Error={exception.GetType().Name}");
         }
 
         return found;

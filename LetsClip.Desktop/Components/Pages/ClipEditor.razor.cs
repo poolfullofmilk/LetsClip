@@ -210,11 +210,10 @@ public partial class ClipEditor : IAsyncDisposable
 
     protected override async Task OnParametersSetAsync()
     {
-        // The Tray Balloon Can Open Another Clip Here
+        // A Rename Or The Export Chip Opens Another Clip Here
         if (FileName != _loadedName)
         {
             (_loadedName, _panelKey) = (FileName, FileName);
-            Clips.Opened.Add(FileName);
             await LoadAsync(opening: true);
         }
     }
@@ -257,12 +256,23 @@ public partial class ClipEditor : IAsyncDisposable
         }
 
         var clip = await Task.Run(() => Controller.Library.GetAsync(path, token), token);
-        MediaInfo? media = null;
+
+        // A Rename Keeps The Same Bytes, Already Read
+        var media =
+            clip is not null
+            && !_cloudOnly
+            && _media is { Packets: not null } known
+            && _clip is { } shown
+            && shown.SizeBytes == clip.SizeBytes
+            && shown.WrittenUtc == clip.WrittenUtc
+                ? known
+                : null;
         Task<PacketMap?>? listing = null;
         try
         {
             if (
-                clip is not null
+                media is null
+                && clip is not null
                 && await Task.Run(() => MediaProbe.ProbeThenListAsync(path, token), token)
                     is ({ } streams, { } packets)
             )
@@ -283,7 +293,9 @@ public partial class ClipEditor : IAsyncDisposable
         catch (Exception exception) when (exception is TimeoutException or Win32Exception)
         {
             // An Unreadable Clip Says So, The Page Never Throws
-            s_logger.Warn($"Failed To Open {fileName} {exception.GetType().Name}");
+            s_logger.Warn(
+                $"Failed To Open A Clip: Clip={fileName}, Error={exception.GetType().Name}"
+            );
             Snackbar.Add("The clip could not be read, it may be in use", Severity.Warning);
             Back();
             return;
@@ -385,7 +397,7 @@ public partial class ClipEditor : IAsyncDisposable
         CancellationToken token
     )
     {
-        // Its Facts From Its Details, Its Pictures Those Made Before
+        // Its Details, With Pictures From Here Or The Cloud
         var media = new MediaInfo(
             cloud.Duration,
             "h264",
@@ -397,10 +409,12 @@ public partial class ClipEditor : IAsyncDisposable
             null,
             1
         );
-        var strip = await Task.Run(
-            () => ClipLibrary.EnsureStripAsync(cloud.Path, cloud.Duration, token),
-            token
-        );
+        var strip = seamless
+            ? await Task.Run(
+                () => ClipLibrary.EnsureStripAsync(cloud.Path, cloud.Duration, token),
+                token
+            )
+            : null;
         if (token.IsCancellationRequested)
         {
             return;
@@ -424,11 +438,13 @@ public partial class ClipEditor : IAsyncDisposable
         if (seamless)
         {
             await SwapToAsync(loaded);
+            return;
         }
-        else
-        {
-            Show(loaded);
-        }
+
+        // Shown At Once, The Strip Lands When Fetched
+        Show(loaded);
+        _stripLoading = true;
+        _ = LoadStripAsync(cloud.Path, cloud.Duration, token);
     }
 
     private async Task SwapToAsync(LoadedClip loaded)
@@ -477,7 +493,7 @@ public partial class ClipEditor : IAsyncDisposable
         }
 
         s_logger.Info(
-            $"Opened {_loadedName} In The Editor, {Formatter.FormatDuration(_duration)} At {loaded.Media.Width} × {loaded.Media.Height}, {loaded.Media.FrameRate:0} FPS, Kept {Formatter.FormatDuration(_range.Start)} To {Formatter.FormatDuration(_range.End)}"
+            $"Opened A Clip: Clip={_loadedName}, Length={Formatter.FormatDuration(_duration)}, Picture={loaded.Media.Width} x {loaded.Media.Height}, Fps={loaded.Media.FrameRate:0}, From={Formatter.FormatDuration(_range.Start)}, To={Formatter.FormatDuration(_range.End)}"
         );
     }
 
@@ -506,11 +522,14 @@ public partial class ClipEditor : IAsyncDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // A New Strip Is Drawn To Fit, Whole Frames Only
-        if (_stripUrl != _drawnStrip && !string.IsNullOrEmpty(_strip.Id))
+        // Draws A New Strip, Never Touches A Gone One
+        if (_stripUrl != _drawnStrip && (_stripUrl is null || !string.IsNullOrEmpty(_strip.Id)))
         {
             (_drawnStrip, _drawnWave) = (_stripUrl, null);
-            await JavaScript.CallAsync("letsClip.showStrip", _strip);
+            if (_stripUrl is not null)
+            {
+                await JavaScript.CallAsync("letsClip.showStrip", _strip);
+            }
         }
 
         // The Sound's Outline Joins The Strip Whenever It Is Ready
@@ -669,8 +688,13 @@ public partial class ClipEditor : IAsyncDisposable
         // The Preview Lets Go First
         await DetachAsync();
         Clips.DeleteLater(path, Snackbar);
-        _path = null;
-        Back();
+
+        // A Clip In The Cloud Stays Open, Played From There
+        if (_clip?.CloudLink is null)
+        {
+            _path = null;
+            Back();
+        }
     }
 
     private async Task ShowInFolderAsync()

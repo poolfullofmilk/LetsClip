@@ -55,7 +55,7 @@ Object.assign(
             // One Signal Takes Every Listener Off On Detach
             const listening = new AbortController();
             const { signal } = listening;
-            state = { video, playhead, timeline, dotnet, separator, bounds, listening, duration: length, reported: 0, sent: -1, paused: true, stopAt: null, frame: 0, drag: null, live: { busy: false, next: null } };
+            state = { video, playhead, timeline, dotnet, separator, bounds, listening, duration: length, reported: 0, sent: -1, paused: true, stopAt: null, frame: 0, drag: null, timelineBox: null, live: { busy: false, next: null } };
             // Points Saved Before Snapping Move Onto Their Frames
             const range = { start, end };
             setEdge(range, "start", start);
@@ -94,6 +94,10 @@ Object.assign(
             timeline.addEventListener("pointerup", up, { signal });
             timeline.addEventListener("pointercancel", up, { signal });
             for (const name of wakers) video.addEventListener(name, kick, { signal });
+            // Waiting On Data Shows The Spinner, The Controls Stay Usable
+            const player = video.parentElement;
+            video.addEventListener("waiting", () => (player.dataset.waiting = ""), { signal });
+            for (const name of ["playing", "canplay", "pause", "emptied"]) video.addEventListener(name, () => delete player.dataset.waiting, { signal });
             kick();
         };
 
@@ -119,6 +123,7 @@ Object.assign(
             cancelAnimationFrame(state.frame);
             state.listening.abort();
             const { video } = state;
+            delete video.parentElement.dataset.waiting;
             cropSizes.disconnect();
             // A Frame Held In Full Screen Takes The Monitor's Size
             if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -180,7 +185,7 @@ Object.assign(
             selection.style.left = percent(start);
             selection.style.width = `calc(${percent(end)} - ${percent(start)})`;
             // Within Half A Pixel Of The Clip's End, Frame Colour
-            const half = duration() / state.timeline.clientWidth / devicePixelRatio / 2;
+            const half = duration() / (state.timelineBox?.width ?? state.timeline.clientWidth) / devicePixelRatio / 2;
             state.timeline.toggleAttribute("data-at-start", start < half);
             state.timeline.toggleAttribute("data-at-end", duration() - end < half);
             handleOf("start").style.left = percent(start);
@@ -193,9 +198,12 @@ Object.assign(
             showTimes({ start, end });
         };
 
+        // Float Noise Absorbed, Then Halves Go Up Like Formatter
+        const tenthsOf = (seconds) => Math.round(Number((Math.max(0, seconds) * 10).toFixed(6)));
+
         // Written Like Formatter.FormatDuration, 1m30,5s
         const formatTime = (seconds) => {
-            const tenths = Math.round(Math.max(0, seconds) * 10);
+            const tenths = tenthsOf(seconds);
             const hours = Math.floor(tenths / 36000);
             const minutes = Math.floor(tenths / 600) % 60;
             const rest = (tenths % 600) / 10;
@@ -210,7 +218,7 @@ Object.assign(
                 const input = field?.querySelector("input");
                 if (!input || input === document.activeElement) continue;
                 input.value = formatTime(time);
-                field.dataset.seconds = String(Math.round(time * 10) / 10).replace(".", state.separator);
+                field.dataset.seconds = String(tenthsOf(time) / 10).replace(".", state.separator);
             }
         };
 
@@ -244,8 +252,8 @@ Object.assign(
 
         // Unclamped, So A Handle Grabbed Anywhere Reaches Both Ends
         const timeAt = (event) => {
-            const bounds = state.timeline.getBoundingClientRect();
-            return ((event.clientX - bounds.left) / bounds.width) * duration();
+            const box = state.timelineBox ?? state.timeline.getBoundingClientRect();
+            return ((event.clientX - box.left) / box.width) * duration();
         };
 
         // A Seek Past The Stop Plays On From There
@@ -259,6 +267,8 @@ Object.assign(
             if (!state || event.button !== 0) return;
             const handle = event.target instanceof Element ? event.target.closest("[data-handle]") : null;
             state.drag = handle ? handle.dataset.handle : "seek";
+            // Measured Once A Drag, Never Again Per Move
+            state.timelineBox = state.timeline.getBoundingClientRect();
             state.range = readRange();
             state.moved = false;
             state.grip = handle ? timeAt(event) - state.range[state.drag] : 0;
@@ -289,6 +299,7 @@ Object.assign(
                 if (state.drag !== "seek") commit(state.range);
             }
             state.drag = null;
+            state.timelineBox = null;
         };
 
         // From The Playhead, Stopping At The End Point Before It
@@ -375,7 +386,6 @@ Object.assign(
             context.fill();
         };
         const stripSizes = new ResizeObserver((entries) => entries.forEach((entry) => paintStrip(entry.target)));
-        addEventListener("resize", () => strips.forEach(paintStrip));
         const showStrip = (canvas) => {
             canvas.wave = null;
             const image = new Image();
@@ -385,7 +395,8 @@ Object.assign(
             // Strips Of Closed Editors Leave As A New One Joins
             strips.forEach((old) => old.isConnected || paintStrip(old));
             strips.add(canvas);
-            stripSizes.observe(canvas);
+            // Device Pixels, So A Monitor's Scale Change Repaints Too
+            stripSizes.observe(canvas, { box: "device-pixel-content-box" });
         };
 
         // The Sound Fades In Like The Crossfades, Never Pops

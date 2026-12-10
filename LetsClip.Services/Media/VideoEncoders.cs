@@ -223,6 +223,7 @@ public static class VideoEncoders
         {
             result = await FFmpeg.RunAsync(
                 FFmpeg.FFmpegPath,
+                "Test",
                 [
                     "-hide_banner",
                     "-nostdin",
@@ -248,7 +249,7 @@ public static class VideoEncoders
         catch (TimeoutException)
         {
             // A Hung Driver Counts As A Failed Test
-            s_logger.Info($"Skipped {encoder.Name}, Timed Out");
+            s_logger.Info($"Skipped An Encoder: Encoder={encoder.Name}, Reason=Timed Out");
             return false;
         }
 
@@ -256,11 +257,13 @@ public static class VideoEncoders
         if (result.Succeeded)
         {
             s_tested[key] = true;
-            s_logger.Info($"Tested {encoder.Name} At {key}, It Works");
+            s_logger.Debug($"Tested An Encoder: Encoder={encoder.Name}, Test={key}");
         }
         else
         {
-            s_logger.Info($"Skipped {encoder.Name}, {result.LastError}");
+            s_logger.Info(
+                $"Skipped An Encoder: Encoder={encoder.Name}, Test={key}, Error={result.LastError}"
+            );
         }
 
         return result.Succeeded;

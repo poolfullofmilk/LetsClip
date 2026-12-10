@@ -13,10 +13,6 @@ public partial class ClipCard
     [Parameter]
     public required ClipInfo Clip { get; set; }
 
-    // Saved Since LetsClip Was Last Hidden
-    [Parameter]
-    public bool IsNew { get; set; }
-
     [Parameter]
     public string? Query { get; set; }
 
@@ -102,15 +98,13 @@ public partial class ClipCard
     private string CloudText =>
         CloudUpload.Fits(Clip.Duration) ? "Upload to Cloud" : "Cloud Takes Up to 30s";
 
-    // Screen Readers Hear The New Chip Too
+    // Screen Readers Hear The Facts
     private string Description =>
-        (IsNew ? "New, " : "")
-        + string.Join(", ", Facts.Select(fact => $"{fact.Label} {fact.Value}"));
+        string.Join(", ", Facts.Select(fact => $"{fact.Label} {fact.Value}"));
 
     private object Shown =>
         (
             Clip,
-            IsNew,
             Query,
             Time,
             CardStyle,

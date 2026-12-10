@@ -1,8 +1,8 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Services.Capture;
-using Microsoft.VisualBasic.FileIO;
 
 namespace LetsClip.Services.Media;
 
@@ -56,7 +56,7 @@ public sealed partial class ClipLibrary
                 media.Duration
             );
             s_logger.Info(
-                $"Cut {Path.GetFileName(path)} To {Formatter.FormatDuration(range.Start)} Through {Formatter.FormatDuration(range.End)}, {Formatter.FormatDuration(media.Duration)} Kept {(crop is null ? "Losslessly" : $"Cropped To {media.Width} × {media.Height}")}"
+                $"Cut A Clip: Clip={Path.GetFileName(path)}, From={Formatter.FormatDuration(range.Start)}, To={Formatter.FormatDuration(range.End)}, Length={Formatter.FormatDuration(media.Duration)}, {(crop is null ? "Lossless=True" : $"Picture={media.Width} x {media.Height}")}"
             );
         }
         finally
@@ -108,7 +108,7 @@ public sealed partial class ClipLibrary
                 media.Duration
             );
             s_logger.Info(
-                $"Saved {Path.GetFileName(path)} As Selected, {Formatter.FormatDuration(media.Duration)} At {media.Width} × {media.Height} With {media.AudioTrackCount} Sound Tracks"
+                $"Saved A Clip As Selected: Clip={Path.GetFileName(path)}, Length={Formatter.FormatDuration(media.Duration)}, Picture={media.Width} x {media.Height}, SoundTracks={media.AudioTrackCount}"
             );
         }
         finally
@@ -117,26 +117,74 @@ public sealed partial class ClipLibrary
         }
     }
 
-    private static bool Recycle(string file)
+    private static bool Recycle(string file, string reason, int attempts = ReplaceAttempts)
     {
-        // To The Recycle Bin, So A Mistake Comes Back
-        try
+        // To The Recycle Bin Silently, Busy Files Tried Again
+        for (var attempt = 1; ; attempt++)
         {
-            FileSystem.DeleteFile(file, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
-            s_logger.Info($"Moved {Path.GetFileName(file)} To The Recycle Bin");
-            return true;
-        }
-        catch (Exception exception)
-            when (exception
-                    is IOException
-                        or UnauthorizedAccessException
-                        or OperationCanceledException
-            )
-        {
-            s_logger.Warn($"Failed To Recycle {Path.GetFileName(file)} {exception.GetType().Name}");
-            return false;
+            var failure = SendToBin(file);
+            if (failure == 0)
+            {
+                s_logger.Info(
+                    $"Moved A File To The Recycle Bin: File={Path.GetFileName(file)}, Reason={reason}"
+                );
+                return true;
+            }
+
+            if (attempt >= attempts || !File.Exists(file))
+            {
+                s_logger.Warn(
+                    $"Failed To Recycle A File: File={Path.GetFileName(file)}, Reason={reason}, Code={failure}, Tries={attempt}"
+                );
+                return false;
+            }
+
+            Thread.Sleep(s_replaceRetry);
         }
     }
+
+    private static int SendToBin(string file)
+    {
+        // Double Null Ended
+        var from = Marshal.StringToHGlobalUni(file + '\0');
+        try
+        {
+            var operation = new ShellFileOperation
+            {
+                Function = ShellDelete,
+                From = from,
+                Flags = ShellToBinQuietly,
+            };
+            var result = SHFileOperationW(ref operation);
+            return result != 0 ? result
+                : operation.Aborted != 0 ? -1
+                : 0;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(from);
+        }
+    }
+
+    // To The Bin Without Any Shell Dialog
+    private const uint ShellDelete = 3;
+    private const ushort ShellToBinQuietly = 0x0004 | 0x0010 | 0x0040 | 0x0400 | 0x2000;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ShellFileOperation
+    {
+        public nint Window;
+        public uint Function;
+        public nint From;
+        public nint To;
+        public ushort Flags;
+        public int Aborted;
+        public nint NameMappings;
+        public nint ProgressTitle;
+    }
+
+    [LibraryImport("shell32.dll")]
+    private static partial int SHFileOperationW(ref ShellFileOperation operation);
 
     internal static async Task<MediaInfo?> CopyRangeAsync(
         string source,
@@ -151,6 +199,7 @@ public sealed partial class ClipLibrary
         // A Hair Early, So The Start Frame Itself Is Kept
         var result = await FFmpeg.RunAsync(
             FFmpeg.FFmpegPath,
+            "Cut",
             [
                 "-hide_banner",
                 "-nostdin",
@@ -251,7 +300,9 @@ public sealed partial class ClipLibrary
             }
             catch (Exception exception) when (exception is TimeoutException or Win32Exception)
             {
-                s_logger.Warn($"Failed To Probe A Restored Clip {exception.GetType().Name}");
+                s_logger.Warn(
+                    $"Failed To Probe A Restored Clip: Clip={Path.GetFileName(path)}, Error={exception.GetType().Name}"
+                );
             }
 
             _ = await ReplaceClipAsync(path, temporary);
@@ -271,12 +322,12 @@ public sealed partial class ClipLibrary
                     },
                 media?.Duration ?? metadata.Duration
             );
-            s_logger.Info($"Restored The Whole Clip Of {Path.GetFileName(path)}");
+            s_logger.Info($"Restored The Whole Clip: Clip={Path.GetFileName(path)}");
         }
         finally
         {
             // A Failed Swap Sends It Back, Still Found There
-            if (File.Exists(temporary) && Recycle(temporary))
+            if (File.Exists(temporary) && Recycle(temporary, "Whole Clip"))
             {
                 UpdateMetadata(path, stored =>
                     stored with
@@ -338,7 +389,9 @@ public sealed partial class ClipLibrary
                 throw;
             }
         });
-        (string, DateTimeOffset)? left = Recycle(aside) ? (aside, DateTimeOffset.Now) : null;
+        (string, DateTimeOffset)? left = Recycle(aside, "Whole Clip")
+            ? (aside, DateTimeOffset.Now)
+            : null;
         RecycleSetAside(Path.GetDirectoryName(path) ?? "");
         return left;
     }
@@ -349,7 +402,7 @@ public sealed partial class ClipLibrary
         foreach (var file in FilesIn(Path.Combine(folder, OriginalsFolder), "*"))
         {
             var clip = Path.Combine(clipsFolder ?? folder, Path.GetFileName(file));
-            if (Recycle(file) && File.Exists(clip))
+            if (Recycle(file, "Whole Clip") && File.Exists(clip))
             {
                 UpdateMetadata(clip, stored =>
                     stored.WholeClipRecycled is null && (stored.Cut || stored.Shrunk)

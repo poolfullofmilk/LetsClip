@@ -16,6 +16,9 @@
         <ProjectReference Include="..\LetsClip.Data\LetsClip.Data.csproj" />
     </ItemGroup>
     <ItemGroup>
+        <EmbeddedResource Include="Integration\Gallery.html" LogicalName="Gallery.html" />
+    </ItemGroup>
+    <ItemGroup>
         <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
             <_Parameter1>windows10.0.22000</_Parameter1>
         </AssemblyAttribute>

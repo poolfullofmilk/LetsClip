@@ -92,9 +92,8 @@ public partial class CloudAccount
     public static Task<bool> DownloadAsync(ISnackbar snackbar, ClipInfo clip, bool quiet = false)
     {
         // Still Here While Its Undo Shows, Kept Rather Than Fetched
-        if (File.Exists(clip.Path))
+        if (File.Exists(clip.Path) && Clips.KeepHere(clip.Path))
         {
-            Clips.KeepHere(clip.Path);
             return Task.FromResult(true);
         }
 

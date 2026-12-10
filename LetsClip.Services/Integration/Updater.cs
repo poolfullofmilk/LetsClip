@@ -1,8 +1,10 @@
 using System.Diagnostics;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Services.Media;
 using NLog;
 
 namespace LetsClip.Services.Integration;
@@ -62,13 +64,13 @@ public static partial class Updater
             var tag = location[(location.LastIndexOf('/') + 1)..];
             if (Version.TryParse(tag.TrimStart('v', 'V'), out var latest))
             {
-                s_logger.Debug($"Checked For Updates, The Latest Release Is {tag}");
+                s_logger.Debug($"Checked For Updates: Latest={tag}");
                 return new ReleaseInfo(tag, latest);
             }
 
             // No Redirect Means GitHub Lists No Release Right Now
             s_logger.Info(
-                $"Failed To Check For Updates, GitHub Answered {(int)response.StatusCode} Without A Release"
+                $"Failed To Check For Updates: Status={(int)response.StatusCode}, Reason=No Release"
             );
             return null;
         }
@@ -76,7 +78,7 @@ public static partial class Updater
             when (exception is HttpRequestException or TaskCanceledException)
         {
             // Unreachable Means Unknown, Never Up To Date
-            s_logger.Info($"Failed To Check For Updates {exception.GetType().Name}");
+            s_logger.Info($"Failed To Check For Updates: Error={exception.GetType().Name}");
             return null;
         }
     }
@@ -98,7 +100,17 @@ public static partial class Updater
             );
             request.Headers.UserAgent.ParseAdd(AppInfo.DisplayName);
             using var response = await s_checkClient.SendAsync(request);
-            response.EnsureSuccessStatusCode();
+
+            // Adopts A Commit GitHub Never Saw, Others Ask Again
+            if (!response.IsSuccessStatusCode)
+            {
+                var unknown = response.StatusCode == HttpStatusCode.NotFound;
+                s_logger.Info(
+                    $"Failed To Read What Changed: Status={(int)response.StatusCode}, Adopted={unknown}"
+                );
+                return unknown ? [] : null;
+            }
+
             using var comparison = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             return
             [
@@ -129,7 +141,7 @@ public static partial class Updater
             )
         {
             // The Changes Are Extra, Asked Again Next Time
-            s_logger.Info($"Failed To Read What Changed {exception.GetType().Name}");
+            s_logger.Info($"Failed To Read What Changed: Error={exception.GetType().Name}");
             return null;
         }
     }
@@ -230,13 +242,14 @@ public static partial class Updater
             // Only A Complete Download Gets The Real Name
             File.Move(partialPath, targetPath, overwrite: true);
             s_logger.Info(
-                $"Downloaded Update {release.Tag} In {started.Elapsed.TotalSeconds:0.0} s To {targetPath}"
+                $"Downloaded An Update: Version={release.Tag}, Took={started.Elapsed.TotalSeconds:0.0} s, File={Path.GetFileName(targetPath)}"
             );
             return targetPath;
         }
         catch
         {
-            File.Delete(partialPath);
+            // The Real Failure Is Thrown, Never A Locked Leftover's
+            ClipLibrary.TryDelete(partialPath);
             throw;
         }
     }

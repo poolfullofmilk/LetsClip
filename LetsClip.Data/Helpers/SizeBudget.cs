@@ -22,6 +22,9 @@ public static class SizeBudget
     // A Copy Starts Up To A Second Earlier
     private const double KeyframeSeconds = 1;
 
+    // An Encode's Keyframe Interval
+    public const double EncodeKeyframeSeconds = 2;
+
     // MP4 Index And Headers, Measured On Copies
     private const int IndexBytesPerPacket = 12;
     private const int HeaderBytes = 1000;
@@ -126,9 +129,42 @@ public static class SizeBudget
 
     public static long PictureBytes(PacketMap packets, TrimRange range)
     {
+        return ShownFrames(packets, range).Sum(index => packets.Sizes[index]);
+    }
+
+    public static long EncodedPictureBytes(PacketMap packets, TrimRange range)
+    {
+        // Keyframes Kept Two Seconds Apart, Dropped Ones Become Average Frames
+        long all = 0;
+        long keys = 0;
+        var count = 0;
+        var keyCount = 0;
+        foreach (var index in ShownFrames(packets, range))
+        {
+            all += packets.Sizes[index];
+            count++;
+            if (Array.BinarySearch(packets.Keys, index) >= 0)
+            {
+                keys += packets.Sizes[index];
+                keyCount++;
+            }
+        }
+
+        var dropped =
+            keyCount - Math.Min(keyCount, (int)Math.Ceiling(range.Length / EncodeKeyframeSeconds));
+        if (dropped == 0 || count == keyCount)
+        {
+            return all;
+        }
+
+        var saving = ((double)keys / keyCount) - ((double)(all - keys) / (count - keyCount));
+        return all - (long)(dropped * Math.Max(0, saving));
+    }
+
+    private static IEnumerable<int> ShownFrames(PacketMap packets, TrimRange range)
+    {
         // The Frames The Selection Shows, A Held One Included
         var (times, stop) = (packets.Times, range.SeekStart + range.Length);
-        long bytes = 0;
         for (var index = 0; index < times.Length && times[index] < stop; index++)
         {
             if (
@@ -137,11 +173,9 @@ public static class SizeBudget
                 || times[index + 1] > range.Start
             )
             {
-                bytes += packets.Sizes[index];
+                yield return index;
             }
         }
-
-        return bytes;
     }
 
     private static double UsableBits(double megabytes)
@@ -286,6 +320,9 @@ public static class SizeBudget
             2,
             [10]
         );
+
+        // Four Frames, 500 Byte Keyframes At 0 And 0.5
+        var keyed = new PacketMap([0, 0.25, 0.5, 0.75], [500, 100, 500, 100], [0, 2], 0, 0);
         var copies =
             CopyBytes(packets, new TrimRange(0.6, 0.8), []) == 300 + (3 * 12) + HeaderBytes
             && CopyBytes(packets, new TrimRange(0.5, 0.8), []) == 800 + (8 * 12) + HeaderBytes
@@ -297,7 +334,10 @@ public static class SizeBudget
             && CopyBytes(packets, new TrimRange(0.6, 0.8), [0], video: false) == 17 + HeaderBytes
             && PictureBytes(packets, new TrimRange(0.6, 0.8)) == 200
             && PictureBytes(packets, new TrimRange(0, 1)) == 1000
-            && PictureBytes(packets, new TrimRange(0.92, 0.98)) == 100;
+            && PictureBytes(packets, new TrimRange(0.92, 0.98)) == 100
+            && EncodedPictureBytes(packets, new TrimRange(0, 1)) == 1000
+            && EncodedPictureBytes(packets, new TrimRange(0.6, 0.8)) == 200
+            && EncodedPictureBytes(keyed, new TrimRange(0, 1)) == 800;
 
         // 20 MB Over A Minute Leaves About 2.4 Mbps
         var clip = new ExportShape(30, 1920, 1080, 60, true);

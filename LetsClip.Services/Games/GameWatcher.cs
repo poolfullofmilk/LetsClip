@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Services.Capture;
 using NLog;
@@ -327,6 +328,13 @@ public sealed partial class GameWatcher : IDisposable
 
     public static bool MayBeGame(AddedGame app)
     {
+        // Windows' Own Exes Are Never Games
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        if (FilePaths.IsInside(app.Path, windows))
+        {
+            return false;
+        }
+
         // Ponytail: Non Games Listed By Name, Others Get One Offer
         return !s_notGames.Contains(app.Key);
     }
@@ -525,7 +533,7 @@ public sealed partial class GameWatcher : IDisposable
             var running = GameName;
             if (running is not null && GameClosed())
             {
-                s_logger.Info($"Found {running} Closed");
+                s_logger.Info($"Found A Game Closed: Game={running}");
                 ForgetGame();
                 GameChanged?.Invoke(null);
                 running = null;
@@ -534,7 +542,7 @@ public sealed partial class GameWatcher : IDisposable
             // A Running Game Whose Window Was Rebuilt Records Anew
             if (running is not null && WindowMoved())
             {
-                s_logger.Info($"Found A New Window Of {running}");
+                s_logger.Info($"Found A New Game Window: Game={running}");
                 WindowChanged?.Invoke();
             }
 
@@ -600,9 +608,10 @@ public sealed partial class GameWatcher : IDisposable
                 }
 
                 s_logger.Info(
-                    running is null ? $"Found {next.Name} Running"
-                    : takesOver ? $"Found {next.Name} Filling A Monitor In Front Of {running}"
-                    : $"Found {next.Name} Running, A Game Goes Before {running}"
+                    running is null ? $"Found A Game Running: Game={next.Name}"
+                    : takesOver
+                        ? $"Found A Game Filling A Monitor: Game={next.Name}, Before={running}"
+                    : $"Found A Game Running: Game={next.Name}, Reason=Goes Before {running}"
                 );
                 GameChanged?.Invoke(next.Name);
                 return;
@@ -615,7 +624,7 @@ public sealed partial class GameWatcher : IDisposable
             // A Throwing Timer Ends LetsClip, The Next Tick Checks Again
             if (!_failing)
             {
-                s_logger.Warn($"Failed To Check For A Game {exception.GetType().Name}");
+                s_logger.Warn($"Failed To Check For A Game: Error={exception.GetType().Name}");
                 _failing = true;
             }
         }

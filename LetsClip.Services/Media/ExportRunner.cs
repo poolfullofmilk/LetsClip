@@ -37,7 +37,7 @@ public sealed class ExportRunner
     // Passing Trouble Is Posted Again, Up To This Many Times
     private const int PostAttempts = 3;
 
-    private const string CutProblem = "Copied, but the clip could not be cut, it may be in use";
+    private const string CutProblem = "The clip could not be cut, it may be in use";
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private CancellationTokenSource? _cancel;
@@ -180,13 +180,13 @@ public sealed class ExportRunner
         }
         catch (TimeoutException)
         {
-            s_logger.Warn("Failed To Export, It Stopped Answering");
+            s_logger.Warn("Failed To Export: Reason=Stopped Answering");
             outcome = outcome with { Problem = "The copy stopped answering, nothing was kept" };
         }
         catch (Exception exception)
         {
             // Whatever Else Ends It Clears The Chip And Says Why
-            s_logger.Warn($"Failed To Export {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Export: Error={exception.GetType().Name}");
             outcome = outcome with { Problem = "The copy could not run, reinstall LetsClip" };
         }
         finally
@@ -205,7 +205,7 @@ public sealed class ExportRunner
             {
                 if (stored.Export != name)
                 {
-                    ClipLibrary.RecycleExport(request.SourcePath, stored.Export);
+                    ClipLibrary.RecycleExport(request.SourcePath, stored.Export, "Replaced Copy");
                 }
 
                 return stored with
@@ -325,9 +325,11 @@ public sealed class ExportRunner
         // Made Moments Ago From The Same File, Never Made Twice
         var plain = request with { Send = null, Done = null, Cloud = null };
         var source = File.GetLastWriteTimeUtc(request.SourcePath);
+        // Its Sound Picks Are A List, Compared Item By Item
         if (
             _made is { } made
-            && made.Request == plain
+            && made.Request with { Balance = null } == plain with { Balance = null }
+            && (made.Request.Balance ?? []).SequenceEqual(plain.Balance ?? [])
             && made.Source == source
             && File.Exists(made.File)
         )
@@ -341,7 +343,8 @@ public sealed class ExportRunner
                 // The One Before Goes First, So This Takes Its Name
                 ClipLibrary.RecycleExport(
                     request.SourcePath,
-                    ClipLibrary.MetadataOf(request.SourcePath)?.Export
+                    ClipLibrary.MetadataOf(request.SourcePath)?.Export,
+                    "Replaced Copy"
                 );
                 return ClipExporter.ExportAsync(request, progress, token);
             },
@@ -436,7 +439,7 @@ public sealed class ExportRunner
 
             // Made For This Upload Alone, The Smaller Takes Over
             s_logger.Info(
-                $"Uploading Smaller, {Formatter.FormatSize((long)(send.Limit * 1_000_000))} Did Not Go Through"
+                $"Began A Smaller Upload: Refused={Formatter.FormatSize((long)(send.Limit * 1_000_000))}"
             );
             if (file is not null)
             {
@@ -460,12 +463,19 @@ public sealed class ExportRunner
         progress.Report(new(CloudPhase, 0));
         var path = request.SourcePath;
         var metadata = ClipLibrary.MetadataOf(path);
-        var poster = await ClipLibrary.PosterAsync(path, request.Range.Length);
+
+        // The Timeline's Pictures Go Along, Made Now If Never Opened
+        var making = ClipLibrary.PosterAsync(path, request.Range.Length);
         try
         {
+            await Task.WhenAll(
+                making,
+                ClipLibrary.EnsureStripAsync(path, request.Range.Length, token),
+                ClipLibrary.EnsureWaveAsync(path, request.Range.Length, token)
+            );
             var page = new CloudPage(
                 ClipLibrary.TitleOf(path, metadata),
-                poster,
+                await making,
                 metadata?.Width ?? 0,
                 metadata?.Height ?? 0
             );
@@ -475,6 +485,7 @@ public sealed class ExportRunner
                         cloud.Token,
                         path,
                         page,
+                        ClipLibrary.SharedPicturesOf(path),
                         fraction => progress.Report(new(CloudPhase, fraction)),
                         token
                     ),
@@ -484,9 +495,9 @@ public sealed class ExportRunner
         }
         finally
         {
-            if (poster is not null)
+            if (await making is { } poster)
             {
-                File.Delete(poster);
+                ClipLibrary.TryDelete(poster);
             }
         }
     }
@@ -566,7 +577,7 @@ public sealed class ExportRunner
             )
         {
             s_logger.Warn(
-                $"Failed To Cut {Path.GetFileName(request.SourcePath)} {exception.GetType().Name}"
+                $"Failed To Cut A Clip: Clip={Path.GetFileName(request.SourcePath)}, Error={exception.GetType().Name}"
             );
             return outcome with { Problem = CutProblem };
         }

@@ -107,6 +107,8 @@ public sealed partial class ReplayRecorder : IDisposable
     private KeptReplay? _kept;
     private int _saves;
     private int _healthTicks;
+    private int _checking;
+    private bool _healthFailed;
     private int _problemTicks;
     private bool _windowProbed;
 
@@ -124,7 +126,7 @@ public sealed partial class ReplayRecorder : IDisposable
         Status = CaptureStatus.Idle;
         // The Health Check Only Ticks While A Session Runs
         _health = new Timer(
-            _ => CheckHealth(),
+            _ => CheckHealthOnce(),
             null,
             Timeout.InfiniteTimeSpan,
             Timeout.InfiniteTimeSpan
@@ -280,7 +282,7 @@ public sealed partial class ReplayRecorder : IDisposable
             UpdateStatus(session, CaptureState.Recording);
             _health.Change(s_healthPeriod, s_healthPeriod);
             s_logger.Info(
-                $"Started Recording {(session.Options.GameWindow != 0 ? "A Game Window On " : "")}{session.Options.Monitor.Label} With {session.Encoder.Name}{(session.Encoder.GpuFrames ? " On The GPU" : "")} At {session.Size.Width} × {session.Size.Height}, {session.Options.FrameRate} FPS, Keeping {session.Options.Seconds} s"
+                $"Started Recording: Source={(session.Options.GameWindow != 0 ? "Game Window" : "Monitor")}, Monitor={session.Options.Monitor.Label}, Encoder={session.Encoder.Name}, Gpu={session.Encoder.GpuFrames}, Picture={session.Size.Width} x {session.Size.Height}, Fps={session.Options.FrameRate}, Keeps={session.Options.Seconds} s"
             );
         }
         catch (Exception exception)
@@ -305,7 +307,9 @@ public sealed partial class ReplayRecorder : IDisposable
                         : CaptureFix.None,
                 }
             );
-            s_logger.Warn($"Failed To Start Recording {exception.GetType().Name}, {message}");
+            s_logger.Warn(
+                $"Failed To Start Recording: Error={exception.GetType().Name}{(exception is CaptureBlockedException or WindowRefusedException ? $", Shown={message}" : "")}"
+            );
         }
         finally
         {
@@ -313,7 +317,7 @@ public sealed partial class ReplayRecorder : IDisposable
         }
     }
 
-    public async Task StopAsync(string? reason, bool keepReplay = false)
+    public async Task StopAsync(string? reason, string why, bool keepReplay = false)
     {
         await _transition.WaitAsync();
         try
@@ -366,7 +370,7 @@ public sealed partial class ReplayRecorder : IDisposable
                     Fix = CaptureFix.None,
                 }
             );
-            s_logger.Info(reason ?? "Stopped Recording");
+            s_logger.Info($"Stopped Recording: Reason={why}, Ran={RanFor(session)}");
         }
         finally
         {
@@ -498,7 +502,7 @@ public sealed partial class ReplayRecorder : IDisposable
             {
                 skipped.Add($"{encoder.Name} failed");
                 s_logger.Warn(
-                    $"Failed To Capture With {encoder.Name}{(encoder.GpuFrames ? " On The GPU" : "")}, {exception.Message}"
+                    $"Failed To Capture: Encoder={encoder.Name}, Gpu={encoder.GpuFrames}, Error={exception.GetType().Name}"
                 );
                 session.Shutdown();
 
@@ -580,11 +584,13 @@ public sealed partial class ReplayRecorder : IDisposable
             SetStatus(Status with { State = CaptureState.Error, Message = message, Fix = fix });
             if (windowClosed)
             {
-                s_logger.Info("Stopped Recording, The Window Closed");
+                s_logger.Info($"Stopped Recording: Reason=Window Closed, Ran={RanFor(session)}");
             }
             else
             {
-                s_logger.Warn($"Stopped Recording With An Error, {message}");
+                s_logger.Warn(
+                    $"Stopped Recording With An Error: Error={message}, Ran={RanFor(session)}"
+                );
             }
         }
         finally
@@ -592,9 +598,45 @@ public sealed partial class ReplayRecorder : IDisposable
             _transition.Release();
         }
     }
+
+    private static string RanFor(CaptureSession session)
+    {
+        return Formatter.FormatDuration(
+            Stopwatch.GetElapsedTime(session.OriginTimestamp).TotalSeconds
+        );
+    }
     #endregion
 
     #region Status
+    private void CheckHealthOnce()
+    {
+        // A Slow Check Never Runs Twice At Once
+        if (Interlocked.Exchange(ref _checking, 1) == 1)
+        {
+            return;
+        }
+
+        try
+        {
+            CheckHealth();
+            _healthFailed = false;
+        }
+        catch (Exception exception)
+        {
+            // A Timer's Throw Would End LetsClip, Logged Once A Streak
+            if (!_healthFailed)
+            {
+                s_logger.Error(exception, "Failed To Check Capture Health");
+            }
+
+            _healthFailed = true;
+        }
+        finally
+        {
+            Volatile.Write(ref _checking, 0);
+        }
+    }
+
     private void CheckHealth()
     {
         CaptureSession? session;
@@ -620,7 +662,7 @@ public sealed partial class ReplayRecorder : IDisposable
         if ((videoSince > audioSince ? videoSince : audioSince) > s_stallTimeout)
         {
             s_logger.Warn(
-                $"Stalled, {videoSince.TotalSeconds:0} s Since A Video Segment And {audioSince.TotalSeconds:0} s Since An Audio One"
+                $"Found Capture Stalled: SinceVideo={videoSince.TotalSeconds:0} s, SinceAudio={audioSince.TotalSeconds:0} s"
             );
             _stalledOrigin = session.OriginTimestamp;
             _ = FailAsync(session, "Capture stalled, nothing arrived for several seconds");

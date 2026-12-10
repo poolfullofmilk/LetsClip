@@ -41,6 +41,39 @@ public static partial class ClipExporter
         CancellationToken token
     )
     {
+        // Smaller Tries Of One Selection Reuse The Last Measure
+        var file = new FileInfo(request.SourcePath);
+        var key = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|{request.Range}|{track}|{balanced}|{string.Join(';', request.Balance ?? [])}"
+        );
+        if (s_lastGain is { } last && last.Key == key)
+        {
+            return last.Gain;
+        }
+
+        // Only A Real Measure Is Kept, A Failed One Retries
+        if (await MeasureGainAsync(request, track, balanced, progress, token) is not { } gain)
+        {
+            return 0;
+        }
+
+        s_lastGain = new Measured(key, gain);
+        return gain;
+    }
+
+    private sealed record Measured(string Key, double Gain);
+
+    private static Measured? s_lastGain;
+
+    private static async Task<double?> MeasureGainAsync(
+        ExportRequest request,
+        int track,
+        bool balanced,
+        IProgress<ExportProgress> progress,
+        CancellationToken token
+    )
+    {
         // EBU R128 Over The Selection, Silence Left Alone
         progress.Report(new ExportProgress("Measuring Sound", 0));
         var range = request.Range;
@@ -51,6 +84,7 @@ public static partial class ClipExporter
         {
             await FFmpeg.RunAsync(
                 FFmpeg.FFmpegPath,
+                "Loudness",
                 [
                     "-hide_banner",
                     "-nostdin",
@@ -117,8 +151,14 @@ public static partial class ClipExporter
         catch (Exception exception) when (exception is TimeoutException or Win32Exception)
         {
             // Unmeasured Sound Exports As Recorded, Never A Failed Export
-            s_logger.Info($"Kept The Sound As Recorded, {exception.GetType().Name}");
-            return 0;
+            s_logger.Info($"Kept The Sound As Recorded: Error={exception.GetType().Name}");
+            return null;
+        }
+
+        // No Loudness Line Measured Nothing
+        if (loudness is null)
+        {
+            return null;
         }
 
         // Raised Only Until Peaks Would Need 6 dB Of Limiting
@@ -130,7 +170,7 @@ public static partial class ClipExporter
         var headroom = PeakCeiling - (peak ?? 0) + MostLimiting;
         var gain = Math.Min(TargetLoudness - loudness.Value, Math.Min(MostBoost, headroom));
         s_logger.Debug(
-            $"Measured {loudness:0.0} LUFS, Peak {peak:0.0} dBFS, Sound Moves {gain:0.0} dB"
+            $"Measured The Loudness: Loudness={loudness:0.0} LUFS, Peak={peak:0.0} dBFS, Gain={gain:0.0} dB"
         );
         return Math.Round(gain, 1);
     }
@@ -235,6 +275,7 @@ public static partial class ClipExporter
             await RunPassAsync(
                 [.. input, .. output],
                 range.Length,
+                "Export",
                 "Encoding",
                 0,
                 1,
@@ -249,6 +290,7 @@ public static partial class ClipExporter
             await RunPassAsync(
                 [.. input, .. picture, .. output],
                 range.Length,
+                "Export",
                 "Encoding",
                 0,
                 1,
@@ -275,6 +317,7 @@ public static partial class ClipExporter
                 "NUL",
             ],
             range.Length,
+            "Export",
             "Encoding",
             0,
             0.5,
@@ -284,6 +327,7 @@ public static partial class ClipExporter
         await RunPassAsync(
             [.. input, .. picture, "-passlogfile", passLog, "-pass", "2", .. output],
             range.Length,
+            "Export",
             "Encoding",
             0.5,
             0.5,
@@ -302,7 +346,9 @@ public static partial class ClipExporter
             ((int)Math.Max(1, bitrate * share / 1000)).ToString(CultureInfo.InvariantCulture) + "k";
 
         // Peaks Stay Near The Average, So One Pass Lands Close
-        var group = (2 * frameRate).ToString(CultureInfo.InvariantCulture);
+        var group = (SizeBudget.EncodeKeyframeSeconds * frameRate).ToString(
+            CultureInfo.InvariantCulture
+        );
         List<string> rate =
         [
             "-b:v",
@@ -361,6 +407,7 @@ public static partial class ClipExporter
     internal static async Task RunPassAsync(
         IReadOnlyList<string> arguments,
         double duration,
+        string purpose,
         string phase,
         double offset,
         double share,
@@ -380,6 +427,7 @@ public static partial class ClipExporter
             // No Overall Limit, A Stall Alone Ends A Pass
             result = await FFmpeg.RunAsync(
                 FFmpeg.FFmpegPath,
+                purpose,
                 arguments,
                 Timeout.InfiniteTimeSpan,
                 stall.Token,
@@ -421,7 +469,7 @@ public static partial class ClipExporter
         if (!result.Succeeded)
         {
             // The Exit Code Tells A Crash From A Refusal
-            s_logger.Warn($"An Encoding Pass Ended With 0x{result.ExitCode:X8}");
+            s_logger.Warn($"Failed An Encoding Pass: Code=0x{result.ExitCode:X8}");
             throw new ExportException(
                 result.LastError.Contains("No space", StringComparison.OrdinalIgnoreCase)
                     ? "The disk is full, free some space and try again"

@@ -38,11 +38,11 @@ public partial class DeletedClips
     private async Task OpenAsync()
     {
         // A Clip Waiting On Undo Goes To The Bin Now
-        Clips.FinishDeletes();
         Snackbar.Clear();
+        _listing = true;
+        await Clips.FinishDeletesAsync();
 
         // The Bin Is Read Off The Window's Thread, Then Shown
-        _listing = true;
         var folder = Controller.Settings.ClipsDirectory;
         _deleted = await Task.Run(() => ClipLibrary.DeletedFrom(folder));
         (_listing, _open) = (false, true);

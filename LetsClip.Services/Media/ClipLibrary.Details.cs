@@ -53,7 +53,11 @@ public sealed partial class ClipLibrary
     private static void SweepLeftovers(string folder, string[] paths)
     {
         // Details And Pictures Of Clips Deleted While LetsClip Was Closed
-        string[] clips = [.. paths, .. CloudOnlyIn(folder).Select(clip => clip.Path)];
+        string[] clips =
+        [
+            .. paths,
+            .. CloudOnlyIn(folder, KeysOf(paths)).Select(clip => clip.Path),
+        ];
         var kept = KeysOf(clips);
         var details = LeftDetails(folder, kept);
         var pictures = FilesIn(AppInfo.ThumbnailsDirectory, "*.jpg")
@@ -83,7 +87,7 @@ public sealed partial class ClipLibrary
         if (details.Count + pictures.Count + exports > 0)
         {
             s_logger.Info(
-                $"Swept {details.Count} Details, {pictures.Count} Pictures And {exports} Exports Of Clips Gone While LetsClip Was Closed"
+                $"Swept Leftovers Of Clips Gone While Closed: Details={details.Count}, Pictures={pictures.Count}, Copies={exports}"
             );
         }
     }
@@ -106,7 +110,9 @@ public sealed partial class ClipLibrary
             .Select(clip => ReadStored(clip)?.Export)
             .OfType<string>()
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return exports.Count(export => IsOrphanExport(export, stems, named) && Recycle(export));
+        return exports.Count(export =>
+            IsOrphanExport(export, stems, named) && Recycle(export, "Clip Gone")
+        );
     }
 
     private static bool IsOrphanExport(string export, HashSet<string> stems, HashSet<string> named)
@@ -157,13 +163,18 @@ public sealed partial class ClipLibrary
             .Select(file => (file, Path.Combine(folder, Path.GetFileNameWithoutExtension(file))));
     }
 
-    private static List<(string Path, ClipMetadata Stored)> CloudOnlyIn(string folder)
+    private static List<(string Path, ClipMetadata Stored)> CloudOnlyIn(
+        string folder,
+        HashSet<string>? listed = null
+    )
     {
         // Clips Moved To The Cloud, Their Details Left Behind
         return
         [
             .. DetailsIn(folder)
-                .Where(clip => !File.Exists(clip.Path))
+                .Where(clip =>
+                    !(listed?.Contains(FilePaths.KeyOf(clip.Path)) ?? File.Exists(clip.Path))
+                )
                 .Select(clip => (clip.Path, Stored: ReadJson(clip.File)))
                 .Where(clip => clip.Stored is { CloudLink: not null })
                 .Select(clip => (clip.Path, clip.Stored!)),
@@ -179,11 +190,15 @@ public sealed partial class ClipLibrary
 
     private static List<string> LeftDetails(string folder, HashSet<string> kept)
     {
-        // Details Whose Clip Left, Here Or In The Older Folder
+        // Unlisted, Not On Disk, Here Or In The Older Folder
         return
         [
             .. DetailsIn(folder)
-                .Where(clip => !File.Exists(clip.Path) && ReadJson(clip.File)?.CloudLink is null)
+                .Where(clip =>
+                    !kept.Contains(FilePaths.KeyOf(clip.Path))
+                    && !File.Exists(clip.Path)
+                    && ReadJson(clip.File)?.CloudLink is null
+                )
                 .Select(clip => clip.File)
                 .Concat(
                     FilesIn(s_legacyDetailsDirectory, "*.json")
@@ -219,7 +234,7 @@ public sealed partial class ClipLibrary
 
         WriteMetadata(file.FullName, stored);
         TryDelete(source);
-        s_logger.Info($"Found The Details Of {file.Name} By Its Size And Time");
+        s_logger.Info($"Found The Details Of A Moved Clip: Clip={file.Name}, By=Size And Time");
         return ReadMetadata(file);
     }
 
@@ -297,7 +312,7 @@ public sealed partial class ClipLibrary
         catch (Exception exception) when (exception is TimeoutException or Win32Exception)
         {
             // A Stuck Probe Leaves Out One New Clip, Never All
-            s_logger.Warn($"Failed To Probe A Clip {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Probe A Clip: Error={exception.GetType().Name}");
             return null;
         }
         finally
@@ -363,6 +378,12 @@ public sealed partial class ClipLibrary
 
     private static ClipMetadata? ReadJson(string file)
     {
+        // Most Clips Have No Older Details, Never A Thrown Miss
+        if (!File.Exists(file))
+        {
+            return null;
+        }
+
         try
         {
             return JsonSerializer.Deserialize<ClipMetadata>(File.ReadAllText(file));
@@ -398,7 +419,7 @@ public sealed partial class ClipLibrary
             )
             {
                 // Metadata Only Remembers The Trim, The Clip Itself Is Safe
-                s_logger.Warn($"Failed To Save Clip Metadata Of {file.Name}");
+                s_logger.Warn($"Failed To Save Clip Details: Clip={file.Name}");
             }
         }
     }
@@ -458,7 +479,7 @@ public sealed partial class ClipLibrary
         TryDelete(LegacyPathOf(path));
     }
 
-    private static void TryDelete(string path)
+    internal static void TryDelete(string path)
     {
         try
         {
@@ -466,7 +487,7 @@ public sealed partial class ClipLibrary
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // A Leftover Thumbnail Is Rewritten Next Time
+            // Locked Or Refused, A Leftover Is Swept Or Rewritten Later
         }
     }
 }

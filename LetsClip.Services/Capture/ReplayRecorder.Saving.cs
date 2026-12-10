@@ -27,7 +27,7 @@ public sealed partial class ReplayRecorder
             if (session is null && kept is null)
             {
                 s_logger.Info(
-                    $"Saved Nothing For A Press, Nothing Is Recording, State {Status.State}"
+                    $"Saved Nothing For A Press: Reason=Nothing Recording, State={Status.State}"
                 );
                 return new SaveOutcome(null, "Nothing is being recorded right now");
             }
@@ -35,7 +35,7 @@ public sealed partial class ReplayRecorder
             // A Press While One Saves Does Nothing
             if (_saves > 0)
             {
-                s_logger.Info("Ignored A Press, A Save Is Running");
+                s_logger.Info("Ignored A Press: Reason=Save Running");
                 return new SaveOutcome(null, null);
             }
 
@@ -70,8 +70,7 @@ public sealed partial class ReplayRecorder
                                 null
                             ),
                         pressed,
-                        " Kept From The Ended Session, Of",
-                        "The Ended Session's Replay"
+                        "Kept Replay"
                     )
                 );
 
@@ -94,8 +93,7 @@ public sealed partial class ReplayRecorder
                             gameInFront
                         ),
                     pressed,
-                    " Of",
-                    "A Clip"
+                    "Replay"
                 );
 
                 // Beside A Kept Clip, A Window Never Drawn Fails Quietly
@@ -182,8 +180,7 @@ public sealed partial class ReplayRecorder
                         manual.From
                     ),
                 stopped,
-                " Recorded Until Stopped,",
-                "A Recording"
+                "Recording"
             );
         }
         finally
@@ -202,8 +199,7 @@ public sealed partial class ReplayRecorder
     private async Task<SaveOutcome> SaveSafelyAsync(
         Func<Task<ClipInfo>> save,
         long started,
-        string saved,
-        string failed
+        string kind
     )
     {
         // Every Save Logs Alike, Failures Read In Plain Words
@@ -212,7 +208,7 @@ public sealed partial class ReplayRecorder
             var clip = await save();
             ClipSaved?.Invoke(clip);
             s_logger.Info(
-                $"Saved {Path.GetFileName(clip.Path)}{saved} {Formatter.FormatDuration(clip.Duration)}, {Formatter.FormatSize(clip.SizeBytes)}, In {Stopwatch.GetElapsedTime(started).TotalSeconds:0.0} s"
+                $"Saved A Clip: Clip={Path.GetFileName(clip.Path)}, Kind={kind}, Length={Formatter.FormatDuration(clip.Duration)}, Size={Formatter.FormatSize(clip.SizeBytes)}, Took={Stopwatch.GetElapsedTime(started).TotalSeconds:0.0} s"
             );
             return new SaveOutcome(clip, null);
         }
@@ -225,9 +221,7 @@ public sealed partial class ReplayRecorder
                         or Win32Exception
             )
         {
-            s_logger.Warn(
-                $"Failed To Save {failed} {exception.GetType().Name}, {exception.Message}"
-            );
+            s_logger.Warn($"Failed To Save A Clip: Kind={kind}, Error={exception.GetType().Name}");
             return new SaveOutcome(null, SaveErrorOf(exception));
         }
     }
@@ -278,13 +272,13 @@ public sealed partial class ReplayRecorder
         replaced?.Session.Discard();
         if (replaced == kept)
         {
-            s_logger.Info("Let Go Of The Ended Session's Replay, The Kept One Holds More");
+            s_logger.Info("Let Go Of The Ended Session's Replay: Reason=Kept One Holds More");
             return;
         }
 
         _ = ForgetLaterAsync(kept);
         s_logger.Info(
-            $"Kept The Ended Session's Replay For {Formatter.FormatDuration(session.Options.Seconds)}"
+            $"Kept The Ended Session's Replay: Length={Formatter.FormatDuration(session.Options.Seconds)}"
         );
         StatusChanged?.Invoke();
     }
@@ -406,7 +400,7 @@ public sealed partial class ReplayRecorder
             return false;
         }
 
-        s_logger.Warn("Stopped Recording Until Stopped, The Clips Drive Is Nearly Full");
+        s_logger.Warn("Stopped Recording Until Stopped: Reason=Drive Nearly Full");
         return true;
     }
 
@@ -446,7 +440,7 @@ public sealed partial class ReplayRecorder
         }
 
         // Most Of A Save Is This Wait, Logged Apart
-        s_logger.Debug($"Waited {waited.ElapsedMilliseconds} ms For The Press's Segments");
+        s_logger.Debug($"Waited For The Press's Segments: Took={waited.ElapsedMilliseconds} ms");
         var from = since ?? end - session.Options.Seconds;
         var video = session.Video?.Segments.Covering(from, end) ?? [];
         var to = Math.Min(end, session.NewestEnd);

@@ -94,6 +94,13 @@ else
                                                      Size="Size.Large"
                                                      Indeterminate />
                             }
+                            else
+                            {
+                                <MudProgressCircular Color="Color.Info"
+                                                     Size="Size.Large"
+                                                     Indeterminate
+                                                     Class="centred-spinner player-waiting" />
+                            }
                             <MudElement @bind-Ref="_video"
                                         HtmlTag="video"
                                         Class="@(_ready ? null : "d-none")"

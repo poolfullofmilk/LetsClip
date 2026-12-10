@@ -19,10 +19,13 @@ public sealed partial class ClipLibrary
             return;
         }
 
+        // The Phone Gallery Comes With Every Sync, Never Older
+        await CloudUpload.KeepGalleryAsync(token, cloud, cancel);
+
         var changed = false;
         foreach (var (path, stored, link) in local)
         {
-            if (!cloud.TryGetValue(link, out var details))
+            if (!cloud.TryGetValue(link, out var blob))
             {
                 // Asked Itself Too, A Listing Alone Removes Nothing
                 if (await CloudUpload.IsGoneAsync(link, cancel))
@@ -31,17 +34,38 @@ public sealed partial class ClipLibrary
                     changed = true;
                 }
             }
-            else if (details is null)
+            else
             {
                 // Uploaded Here, Other PCs List It From Now On
-                await CloudUpload.DescribeAsync(token, link, DetailsOf(path, stored), cancel);
+                if (blob.Details is null)
+                {
+                    await CloudUpload.DescribeAsync(token, link, DetailsOf(path, stored), cancel);
+                }
+
+                // Its Timeline's Pictures Too, Unless Changed Since
+                if (!stored.CloudBehind)
+                {
+                    await CloudUpload.ShareAsync(
+                        token,
+                        link,
+                        [
+                            .. SharedPicturesOf(path)
+                                .Where(picture => !cloud.ContainsKey(link + picture.Suffix)),
+                        ],
+                        cancel
+                    );
+                }
             }
         }
 
         var known = local.Select(clip => clip.Link).ToHashSet(StringComparer.Ordinal);
-        foreach (var (link, details) in cloud)
+        foreach (var (link, blob) in cloud)
         {
-            if (details is null || known.Contains(link) || CardOf(details) is not { } card)
+            if (
+                blob.Details is not { } details
+                || known.Contains(link)
+                || CardOf(details) is not { } card
+            )
             {
                 continue;
             }
@@ -51,12 +75,7 @@ public sealed partial class ClipLibrary
             var stored = card.Details with { CloudLink = link };
             if (WriteJson(MetadataPathOf(path), stored))
             {
-                await CloudUpload.PictureAsync(
-                    link,
-                    PicturePathOf(path, stored.FileSize, stored.FileWriteTimeUtc, ThumbnailSuffix),
-                    cancel
-                );
-                s_logger.Info($"Listed {Path.GetFileName(path)} From The Cloud");
+                s_logger.Info($"Listed A Cloud Clip: Clip={Path.GetFileName(path)}");
                 changed = true;
             }
         }
@@ -111,7 +130,9 @@ public sealed partial class ClipLibrary
             Forget(path);
         }
 
-        s_logger.Info($"Unlisted {Path.GetFileName(path)}, It Left The Cloud");
+        s_logger.Info(
+            $"Unlisted A Cloud Clip: Clip={Path.GetFileName(path)}, Reason=Left The Cloud"
+        );
     }
 
     private static string DetailsOf(string path, ClipMetadata stored)

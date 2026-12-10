@@ -57,7 +57,7 @@ public partial class UpdateDialog
         catch (InvalidDataException exception)
         {
             // An Unverified Download Never Runs, By Hand Neither
-            s_logger.Error(exception, "Failed To Verify Update");
+            s_logger.Error(exception, "Failed To Verify An Update");
             Snackbar.Add(
                 "The update could not be verified and was not installed",
                 Severity.Warning
@@ -68,7 +68,7 @@ public partial class UpdateDialog
         catch (UnauthorizedAccessException exception)
         {
             // A Protected Folder Like Program Files Takes A Manual Download
-            s_logger.Error(exception, "Failed To Update, The App Folder Is Protected");
+            s_logger.Error(exception, "Failed To Update: Reason=App Folder Is Protected");
             Snackbar.Add("LetsClip cannot write to its own folder", Severity.Warning);
             OpenReleasePage();
         }

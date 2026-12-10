@@ -197,11 +197,6 @@ mark {
         margin-left: auto;
     }
 
-    /* New, In The Accent */
-    .clip-thumb .accent-chip {
-        color: var(--mud-palette-info);
-    }
-
         /* Chips On A Picture: Wider, The Icon's Shadow */
         .clip-thumb .mud-chip {
             padding-inline: var(--picture-chip-padding);

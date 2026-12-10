@@ -67,6 +67,7 @@ public sealed class MicrophoneMeter : IDisposable
             _player.Init(_heard);
             _filters = FFmpeg.Start(
                 FFmpeg.FFmpegPath,
+                "Meter",
                 ArgumentsFor(noiseCancellation, volume, sampleRate),
                 redirectInput: true
             );
@@ -82,7 +83,7 @@ public sealed class MicrophoneMeter : IDisposable
             _recorder.StartRecording();
             _player.Play();
             s_logger.Info(
-                $"Started Testing Microphone {microphone.FriendlyName} On {output.FriendlyName}"
+                $"Started Testing A Microphone: Device={microphone.FriendlyName}, Output={output.FriendlyName}"
             );
         }
         catch
@@ -236,7 +237,7 @@ public sealed class MicrophoneMeter : IDisposable
     {
         StopAll();
         _enumerator.Dispose();
-        s_logger.Info("Stopped Testing Microphone");
+        s_logger.Info("Stopped Testing A Microphone");
         GC.SuppressFinalize(this);
     }
 }

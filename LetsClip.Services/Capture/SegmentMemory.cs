@@ -78,7 +78,7 @@ public static class SegmentMemory
                 if (!SpilledWithin(TimeSpan.FromMinutes(1)))
                 {
                     s_logger.Info(
-                        $"Began Moving The Oldest Segments To Disk, Past {Formatter.FormatSize(Budget)} In Memory"
+                        $"Began Moving Segments To Disk: Budget={Formatter.FormatSize(Budget)}"
                     );
                 }
 
@@ -96,7 +96,7 @@ public static class SegmentMemory
                     {
                         s_spillFailing = true;
                         s_logger.Warn(
-                            $"Failed To Move A Segment To Disk {exception.GetType().Name}"
+                            $"Failed To Move A Segment To Disk: Error={exception.GetType().Name}"
                         );
                     }
 

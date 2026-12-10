@@ -20,6 +20,12 @@ public sealed class DesktopShell
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
+    public const string FileCopied = "Copied, paste it anywhere with Ctrl+V";
+
+    // What A Copy Says When It Could Not Happen
+    private const string Moved = "The file was moved or deleted";
+    private const string Busy = "The clipboard is busy, try again";
+
     // A Picked Monitor Stays Outlined This Long
     private static readonly TimeSpan s_flashTime = TimeSpan.FromSeconds(1.5);
 
@@ -27,12 +33,12 @@ public sealed class DesktopShell
     private MonitorOverlay? _flash;
     private DispatcherTimer? _flashTimer;
     private WindowMessages? _messages;
-    private string? _pendingClip;
     private bool _updateOffered;
 
-    public event Action<string>? OpenClipRequested;
-
     public event Action? HotkeyChanged;
+
+    // Tray Tells How A Hidden Copy Or Upload Ended
+    public event Action<string, string?, bool>? Announced;
 
     public event Action? UpdatesChanged;
 
@@ -89,21 +95,9 @@ public sealed class DesktopShell
     }
     #endregion
 
-    public void RequestOpenClip(string path)
+    public void Announce(string title, string? detail, bool isProblem)
     {
-        // A Page Still Loading Opens It Once It Listens
-        if (OpenClipRequested is null)
-        {
-            _pendingClip = path;
-            return;
-        }
-
-        OpenClipRequested(path);
-    }
-
-    public string? TakePendingClip()
-    {
-        return Interlocked.Exchange(ref _pendingClip, null);
+        Announced?.Invoke(title, detail, isProblem);
     }
 
     #region Hotkey
@@ -118,7 +112,7 @@ public sealed class DesktopShell
             : $"{HotkeyText} is taken by another app, pick other keys";
         if (!registered)
         {
-            s_logger.Warn($"Failed To Register Hotkey {HotkeyText}");
+            s_logger.Warn($"Failed To Register A Hotkey: Hotkey={HotkeyText}, Reason=Taken");
         }
 
         HotkeyChanged?.Invoke();
@@ -252,31 +246,47 @@ public sealed class DesktopShell
         return $"https://{ThumbnailsHost}/{name}";
     }
 
-    public static void CopyFile(string path, ISnackbar snackbar)
+    public static string CopyFile(string path, ISnackbar snackbar)
     {
         if (!File.Exists(path))
         {
-            snackbar.Add("The file was moved or deleted", Severity.Warning);
-            return;
+            s_logger.Warn(
+                $"Failed To Copy A File: File={Path.GetFileName(path)}, Reason=Moved Or Deleted"
+            );
+            snackbar.Add(Moved, Severity.Warning);
+            return Moved;
         }
 
         // The File Itself Like Explorer's Copy, Pasting Copies It
         var data = new Forms.DataObject();
         data.SetFileDropList([path]);
         data.SetData("Preferred DropEffect", new MemoryStream(BitConverter.GetBytes(1)));
-        Copy(data, "Copied, paste it anywhere with Ctrl+V", snackbar);
-    }
-
-    public static void Copy(object data, string copied, ISnackbar snackbar)
-    {
-        if (TryCopy(data))
+        var answer = Copy(data, FileCopied, snackbar);
+        if (answer == FileCopied)
         {
-            snackbar.Add(copied, Severity.Success);
+            s_logger.Info($"Copied A File: File={Path.GetFileName(path)}");
         }
         else
         {
-            snackbar.Add("The clipboard is busy, try again", Severity.Warning);
+            s_logger.Warn(
+                $"Failed To Copy A File: File={Path.GetFileName(path)}, Reason=Clipboard Busy"
+            );
         }
+
+        return answer;
+    }
+
+    public static string Copy(object data, string copied, ISnackbar snackbar)
+    {
+        // Says What Happened, The Tray Repeats It While Hidden
+        if (TryCopy(data))
+        {
+            snackbar.Add(copied, Severity.Success);
+            return copied;
+        }
+
+        snackbar.Add(Busy, Severity.Warning);
+        return Busy;
     }
 
     public static bool TryCopy(object data)
@@ -301,7 +311,9 @@ public sealed class DesktopShell
             // A Released Button Would Drop It Wherever The Pointer Rests
             if (!Forms.Control.MouseButtons.HasFlag(Forms.MouseButtons.Left))
             {
-                s_logger.Debug($"Skipped Dragging {Path.GetFileName(path)}, The Button Was Up");
+                s_logger.Debug(
+                    $"Skipped Dragging A Clip: Clip={Path.GetFileName(path)}, Reason=Button Was Up"
+                );
                 return;
             }
 
@@ -311,7 +323,7 @@ public sealed class DesktopShell
                 new DataObject(DataFormats.FileDrop, new[] { path }),
                 DragDropEffects.Copy
             );
-            s_logger.Debug($"Dragged {Path.GetFileName(path)} Out, {effect}");
+            s_logger.Debug($"Dragged A Clip Out: Clip={Path.GetFileName(path)}, Effect={effect}");
         });
     }
 

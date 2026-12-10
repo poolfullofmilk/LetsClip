@@ -5,7 +5,7 @@ namespace LetsClip.Services.Integration;
 public static class ProblemReport
 {
     // The Log's End, Within What A GitHub Issue Takes
-    private const int LogLines = 200;
+    private const int LogLines = 400;
     private const int MostCharacters = 60_000;
 
     // Atop The Pasted Log, Since Explorer Cuts Long Links
@@ -35,19 +35,18 @@ public static class ProblemReport
 
             using var stream = newest.Open(FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var reader = new StreamReader(stream);
-            var lines = reader.ReadToEnd().Split('\n');
 
             // The Profile Folder Reads As Its Name, Nobody's Account Shows
             var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            var recent = string.Join('\n', lines[Math.Max(0, lines.Length - LogLines)..])
+            var text = reader
+                .ReadToEnd()
                 .Replace(profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
 
-            // Long Command Lines Fill It, The Newest Whole Lines Stay
-            var kept =
-                recent.Length <= MostCharacters
-                    ? recent
-                    : recent[(recent.IndexOf('\n', recent.Length - MostCharacters) + 1)..];
-            return $"{PrivacyNote}\n\n{kept}";
+            // The Newest Whole Entries, Each Starting With Its Time
+            var lines = text[Math.Max(0, text.Length - MostCharacters)..].Split('\n');
+            var kept = lines[Math.Max(0, lines.Length - LogLines)..]
+                .SkipWhile(line => !line.StartsWith('['));
+            return $"{PrivacyNote}\n\n{string.Join('\n', kept)}";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

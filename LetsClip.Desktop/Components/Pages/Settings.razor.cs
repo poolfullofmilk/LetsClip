@@ -282,7 +282,7 @@ public partial class Settings : IDisposable
                         or System.ComponentModel.Win32Exception
             )
         {
-            s_logger.Warn($"Failed To Test Microphone {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Test A Microphone: Error={exception.GetType().Name}");
             if (start == _testStart)
             {
                 _testStarting = false;
@@ -300,7 +300,7 @@ public partial class Settings : IDisposable
         await Task.Delay(TimeSpan.FromSeconds(3));
         if (_meter == meter && !meter.HeardSound)
         {
-            s_logger.Warn("Microphone Test Heard Only Silence");
+            s_logger.Warn("Failed To Test A Microphone: Reason=Heard Only Silence");
             Snackbar.Add(
                 "No sound reaches LetsClip from this microphone, check its mute key and Windows privacy settings",
                 Severity.Warning
@@ -324,7 +324,7 @@ public partial class Settings : IDisposable
         await meter.Ended;
         if (_meter == meter)
         {
-            s_logger.Warn("Microphone Test Lost Its Device");
+            s_logger.Warn("Failed To Test A Microphone: Reason=Lost Its Device");
             Snackbar.Add(
                 "The test stopped, check your microphone and output in Windows",
                 Severity.Warning

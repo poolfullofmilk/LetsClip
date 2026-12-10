@@ -4,7 +4,7 @@
 <PageTitle>Clips</PageTitle>
 
 @{
-    var shown = ShownClips;
+    var shown = _shown = ShownClips;
     var counts = GroupCounts(shown);
     var group = default(string?);
 }
@@ -200,7 +200,6 @@
                         @* Clip Card *@
                         <ClipCard @key="clip.Path"
                                   Clip="clip"
-                                  IsNew="@IsNew(clip)"
                                   Query="@s_query"
                                   Time="@TimeOf(clip)"
                                   CardStyle="@CardStyle(clip)"
@@ -214,7 +213,7 @@
                                   Discord="() => DiscordAsync(clip)"
                                   CanCloud="@(Controller.Settings.CloudToken is not null)"
                                   Cloud="() => ToCloudAsync(clip)"
-                                  Working="@(CloudAccount.IsDownloading(clip.Path) || IsRenaming(clip.Path))"
+                                  Working="@(CloudAccount.IsDownloading(clip.Path) || IsRenaming(clip.Path) || _preparing.Contains(clip.Path))"
                                   RemoveCloud="() => RemoveCloudAsync(clip)"
                                   Download="() => DownloadAsync(clip)" />
                     }

@@ -51,8 +51,8 @@ public static partial class Formatter
 
     private static double TenthsOf(double seconds)
     {
-        // Halves Go Up, The Page Script Rounds The Same
-        return Math.Round(Math.Max(0, seconds) * 10, MidpointRounding.AwayFromZero);
+        // Float Noise Absorbed, Then Halves Go Up Like The Page
+        return Math.Round(Math.Round(Math.Max(0, seconds) * 10, 6), MidpointRounding.AwayFromZero);
     }
 
     public static double? ParseDuration(string? text)
@@ -176,6 +176,8 @@ public static partial class Formatter
             && FormatGroup(morning.AddDays(-11), today) == "Last Week"
             && FormatGroup(morning.AddDays(-12), today) == "October"
             && FormatGroup(morning.AddMonths(-11), today) == "December 2025"
+            && FormatDuration(11.45 - 10.4) == $"1{Point}1s"
+            && FormatSeconds(2.3 - 1.25) == $"1{Point}1"
             && FormatSize(20_000_000) == "20 MB"
             && FormatSize(20_540_000) == $"20{Point}5 MB"
             && FormatSize(2_000_000_000) == "2 GB"

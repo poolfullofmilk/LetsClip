@@ -2,19 +2,87 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using LetsClip.Data.Helpers;
+using LetsClip.Services.Integration;
 
 namespace LetsClip.Services.Media;
 
 public sealed partial class ClipLibrary
 {
+    // Thumbnails Being Made, By Their Target
+    private static readonly Dictionary<string, Task<string?>> s_thumbnails =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
+    ];
+
+    // The Timeline's Pictures, Kept Beside A Cloud Copy
+    public static string[] SharedSuffixes => [s_stripSuffix, WaveSuffix];
+
+    public static List<(string Suffix, string File)> SharedPicturesOf(string path)
+    {
+        return
+        [
+            .. SharedSuffixes
+                .Select(suffix => (Suffix: suffix, File: PicturePathOf(path, suffix)))
+                .Where(picture => File.Exists(picture.File)),
+        ];
+    }
+
+    private static async Task<string?> FetchSharedAsync(
+        string path,
+        string suffix,
+        CancellationToken token,
+        string? cloudSuffix = null
+    )
+    {
+        // A Card From The Cloud Reads Its Pictures From There
+        var target = PicturePathOf(path, suffix);
+        return
+            File.Exists(target)
+            || (
+                ReadStored(path) is { CloudLink: { } link }
+                && CloudUpload.IsOurs(link)
+                && await CloudUpload.FetchAsync(link, cloudSuffix ?? suffix, target, token)
+            )
+            ? target
+            : null;
+    }
+
     private static Task<string?> ThumbnailAsync(string path, double duration)
     {
-        return RenderAsync(
-            PicturePathOf(path, ThumbnailSuffix),
-            [.. StillOf(path, duration), "-vf", "scale=480:-2", "-q:v", "4"],
-            TimeSpan.FromSeconds(30),
-            CancellationToken.None
-        );
+        // A Cloud Card's Still Comes From The Cloud
+        if (!File.Exists(path))
+        {
+            return FetchSharedAsync(path, ThumbnailSuffix, CancellationToken.None, ".jpg");
+        }
+
+        // One Render A Thumbnail, A Second Ask Shares It
+        var target = PicturePathOf(path, ThumbnailSuffix);
+        lock (s_thumbnails)
+        {
+            if (!s_thumbnails.TryGetValue(target, out var running))
+            {
+                running = RenderAsync(
+                    "Thumbnail",
+                    target,
+                    [.. StillOf(path, duration), "-vf", "scale=480:-2", "-q:v", "4"],
+                    TimeSpan.FromSeconds(30),
+                    CancellationToken.None
+                );
+                s_thumbnails[target] = running;
+                _ = running.ContinueWith(
+                    _ =>
+                    {
+                        lock (s_thumbnails)
+                        {
+                            s_thumbnails.Remove(target);
+                        }
+                    },
+                    TaskScheduler.Default
+                );
+            }
+
+            return running;
+        }
     }
 
     public static async Task<string?> PosterAsync(string path, double duration)
@@ -29,6 +97,7 @@ public sealed partial class ClipLibrary
             Directory.CreateDirectory(AppInfo.ThumbnailsDirectory);
             var result = await FFmpeg.RunAsync(
                 FFmpeg.FFmpegPath,
+                "Poster",
                 [
                     "-hide_banner",
                     "-nostdin",
@@ -54,20 +123,18 @@ public sealed partial class ClipLibrary
             )
         {
             // A Link Without A Still Still Plays
-            s_logger.Warn($"Failed To Make A Poster {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Make A Poster: Error={exception.GetType().Name}");
             return null;
         }
     }
 
     private static string[] StillOf(string path, double duration)
     {
-        // The Keyframe Two Seconds Before The Press, One Frame Decoded
+        // Two Seconds Before The Press, Decoded From A Hidden Keyframe
         // Passed Through, So A Still Window's Last Frame Still Counts
         return
         [
             "-noaccurate_seek",
-            "-skip_frame",
-            "nokey",
             "-ss",
             FFmpeg.Seconds(Math.Max(duration / 2, duration - 2)),
             "-i",
@@ -85,6 +152,11 @@ public sealed partial class ClipLibrary
         CancellationToken token
     )
     {
+        if (!File.Exists(path))
+        {
+            return FetchSharedAsync(path, s_stripSuffix, token);
+        }
+
         // One Seek Per Cell, Twice As Fast As Decoding All
         var step = Math.Max(duration - 1, 0.5) / StripCells;
         var cells = Enumerable.Range(0, StripCells).ToList();
@@ -94,8 +166,6 @@ public sealed partial class ClipLibrary
                 "-threads",
                 "1",
                 "-noaccurate_seek",
-                "-skip_frame",
-                "nokey",
                 "-ss",
                 FFmpeg.Seconds(cell * step),
                 "-i",
@@ -113,6 +183,7 @@ public sealed partial class ClipLibrary
         var stack =
             string.Concat(cells.Select(cell => $"[c{cell}]")) + $"hstack=inputs={StripCells}";
         return RenderAsync(
+            "Strip",
             PicturePathOf(path, s_stripSuffix),
             [.. inputs, "-filter_complex", graph + stack, "-frames:v", "1", "-q:v", "5"],
             TimeSpan.FromSeconds(60),
@@ -121,6 +192,7 @@ public sealed partial class ClipLibrary
     }
 
     private static async Task<string?> RenderAsync(
+        string purpose,
         string target,
         IReadOnlyList<string> arguments,
         TimeSpan timeout,
@@ -139,6 +211,7 @@ public sealed partial class ClipLibrary
             Directory.CreateDirectory(AppInfo.ThumbnailsDirectory);
             var result = await FFmpeg.RunAsync(
                 FFmpeg.FFmpegPath,
+                purpose,
                 ["-hide_banner", "-nostdin", "-loglevel", "error", "-y", .. arguments, temporary],
                 timeout,
                 token
@@ -161,7 +234,9 @@ public sealed partial class ClipLibrary
             )
         {
             // A Picture Only Decorates, Its Clip Shows Without It
-            s_logger.Warn($"Failed To Make A Picture {exception.GetType().Name}");
+            s_logger.Warn(
+                $"Failed To Make A Picture: Kind={purpose}, Clip={Path.GetFileName(target)}, Error={exception.GetType().Name}"
+            );
             return null;
         }
         finally
@@ -183,12 +258,18 @@ public sealed partial class ClipLibrary
             return target;
         }
 
+        if (!File.Exists(path))
+        {
+            return await FetchSharedAsync(path, WaveSuffix, token);
+        }
+
         var energy = $"{target}.{Guid.NewGuid():N}.tmp";
         try
         {
             Directory.CreateDirectory(AppInfo.ThumbnailsDirectory);
             var result = await FFmpeg.RunAsync(
                 FFmpeg.FFmpegPath,
+                "Wave",
                 [
                     "-hide_banner",
                     "-nostdin",
@@ -241,7 +322,7 @@ public sealed partial class ClipLibrary
             )
         {
             // The Outline Only Decorates, Its Clip Shows Without It
-            s_logger.Warn($"Failed To Draw A Sound Outline {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Draw A Sound Outline: Error={exception.GetType().Name}");
             return null;
         }
         finally

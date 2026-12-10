@@ -85,7 +85,7 @@ public sealed partial class ReplayRecorder
                     && standby.Video!.SinceLastSegment < s_stallTimeout;
             },
             isUpgrade: true,
-            $"Stayed On {current.Encoder.Name},"
+            "Failed To Try A Better Encoder"
         );
     }
 
@@ -114,7 +114,7 @@ public sealed partial class ReplayRecorder
         }
         catch (Exception exception) when (IsStartFailure(exception))
         {
-            s_logger.Info($"{failure} {encoder.Name}: {exception.Message}");
+            s_logger.Info($"{failure}: Encoder={encoder.Name}, Error={exception.GetType().Name}");
         }
 
         standby.Shutdown();
@@ -143,7 +143,7 @@ public sealed partial class ReplayRecorder
                 if (isUpgrade && _manual?.Session == current)
                 {
                     s_logger.Info(
-                        $"Stayed On {current.Encoder.Name}, A Recording Runs Until Stopped"
+                        $"Kept The Encoder: Encoder={current.Encoder.Name}, Reason=Recording Until Stopped"
                     );
                     return false;
                 }
@@ -166,7 +166,9 @@ public sealed partial class ReplayRecorder
                 Keep(current);
             }
 
-            s_logger.Info($"Moved Recording From {current.Encoder.Name} To {standby.Encoder.Name}");
+            s_logger.Info(
+                $"Moved Recording: From={current.Encoder.Name}, To={standby.Encoder.Name}, Reason={(isUpgrade ? "Better Encoder" : "Hung Capture")}, Ran={RanFor(current)}"
+            );
             return true;
         }
         finally
@@ -207,7 +209,7 @@ public sealed partial class ReplayRecorder
                         && current.Video!.SinceLastSegment > s_stallTimeout;
                 },
                 isUpgrade: false,
-                "Failed To Probe The Window With"
+                "Failed To Probe The Window"
             );
             if (swapped)
             {
@@ -217,8 +219,6 @@ public sealed partial class ReplayRecorder
 
         // Only Stillness Again, The Next Quiet Spell Waits Longer
         _probeAfterSeconds = Math.Min(_probeAfterSeconds * 2, LongestProbeWaitSeconds);
-        s_logger.Debug(
-            $"Kept The Capture Of A Still Window, The Next Probe Waits {_probeAfterSeconds} s"
-        );
+        s_logger.Debug($"Kept The Capture Of A Still Window: NextProbe={_probeAfterSeconds} s");
     }
 }

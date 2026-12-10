@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Pipes;
+using LetsClip.Data.Helpers;
 using LetsClip.Services.Media;
 using NLog;
 
@@ -31,9 +32,10 @@ public sealed class SegmentProcess
     private readonly string _folder;
     private readonly Action<SegmentProcess, Segment> _added;
     private readonly Task _readers;
+    private readonly long _startedTimestamp = Stopwatch.GetTimestamp();
     private long _lastSegmentTimestamp = Stopwatch.GetTimestamp();
-    private string? _lastWarning;
-    private int _warningRepeats;
+    private string? _lastLine;
+    private int _lineRepeats;
     private long _lastFrameTimestamp;
     private int _nextPipe;
     private int _lastLength = 1 << 16;
@@ -64,6 +66,7 @@ public sealed class SegmentProcess
         {
             Process = FFmpeg.Start(
                 FFmpeg.FFmpegPath,
+                name,
                 [.. arguments, $"//./pipe/{PipeName("%06d")}"],
                 takesInput,
                 folder
@@ -126,23 +129,30 @@ public sealed class SegmentProcess
 
     public void Stop()
     {
-        // The Exit Code Is Read And Pipes Drain Before Disposal
-        FFmpeg.Kill(Process);
-        ClosePipes();
-        if (_exited.Task.Wait(5000) && _readers.Wait(2000))
+        try
         {
-            FFmpeg.Release(Process);
-        }
-
-        // Received But Never Listed, Its Memory Goes Now
-        lock (_pipeGate)
-        {
-            foreach (var received in _received.Values.Where(received => received.Task.IsCompleted))
+            // The Exit Code Is Read And Pipes Drain Before Disposal
+            FFmpeg.Kill(Process);
+            ClosePipes();
+            if (_exited.Task.Wait(5000) && _readers.Wait(2000))
             {
-                received.Task.Result?.Dispose();
+                FFmpeg.Release(Process);
             }
+        }
+        finally
+        {
+            // Received But Never Listed, Its Memory Goes Now
+            lock (_pipeGate)
+            {
+                foreach (
+                    var received in _received.Values.Where(received => received.Task.IsCompleted)
+                )
+                {
+                    received.Task.Result?.Dispose();
+                }
 
-            _received.Clear();
+                _received.Clear();
+            }
         }
     }
 
@@ -174,7 +184,8 @@ public sealed class SegmentProcess
             );
             visitor.Connect(1000);
         }
-        catch (Exception exception) when (exception is IOException or TimeoutException)
+        catch (Exception exception)
+            when (exception is IOException or TimeoutException or UnauthorizedAccessException)
         {
             // Already Connected Or Gone, The Read Ends Either Way
         }
@@ -221,6 +232,12 @@ public sealed class SegmentProcess
             {
                 received = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 _received[number] = received;
+
+                // Nothing Arrives Once Stopped, So Nothing Waits
+                if (_stopped)
+                {
+                    received.TrySetResult(null);
+                }
             }
 
             return received;
@@ -229,24 +246,47 @@ public sealed class SegmentProcess
 
     private void ReceiveSegments()
     {
-        // Segment After Segment, Blocking Reads On This Thread Alone
-        for (var number = 0; ; number++)
+        try
         {
-            NamedPipeServerStream? server;
-            lock (_pipeGate)
+            // Segment After Segment, Blocking Reads On This Thread Alone
+            for (var number = 0; ; number++)
             {
-                if (_stopped || !_waiting.TryDequeue(out server))
+                NamedPipeServerStream? server;
+                lock (_pipeGate)
                 {
-                    return;
+                    if (_stopped || !_waiting.TryDequeue(out server))
+                    {
+                        return;
+                    }
+
+                    _connecting = number;
                 }
 
-                _connecting = number;
+                OpenPipes(number + 1 + WaitingPipes);
+                using (server)
+                {
+                    // Listed Meanwhile As Stopped, Its Memory Goes Now
+                    var received = Receive(server);
+                    if (!ReceivedOf(number).TrySetResult(received))
+                    {
+                        received?.Dispose();
+                    }
+                }
             }
-
-            OpenPipes(number + 1 + WaitingPipes);
-            using (server)
+        }
+        catch (Exception exception)
+        {
+            // A Broken Receiver Never Ends LetsClip, The Stall Check Restarts
+            s_logger.Warn(
+                $"Failed To Receive Segments: Purpose={_name}, Error={exception.GetType().Name}"
+            );
+            lock (_pipeGate)
             {
-                ReceivedOf(number).TrySetResult(Receive(server));
+                _stopped = true;
+                foreach (var waiting in _received.Values)
+                {
+                    waiting.TrySetResult(null);
+                }
             }
         }
     }
@@ -372,32 +412,33 @@ public sealed class SegmentProcess
                 return;
             }
 
-            // Warnings Never End A Session, Repeats Are Counted
-            if (line.Contains("[warning]", StringComparison.Ordinal))
+            // Warnings Never End It, Errors Are Kept For The End
+            var isError = !line.Contains("[warning]", StringComparison.Ordinal);
+            if (isError)
             {
-                if (line == _lastWarning && ++_warningRepeats % 100 != 0)
-                {
-                    return;
-                }
-
-                s_logger.Debug(
-                    $"FFmpeg {_name} {line}{(line == _lastWarning ? $" ({_warningRepeats} Times)" : "")}"
+                LastError = CleanError(line);
+                WindowRefused |= line.Contains(
+                    "Failed to setup graphics capture",
+                    StringComparison.Ordinal
                 );
-                if (line != _lastWarning)
-                {
-                    (_lastWarning, _warningRepeats) = (line, 0);
-                }
+            }
 
+            // Repeats Are Counted, Every Hundredth Logged
+            if (line == _lastLine && ++_lineRepeats % 100 != 0)
+            {
                 return;
             }
 
-            // Details, The Session's End Is Logged With Its Reason
-            LastError = CleanError(line);
-            WindowRefused |= line.Contains(
-                "Failed to setup graphics capture",
-                StringComparison.Ordinal
+            var repeats = line == _lastLine ? $", Times={_lineRepeats}" : "";
+            if (line != _lastLine)
+            {
+                (_lastLine, _lineRepeats) = (line, 0);
+            }
+
+            s_logger.Log(
+                isError ? LogLevel.Warn : LogLevel.Debug,
+                $"Got An FFmpeg {(isError ? "Error" : "Warning")}: Purpose={_name}, Line={line}{repeats}"
             );
-            s_logger.Debug($"FFmpeg {_name} {line}");
         });
     }
 
@@ -427,6 +468,9 @@ public sealed class SegmentProcess
         {
             await Process.WaitForExitAsync();
             ExitCode = Process.ExitCode;
+            s_logger.Debug(
+                $"Exited FFmpeg: Purpose={_name}, Id={Process.Id}, Code={ExitCode}, Ran={Formatter.FormatDuration(Stopwatch.GetElapsedTime(_startedTimestamp).TotalSeconds)}"
+            );
         }
         finally
         {

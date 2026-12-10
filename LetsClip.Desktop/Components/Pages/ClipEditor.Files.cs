@@ -302,7 +302,9 @@ public partial class ClipEditor
                         or ExportException
             )
         {
-            s_logger.Warn($"Failed To Replace {_loadedName} {exception.GetType().Name}");
+            s_logger.Warn(
+                $"Failed To Replace A Clip: Clip={_loadedName}, Error={exception.GetType().Name}"
+            );
             Snackbar.Add("The clip could not be changed, it may be in use", Severity.Warning);
         }
 

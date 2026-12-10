@@ -71,7 +71,9 @@ public static class ClipSaver
                 catch (Exception exception)
                     when (attempt < RemuxAttempts && exception is IOException or TimeoutException)
                 {
-                    s_logger.Info($"Saving Again After {exception.GetType().Name}");
+                    s_logger.Info(
+                        $"Retried A Save: Error={exception.GetType().Name}, Tries={attempt}"
+                    );
                     await Task.Delay(s_retryWait);
                 }
             }
@@ -149,6 +151,7 @@ public static class ClipSaver
             // Stream Copy To The Press, The Replay Start Becomes Zero
             var result = await FFmpeg.RunAsync(
                 FFmpeg.FFmpegPath,
+                "Save",
                 [
                     "-hide_banner",
                     "-nostdin",
@@ -208,6 +211,7 @@ public static class ClipSaver
         {
             var result = await FFmpeg.RunAsync(
                 FFmpeg.FFmpegPath,
+                "Still",
                 [
                     "-hide_banner",
                     "-nostdin",
@@ -266,7 +270,7 @@ public static class ClipSaver
             when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
             // A Spilled File Went Missing, The Clip Ends There
-            s_logger.Warn($"Failed To Read A Spilled Segment {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Read A Spilled Segment: Error={exception.GetType().Name}");
         }
         catch (Exception exception) when (exception is OperationCanceledException or IOException)
         {

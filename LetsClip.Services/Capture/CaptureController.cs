@@ -50,6 +50,7 @@ public sealed class CaptureController : IDisposable
 
     // One Cloud Sync At A Time
     private readonly SemaphoreSlim _syncing = new(1, 1);
+    private int _syncAsks;
     private readonly Timer _cloudSync;
 
     // A Recorded Game's Own Monitor Sets Its Limits
@@ -94,24 +95,36 @@ public sealed class CaptureController : IDisposable
 
     public async Task SyncCloudAsync()
     {
-        if (Settings.CloudToken is not { } token)
+        if (Settings.CloudToken is null)
         {
+            return;
+        }
+
+        // One Runs, One Waits, Later Asks Join The Wait
+        if (Interlocked.Increment(ref _syncAsks) > 2)
+        {
+            Interlocked.Decrement(ref _syncAsks);
             return;
         }
 
         await _syncing.WaitAsync();
         try
         {
-            using var limit = new CancellationTokenSource(s_syncLimit);
-            await Task.Run(() => Library.SyncCloudAsync(token, limit.Token));
+            // Read Once Its Turn Comes, A Renewed Key Included
+            if (Settings.CloudToken is { } token)
+            {
+                using var limit = new CancellationTokenSource(s_syncLimit);
+                await Task.Run(() => Library.SyncCloudAsync(token, limit.Token));
+            }
         }
         catch (Exception exception)
         {
             // A Failed Sync Never Ends LetsClip, The Next Tries Again
-            s_logger.Warn($"Failed To Sync With The Cloud {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Sync With The Cloud: Error={exception.GetType().Name}");
         }
         finally
         {
+            Interlocked.Decrement(ref _syncAsks);
             _syncing.Release();
         }
     }
@@ -259,7 +272,7 @@ public sealed class CaptureController : IDisposable
         Monitors = MonitorCatalog.Enumerate();
         Games.Monitors = Monitors;
         s_logger.Info(
-            $"Found Monitors {string.Join("; ", Monitors.Select(monitor => $"{monitor.Label} At {monitor.RefreshRate} Hz{(monitor.IsPrimary ? ", Primary" : "")}{(monitor.IsHdr ? ", HDR" : "")}{(monitor.Rotation != 0 ? $", Turned {monitor.Rotation}" : "")}, Adapter {monitor.AdapterIndex} Output {monitor.OutputIndex}"))}"
+            $"Found Monitors: Count={Monitors.Count}, List=[{string.Join("; ", Monitors.Select(monitor => $"{monitor.Label} At {monitor.RefreshRate} Hz{(monitor.IsPrimary ? ", Primary" : "")}{(monitor.IsHdr ? ", HDR" : "")}{(monitor.Rotation != 0 ? $", Turned {monitor.Rotation}" : "")}, Adapter {monitor.AdapterIndex} Output {monitor.OutputIndex}"))}]"
         );
         Changed?.Invoke();
     }
@@ -279,7 +292,7 @@ public sealed class CaptureController : IDisposable
 
         foreach (var changed in updated.ChangesFrom(before))
         {
-            s_logger.Info($"Changed Setting {changed}");
+            s_logger.Info($"Changed A Setting: {changed}");
         }
 
         Library.SetFolder(updated.ClipsDirectory);
@@ -343,7 +356,7 @@ public sealed class CaptureController : IDisposable
             )
             {
                 s_logger.Info(
-                    $"Found {found.Count} Installed Games In {scanning.ElapsedMilliseconds} ms"
+                    $"Found Installed Games: Count={found.Count}, Took={scanning.ElapsedMilliseconds} ms"
                 );
             }
 
@@ -352,7 +365,7 @@ public sealed class CaptureController : IDisposable
         catch (Exception exception)
         {
             // A Failed Scan Keeps The Last List, Recording Still Starts
-            s_logger.Warn($"Failed To Scan For Games {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Scan For Games: Error={exception.GetType().Name}");
             _installedGames ??= new Dictionary<string, AddedGame>();
         }
 
@@ -472,6 +485,24 @@ public sealed class CaptureController : IDisposable
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var keys = games.Select(game => game.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var installed = _installedGames;
+
+        // One Line For Each App Joining Or Leaving
+        foreach (var app in recorded ? games.Where(game => !listed.Contains(game.Key)) : [])
+        {
+            s_logger.Info($"Added An App: App={app.Name}, Reason=Picked");
+        }
+
+        foreach (
+            var app in recorded
+                ? []
+                : (Settings.AddedGames ?? []).Where(game =>
+                    keys.Contains(game.Key) && installed?.ContainsKey(game.Key) == false
+                )
+        )
+        {
+            s_logger.Info($"Removed An App: App={app.Name}");
+        }
+
         UpdateSettings(settings =>
         {
             // Apps Are Added Entries No Library Holds, None Before Scanning
@@ -554,7 +585,7 @@ public sealed class CaptureController : IDisposable
         var previous = Interlocked.Exchange(ref _lastPress, pressed);
         if (Stopwatch.GetElapsedTime(previous, pressed) < s_pressGap)
         {
-            s_logger.Info("Ignored A Press, Pressed Again Within 2 s");
+            s_logger.Info("Ignored A Press: Reason=Pressed Again Within 2 s");
             return new SaveOutcome(null, null);
         }
 
@@ -649,12 +680,12 @@ public sealed class CaptureController : IDisposable
 
     public Task HoldAsync(CaptureHolds hold, string reason)
     {
-        return StepAsync(() => SetHolds(_holds | hold, $"Held Capture For {hold}"), reason);
+        return StepAsync(() => SetHolds(_holds | hold, $"Held Capture: Hold={hold}"), reason);
     }
 
     public Task ReleaseAsync(CaptureHolds hold)
     {
-        return StepAsync(() => SetHolds(_holds & ~hold, $"Released Capture Hold {hold}"));
+        return StepAsync(() => SetHolds(_holds & ~hold, $"Released Capture: Hold={hold}"));
     }
 
     private void SetHolds(CaptureHolds holds, string what)
@@ -666,7 +697,7 @@ public sealed class CaptureController : IDisposable
         }
 
         _holds = holds;
-        s_logger.Info($"{what}, Now Holding {holds}");
+        s_logger.Info($"{what}, Holding={holds}");
     }
 
     private Task OnGameChangedAsync(string? game)
@@ -713,11 +744,11 @@ public sealed class CaptureController : IDisposable
             failure switch
             {
                 CaptureFailure.WindowClosed =>
-                    $"Starting Again In {wait.TotalSeconds:0.#} s If The Game Still Runs",
+                    $"Scheduled A New Start: Wait={wait.TotalSeconds:0.#} s, Reason=Window Closed",
                 CaptureFailure.WindowRefused =>
-                    $"Trying Another Window Of The Game In {wait.TotalSeconds:0.#} s",
+                    $"Scheduled Another Window: Wait={wait.TotalSeconds:0.#} s",
                 _ =>
-                    $"Retrying In {wait.TotalSeconds:0.#} s, Failure {failures} In A Row, {failure}{(_quietRetry ? ", Out Of Sight" : "")}",
+                    $"Scheduled A Retry: Wait={wait.TotalSeconds:0.#} s, Failures={failures}, Kind={failure}, Quiet={_quietRetry}",
             }
         );
         try
@@ -782,22 +813,31 @@ public sealed class CaptureController : IDisposable
                 Recorder.Adjust(wanted);
                 s_logger.Info(
                     running.Seconds != wanted.Seconds
-                        ? $"Changed The Replay Length From {running.Seconds} s To {wanted.Seconds} s, Recording Kept"
+                        ? $"Changed The Replay Length: From={running.Seconds} s, To={wanted.Seconds} s"
                     : running.VoiceVolume != wanted.VoiceVolume
-                        ? $"Changed The Voice Chat Volume From {running.VoiceVolume * 100:0}% To {wanted.VoiceVolume * 100:0}%, Recording Kept"
-                    : $"Changed The Microphone Volume From {running.MicrophoneVolume * 100:0}% To {wanted.MicrophoneVolume * 100:0}%, Recording Kept"
+                        ? $"Changed The Voice Chat Volume: From={running.VoiceVolume * 100:0}%, To={wanted.VoiceVolume * 100:0}%"
+                    : $"Changed The Microphone Volume: From={running.MicrophoneVolume * 100:0}%, To={wanted.MicrophoneVolume * 100:0}%"
                 );
                 return;
             }
 
             s_logger.Debug(
-                $"Step Wants {Describe(wanted)}, Runs {Describe(running)}, Holds {_holds}, State {Recorder.Status.State}"
+                $"Compared Capture: Wanted=[{Describe(wanted)}], Running=[{Describe(running)}], Holds={_holds}, State={Recorder.Status.State}"
             );
             if (running is not null || stopReason is not null || clearsError)
             {
+                // Named For The Log, The Line Above Compares Both
+                var why =
+                    _holds != CaptureHolds.None ? $"Held For {_holds}"
+                    : wanted is null ? "Nothing To Record"
+                    : running is null ? "Error Cleared"
+                    : running.GameWindow != wanted.GameWindow ? "Game Window Changed"
+                    : running.Monitor != wanted.Monitor ? "Monitor Changed"
+                    : "Settings Changed";
+
                 // A Running Save Gets Its Last Segments First
                 await Recorder.WaitForSavesAsync(TimeSpan.FromSeconds(5));
-                await Recorder.StopAsync(stopReason, keepReplay: _holds == CaptureHolds.None);
+                await Recorder.StopAsync(stopReason, why, keepReplay: _holds == CaptureHolds.None);
             }
 
             if (wanted is not null && Recorder.Status.CanStart)
@@ -808,7 +848,7 @@ public sealed class CaptureController : IDisposable
                 // The Recorder Names The Monitor, This Names The Game
                 if (wanted.GameWindow != 0 && Recorder.Status.State == CaptureState.Recording)
                 {
-                    s_logger.Info($"Recording {Games.GameName ?? "A Game"}");
+                    s_logger.Info($"Found The Game Recorded: Name={Games.GameName ?? "Unknown"}");
                 }
             }
         }

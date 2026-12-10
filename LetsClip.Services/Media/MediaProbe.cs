@@ -34,6 +34,10 @@ public static class MediaProbe
         NumberHandling = JsonNumberHandling.AllowReadingFromString,
     };
 
+    // Recent Probes, Keyed By Path, Size And Write Time
+    private static readonly List<(string Key, MediaInfo Media)> s_recent = [];
+    private const int RecentProbes = 4;
+
     static MediaProbe()
     {
         Debug.Assert(SelfTestPasses());
@@ -45,14 +49,46 @@ public static class MediaProbe
         bool withPackets = false
     )
     {
+        // An Unchanged File Is Never Read Twice In A Row
+        var file = new FileInfo(path);
+        var key = file.Exists
+            ? $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}"
+            : null;
+        lock (s_recent)
+        {
+            if (
+                s_recent.FindLast(recent =>
+                    recent.Key == key && (!withPackets || recent.Media.Packets is not null)
+                ) is
+                { Media: { } known }
+            )
+            {
+                return known;
+            }
+        }
+
         // Packets Come From Their Own Run, Which May Fail Alone
-        return await ProbeStreamsAsync(path, token) is not { } probed ? null
+        var media =
+            await ProbeStreamsAsync(path, token) is not { } probed ? null
             : withPackets
                 ? probed.Media with
                 {
                     Packets = await ListPacketsAsync(path, probed, token),
                 }
             : probed.Media;
+        if (key is not null && media is not null)
+        {
+            lock (s_recent)
+            {
+                s_recent.Add((key, media));
+                if (s_recent.Count > RecentProbes)
+                {
+                    s_recent.RemoveAt(0);
+                }
+            }
+        }
+
+        return media;
     }
 
     public static async Task<(MediaInfo Media, Task<PacketMap?> Packets)?> ProbeThenListAsync(
@@ -70,6 +106,7 @@ public static class MediaProbe
     {
         var result = await FFmpeg.RunAsync(
             FFmpeg.FFprobePath,
+            "Probe",
             ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", path],
             s_timeout,
             token
@@ -113,6 +150,7 @@ public static class MediaProbe
         {
             var result = await FFmpeg.RunAsync(
                 FFmpeg.FFprobePath,
+                "Packets",
                 [
                     "-v",
                     "error",
@@ -155,14 +193,16 @@ public static class MediaProbe
                 return MapOf(frames, audioBytes, audioPackets, partBytes, probed.Seconds);
             }
 
-            s_logger.Warn($"Failed To List The Packets Of {file.Name}, {result.LastError}");
+            s_logger.Warn(
+                $"Failed To List The Packets: Clip={file.Name}, Error={result.LastError}"
+            );
         }
         catch (TimeoutException)
         {
             // The Clip Still Opens With Estimated Sizes, Not Listed Again
             s_unlisted[key] = 0;
             s_logger.Warn(
-                $"Failed To List The Packets Of {file.Name} In Time, Sizes Are Estimated"
+                $"Failed To List The Packets: Clip={file.Name}, Reason=Timed Out, Sizes=Estimated"
             );
         }
 
@@ -198,6 +238,7 @@ public static class MediaProbe
         {
             var result = await FFmpeg.RunAsync(
                 FFmpeg.FFmpegPath,
+                "Black",
                 [
                     "-hide_banner",
                     "-nostdin",
@@ -237,7 +278,7 @@ public static class MediaProbe
         }
         finally
         {
-            File.Delete(sample);
+            ClipLibrary.TryDelete(sample);
         }
     }
 

@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Diagnostics;
+using LetsClip.Services.Media;
 
 namespace LetsClip.Services.Capture;
 
@@ -72,7 +73,8 @@ public sealed class Segment
 
             if (_spilled)
             {
-                File.Delete(Path);
+                // A Locked Spill Stays, The Cache Folder Is Swept Later
+                ClipLibrary.TryDelete(Path);
                 _spilled = false;
             }
         }

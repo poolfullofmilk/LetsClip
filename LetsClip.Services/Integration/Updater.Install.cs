@@ -174,7 +174,7 @@ public static partial class Updater
             try
             {
                 File.Delete(download);
-                s_logger.Info($"Deleted The Download {download}");
+                s_logger.Info($"Deleted A Download: File={Path.GetFileName(download)}");
             }
             catch (Exception exception)
                 when (exception is IOException or UnauthorizedAccessException)
@@ -182,7 +182,9 @@ public static partial class Updater
                 // Still Running Or Locked, In The End It Stays
                 if (attempt == DownloadDeleteAttempts)
                 {
-                    s_logger.Info($"Kept The Download {exception.GetType().Name}");
+                    s_logger.Info(
+                        $"Kept A Download: File={Path.GetFileName(download)}, Error={exception.GetType().Name}"
+                    );
                     return;
                 }
 
@@ -222,12 +224,16 @@ public static partial class Updater
                 when (exception is IOException or UnauthorizedAccessException)
             {
                 // The New Exe Takes The Name Once This One Exits
-                s_logger.Warn($"Failed To Swap The Installed Exe {exception.GetType().Name}");
+                s_logger.Warn(
+                    $"Failed To Swap The Installed Exe: Error={exception.GetType().Name}"
+                );
             }
         }
 
         // An Update While Hidden Stays In The Tray
-        s_logger.Info($"Started Update {target}{(inTray ? " In The Tray" : "")}");
+        s_logger.Info(
+            $"Started An Update: File={Path.GetFileName(target)}, Tray={(inTray ? "Yes" : "No")}"
+        );
         try
         {
             Start(
@@ -251,7 +257,7 @@ public static partial class Updater
             catch (Exception exception)
                 when (exception is IOException or UnauthorizedAccessException)
             {
-                s_logger.Warn($"Failed To Put The Names Back {exception.GetType().Name}");
+                s_logger.Warn($"Failed To Put The Names Back: Error={exception.GetType().Name}");
             }
 
             throw;
@@ -311,13 +317,15 @@ public static partial class Updater
             try
             {
                 File.Delete(older);
-                s_logger.Info($"Deleted The Older Version {Path.GetFileName(older)}");
+                s_logger.Info($"Deleted An Older Version: File={Path.GetFileName(older)}");
             }
             catch (Exception exception)
                 when (exception is IOException or UnauthorizedAccessException)
             {
                 // A Running Or Locked Old Exe Goes Next Time
-                s_logger.Warn($"Failed To Delete An Older Version {exception.GetType().Name}");
+                s_logger.Warn(
+                    $"Failed To Delete An Older Version: File={Path.GetFileName(older)}, Error={exception.GetType().Name}"
+                );
             }
         }
     }
@@ -373,12 +381,14 @@ public static partial class Updater
                 version.Delete();
             }
 
-            s_logger.Info($"Deleted The Unpacked {version.Name}");
+            s_logger.Info($"Deleted An Unpacked Version: Version={version.Name}");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // In Use Or Locked, The Next Start Tries Again
-            s_logger.Debug($"Kept The Unpacked {version.Name}, {exception.GetType().Name}");
+            s_logger.Debug(
+                $"Kept An Unpacked Version: Version={version.Name}, Error={exception.GetType().Name}"
+            );
         }
     }
 }

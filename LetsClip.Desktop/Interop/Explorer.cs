@@ -44,7 +44,7 @@ public static class Explorer
         catch (Win32Exception exception)
         {
             // A Failed Shell Launch Never Fails What Asked
-            s_logger.Warn($"Failed To Open Explorer {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Open Explorer: Error={exception.GetType().Name}");
         }
     }
 }

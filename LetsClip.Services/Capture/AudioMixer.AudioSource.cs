@@ -150,7 +150,7 @@ public sealed partial class AudioMixer
                     (_deviceId, _from, _offDefault) = (endpoint?.ID, from, false);
                     Problem = null;
                     s_logger.Info(
-                        $"Started {kind} From {from}{(took >= 100 ? $" In {took:0} ms" : "")}"
+                        $"Started Recording Sound: Kind={kind}, From={from}{(took >= 100 ? $", Took={took:0} ms" : "")}"
                     );
                 }
                 catch (Exception exception)
@@ -159,6 +159,7 @@ public sealed partial class AudioMixer
                                 or InvalidOperationException
                                 or ArgumentException
                                 or NotSupportedException
+                                or UnauthorizedAccessException
                     )
                 {
                     lock (_gate)
@@ -176,7 +177,7 @@ public sealed partial class AudioMixer
                     {
                         _offDefault = true;
                         s_logger.Warn(
-                            $"Failed To Start {kind} {exception.GetType().Name}, Kept {_from}"
+                            $"Failed To Start Recording Sound: Kind={kind}, Error={exception.GetType().Name}, Kept={_from}"
                         );
                         return;
                     }
@@ -184,7 +185,9 @@ public sealed partial class AudioMixer
                     // A Missing Device Records Silence, Never Another Device
                     if (Problem is null)
                     {
-                        s_logger.Warn($"Failed To Start {kind} {exception.GetType().Name}");
+                        s_logger.Warn(
+                            $"Failed To Start Recording Sound: Kind={kind}, Error={exception.GetType().Name}"
+                        );
                     }
 
                     Disconnect();
@@ -291,7 +294,9 @@ public sealed partial class AudioMixer
             if (eventArgs.Exception is { } exception && !_disposed)
             {
                 // A Picked Device Pulled Out Hands Over To The Default
-                s_logger.Warn($"Lost {kind} {exception.GetType().Name}");
+                s_logger.Warn(
+                    $"Lost A Sound Device: Kind={kind}, Error={exception.GetType().Name}"
+                );
                 Problem = $"{kind} Disconnected";
                 if (Interlocked.Exchange(ref _reconnecting, 1) == 1)
                 {
@@ -440,7 +445,7 @@ public sealed partial class AudioMixer
 
                 report = string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Dropped {_lateFrames * 1000 / SampleRate} ms Of Late {kind} In {_lateGaps} {(_lateGaps == 1 ? "Gap" : "Gaps")} From {since:HH:mm:ss} To {_lateUntil:HH:mm:ss}, Up To {_lateWorstFrames * 1000 / SampleRate} ms Late"
+                    $"Dropped Late Sound: Kind={kind}, Dropped={_lateFrames * 1000 / SampleRate} ms, Gaps={_lateGaps}, From={since:HH:mm:ss}, To={_lateUntil:HH:mm:ss}, Worst={_lateWorstFrames * 1000 / SampleRate} ms"
                 );
                 (_lateSince, _lateFrames, _lateWorstFrames, _lateGaps) = (null, 0, 0, 0);
             }
@@ -479,8 +484,11 @@ public sealed partial class AudioMixer
             // The Last Incident Before A Stop Is Logged Too
             ReportLate(closing: true);
 
-            // How Far The Device Clock Ran From The System's
-            s_logger.Debug($"Slewed {kind} By {_slewedFrames} Frames");
+            // How Far The Device Clock Drifted From The System's
+            if (_slewedFrames != 0)
+            {
+                s_logger.Debug($"Slewed A Device Clock: Kind={kind}, Frames={_slewedFrames}");
+            }
         }
     }
 }

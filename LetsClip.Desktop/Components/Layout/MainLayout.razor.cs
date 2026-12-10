@@ -30,12 +30,7 @@ public partial class MainLayout : IDisposable
 
     protected override void OnInitialized()
     {
-        Shell.OpenClipRequested += OnOpenClipRequested;
         Shell.UpdatesChanged += OnUpdatesChanged;
-        if (Shell.TakePendingClip() is { } pending)
-        {
-            OnOpenClipRequested(pending);
-        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -132,11 +127,6 @@ public partial class MainLayout : IDisposable
         );
     }
 
-    private void OnOpenClipRequested(string path)
-    {
-        _ = InvokeAsync(() => NavigationManager.NavigateTo(Clips.EditorOf(path)));
-    }
-
     private static void OpenLogs()
     {
         Explorer.OpenFolder(AppInfo.LogsDirectory);
@@ -160,7 +150,6 @@ public partial class MainLayout : IDisposable
 
     public void Dispose()
     {
-        Shell.OpenClipRequested -= OnOpenClipRequested;
         Shell.UpdatesChanged -= OnUpdatesChanged;
         GC.SuppressFinalize(this);
     }

@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141414">
+<meta name="robots" content="noindex">
+<title>LetsClip</title>
+<style>
+/* LetsClip's Own Tokens */
+:root {
+    --chrome: #141414;
+    --page: #202020;
+    --raised: #2a2a2a;
+    --accent: #b1d1fe;
+    --text: rgb(255 255 255 / 85%);
+    --text-secondary: rgb(255 255 255 / 60%);
+    --radius-panel: 20px;
+    --radius-button: 15px;
+    --low: 0 2px 8px rgb(0 0 0 / 25%);
+    --high: 0 8px 24px -10px rgb(0 0 0 / 60%);
+    --icon-shadow: 0 2px 8px rgb(0 0 0 / 60%);
+    --chip-fill: color-mix(in srgb, var(--raised) 70%, transparent);
+    --fade: 150ms ease-out;
+    color-scheme: dark;
+}
+
+body {
+    margin: 0;
+    background: var(--page);
+    color: var(--text);
+    font: 14px/1.43 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+}
+
+button {
+    border: 0;
+    font: inherit;
+    cursor: pointer;
+}
+
+/* The Bar, Glass Over The Clips */
+header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 55px;
+    padding: env(safe-area-inset-top) 16px 0;
+    background: color-mix(in srgb, var(--chrome) 66%, transparent);
+    box-shadow: var(--high);
+    backdrop-filter: blur(12px);
+}
+
+h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+main {
+    padding: 16px;
+}
+
+/* One Column On A Phone, More When Wider */
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px;
+}
+
+.card {
+    overflow: hidden;
+    border-radius: var(--radius-panel);
+    background: var(--raised);
+    box-shadow: var(--low);
+    animation: fade-in var(--fade);
+}
+
+/* One Tile Shape For Stills And The Player */
+.picture {
+    position: relative;
+    display: block;
+    width: 100%;
+    max-height: 70vh;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    padding: 0;
+    background: var(--chrome);
+}
+
+    /* Laid Over The Tile, A Tall Clip Never Stretches It */
+    .picture img,
+    .picture video {
+        position: absolute;
+        inset: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        animation: fade-in var(--fade);
+    }
+
+.chip {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--chip-fill);
+    box-shadow: var(--icon-shadow);
+    color: var(--text);
+    font-size: 13px;
+    backdrop-filter: blur(12px);
+}
+
+.source {
+    top: 12px;
+    right: 12px;
+    max-width: calc(100% - 24px);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.length {
+    bottom: 12px;
+    left: 12px;
+}
+
+.play {
+    position: absolute;
+    inset: 0;
+    width: 48px;
+    height: 48px;
+    margin: auto;
+    border-radius: 50%;
+    background: var(--chip-fill);
+    box-shadow: var(--icon-shadow);
+    backdrop-filter: blur(12px);
+}
+
+    .play::after {
+        position: absolute;
+        top: 15px;
+        left: 19px;
+        border-width: 9px 0 9px 15px;
+        border-style: solid;
+        border-color: transparent transparent transparent var(--text);
+        content: "";
+    }
+
+.words {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 12px 12px 16px;
+}
+
+.text {
+    flex: 1;
+    min-width: 0;
+}
+
+    .text h2,
+    .text p {
+        margin: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .text h2 {
+        font-size: 16px;
+        font-weight: 700;
+    }
+
+    .text p {
+        color: var(--text-secondary);
+    }
+
+/* Small Text Buttons In The Accent */
+.text-button {
+    flex: none;
+    padding: 6px 8px;
+    border-radius: var(--radius-button);
+    background: none;
+    color: var(--accent);
+    font-weight: 500;
+}
+
+    .text-button:active {
+        background: color-mix(in srgb, var(--accent) 12%, transparent);
+    }
+
+/* Signed Out, Waiting Or Failed, Said In The Middle */
+.state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    padding: 96px 16px;
+    color: var(--text-secondary);
+    text-align: center;
+    animation: fade-in var(--fade);
+}
+
+    .state p {
+        margin: 0;
+    }
+
+.filled {
+    padding: 8px 22px;
+    border-radius: var(--radius-button);
+    background: var(--accent);
+    box-shadow: var(--low);
+    color: rgb(0 0 0 / 87%);
+    font-weight: 500;
+}
+
+/* Quick Loads Show No Spinner */
+.spinner {
+    width: 40px;
+    height: 40px;
+    box-sizing: border-box;
+    border: 4px solid var(--accent);
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: spin 1s linear infinite, fade-in var(--fade) 300ms backwards;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+@keyframes fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes spin {
+    to {
+        rotate: 1turn;
+    }
+}
+
+@media (min-width: 600px) {
+    main {
+        padding: 24px 28px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .card,
+    .state,
+    .picture img,
+    .picture video {
+        animation: none;
+    }
+}
+</style>
+</head>
+<body>
+<header>
+<h1>LetsClip</h1>
+<button id="sign-out" class="text-button" type="button" hidden>Sign Out</button>
+</header>
+<main></main>
+<script>
+"use strict";
+
+// Filled In By LetsClip When It Writes This Page
+const tenant = "__TENANT__";
+const client = "__CLIENT__";
+const scope = "__SCOPE__";
+const login = "__LOGIN__";
+
+const here = location.origin + location.pathname;
+const container = here.slice(0, here.lastIndexOf("/"));
+const kept = "letsclip-gallery";
+const main = document.querySelector("main");
+const signOut = document.querySelector("#sign-out");
+const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+// Text Only, Never Markup
+const element = (tag, className, text) => {
+    const made = document.createElement(tag);
+    if (className) made.className = className;
+    if (text !== undefined) made.textContent = text;
+    return made;
+};
+
+const say = (text, label, action) => {
+    const state = element("section", "state");
+    state.append(element("p", null, text));
+    if (label) {
+        const press = element("button", "filled", label);
+        press.type = "button";
+        press.onclick = action;
+        state.append(press);
+    }
+    main.replaceChildren(state);
+};
+
+const wait = () => {
+    const state = element("section", "state");
+    state.append(element("div", "spinner"));
+    main.replaceChildren(state);
+};
+
+// Signing In, Microsoft's Code Flow With PKCE
+const base64Url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const random = (count) => base64Url(crypto.getRandomValues(new Uint8Array(count)));
+
+const signIn = async () => {
+    const verifier = random(32);
+    const state = random(16);
+    const challenge = base64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+    sessionStorage.setItem(kept, JSON.stringify({ verifier, state }));
+    const query = new URLSearchParams({ client_id: client, response_type: "code", redirect_uri: here, response_mode: "fragment", scope, state, code_challenge: challenge, code_challenge_method: "S256" });
+    location.assign(`${login}/${tenant}/oauth2/v2.0/authorize?${query}`);
+};
+
+const tokens = async (form) => {
+    // A Refusal From Microsoft, Unlike A Dropped Network, Signs Out
+    const answer = await fetch(`${login}/${tenant}/oauth2/v2.0/token`, { method: "POST", body: new URLSearchParams({ client_id: client, scope, ...form }) });
+    const read = await answer.json();
+    if (!read.access_token) throw Object.assign(new Error("Refused"), { refused: true });
+    const stored = { access: read.access_token, refresh: read.refresh_token, until: Date.now() + (read.expires_in - 300) * 1000 };
+    localStorage.setItem(kept, JSON.stringify(stored));
+    return stored.access;
+};
+
+const returned = async (answer) => {
+    // Back From Microsoft, Its Code Traded Once
+    const sent = JSON.parse(sessionStorage.getItem(kept) || "null");
+    sessionStorage.removeItem(kept);
+    if (!sent || answer.get("state") !== sent.state || !answer.get("code")) return false;
+    try {
+        await tokens({ grant_type: "authorization_code", code: answer.get("code"), redirect_uri: here, code_verifier: sent.verifier });
+        return true;
+    } catch (error) {
+        if (error.refused) return false;
+        throw error;
+    }
+};
+
+const access = async () => {
+    // Renewed Quietly Near Its End, Else Microsoft Again
+    const stored = JSON.parse(localStorage.getItem(kept) || "null");
+    if (!stored) return null;
+    if (Date.now() < stored.until) return stored.access;
+    try {
+        return await tokens({ grant_type: "refresh_token", refresh_token: stored.refresh });
+    } catch (error) {
+        if (!error.refused) throw error;
+        localStorage.removeItem(kept);
+        await signIn();
+        return undefined;
+    }
+};
+
+const expire = () => {
+    const stored = JSON.parse(localStorage.getItem(kept) || "null");
+    if (stored) localStorage.setItem(kept, JSON.stringify({ ...stored, until: 0 }));
+};
+
+const list = async (key) => {
+    // Every Page Of The Listing, Each Blob With Its Details
+    const blobs = [];
+    let marker = "";
+    do {
+        const answer = await fetch(`${container}?restype=container&comp=list&include=metadata&marker=${encodeURIComponent(marker)}`, { headers: { Authorization: `Bearer ${key}`, "x-ms-version": "2021-08-06" }, cache: "no-store" });
+        if (answer.status === 401) expire();
+        if (!answer.ok) throw new Error("Unlisted");
+        const listing = new DOMParser().parseFromString(await answer.text(), "application/xml");
+        for (const blob of listing.querySelectorAll("Blob")) {
+            const name = blob.querySelector(":scope > Name")?.textContent;
+            const details = [...(blob.querySelector(":scope > Metadata")?.children ?? [])].find((entry) => entry.localName.toLowerCase() === "details")?.textContent;
+            if (name && details) blobs.push({ name, details });
+        }
+        marker = listing.querySelector("NextMarker")?.textContent ?? "";
+    } while (marker);
+    return blobs;
+};
+
+// The App's Own Rules For Names, Dates And Lengths
+const generated = /^(\S.*) (\d{4})-(\d{2})-(\d{2}) (\d{2})-(\d{2})-(\d{2})( \(\d+\))?$/;
+
+const sourceFrom = (stem) => {
+    const match = generated.exec(stem);
+    if (!match) return { stamped: false };
+    const [year, month, day, hour, minute, second] = match.slice(2, 8).map(Number);
+    const stamp = new Date(year, month - 1, day, hour, minute, second);
+    if (stamp.getFullYear() !== year || stamp.getMonth() !== month - 1 || stamp.getDate() !== day || stamp.getHours() !== hour || stamp.getMinutes() !== minute || stamp.getSeconds() !== second) return { stamped: false };
+    const source = match[1];
+    if (source === "LetsClip" || source === "Monitor") return { stamped: true };
+    const monitor = /^Monitor (\d{1,2})$/.exec(source);
+    return monitor ? { stamped: true, monitor: Number(monitor[1]) } : { stamped: true, game: source };
+};
+
+const sourceOf = (game, monitor) => game ?? (monitor != null ? `Monitor ${monitor}` : "Monitor");
+
+const ordinal = (day) => (day % 100 >= 11 && day % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" })[day % 10] ?? "th");
+
+const dateText = (time) => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const day = new Date(time);
+    day.setHours(0, 0, 0, 0);
+    const days = Math.round((today - day) / 86400000);
+    const month = months[day.getMonth()] + (day.getFullYear() === today.getFullYear() ? "" : ` ${day.getFullYear()}`);
+    const shown = days === 0 ? "Today" : days === 1 ? "Yesterday" : `${day.getDate()}${ordinal(day.getDate())} of ${month}`;
+    return `${shown} at ${time.getHours()}:${String(time.getMinutes()).padStart(2, "0")}`;
+};
+
+const lengthText = (seconds) => {
+    const tenths = Math.round(Number((Math.max(0, seconds) * 10).toFixed(6)));
+    const hours = Math.floor(tenths / 36000);
+    const minutes = Math.floor(tenths / 600) % 60;
+    const rest = (tenths % 600) / 10;
+    const text = (hours > 0 ? `${hours}h` : "") + (minutes > 0 ? `${minutes}m` : "");
+    return rest > 0 || !text ? `${text}${rest.toLocaleString(undefined, { maximumFractionDigits: 1 })}s` : text;
+};
+
+const cardOf = ({ name, details }) => {
+    // An Entry That Does Not Read Whole Is Skipped
+    try {
+        const card = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(details), (letter) => letter.charCodeAt(0))));
+        const facts = card.Details;
+        const recorded = new Date(facts.RecordedAt);
+        if (typeof card.Name !== "string" || Number.isNaN(recorded.getTime()) || typeof facts.Duration !== "number") return null;
+        const stem = card.Name.replace(/\.mp4$/i, "");
+        const named = sourceFrom(stem);
+        const source = sourceOf(facts.Game ?? named.game ?? null, facts.Monitor ?? named.monitor ?? null);
+        const title = typeof facts.Title === "string" ? facts.Title : named.stamped ? source : stem;
+        return { name, facts, recorded, source, title };
+    } catch {
+        return null;
+    }
+};
+
+const copyLink = async (button, link) => {
+    // Said On The Button, Then It Reads As Before
+    try {
+        await navigator.clipboard.writeText(link);
+        button.textContent = "Link Copied";
+    } catch {
+        button.textContent = "Copy Failed";
+    }
+    setTimeout(() => (button.textContent = "Copy Link"), 2000);
+};
+
+const cardElement = ({ name, facts, recorded, source, title }) => {
+    // Links Before Pages Were The Clip Itself
+    const link = new URL(name, `${container}/`).href;
+    const isPage = !/\.[A-Za-z0-9]+$/.test(name);
+    const video = isPage ? `${link}.mp4` : link;
+    const still = isPage ? `${link}.jpg` : null;
+    const card = element("article", "card");
+    const picture = element("button", "picture");
+    picture.type = "button";
+    picture.setAttribute("aria-label", `Play ${title}`);
+    if (still) {
+        const image = element("img");
+        image.alt = "";
+        image.loading = "lazy";
+        image.decoding = "async";
+        image.onerror = () => image.remove();
+        image.src = still;
+        picture.append(image);
+    }
+    picture.append(element("span", "chip source", source), element("span", "chip length", lengthText(facts.Duration)), element("span", "play"));
+    picture.onclick = () => {
+        // One Clip Plays At A Time, Replacing Its Still
+        for (const other of document.querySelectorAll("video")) other.pause();
+        const player = element("video");
+        player.controls = true;
+        player.playsInline = true;
+        player.preload = "auto";
+        if (still) player.poster = still;
+        player.src = video;
+        const playing = element("div", "picture");
+        playing.append(player);
+        picture.replaceWith(playing);
+        player.play().catch(() => {});
+    };
+    const words = element("div", "words");
+    const text = element("div", "text");
+    text.append(element("h2", null, title), element("p", null, dateText(recorded)));
+    const copy = element("button", "text-button", "Copy Link");
+    copy.type = "button";
+    copy.onclick = () => copyLink(copy, isPage ? link : video);
+    words.append(text, copy);
+    card.append(picture, words);
+    return card;
+};
+
+const show = async () => {
+    wait();
+    try {
+        // Back From Microsoft With A Code Or A Refusal
+        if (location.hash.length > 1) {
+            const answer = new URLSearchParams(location.hash.slice(1));
+            history.replaceState(null, "", here);
+            if ((answer.has("code") || answer.has("error")) && !(await returned(answer))) {
+                say("Signing in did not finish, try again", "Sign In", signIn);
+                return;
+            }
+        }
+        const key = await access();
+        if (key === undefined) return;
+        if (key === null) {
+            signOut.hidden = true;
+            say("Sign in to see the clips in your cloud", "Sign In", signIn);
+            return;
+        }
+        signOut.hidden = false;
+        const cards = (await list(key)).map(cardOf).filter(Boolean).sort((first, second) => second.recorded - first.recorded);
+        if (!cards.length) {
+            say("No clips in the cloud yet");
+            return;
+        }
+        const grid = element("section", "grid");
+        grid.append(...cards.map(cardElement));
+        main.replaceChildren(grid);
+    } catch {
+        say("The clips could not be listed, check the connection", "Try Again", show);
+    }
+};
+
+signOut.onclick = () => {
+    localStorage.removeItem(kept);
+    signOut.hidden = true;
+    say("Signed out", "Sign In", signIn);
+};
+
+show();
+</script>
+</body>
+</html>

@@ -57,17 +57,17 @@ public static partial class FFmpeg
                         FileShare.Read
                     )),
             ];
-            s_logger.Debug($"Holding {s_heldFiles.Count} FFmpeg Files Open");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // Only A Cleaner Could Now Remove Them, Recording Still Runs
-            s_logger.Warn($"Failed To Hold FFmpeg Files {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Hold FFmpeg Files: Error={exception.GetType().Name}");
         }
     }
 
     public static Process Start(
         string executable,
+        string purpose,
         IEnumerable<string> arguments,
         bool redirectInput = false,
         string? workingDirectory = null
@@ -98,9 +98,14 @@ public static partial class FFmpeg
         // The Exact Command, And A Start Slower Than 100 ms
         var took = Stopwatch.GetElapsedTime(starting).TotalMilliseconds;
         s_logger.Debug(
-            $"Started {Path.GetFileName(executable)} {process.Id}{(took >= 100 ? $" In {took:0} ms" : "")}: {string.Join(' ', startInfo.ArgumentList.Select(argument => argument.Contains(' ') ? $"\"{argument}\"" : argument))}"
+            $"Started {NameOf(executable)}: Purpose={purpose}, Id={process.Id}{(took >= 100 ? $", Took={took:0} ms" : "")}, Command={string.Join(' ', startInfo.ArgumentList.Select(argument => argument.Contains(' ') ? $"\"{argument}\"" : argument))}"
         );
         return process;
+    }
+
+    private static string NameOf(string executable)
+    {
+        return executable == FFprobePath ? "FFprobe" : "FFmpeg";
     }
 
     private static void KeepFullSpeed(nint process)
@@ -122,6 +127,7 @@ public static partial class FFmpeg
 
     public static async Task<ProcessResult> RunAsync(
         string executable,
+        string purpose,
         IEnumerable<string> arguments,
         TimeSpan timeout,
         CancellationToken token,
@@ -130,7 +136,7 @@ public static partial class FFmpeg
         Action<string>? outputLine = null
     )
     {
-        var process = Start(executable, arguments, false, workingDirectory);
+        var process = Start(executable, purpose, arguments, false, workingDirectory);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(timeout);
 
@@ -168,7 +174,7 @@ public static partial class FFmpeg
                 Kill(process);
                 await process.WaitForExitAsync(CancellationToken.None);
                 token.ThrowIfCancellationRequested();
-                throw new TimeoutException($"{Path.GetFileName(executable)} Took Too Long");
+                throw new TimeoutException($"{NameOf(executable)} Took Too Long");
             }
 
             var output = await outputTask;
@@ -177,7 +183,7 @@ public static partial class FFmpeg
             // Windows' Own Times, A Stalled Caller Never Shortens Them
             var ran = (process.ExitTime - process.StartTime).TotalMilliseconds;
             s_logger.Debug(
-                $"{Path.GetFileName(executable)} {process.Id} Exited {process.ExitCode} In {ran:0} ms{(process.ExitCode == 0 ? "" : $", {lastError}")}"
+                $"Exited {NameOf(executable)}: Purpose={purpose}, Id={process.Id}, Code={process.ExitCode}, Ran={ran:0} ms{(process.ExitCode == 0 ? "" : $", Error={lastError}")}"
             );
             return new ProcessResult(process.ExitCode, output, lastError);
         }
@@ -261,7 +267,7 @@ public static partial class FFmpeg
                 {
                     // Its Temporary Name Keeps It Out Of The Library
                     s_logger.Warn(
-                        $"Failed To Delete An Unfinished File {exception.GetType().Name}"
+                        $"Failed To Delete An Unfinished File: File={Path.GetFileName(path)}, Error={exception.GetType().Name}"
                     );
                     return;
                 }

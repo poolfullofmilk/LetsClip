@@ -41,7 +41,6 @@ public sealed partial record UserSettings(
     ClipSort ClipSort = ClipSort.Newest,
     string? AttemptedUpdate = null,
     string? SeenCommit = null,
-    DateTimeOffset? ClipsSeenAt = null,
     double PlayerVolume = UserSettings.OpeningVolume,
     bool PlayerMuted = false,
     WindowBounds? Window = null,
@@ -125,7 +124,9 @@ public sealed partial record UserSettings(
                 when (exception is IOException or UnauthorizedAccessException or JsonException)
             {
                 // A Damaged File Is Kept Aside Before Defaults Replace It
-                s_logger.Warn($"Failed To Read Settings {exception.GetType().Name}, Kept A Copy");
+                s_logger.Warn(
+                    $"Failed To Read Settings: Error={exception.GetType().Name}, Kept=A Copy"
+                );
                 try
                 {
                     File.Copy(s_filePath, s_filePath + ".damaged", overwrite: true);
@@ -219,7 +220,6 @@ public sealed partial record UserSettings(
             ClipSort = ClipSort,
             AttemptedUpdate = AttemptedUpdate,
             SeenCommit = SeenCommit,
-            ClipsSeenAt = ClipsSeenAt,
             PlayerVolume = PlayerVolume,
             PlayerMuted = PlayerMuted,
             Window = Window,
@@ -285,13 +285,21 @@ public sealed partial record UserSettings(
 
             var old = JsonSerializer.Serialize(property.GetValue(before), property.PropertyType);
             var now = JsonSerializer.Serialize(property.GetValue(this), property.PropertyType);
-            if (old != now)
+            if (old == now)
             {
-                // Masked By ForLog, Only Set Or Removed Shows
-                yield return property.GetValue(masked) is MaskedSecret
-                || property.GetValue(maskedBefore) is MaskedSecret
-                    ? $"{property.Name} {(property.GetValue(this) is null ? "Removed" : "Set")}"
-                    : $"{property.Name} {old} -> {now}";
+                continue;
+            }
+
+            // Masked By ForLog, Only Set Or Removed, Never A Renewal
+            var wasSet = property.GetValue(maskedBefore) is MaskedSecret;
+            var isSet = property.GetValue(masked) is MaskedSecret;
+            if (!wasSet && !isSet)
+            {
+                yield return $"Setting={property.Name}, From={old}, To={now}";
+            }
+            else if (wasSet != isSet)
+            {
+                yield return $"Setting={property.Name}, Change={(isSet ? "Set" : "Removed")}";
             }
         }
     }
@@ -320,7 +328,7 @@ public sealed partial record UserSettings(
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // Losing A Setting Must Never Stop Recording
-            s_logger.Warn($"Failed To Save Settings {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Save Settings: Error={exception.GetType().Name}");
         }
     }
 
@@ -344,11 +352,14 @@ public sealed partial record UserSettings(
             && Unprotect("plain") == "plain"
             && Unprotect(ProtectedPrefix + "AAAA") is null
             && Unprotect(ProtectedPrefix + "?") is null
-            // A Renewed Key Reads Set, Plain Values Old Then New
-            && Changes(fresh with { CloudToken = "new" }, fresh with { CloudToken = "old" })
-                is ["CloudToken Set"]
-            && Changes(fresh, fresh with { DiscordWebhook = "old" }) is ["DiscordWebhook Removed"]
-            && Changes(fresh with { FrameRate = 30 }, fresh) is ["FrameRate 60 -> 30"];
+            // A Renewed Key Says Nothing, Plain Values Old Then New
+            && Changes(fresh with { CloudToken = "new" }, fresh with { CloudToken = "old" }) is []
+            && Changes(fresh with { CloudToken = "new" }, fresh)
+                is ["Setting=CloudToken, Change=Set"]
+            && Changes(fresh, fresh with { DiscordWebhook = "old" })
+                is ["Setting=DiscordWebhook, Change=Removed"]
+            && Changes(fresh with { FrameRate = 30 }, fresh)
+                is ["Setting=FrameRate, From=60, To=30"];
     }
 
     private static string? Protect(string? secret)

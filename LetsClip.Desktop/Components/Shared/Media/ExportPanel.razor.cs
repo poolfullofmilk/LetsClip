@@ -137,6 +137,23 @@ public partial class ExportPanel : IDisposable
         return renamed;
     }
 
+    private async Task<bool> RenamesFirstAsync(Func<Task> then)
+    {
+        // The Name First, The Press Goes On Under It
+        if (!NamePending)
+        {
+            return false;
+        }
+
+        _afterChange = then;
+        if (!await RenameNowAsync())
+        {
+            _afterChange = null;
+        }
+
+        return true;
+    }
+
     // What Was Uploaded
     private ClipMetadata? _marks;
 
@@ -354,9 +371,25 @@ public partial class ExportPanel : IDisposable
 
     // A Crop's Encode Size, Mixed Sound At The Usual Rate
     private long ExportBytes =>
-        Budget is { } budget ? budget.TypicalBytes + SavedTracksBytes(budget)
+        Budget is { } budget ? CropEncodeBytes(budget) + SavedTracksBytes(budget)
         : IsBalanced ? CopyBytesOf([]) + (long)(KeptSoundBits / 8 * Range.Length)
         : CopyBytesOf(CopiedTracks);
+
+    private long CropEncodeBytes(ExportBudget budget)
+    {
+        // Lands At Its Aim, An Easy Picture Under It
+        if (Media.Packets is not { } packets)
+        {
+            return budget.TypicalBytes;
+        }
+
+        // Ponytail: Kept Part Counted As Busy As The Whole
+        var share = Frame.Width * (double)Frame.Height / (Media.Width * (double)Media.Height);
+        var landing =
+            (SizeBudget.EncodedPictureBytes(packets, Range) * share)
+            + (budget.AudioBitsPerSecond / 8 * Range.Length);
+        return Math.Min(budget.TypicalBytes, (long)landing);
+    }
 
     private long SavedTracksBytes(ExportBudget budget)
     {
@@ -389,15 +422,18 @@ public partial class ExportPanel : IDisposable
 
     private string ClipBitrateText => Formatter.FormatBitrate(ClipBitsPerSecond);
 
-    // Copies Keep The Clip's Rate, A Crop's Encode Its Own
+    // Copies Show Their Selection's Rate, Crops Their Encode's
     private string BitrateText =>
         Formatter.FormatBitrate(
             Budget is null ? CopyBitsPerSecond : ExportBytes * 8 / Range.Length
         );
 
-    // The Whole Clip's Rate, Less Each Stream Left Out
+    // Selection's Pictures Without Hidden Pre-Roll, Plus Kept Sound
     private double CopyBitsPerSecond =>
-        !KeepsVideo ? KeptSoundBits : ClipBitsPerSecond - SoundBitsOf(AllTracks) + KeptSoundBits;
+        !KeepsVideo ? KeptSoundBits
+        : Media.Packets is { } packets
+            ? (8 * SizeBudget.PictureBytes(packets, Range) / Range.Length) + KeptSoundBits
+        : ClipBitsPerSecond - SoundBitsOf(AllTracks) + KeptSoundBits;
 
     private double KeptSoundBits =>
         IsBalanced ? SizeBudget.AudioBitsPerSecond : SoundBitsOf(CopiedTracks);
@@ -629,12 +665,21 @@ public partial class ExportPanel : IDisposable
         _marks = ClipLibrary.DetailsOf(Clip.Path);
     }
 
-    private async Task ExportAsync()
+    private Task ExportAsync()
     {
-        // Asked First, A Streamed Clip's File Comes Back After
+        return ExportAsync(asked: false);
+    }
+
+    private async Task ExportAsync(bool asked)
+    {
+        // Asked First, Renamed, A Streamed Clip's File Comes Back After
         var cut = SavesCut;
         var title = IsCropped ? "Save Cut and Crop" : "Save Cut";
-        if ((cut && !await ConfirmSaveAsync(title)) || await SettledPath() is not { } path)
+        if (
+            (cut && !asked && !await ConfirmSaveAsync(title))
+            || await RenamesFirstAsync(() => ExportAsync(asked: true))
+            || await SettledPath() is not { } path
+        )
         {
             return;
         }
@@ -673,8 +718,8 @@ public partial class ExportPanel : IDisposable
 
     private async Task DiscordAsync()
     {
-        // A Streamed Clip's File Comes Back First
-        if (await SettledPath() is not null)
+        // Renamed, Then A Streamed Clip's File Comes Back First
+        if (!await RenamesFirstAsync(DiscordAsync) && await SettledPath() is not null)
         {
             SendToDiscord(Exports, CurrentChoice(), Controller.Settings, Snackbar);
         }
@@ -727,14 +772,8 @@ public partial class ExportPanel : IDisposable
         }
 
         // The Name First, The Press Goes On Under It
-        if (NamePending)
+        if (await RenamesFirstAsync(() => CloudAsync(asked: true, saved)))
         {
-            _afterChange = () => CloudAsync(asked: true, saved);
-            if (!await RenameNowAsync())
-            {
-                _afterChange = null;
-            }
-
             return;
         }
 

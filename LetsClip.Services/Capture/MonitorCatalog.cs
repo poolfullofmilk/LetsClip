@@ -91,8 +91,20 @@ public static unsafe partial class MonitorCatalog
             return null;
         }
 
-        var x = (bounds.Left + bounds.Right) / 2;
-        var y = (bounds.Top + bounds.Bottom) / 2;
+        return MonitorAt(
+            monitors,
+            (bounds.Left + bounds.Right) / 2,
+            (bounds.Top + bounds.Bottom) / 2
+        );
+    }
+
+    public static MonitorInfo? UnderPointer(IEnumerable<MonitorInfo> monitors)
+    {
+        return GetCursorPos(out var point) ? MonitorAt(monitors, point.X, point.Y) : null;
+    }
+
+    private static MonitorInfo? MonitorAt(IEnumerable<MonitorInfo> monitors, int x, int y)
+    {
         return monitors.FirstOrDefault(monitor =>
             x >= monitor.Left
             && x < monitor.Left + monitor.Width
@@ -432,6 +444,16 @@ public static unsafe partial class MonitorCatalog
         public int Top;
         public int Right;
         public int Bottom;
+    }
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetCursorPos(out ScreenPoint point);
+
+    private struct ScreenPoint
+    {
+        public int X;
+        public int Y;
     }
 
     [LibraryImport("user32.dll")]

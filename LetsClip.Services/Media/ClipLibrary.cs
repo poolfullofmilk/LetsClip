@@ -163,7 +163,7 @@ public sealed partial class ClipLibrary : IDisposable
         {
             // An Unreadable Folder Lists Nothing, The Page Says So
             IsUnavailable = true;
-            s_logger.Warn($"Failed To List Clips {exception.GetType().Name}");
+            s_logger.Warn($"Failed To List Clips: Error={exception.GetType().Name}");
             return [];
         }
 
@@ -180,13 +180,15 @@ public sealed partial class ClipLibrary : IDisposable
         );
         var listed = clips
             .OfType<ClipInfo>()
-            .Concat(CloudOnlyIn(folder).Select(clip => CloudCardOf(clip.Path, clip.Stored)))
+            .Concat(
+                CloudOnlyIn(folder, KeysOf(paths))
+                    .Select(clip => CloudCardOf(clip.Path, clip.Stored))
+            )
             .OrderByDescending(clip => clip.RecordedAt)
             .ToList();
         FillThumbnails([
             .. listed.Where(clip =>
-                !clip.IsCloudOnly
-                && clip.ThumbnailPath?.EndsWith(ThumbnailSuffix, StringComparison.Ordinal) != true
+                clip.ThumbnailPath?.EndsWith(ThumbnailSuffix, StringComparison.Ordinal) != true
             ),
         ]);
         if (!IsUnavailable && Interlocked.Exchange(ref _sweptLeftovers, 1) == 0)
@@ -419,7 +421,7 @@ public sealed partial class ClipLibrary : IDisposable
             when (exception is IOException or ArgumentException or UnauthorizedAccessException)
         {
             // Without A Watcher The Page Still Refreshes When Opened
-            s_logger.Warn($"Failed To Watch Clips {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Watch Clips: Error={exception.GetType().Name}");
             _rewatchTimer.Change(s_rewatch, Timeout.InfiniteTimeSpan);
         }
     }
@@ -464,7 +466,7 @@ public sealed partial class ClipLibrary : IDisposable
         catch (Exception exception)
         {
             // A Throwing Timer Ends LetsClip, The Next Change Tries Again
-            s_logger.Warn($"Failed To Follow The Clips Folder {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Follow The Clips Folder: Error={exception.GetType().Name}");
         }
     }
 

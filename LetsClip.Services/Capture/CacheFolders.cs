@@ -46,7 +46,7 @@ public static partial class CacheFolders
         // Only A Guid Folder Under The Cache, Never Through Links
         if (!IsOwnedFolder(folder, AppInfo.CacheDirectory))
         {
-            s_logger.Warn($"Refused To Delete {folder}");
+            s_logger.Warn($"Refused To Delete A Folder: Folder={Path.GetFileName(folder)}");
             return;
         }
 
@@ -67,7 +67,7 @@ public static partial class CacheFolders
                 when (exception is IOException or UnauthorizedAccessException)
             {
                 // A Locked Leftover Waits For The Next Start
-                s_logger.Warn($"Failed To Clean Cache {exception.GetType().Name}");
+                s_logger.Warn($"Failed To Clean The Cache: Error={exception.GetType().Name}");
                 return;
             }
         }

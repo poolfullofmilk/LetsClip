@@ -117,14 +117,14 @@ public static partial class AudioDevices
                     .ThenBy(device => device.Adapter, StringComparer.CurrentCultureIgnoreCase),
             ];
             s_logger.Debug(
-                $"Found {flow} Devices: {string.Join("; ", devices.Select(device => $"{device.Name} ({device.Adapter}){(device.IsDefault ? " Default" : "")}"))}"
+                $"Found Audio Devices: Kind={flow}, List=[{string.Join("; ", devices.Select(device => $"{device.Name} ({device.Adapter}){(device.IsDefault ? " Default" : "")}"))}]"
             );
             return devices;
         }
         catch (COMException exception)
         {
             // No Audio Service Means No Devices, Never A Crash
-            s_logger.Warn($"Failed To List Audio Devices {exception.GetType().Name}");
+            s_logger.Warn($"Failed To List Audio Devices: Error={exception.GetType().Name}");
             return [];
         }
     }

@@ -37,16 +37,6 @@
         @* Top Chips *@
         <MudElement HtmlTag="div"
                     Class="clip-top-chips">
-            @if (IsNew)
-            {
-                <MudChip T="string"
-                         Size="Size.Small"
-                         Variant="Variant.Filled"
-                         Color="Color.Dark"
-                         Class="accent-chip">
-                    New
-                </MudChip>
-            }
             <SourceChip Clip="Clip"
                         OnPicture />
         </MudElement>

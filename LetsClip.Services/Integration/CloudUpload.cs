@@ -1,4 +1,5 @@
 using System.Buffers.Text;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
@@ -18,6 +19,8 @@ using NLog;
 namespace LetsClip.Services.Integration;
 
 public sealed record CloudPage(string Title, string? Poster, int Width, int Height);
+
+public sealed record CloudBlob(string? Details, int Version);
 
 public static class CloudUpload
 {
@@ -48,8 +51,12 @@ public static class CloudUpload
     // The Storage Answers In This Version's Words
     private const string StorageVersion = "2021-08-06";
 
-    // The Metadata Name A Clip's Details Are Stored Under
+    // Metadata Names For A Clip's Details And A Page's Version
     private const string DetailsName = "details";
+    private const string VersionName = "version";
+
+    // The Phone Gallery's Page, Raised Whenever It Changes
+    private const int GalleryVersion = 2;
 
     // The Owner's Tenant And The LetsClip App Registered In It
     private const string Tenant = "59163363-79db-4c9d-a5d8-7babebfec208";
@@ -69,6 +76,8 @@ public static class CloudUpload
     // Every Clip's Address Starts With This
     private static string Storage { get; } =
         s_standIn ?? "https://poolfullofmilk.blob.core.windows.net";
+
+    public static string GalleryUrl => $"{Storage}/clips/gallery";
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
@@ -117,6 +126,13 @@ public static class CloudUpload
 
     // A Listing That Failed Is Logged Once Until One Works
     private static bool s_listFailed;
+
+    // A Picture The Cloud Lacks Is Not Asked Again
+    private static readonly ConcurrentDictionary<string, byte> s_missing = new();
+
+    // Clips And Pictures Never Change Under Their Name, Pages Do
+    private const string Lasting = "public, max-age=31536000, immutable";
+    private const string Changing = "no-cache";
 
     static CloudUpload()
     {
@@ -193,7 +209,7 @@ public static class CloudUpload
                     var reason = query["error_description"]?.Split('\n')[0].Trim() ?? error;
                     ended = $"Signing in failed: {reason}";
                     await AnswerAsync(stream, ended, waiting.Token);
-                    s_logger.Warn($"Failed To Sign In To The Cloud, {reason}");
+                    s_logger.Warn($"Failed To Sign In To The Cloud: Reason={error}");
                     return null;
                 }
 
@@ -206,7 +222,7 @@ public static class CloudUpload
                 await AnswerAsync(stream, ended, waiting.Token);
                 s_logger.Info(
                     signedIn is null
-                        ? "Failed To Sign In To The Cloud, No Key"
+                        ? "Failed To Sign In To The Cloud: Reason=No Key"
                         : "Signed In To The Cloud"
                 );
                 return signedIn;
@@ -214,7 +230,7 @@ public static class CloudUpload
         }
         catch (OperationCanceledException)
         {
-            s_logger.Info("Failed To Sign In To The Cloud, Nobody Finished In 5 Minutes");
+            s_logger.Info("Failed To Sign In To The Cloud: Reason=Nobody Finished In 5 Minutes");
             return null;
         }
         finally
@@ -284,7 +300,7 @@ public static class CloudUpload
                 || (exception is TaskCanceledException && !cancel.IsCancellationRequested)
             )
         {
-            s_logger.Warn($"Failed To Sign In To The Cloud {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Sign In To The Cloud: Error={exception.GetType().Name}");
             return null;
         }
     }
@@ -308,11 +324,12 @@ public static class CloudUpload
         string token,
         string file,
         CloudPage page,
+        IReadOnlyList<(string Suffix, string File)> pictures,
         Action<double> sent,
         CancellationToken cancel
     )
     {
-        // Clip, Still, Card, Then Page, Under A Name Nobody Guesses
+        // Clip, Pictures, Card, Then Page, Under A Name Nobody Guesses
         var size = Formatter.FormatSize(new FileInfo(file).Length);
         string? stranded = null;
         try
@@ -330,6 +347,7 @@ public static class CloudUpload
                 $"{link}.mp4",
                 new DiscordPost.Upload(file, sent),
                 "video/mp4",
+                Lasting,
                 cancel
             );
 
@@ -346,8 +364,14 @@ public static class CloudUpload
                     $"{link}.jpg",
                     new StreamContent(File.OpenRead(still)),
                     "image/jpeg",
+                    Lasting,
                     cancel
                 );
+            }
+
+            foreach (var (suffix, picture) in pictures)
+            {
+                status ??= await PutPictureAsync(access, link, suffix, picture, cancel);
             }
 
             status ??= await PutAsync(
@@ -355,6 +379,7 @@ public static class CloudUpload
                 $"{link}.json",
                 new StringContent(CardOf(page)),
                 "application/json; charset=utf-8",
+                Changing,
                 cancel
             );
             status ??= await PutAsync(
@@ -362,16 +387,21 @@ public static class CloudUpload
                 link,
                 new StringContent(PageOf(page, link, poster)),
                 "text/html; charset=utf-8",
+                Changing,
                 cancel
             );
 
             if (status is { } refused)
             {
-                s_logger.Warn($"Failed To Store A Clip In The Cloud, {(int)refused}");
+                s_logger.Warn(
+                    $"Failed To Upload A Clip To The Cloud: Clip={Path.GetFileName(file)}, Status={(int)refused}"
+                );
                 return (null, ProblemOf(refused));
             }
 
-            s_logger.Info($"Uploaded {Path.GetFileName(file)} To The Cloud, {size}");
+            s_logger.Info(
+                $"Uploaded A Clip To The Cloud: Clip={Path.GetFileName(file)}, Size={size}"
+            );
             stranded = null;
             return (link, null);
         }
@@ -380,7 +410,9 @@ public static class CloudUpload
                 || (exception is TaskCanceledException && !cancel.IsCancellationRequested)
             )
         {
-            s_logger.Warn($"Failed To Upload To The Cloud {exception.GetType().Name}");
+            s_logger.Warn(
+                $"Failed To Upload A Clip To The Cloud: Clip={Path.GetFileName(file)}, Error={exception.GetType().Name}"
+            );
             return (null, Unreachable);
         }
         finally
@@ -408,9 +440,16 @@ public static class CloudUpload
                 return SignInAgain;
             }
 
-            // A Page Takes Clip, Still And Card, Old Links Alone
+            // A Page Takes Clip, Pictures And Card, Old Links Alone
             string[] parts = IsPage(link)
-                ? [link, $"{link}.mp4", $"{link}.jpg", $"{link}.json"]
+                ?
+                [
+                    link,
+                    $"{link}.mp4",
+                    $"{link}.jpg",
+                    $"{link}.json",
+                    .. ClipLibrary.SharedSuffixes.Select(suffix => link + suffix),
+                ]
                 : [link];
             foreach (var part in parts)
             {
@@ -419,19 +458,21 @@ public static class CloudUpload
                 if (!answer.IsSuccessStatusCode && answer.StatusCode != HttpStatusCode.NotFound)
                 {
                     s_logger.Warn(
-                        $"Failed To Remove A Clip From The Cloud, {(int)answer.StatusCode}"
+                        $"Failed To Remove A Clip From The Cloud: Status={(int)answer.StatusCode}"
                     );
                     return ProblemOf(answer.StatusCode);
                 }
             }
 
-            s_logger.Info($"Removed {Path.GetFileName(new Uri(link).LocalPath)} From The Cloud");
+            s_logger.Info("Removed A Clip From The Cloud");
             return null;
         }
         catch (Exception exception)
             when (exception is HttpRequestException or JsonException or TaskCanceledException)
         {
-            s_logger.Warn($"Failed To Remove A Clip From The Cloud {exception.GetType().Name}");
+            s_logger.Warn(
+                $"Failed To Remove A Clip From The Cloud: Error={exception.GetType().Name}"
+            );
             return Unreachable;
         }
     }
@@ -456,7 +497,9 @@ public static class CloudUpload
             {
                 if (!answer.IsSuccessStatusCode)
                 {
-                    s_logger.Warn($"Failed To Download A Clip, {(int)answer.StatusCode}");
+                    s_logger.Warn(
+                        $"Failed To Download A Clip From The Cloud: Clip={Path.GetFileName(target)}, Status={(int)answer.StatusCode}"
+                    );
                     return Unreachable;
                 }
 
@@ -488,7 +531,7 @@ public static class CloudUpload
 
             File.SetLastWriteTimeUtc(temporary, written);
             File.Move(temporary, target);
-            s_logger.Info($"Downloaded {Path.GetFileName(target)} From The Cloud");
+            s_logger.Info($"Downloaded A Clip From The Cloud: Clip={Path.GetFileName(target)}");
             return null;
         }
         catch (Exception exception)
@@ -499,12 +542,14 @@ public static class CloudUpload
                         or OperationCanceledException
             )
         {
-            s_logger.Warn($"Failed To Download A Clip {exception.GetType().Name}");
+            s_logger.Warn(
+                $"Failed To Download A Clip From The Cloud: Clip={Path.GetFileName(target)}, Error={exception.GetType().Name}"
+            );
             return Unreachable;
         }
         finally
         {
-            File.Delete(temporary);
+            ClipLibrary.TryDelete(temporary);
         }
     }
 
@@ -522,7 +567,7 @@ public static class CloudUpload
         );
         if (tokens is not { AccessToken: { } access })
         {
-            s_logger.Warn($"Failed To Reach The Cloud, {tokens?.Error ?? "No Key"}");
+            s_logger.Warn($"Failed To Reach The Cloud: Reason={tokens?.Error ?? "No Key"}");
 
             // Microsoft Stumbling Signs Nobody Out, A Refused Key Does
             if (tokens?.Error is not ("temporarily_unavailable" or "server_error"))
@@ -568,7 +613,7 @@ public static class CloudUpload
     }
 
     #region Sync
-    public static async Task<Dictionary<string, string?>?> ListAsync(
+    public static async Task<Dictionary<string, CloudBlob>?> ListAsync(
         string token,
         CancellationToken cancel
     )
@@ -581,7 +626,7 @@ public static class CloudUpload
                 return null;
             }
 
-            Dictionary<string, string?> listed = [];
+            Dictionary<string, CloudBlob> listed = [];
             var marker = "";
             do
             {
@@ -620,18 +665,18 @@ public static class CloudUpload
         }
     }
 
-    private static Dictionary<string, string?>? ListFailed(string reason)
+    private static Dictionary<string, CloudBlob>? ListFailed(string reason)
     {
         if (!s_listFailed)
         {
-            s_logger.Warn($"Failed To List The Cloud's Clips, {reason}");
+            s_logger.Warn($"Failed To List The Cloud's Clips: Error={reason}");
         }
 
         s_listFailed = true;
         return null;
     }
 
-    private static string? ListedIn(XDocument page, Dictionary<string, string?> listed)
+    private static string? ListedIn(XDocument page, Dictionary<string, CloudBlob> listed)
     {
         // Next Page's Marker, Empty At The End, Null When Odd
         if (page.Root is not { Name.LocalName: "EnumerationResults" } root)
@@ -643,16 +688,80 @@ public static class CloudUpload
         {
             if (blob.Element("Name")?.Value is { Length: > 0 } name)
             {
-                listed[$"{Storage}/clips/{name}"] = blob.Element("Metadata")
-                    ?.Elements()
-                    .FirstOrDefault(entry =>
-                        entry.Name.LocalName.Equals(DetailsName, StringComparison.OrdinalIgnoreCase)
-                    )
-                    ?.Value;
+                var metadata = blob.Element("Metadata")?.Elements().ToList() ?? [];
+                string? Read(string key) =>
+                    metadata
+                        .FirstOrDefault(entry =>
+                            entry.Name.LocalName.Equals(key, StringComparison.OrdinalIgnoreCase)
+                        )
+                        ?.Value;
+                listed[$"{Storage}/clips/{name}"] = new(
+                    Read(DetailsName),
+                    int.TryParse(Read(VersionName), CultureInfo.InvariantCulture, out var version)
+                        ? version
+                        : 0
+                );
             }
         }
 
         return root.Element("NextMarker")?.Value ?? "";
+    }
+
+    public static async Task KeepGalleryAsync(
+        string token,
+        Dictionary<string, CloudBlob> listed,
+        CancellationToken cancel
+    )
+    {
+        // Written When Missing Or Older, Never Over A Newer One
+        if ((listed.GetValueOrDefault(GalleryUrl)?.Version ?? 0) >= GalleryVersion)
+        {
+            return;
+        }
+
+        try
+        {
+            if (await AccessAsync(token, cancel) is not { } access)
+            {
+                return;
+            }
+
+            var refused = await PutAsync(
+                access,
+                GalleryUrl,
+                new StringContent(GalleryPage()),
+                "text/html; charset=utf-8",
+                Changing,
+                cancel,
+                GalleryVersion
+            );
+            if (refused is not null)
+            {
+                s_logger.Warn($"Failed To Write The Cloud Gallery: Status={(int)refused}");
+                return;
+            }
+
+            s_logger.Info($"Wrote The Cloud Gallery: Version={GalleryVersion}");
+        }
+        catch (Exception exception)
+            when (exception is HttpRequestException or IOException or OperationCanceledException)
+        {
+            // The Next Sync Writes It Again
+            s_logger.Warn($"Failed To Write The Cloud Gallery: Error={exception.GetType().Name}");
+        }
+    }
+
+    private static string GalleryPage()
+    {
+        // The Page In The App, Sign In Filled Here
+        using var stream = typeof(CloudUpload).Assembly.GetManifestResourceStream("Gallery.html");
+        using var reader = new StreamReader(stream!);
+        return reader
+            .ReadToEnd()
+            .Replace("__TENANT__", Tenant, StringComparison.Ordinal)
+            .Replace("__CLIENT__", ClientId, StringComparison.Ordinal)
+            .Replace("__SCOPE__", Scope, StringComparison.Ordinal)
+            .Replace("__LOGIN__", s_login, StringComparison.Ordinal);
     }
 
     public static async Task DescribeAsync(
@@ -675,14 +784,14 @@ public static class CloudUpload
             using var answer = await s_client.SendAsync(put, cancel);
             if (!answer.IsSuccessStatusCode)
             {
-                s_logger.Warn($"Failed To Describe A Cloud Clip, {(int)answer.StatusCode}");
+                s_logger.Warn($"Failed To Describe A Cloud Clip: Status={(int)answer.StatusCode}");
             }
         }
         catch (Exception exception)
             when (exception is HttpRequestException or JsonException or OperationCanceledException)
         {
             // The Next Sync Describes It Again
-            s_logger.Warn($"Failed To Describe A Cloud Clip {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Describe A Cloud Clip: Error={exception.GetType().Name}");
         }
     }
 
@@ -710,6 +819,7 @@ public static class CloudUpload
                 $"{link}.json",
                 new StringContent(CardOf(page)),
                 "application/json; charset=utf-8",
+                Changing,
                 cancel
             );
             status ??= await PutAsync(
@@ -717,18 +827,19 @@ public static class CloudUpload
                 link,
                 new StringContent(PageOf(page, link, poster)),
                 "text/html; charset=utf-8",
+                Changing,
                 cancel
             );
             if (status is { } refused)
             {
-                s_logger.Warn($"Failed To Rename A Cloud Clip, {(int)refused}");
+                s_logger.Warn($"Failed To Rename A Cloud Clip: Status={(int)refused}");
                 return false;
             }
         }
         catch (Exception exception)
             when (exception is HttpRequestException or JsonException or OperationCanceledException)
         {
-            s_logger.Warn($"Failed To Rename A Cloud Clip {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Rename A Cloud Clip: Error={exception.GetType().Name}");
             return false;
         }
 
@@ -753,21 +864,41 @@ public static class CloudUpload
         }
     }
 
-    public static async Task PictureAsync(string link, string target, CancellationToken cancel)
+    public static async Task<bool> FetchAsync(
+        string link,
+        string suffix,
+        string target,
+        CancellationToken cancel
+    )
     {
         // Ponytail: The Full Size Still Is The Card's Picture, Unscaled
+        var address = link + suffix;
+        if (!IsPage(link) || s_missing.ContainsKey(address))
+        {
+            return false;
+        }
+
+        var temporary = $"{target}.{Guid.NewGuid():N}.tmp";
         try
         {
-            using var answer = await s_client.GetAsync($"{link}.jpg", cancel);
-            if (answer.IsSuccessStatusCode)
+            using var answer = await s_client.GetAsync(address, cancel);
+            if (answer.StatusCode == HttpStatusCode.NotFound)
             {
-                // Whole Under Another Name First, Never Half A Picture
-                var picture = await answer.Content.ReadAsByteArrayAsync(cancel);
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                var temporary = $"{target}.tmp";
-                await File.WriteAllBytesAsync(temporary, picture, cancel);
-                File.Move(temporary, target, overwrite: true);
+                s_missing[address] = 0;
+                return false;
             }
+
+            if (!answer.IsSuccessStatusCode)
+            {
+                return false;
+            }
+
+            // Whole Under Another Name First, Never Half A Picture
+            var picture = await answer.Content.ReadAsByteArrayAsync(cancel);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            await File.WriteAllBytesAsync(temporary, picture, cancel);
+            File.Move(temporary, target, overwrite: true);
+            return true;
         }
         catch (Exception exception)
             when (exception
@@ -777,8 +908,63 @@ public static class CloudUpload
                         or OperationCanceledException
             )
         {
-            // A Card Without Its Picture Still Opens
-            s_logger.Warn($"Failed To Fetch A Cloud Picture {exception.GetType().Name}");
+            // A Card Or Timeline Without Its Picture Still Opens
+            if (!cancel.IsCancellationRequested)
+            {
+                s_logger.Warn(
+                    $"Failed To Fetch A Cloud Picture: Kind={suffix}, Error={exception.GetType().Name}"
+                );
+            }
+
+            return false;
+        }
+        finally
+        {
+            ClipLibrary.TryDelete(temporary);
+        }
+    }
+
+    public static async Task ShareAsync(
+        string token,
+        string link,
+        IReadOnlyList<(string Suffix, string File)> pictures,
+        CancellationToken cancel
+    )
+    {
+        // Pictures Older Uploads Lacked, For PCs Without The Clip
+        if (!IsPage(link) || pictures.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            if (await AccessAsync(token, cancel) is not { } access)
+            {
+                return;
+            }
+
+            foreach (var (suffix, picture) in pictures)
+            {
+                if (await PutPictureAsync(access, link, suffix, picture, cancel) is { } refused)
+                {
+                    s_logger.Warn($"Failed To Share A Cloud Picture: Status={(int)refused}");
+                    return;
+                }
+            }
+
+            s_logger.Info($"Shared Timeline Pictures With The Cloud: Count={pictures.Count}");
+        }
+        catch (Exception exception)
+            when (exception
+                    is HttpRequestException
+                        or IOException
+                        or UnauthorizedAccessException
+                        or OperationCanceledException
+            )
+        {
+            // The Next Sync Tries Again
+            s_logger.Warn($"Failed To Share A Cloud Picture: Error={exception.GetType().Name}");
         }
     }
     #endregion
@@ -814,18 +1000,49 @@ public static class CloudUpload
         return IsPage(link) ? $"{link}.mp4" : link;
     }
 
+    private static Task<HttpStatusCode?> PutPictureAsync(
+        string access,
+        string link,
+        string suffix,
+        string picture,
+        CancellationToken cancel
+    )
+    {
+        return PutAsync(
+            access,
+            link + suffix,
+            new StreamContent(File.OpenRead(picture)),
+            suffix.EndsWith(".jpg", StringComparison.Ordinal)
+                ? "image/jpeg"
+                : "text/plain; charset=utf-8",
+            Lasting,
+            cancel
+        );
+    }
+
     private static async Task<HttpStatusCode?> PutAsync(
         string access,
         string link,
         HttpContent content,
         string type,
-        CancellationToken cancel
+        string cache,
+        CancellationToken cancel,
+        int? version = null
     )
     {
         // One Blob, Null Once Stored, Else Storage's Answer
         using var put = Request(HttpMethod.Put, link, access);
         put.Content = content;
         put.Headers.Add("x-ms-blob-type", "BlockBlob");
+        put.Headers.Add("x-ms-blob-cache-control", cache);
+        if (version is { } number)
+        {
+            put.Headers.Add(
+                $"x-ms-meta-{VersionName}",
+                number.ToString(CultureInfo.InvariantCulture)
+            );
+        }
+
         put.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(type);
         using var stored = content is DiscordPost.Upload upload
             ? await DiscordPost.SendAsync(put, upload, cancel)
@@ -957,7 +1174,7 @@ public static class CloudUpload
     private static bool SelfTestPasses()
     {
         // {"name":"Pool"} In An ID Token's Middle
-        Dictionary<string, string?> listed = [];
+        Dictionary<string, CloudBlob> listed = [];
         return QueryOf("GET /?state=AB&code=x%2By HTTP/1.1") is { } query
             && query["state"] == "AB"
             && query["code"] == "x+y"
@@ -978,13 +1195,16 @@ public static class CloudUpload
             && !page.Contains("og:image", StringComparison.Ordinal)
             && ListedIn(
                 XDocument.Parse(
-                    "<EnumerationResults><Blobs><Blob><Name>Q</Name><Metadata><Details>e30=</Details></Metadata></Blob><Blob><Name>Q.mp4</Name></Blob></Blobs><NextMarker>2!8</NextMarker></EnumerationResults>"
+                    "<EnumerationResults><Blobs><Blob><Name>Q</Name><Metadata><Details>e30=</Details></Metadata></Blob><Blob><Name>Q.mp4</Name></Blob><Blob><Name>gallery</Name><Metadata><version>2</version></Metadata></Blob></Blobs><NextMarker>2!8</NextMarker></EnumerationResults>"
                 ),
                 listed
             ) == "2!8"
-            && listed[$"{Storage}/clips/Q"] == "e30="
-            && listed.TryGetValue($"{Storage}/clips/Q.mp4", out var plain)
-            && plain is null
+            && listed[$"{Storage}/clips/Q"] == new CloudBlob("e30=", 0)
+            && listed[$"{Storage}/clips/Q.mp4"] == new CloudBlob(null, 0)
+            && listed[GalleryUrl] == new CloudBlob(null, 2)
+            && GalleryPage() is var gallery
+            && gallery.Contains(ClientId, StringComparison.Ordinal)
+            && !gallery.Contains("__", StringComparison.Ordinal)
             && ListedIn(XDocument.Parse("<EnumerationResults><Blobs /></EnumerationResults>"), [])
                 == ""
             && ListedIn(XDocument.Parse("<Error><Code>AuthenticationFailed</Code></Error>"), [])

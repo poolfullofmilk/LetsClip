@@ -172,7 +172,7 @@ public sealed class CaptureSession(
         {
             // Which Half Went Quiet, The Log Answers Reports With
             s_logger.Warn(
-                $"Capture Start Waited, Video {Video.FramesSoFar} Frames {Video.FirstSegment.IsCompleted}, Audio {Audio?.FirstSegment.IsCompleted}"
+                $"Failed To Start Capture: Reason=Waited Too Long, Frames={Video.FramesSoFar}, VideoStarted={Video.FirstSegment.IsCompleted}, AudioStarted={Audio?.FirstSegment.IsCompleted}"
             );
             throw new InvalidOperationException(
                 Video.LastError ?? Audio?.LastError ?? "The capture did not start in time"
@@ -202,7 +202,7 @@ public sealed class CaptureSession(
         catch (Exception exception)
         {
             // A Teardown Never Strands The Recorder, The Rest Still Stops
-            s_logger.Warn($"Failed To Stop {part} {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Stop A Part: Part={part}, Error={exception.GetType().Name}");
         }
     }
 
@@ -280,7 +280,7 @@ public sealed class CaptureSession(
                 when (exception is IOException or UnauthorizedAccessException)
             {
                 // A Segment Still Being Read Goes With The Session Folder
-                s_logger.Warn($"Failed To Evict Segment {exception.GetType().Name}");
+                s_logger.Warn($"Failed To Evict A Segment: Error={exception.GetType().Name}");
             }
         }
 

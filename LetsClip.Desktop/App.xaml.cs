@@ -18,6 +18,14 @@ public partial class App : Application
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
+    // Time, Level And Class, Then The Indented Message
+    private const string LogLayout =
+        "[${date:format=yyyy-MM-dd HH\\:mm\\:ss.fff}] [${level:uppercase=true}] ${logger:shortName=true}${newline}    ${message}"
+        + "${onexception:inner=${newline}        ${when:when=level>=LogLevel.Error:inner=${exception:format=ToString}:else=${exception:format=Type}}}";
+
+    // Present While LetsClip Runs, Left Behind By A Crash
+    private static readonly string s_runningMark = Path.Combine(AppInfo.LocalDirectory, "running");
+
     private EventWaitHandle? _showSignal;
     private EventWaitHandle? _exitSignal;
     private MainWindow? _window;
@@ -53,9 +61,10 @@ public partial class App : Application
                 configuration
                     .ForLogger()
                     .FilterMinLevel(NLog.LogLevel.Debug)
-                    // A Month Of Daily Logs, Older Ones Go
+                    // A Month Of Daily Logs, Two Lines An Entry
                     .WriteToFile(
                         Path.Combine(AppInfo.LogsDirectory, "log-${shortdate}.txt"),
+                        LogLayout,
                         maxArchiveFiles: 30
                     )
                     // Written On Its Own Thread, Callers Never Wait On Disk
@@ -223,7 +232,7 @@ public partial class App : Application
             Path.Combine(AppInfo.DataDirectory, "WebView2")
         );
 
-        // Clips From The Tray Balloon Play With Sound Unclicked
+        // Kept Unchanged, An Update Starts WebView2 With The Same Flags
         Environment.SetEnvironmentVariable(
             "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
             $"{Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")} --autoplay-policy=no-user-gesture-required".Trim()
@@ -247,11 +256,11 @@ public partial class App : Application
 
         // Every Log Starts With What Ran Where And Its Settings
         s_logger.Info(
-            $"Started {AppInfo.DisplayName} {AppInfo.VersionText}{(startsInTray ? " In The Tray" : "")} On {AppInfo.WindowsText}, .NET {Environment.Version}, {Environment.ProcessorCount} Threads{(AppInfo.SandboxRoot is null ? "" : ", Sandboxed")}"
+            $"Started {AppInfo.DisplayName}: Version={AppInfo.VersionText}, Windows={AppInfo.WindowsText}, DotNet={Environment.Version}, Threads={Environment.ProcessorCount}, InTray={startsInTray}, Sandboxed={AppInfo.SandboxRoot is not null}, LastExit={MarkRunning()}"
         );
         var controller = new CaptureController();
         s_logger.Info(
-            $"Settings {System.Text.Json.JsonSerializer.Serialize(controller.Settings.ForLog())}"
+            $"Read Settings: {System.Text.Json.JsonSerializer.Serialize(controller.Settings.ForLog())}"
         );
 
         // A Fresh Download Adds The Desktop Shortcut, Never An Update
@@ -310,7 +319,7 @@ public partial class App : Application
         );
         ThreadPool.RegisterWaitForSingleObject(
             _exitSignal,
-            (_, _) => Dispatcher.InvokeAsync(() => Tray.ExitAsync()),
+            (_, _) => Dispatcher.InvokeAsync(() => Tray.ExitAsync("Asked By Another Copy")),
             null,
             Timeout.Infinite,
             executeOnlyOnce: true
@@ -341,8 +350,37 @@ public partial class App : Application
         // How Long Windows And This Start Took
         using var self = System.Diagnostics.Process.GetCurrentProcess();
         s_logger.Info(
-            $"Ready {(DateTime.Now - self.StartTime).TotalMilliseconds:0} ms After The Process Started"
+            $"Finished Starting: Took={(DateTime.Now - self.StartTime).TotalMilliseconds:0} ms"
         );
+    }
+
+    private static string MarkRunning()
+    {
+        // A Leftover Mark Means The Last Run Never Exited
+        var lastExit = File.Exists(s_runningMark) ? "Unexpected" : "Clean";
+        try
+        {
+            Directory.CreateDirectory(AppInfo.LocalDirectory);
+            File.WriteAllText(s_runningMark, "");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Only The Next Start's Log Line Reads Less
+        }
+
+        return lastExit;
+    }
+
+    public static void MarkExited()
+    {
+        try
+        {
+            File.Delete(s_runningMark);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The Next Start Reads Unexpected, Nothing Else Changes
+        }
     }
 
     private void Uninstall()

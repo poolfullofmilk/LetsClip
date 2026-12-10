@@ -22,7 +22,7 @@ public static partial class ClipExporter
         }
         catch (ExportException exception)
         {
-            s_logger.Warn($"Failed To Export, {exception.Message}");
+            s_logger.Warn($"Failed To Export: Reason={exception.Message}");
             throw;
         }
         catch (OperationCanceledException)
@@ -32,12 +32,12 @@ public static partial class ClipExporter
         }
         catch (UnauthorizedAccessException)
         {
-            s_logger.Warn("Failed To Export, The Exports Folder Refused Writing");
+            s_logger.Warn("Failed To Export: Reason=Exports Folder Refused Writing");
             throw new ExportException("Could not write to the Exports folder");
         }
         catch (IOException exception)
         {
-            s_logger.Warn($"Failed To Export {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Export: Error={exception.GetType().Name}");
             throw new ExportException("Could not make the copy, the file could not be written");
         }
     }
@@ -92,7 +92,7 @@ public static partial class ClipExporter
         )
         {
             s_logger.Info(
-                $"Exported {Path.GetFileName(copied)} {(balanced ? "With Its Picture Copied And Its Game And Microphone Mixed Anew" : "Losslessly")} At {Formatter.FormatSize(new FileInfo(copied).Length)}{(video ? "" : ", Sound Only,")} In {started.Elapsed.TotalSeconds:0.0} s"
+                $"Exported A Copy: Clip={Path.GetFileName(copied)}, Kind={(balanced ? $"Picture Copied, Mixed {MixedParts(request, source)}" : "Lossless")}{(video ? "" : ", SoundOnly=True")}, Size={Formatter.FormatSize(new FileInfo(copied).Length)}, Took={started.Elapsed.TotalSeconds:0.0} s"
             );
             return copied;
         }
@@ -117,10 +117,10 @@ public static partial class ClipExporter
         var (width, height) = OutputSize(frameWidth, frameHeight, budget.Lines);
         var frameRate = Math.Min(request.FrameRate, budget.FrameRate);
         var shown = video
-            ? $"At {width} × {height}, {frameRate} FPS, {(withAudio ? $"With {budget.AudioBitsPerSecond / 1000:0} kbps Audio" : "Without Audio")}"
-            : $"As Sound Only At {budget.AudioBitsPerSecond / 1000:0} kbps";
+            ? $"Picture={width} x {height}, Fps={frameRate}, Sound={(withAudio ? $"{budget.AudioBitsPerSecond / 1000:0} kbps" : "None")}"
+            : $"SoundOnly={budget.AudioBitsPerSecond / 1000:0} kbps";
         s_logger.Info(
-            $"Exporting {Path.GetFileName(request.SourcePath)} From {Formatter.FormatDuration(request.Range.Start)} To {Formatter.FormatDuration(request.Range.End)} {shown}, Aiming Under {Formatter.FormatSize(budget.TargetBytes)}, {budget.Verdict}"
+            $"Began An Export: Clip={Path.GetFileName(request.SourcePath)}, From={Formatter.FormatDuration(request.Range.Start)}, To={Formatter.FormatDuration(request.Range.End)}, {shown}{(balanced ? $", Mixed={MixedParts(request, source)}" : "")}, Aim={Formatter.FormatSize(budget.TargetBytes)}, Verdict={budget.Verdict}"
         );
         // Unlimited Never Refuses, It Keeps The Clip's Own Bits
         if (budget.Verdict == BudgetVerdict.TooSmall && limit is not null)
@@ -194,7 +194,9 @@ public static partial class ClipExporter
                     catch (ExportException) when (encoder.IsHardware && !restarted)
                     {
                         // AMF Can Fail Starting Right After Another Session
-                        s_logger.Warn($"Restarted The Export With {encoder.Name} After It Failed");
+                        s_logger.Warn(
+                            $"Restarted An Export: Encoder={encoder.Name}, Reason=Failed To Start"
+                        );
                         restarted = true;
                         attempt--;
                         continue;
@@ -202,7 +204,9 @@ public static partial class ClipExporter
                     catch (ExportException exception) when (encoder.IsHardware)
                     {
                         // Failing Twice Hands Over To x264
-                        s_logger.Warn($"Failed To Export With {encoder.Name}, {exception.Message}");
+                        s_logger.Warn(
+                            $"Failed To Export With An Encoder: Encoder={encoder.Name}, Reason={exception.Message}"
+                        );
                         break;
                     }
 
@@ -221,7 +225,7 @@ public static partial class ClipExporter
                     {
                         if (encoder.IsHardware)
                         {
-                            s_logger.Warn($"Rejected Export From {encoder.Name}");
+                            s_logger.Warn($"Rejected An Export: Encoder={encoder.Name}");
                             break;
                         }
 
@@ -236,13 +240,15 @@ public static partial class ClipExporter
                             : encoder.IsHevc ? "HEVC"
                             : "H.264";
                         s_logger.Info(
-                            $"Exported {Path.GetFileName(finalPath)} At {Formatter.FormatSize(size)} As {codec}{(video ? $" With {encoder.Name}" : "")}, Sound {gain:+0.0;-0.0;0} dB, In {attempts} {(attempts == 1 ? "Attempt" : "Attempts")} And {started.Elapsed.TotalSeconds:0.0} s"
+                            $"Exported A Copy: Clip={Path.GetFileName(finalPath)}, Size={Formatter.FormatSize(size)}, Codec={codec}{(video ? $", Encoder={encoder.Name}" : "")}, Gain={gain:+0.0;-0.0;0} dB, Tries={attempts}, Took={started.Elapsed.TotalSeconds:0.0} s"
                         );
                         return finalPath;
                     }
 
                     // Over The Limit, Retry Lower By What The Encoder Showed
-                    s_logger.Info($"Came Out At {Formatter.FormatSize(size)}, Retrying Smaller");
+                    s_logger.Info(
+                        $"Retried An Export Smaller: Made={Formatter.FormatSize(size)}, Aim={Formatter.FormatSize(budget.TargetBytes)}"
+                    );
                     tries.Add((bitrate, size));
                     bitrate = NextBitrate(tries, budget.TargetBytes);
                 }
@@ -256,6 +262,17 @@ public static partial class ClipExporter
             await FFmpeg.DeleteOutputAsync(temporary);
             CacheFolders.Delete(workFolder);
         }
+    }
+
+    private static string MixedParts(ExportRequest request, MediaInfo source)
+    {
+        // The Mixed Parts By Name, Voice Chat + Microphone
+        return string.Join(
+            " + ",
+            (request.Balance ?? []).Select(pick =>
+                source.Parts.ElementAtOrDefault(pick.Track - 1) ?? $"Track {pick.Track}"
+            )
+        );
     }
 
     private static async Task<string?> CopyAsync(

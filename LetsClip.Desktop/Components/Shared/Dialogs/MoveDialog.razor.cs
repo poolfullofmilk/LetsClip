@@ -65,7 +65,7 @@ public partial class MoveDialog
         catch (Exception exception)
         {
             // An Unforeseen Failure Never Leaves The Dialog Open
-            s_logger.Warn($"Failed To Move The Clips {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Move The Clips: Error={exception.GetType().Name}");
             MudDialog.Cancel();
         }
     }

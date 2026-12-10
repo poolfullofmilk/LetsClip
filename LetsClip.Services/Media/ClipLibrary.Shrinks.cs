@@ -67,7 +67,7 @@ public sealed partial class ClipLibrary
                 output.Duration
             );
             s_logger.Info(
-                $"Shrank {Path.GetFileName(path)} From {Formatter.FormatSize(before)} To {Formatter.FormatSize(after)}"
+                $"Shrank A Clip: Clip={Path.GetFileName(path)}, From={Formatter.FormatSize(before)}, To={Formatter.FormatSize(after)}"
             );
             return before - after;
         }
@@ -197,6 +197,7 @@ public sealed partial class ClipLibrary
                 output,
             ],
             range?.Length ?? media.Duration,
+            crop is null ? "Shrink" : "Crop",
             $"{(crop is null ? "Shrinking" : "Cropping")} With {encoder.Name}",
             0,
             1,

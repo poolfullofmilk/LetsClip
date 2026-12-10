@@ -85,7 +85,7 @@ public partial class MainWindow : Window
         {
             if (!IsVisible)
             {
-                MarkClipsSeen();
+                RememberPlacement();
             }
             else
             {
@@ -96,12 +96,6 @@ public partial class MainWindow : Window
             _ = RestPageAsync();
         };
         controller.Changed += () => Dispatcher.InvokeAsync(MapClipsFolder);
-
-        // A First Start Counts As Seen, Later Clips Get Dots
-        if (controller.Settings.ClipsSeenAt is null)
-        {
-            MarkClipsSeen();
-        }
     }
 
     // Only The Tray's Exit Ends LetsClip, Closing Hides
@@ -129,19 +123,6 @@ public partial class MainWindow : Window
             : WindowPlacement.Read(this);
     }
 
-    private void MarkClipsSeen()
-    {
-        // One Write, Its Place And Later Clips Read New
-        var bounds = Placement();
-        _controller.UpdateSettings(settings =>
-            settings with
-            {
-                Window = bounds ?? settings.Window,
-                ClipsSeenAt = DateTimeOffset.Now,
-            }
-        );
-    }
-
     public void ShowFromTray()
     {
         // WPF Refuses An Unactivated Maximized Show, A Sandbox's Too
@@ -159,30 +140,7 @@ public partial class MainWindow : Window
         Activate();
     }
 
-    public void OpenClip(string path)
-    {
-        // A Clip Saved Elsewhere Shows In Explorer Instead
-        if (!FilePaths.AreSame(Path.GetDirectoryName(path), _controller.Library.Folder))
-        {
-            ShowFromTray();
-            Explorer.ShowFile(path);
-            return;
-        }
-
-        // A Page Not Built Yet Starts On The Clip
-        if (_page is null)
-        {
-            EnsurePage(Clips.EditorOf(path));
-        }
-        else
-        {
-            _shell.RequestOpenClip(path);
-        }
-
-        ShowFromTray();
-    }
-
-    private void EnsurePage(string startPath = "/clips")
+    private void EnsurePage()
     {
         // Built On The First Show, And Again After A Release
         if (_page is not null)
@@ -193,7 +151,7 @@ public partial class MainWindow : Window
         var page = new BlazorWebView
         {
             HostPage = @"wwwroot\index.html",
-            StartPath = startPath,
+            StartPath = "/clips",
             Services = _services,
 
             // The Plain Control, The Composition One Copies Every Frame
@@ -250,12 +208,12 @@ public partial class MainWindow : Window
         {
             // Components Close At Once, Then The Host Waits
             page.WebView?.Dispose();
-            s_logger.Debug("Disposed WebView2 Directly, Its Host Was Still Waiting");
+            s_logger.Debug("Disposed WebView2 Directly: Reason=Host Was Still Waiting");
         }
         catch (Exception exception) when (browserGone)
         {
             // A Dead Browser May Fail Teardown, The Page Still Goes
-            s_logger.Debug($"Disposed A Dead Page With {exception.GetType().Name}");
+            s_logger.Debug($"Disposed A Dead Page: Error={exception.GetType().Name}");
         }
 
         // A Page Built Meanwhile Stays
@@ -274,7 +232,7 @@ public partial class MainWindow : Window
         }
 
         s_logger.Info(
-            $"Released The Page {(browserGone ? "After Its Browser Exited" : "After 10 Minutes In The Tray")} In {released.ElapsedMilliseconds} ms"
+            $"Released The Page: Reason={(browserGone ? "Browser Exited" : "10 Minutes In The Tray")}, Took={released.ElapsedMilliseconds} ms"
         );
     }
 
@@ -332,7 +290,7 @@ public partial class MainWindow : Window
         // A Crashed Page Reloads Itself, Recording Never Depended On It
         browser.ProcessFailed += (_, eventArgs) =>
         {
-            s_logger.Warn($"Browser Failed, {eventArgs.ProcessFailedKind}");
+            s_logger.Warn($"Browser Failed: Kind={eventArgs.ProcessFailedKind}");
             if (
                 eventArgs.ProcessFailedKind
                 is CoreWebView2ProcessFailedKind.RenderProcessExited
@@ -420,7 +378,7 @@ public partial class MainWindow : Window
             when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
             // The Library Shows The Folder Problem, The Window Stays Up
-            s_logger.Warn($"Failed To Map Clips Folder {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Map The Clips Folder: Error={exception.GetType().Name}");
         }
     }
 

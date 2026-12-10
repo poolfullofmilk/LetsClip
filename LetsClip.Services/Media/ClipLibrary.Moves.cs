@@ -35,7 +35,9 @@ public sealed partial class ClipLibrary
             }
 
             MoveDetails(path, target);
-            s_logger.Info($"Renamed {Path.GetFileName(path)} To {Path.GetFileName(target)}");
+            s_logger.Info(
+                $"Renamed A Clip: From={Path.GetFileName(path)}, To={Path.GetFileName(target)}"
+            );
         }
 
         lock (s_metadataGate)
@@ -92,7 +94,9 @@ public sealed partial class ClipLibrary
             );
         }
 
-        s_logger.Info($"Duplicated {Path.GetFileName(path)} As {Path.GetFileName(target)}");
+        s_logger.Info(
+            $"Duplicated A Clip: Clip={Path.GetFileName(path)}, Copy={Path.GetFileName(target)}"
+        );
     }
 
     public static async Task<(int Moved, int Failed)> MoveAllAsync(
@@ -133,7 +137,9 @@ public sealed partial class ClipLibrary
                 {
                     // In Use Or Unreadable, It Stays Where It Was
                     stuck.Add(clip);
-                    s_logger.Warn($"Failed To Move A Clip {exception.GetType().Name}");
+                    s_logger.Warn(
+                        $"Failed To Move A Clip: Clip={Path.GetFileName(clip)}, Error={exception.GetType().Name}"
+                    );
                 }
             }
         }
@@ -163,7 +169,9 @@ public sealed partial class ClipLibrary
                 when (exception is IOException or UnauthorizedAccessException)
             {
                 stuck.Add(export);
-                s_logger.Warn($"Failed To Move An Export {exception.GetType().Name}");
+                s_logger.Warn(
+                    $"Failed To Move An Export: File={Path.GetFileName(export)}, Error={exception.GetType().Name}"
+                );
             }
         }
 
@@ -186,7 +194,7 @@ public sealed partial class ClipLibrary
         RemoveEmptyFolder(exportsFrom);
         RemoveEmptyFolder(from);
         s_logger.Info(
-            $"Moved {arrived.Count} Clips And {Formatter.FormatSize(done)} To {to}, {stuck.Count} Stayed"
+            $"Moved Clips: Count={arrived.Count}, Size={Formatter.FormatSize(done)}, Stayed={stuck.Count}"
         );
         return (arrived.Count, stuck.Count);
     }

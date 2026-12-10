@@ -42,6 +42,17 @@
     max-height: var(--clip-room);
 }
 
+/* Shown Only While The Player Waits On Data */
+.player-waiting {
+    z-index: 1;
+    display: none;
+    pointer-events: none;
+}
+
+    .player[data-waiting] .player-waiting {
+        display: inline-block;
+    }
+
 /* A Volume Change Shows Its Level, Then Fades */
 .player-overlay {
     position: absolute;

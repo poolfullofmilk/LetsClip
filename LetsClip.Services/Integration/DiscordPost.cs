@@ -43,7 +43,9 @@ public static partial class DiscordPost
         using var response = await s_client.SendAsync(request, token);
         if (!response.IsSuccessStatusCode)
         {
-            s_logger.Warn($"Failed To Connect A Discord Webhook, {(int)response.StatusCode}");
+            s_logger.Warn(
+                $"Failed To Connect A Discord Webhook: Status={(int)response.StatusCode}"
+            );
             return null;
         }
 
@@ -104,12 +106,14 @@ public static partial class DiscordPost
             using var response = await SendAsync(request, attached, token);
             if (response.IsSuccessStatusCode)
             {
-                s_logger.Info($"Posted {Path.GetFileName(file)} To Discord, {size}");
+                s_logger.Info(
+                    $"Uploaded A Clip To Discord: Clip={Path.GetFileName(file)}, Size={size}"
+                );
                 return (PostAnswer.Sent, null);
             }
 
             s_logger.Warn(
-                $"Failed To Post {Path.GetFileName(file)} To Discord, {(int)response.StatusCode}, {size}"
+                $"Failed To Upload A Clip To Discord: Clip={Path.GetFileName(file)}, Status={(int)response.StatusCode}, Size={size}"
             );
             return response.StatusCode switch
             {
@@ -130,7 +134,7 @@ public static partial class DiscordPost
         {
             // Offline Or Slow, Nothing Was Posted
             s_logger.Warn(
-                $"Failed To Post {Path.GetFileName(file)} To Discord {exception.GetType().Name}, {size}"
+                $"Failed To Upload A Clip To Discord: Clip={Path.GetFileName(file)}, Error={exception.GetType().Name}, Size={size}"
             );
             return (PostAnswer.Busy, null);
         }

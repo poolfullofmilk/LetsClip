@@ -22,6 +22,9 @@ public sealed class Tray
 {
     private const string RecordingNotSaved = "Recording Not Saved";
 
+    // Why LetsClip Ended, Said In The Log
+    private const string WindowsEnding = "Windows Ending";
+
     // Looked For This Often, And Whenever The Window Opens
     private static readonly TimeSpan s_updateCheckPeriod = TimeSpan.FromHours(6);
 
@@ -55,9 +58,8 @@ public sealed class Tray
     private readonly Drawing.Icon _untilStoppedIcon;
     private readonly Drawing.Icon _problemIcon;
 
-    // What A Click On The Latest Balloon Does
-    private Action? _balloonClick;
-    private bool _isUpdating;
+    private Task? _installing;
+    private IProgress<(long Received, long Total)>? _installProgress;
     private Task<ReleaseInfo?>? _updateCheck;
 
     // The Game Last Announced, Restarts Never Repeat It
@@ -89,7 +91,6 @@ public sealed class Tray
                 ShowMenu();
             }
         };
-        _icon.BalloonTipClicked += (_, _) => (_balloonClick ?? _window.ShowFromTray)();
 
         // A Long Recording's Length Is Read When Pointed At
         _icon.MouseMove += (_, _) => UpdateText();
@@ -102,7 +103,7 @@ public sealed class Tray
         controller.Recorder.RecordingNotSaved += error =>
         {
             Chime(failed: true);
-            _window.Dispatcher.InvokeAsync(() => ShowBalloon(RecordingNotSaved, error));
+            _window.Dispatcher.InvokeAsync(() => Notify(RecordingNotSaved, error, isProblem: true));
         };
         controller.Recorder.RecordingEnded += clip =>
             _window.Dispatcher.InvokeAsync(() => NotifyRecordingEnded(clip));
@@ -133,7 +134,15 @@ public sealed class Tray
                 _ = _controller.ScanGamesAsync();
             }
         };
-        _controller.Exports.Finished += NotifyExported;
+
+        // If Hidden, A Copy Or Upload Says How It Ended
+        _shell.Announced += (title, detail, isProblem) =>
+        {
+            if (!_window.IsVisible)
+            {
+                Notify(title, detail, isProblem);
+            }
+        };
         _ = KeepUpdatedAsync();
         _ = FindChangesAsync();
         _ = OfferUnknownAppsAsync();
@@ -144,12 +153,12 @@ public sealed class Tray
             && _shell.HotkeyProblem is { } problem
         )
         {
-            ShowBalloon("Save Hotkey Taken", problem);
+            Notify("Save Hotkey Taken", problem, isProblem: true);
         }
     }
 
     #region Exit
-    public async Task ExitAsync()
+    public async Task ExitAsync(string reason)
     {
         if (_window.IsExiting)
         {
@@ -171,8 +180,8 @@ public sealed class Tray
         }
 
         // A Clip Deleted Moments Ago Stays Deleted
-        Clips.FinishDeletes();
-        ExitNow();
+        await Clips.FinishDeletesAsync();
+        ExitNow(reason);
     }
 
     public bool EndSession()
@@ -181,18 +190,28 @@ public sealed class Tray
         if (_controller.RecordingSince is null && !_controller.Recorder.Status.IsSaving)
         {
             Clips.FinishDeletes();
-            ExitNow();
+            ExitNow(WindowsEnding);
             return false;
         }
 
         var named = _messages.BlockShutdown("Saving the recording");
-        s_logger.Info($"Held The Session's End To Save A Recording, Reason Shown {named}");
-        _ = ExitAsync();
+        s_logger.Info($"Held The Session's End To Save A Recording: ReasonShown={named}");
+        _ = ExitAsync(WindowsEnding);
         return true;
     }
 
-    private void ExitNow()
+    private void ExitNow(string reason)
     {
+        // Why And How Long, The Next Start Reads Clean
+        using (var self = Process.GetCurrentProcess())
+        {
+            s_logger.Info(
+                $"Exited: Reason={reason}, Ran={Formatter.FormatDuration((DateTime.Now - self.StartTime).TotalSeconds)}"
+            );
+        }
+
+        App.MarkExited();
+
         // A Window Open At Shutdown Is Remembered Too
         if (_window.IsVisible)
         {
@@ -209,18 +228,28 @@ public sealed class Tray
     #endregion
 
     #region Updates
-    public async Task InstallUpdateAsync(
+    public Task InstallUpdateAsync(
         ReleaseInfo release,
         IProgress<(long Received, long Total)>? progress
     )
     {
-        // One At A Time, The New Exe Waits For Us
-        if (_isUpdating || _window.IsExiting)
+        // A Second Ask Joins The Running Install, Progress Included
+        if (_window.IsExiting)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        _isUpdating = true;
+        _installProgress = progress ?? _installProgress;
+        if (_installing is not { IsCompleted: false })
+        {
+            _installing = RunInstallAsync(release);
+        }
+
+        return _installing;
+    }
+
+    private async Task RunInstallAsync(ReleaseInfo release)
+    {
         try
         {
             // A Release Found Earlier May Be Gone, The Newest Wins
@@ -230,7 +259,14 @@ public sealed class Tray
                 release = latest;
             }
 
-            var path = await Task.Run(() => Updater.DownloadAsync(release, progress));
+            var path = await Task.Run(() =>
+                Updater.DownloadAsync(
+                    release,
+                    new Progress<(long Received, long Total)>(value =>
+                        _installProgress?.Report(value)
+                    )
+                )
+            );
 
             // Saves End First, The New Exe Waits Only Minutes
             await _controller.HoldAsync(
@@ -258,11 +294,11 @@ public sealed class Tray
                 throw;
             }
 
-            await ExitAsync();
+            await ExitAsync("Updating");
         }
         finally
         {
-            _isUpdating = false;
+            _installProgress = null;
         }
     }
 
@@ -284,7 +320,7 @@ public sealed class Tray
             catch (Exception exception)
             {
                 // One Failed Check Never Ends The Checks
-                s_logger.Warn($"Failed To Check For Updates {exception.GetType().Name}");
+                s_logger.Warn($"Failed To Check For Updates: Error={exception.GetType().Name}");
             }
 
             // No Network Yet At Sign In, Asked Again Soon
@@ -340,14 +376,18 @@ public sealed class Tray
         // Debug, Sandboxed And Renamed Builds Only Offer It
         if (!Updater.CanInstall)
         {
-            s_logger.Info($"Found Update {release.Tag}, Only A Release Exe Installs It Itself");
+            s_logger.Info(
+                $"Skipped Installing An Update: Version={release.Tag}, Reason=Not A Release Exe"
+            );
             return;
         }
 
         // It Did Not Start Before, Only A Click Tries Again
         if (_controller.Settings.AttemptedUpdate == release.Tag)
         {
-            s_logger.Info($"Skipped Update {release.Tag}, It Did Not Start Before");
+            s_logger.Info(
+                $"Skipped Installing An Update: Version={release.Tag}, Reason=Did Not Start Before"
+            );
             return;
         }
 
@@ -363,7 +403,7 @@ public sealed class Tray
             )
             {
                 s_logger.Info(
-                    $"Began Installing Update {release.Tag} In The Background, Hidden For {idle.TotalMinutes:0} Minutes"
+                    $"Began Installing An Update: Version={release.Tag}, HiddenFor={idle.TotalMinutes:0} min"
                 );
                 try
                 {
@@ -380,7 +420,9 @@ public sealed class Tray
                     )
                 {
                     // The Next Check Tries Again, The Running Version Keeps Recording
-                    s_logger.Warn($"Failed To Update In The Background {exception.GetType().Name}");
+                    s_logger.Warn(
+                        $"Failed To Update In The Background: Error={exception.GetType().Name}"
+                    );
                 }
 
                 return;
@@ -391,7 +433,7 @@ public sealed class Tray
     }
     #endregion
 
-    #region Saves And Balloons
+    #region Saves And Notices
     private async Task SaveFromHotkeyAsync()
     {
         // With No Game, The App In Front Is Likely Wanted
@@ -414,38 +456,29 @@ public sealed class Tray
             const string title = "Clip Not Saved";
             if (found)
             {
-                Warn(title, $"{front!.Name} was just found, it is recorded from now on");
+                Notify(
+                    title,
+                    $"{front!.Name} was just found, it is recorded from now on",
+                    isProblem: true
+                );
             }
             else if (front is not { } app || _controller.Games.GameName is not null)
             {
-                Warn(title, error);
+                Notify(title, error, isProblem: true);
             }
-            else if (
-                GameWatcher.MayBeGame(app)
-                && !IsListed(app)
-                && ToastInGame(
-                    title,
-                    $"{app.Name} was added, it is recorded from now on",
-                    isWarning: true
-                )
-            )
+            else if (GameWatcher.MayBeGame(app) && !IsListed(app) && FillingMonitor() is not null)
             {
                 // Filling A Monitor, The Press Was The Yes
-                s_logger.Info($"Added {app.Name} On A Press, It Fills A Monitor");
+                s_logger.Info($"Added An App: App={app.Name}, Reason=Filled A Monitor On A Press");
                 _controller.SetRecorded([app], true);
+                Notify(title, $"{app.Name} was added, it is recorded from now on", isProblem: true);
             }
-            else if (
-                !ToastInGame(
+            else
+            {
+                Notify(
                     title,
                     $"{app.Name} is not recorded, add it in Games and Apps",
-                    isWarning: true
-                )
-            )
-            {
-                ShowBalloon(
-                    title,
-                    $"Nothing is being recorded, click to record {app.Name} from now on",
-                    () => RecordFromNowOn(app)
+                    isProblem: true
                 );
             }
         });
@@ -514,26 +547,16 @@ public sealed class Tray
 
     private void Offer(AddedGame app)
     {
-        // Full Screen Games Hide Balloons, The Toast Points There
         _controller.UpdateSettings(settings =>
             settings with
             {
                 OfferedApps = [.. settings.OfferedApps ?? [], app.Key],
             }
         );
-        s_logger.Info($"Offered To Record {app.Name}, It Filled A Monitor For 2 Minutes");
-        ToastInGame($"{app.Name} is Not Recorded", "Add it in Games and Apps");
-    }
-
-    private void RecordFromNowOn(AddedGame app)
-    {
-        // One Click Turns A Missed Clip Into A Recorded Game
-        _controller.SetRecorded([app], true);
-        ShowBalloon(
-            "Added to Games and Apps",
-            $"{app.Name} is recorded from now on",
-            isWarning: false
+        s_logger.Info(
+            $"Offered To Record An App: App={app.Name}, Reason=Filled A Monitor For 2 Minutes"
         );
+        Notify($"{app.Name} is Not Recorded", "Add it in Games and Apps");
     }
 
     private void Chime(bool failed)
@@ -545,78 +568,36 @@ public sealed class Tray
         }
     }
 
-    private void Warn(string title, string text)
+    private MonitorInfo? FillingMonitor()
     {
-        // Over A Full Screen Game The Toast, Else The Balloon
-        if (!ToastInGame(title, text, isWarning: true))
-        {
-            ShowBalloon(title, text);
-        }
+        return MonitorCatalog.FilledBy(_controller.Monitors, GameWatcher.ForegroundWindow());
     }
 
-    private void ShowBalloon(
-        string title,
-        string text,
-        Action? onClick = null,
-        bool isWarning = true
-    )
+    private void Notify(string title, string? detail, bool isProblem = false)
     {
-        // A Problem Shows Its Warning Sign, Windows' Sound Stays Out
-        _balloonClick = onClick;
-        TrayBalloon.ShowQuiet(_icon, title, text, isWarning);
-    }
-
-    private void NotifyExported(ExportOutcome outcome)
-    {
-        // Hidden Meanwhile, The Tray Says How It Ended
+        // One Pill For Every Notice, On The Monitor In Use
+        var monitors = _controller.Monitors;
         if (
-            _window.IsVisible
-            || outcome is { File: null, Problem: null, SentLimit: null, Link: null }
-        )
-        {
-            return;
-        }
-
-        var path = outcome.Request.SourcePath;
-        var sending = outcome.Request.Send is not null || outcome.Request.Cloud is not null;
-        var where = outcome.Request.Cloud is null ? "Discord" : "Cloud";
-        if (outcome.Problem is { } problem && (outcome.File is null || sending))
-        {
-            ShowBalloon(sending ? "Upload Failed" : "Copy Failed", problem, () =>
-                _window.OpenClip(path)
-            );
-            return;
-        }
-
-        ShowBalloon(
-            sending ? $"Uploaded to {where}" : "Copy Ready",
-            outcome.Problem
-                ?? (sending ? "Click to open the clip" : "Click to open it and copy the file"),
-            () => _window.OpenClip(path),
-            isWarning: false
-        );
-    }
-
-    private bool ToastInGame(string text, string? detail, bool isWarning = false)
-    {
-        // A Full Screen Game Can Hide Balloons, A Toast Shows
-        if (
-            MonitorCatalog.FilledBy(_controller.Monitors, GameWatcher.ForegroundWindow())
+            (
+                FillingMonitor()
+                ?? MonitorCatalog.UnderPointer(monitors)
+                ?? monitors.FirstOrDefault(monitor => monitor.IsPrimary)
+                ?? (monitors is [var first, ..] ? first : null)
+            )
             is not { } monitor
         )
         {
-            return false;
+            return;
         }
 
-        // Only A Monitor Recording Could Ever Capture The Toast
-        MonitorOverlay.Toast(
+        // Only A Monitor Recording Could Ever Capture It
+        OverlayNotice.Show(
             monitor,
-            text,
+            title,
             detail,
-            isWarning,
+            isProblem,
             hideFromCapture: _controller.Recorder.Options is { GameWindow: 0 }
         );
-        return true;
     }
 
     private void NotifySaved(ClipInfo clip)
@@ -624,39 +605,18 @@ public sealed class Tray
         _ = WarnIfBlackAsync(clip.Path);
 
         // Off By Default, A Window In Front Says It Itself
-        if (
-            !_controller.Settings.Notifications
-            || _window.IsActive
-            || ToastInGame("Clip Saved", Formatter.FormatDuration(clip.Duration))
-        )
+        if (_controller.Settings.Notifications && !_window.IsActive)
         {
-            return;
+            Notify("Clip Saved", Formatter.FormatDuration(clip.Duration));
         }
-
-        ShowBalloon(
-            "Clip Saved",
-            $"{Formatter.FormatDuration(clip.Duration)} clip, click to open",
-            () => _window.OpenClip(clip.Path),
-            isWarning: false
-        );
     }
 
     private void NotifyRecordingEnded(ClipInfo clip)
     {
         // Nobody Pressed Stop, So It Is Always Said
         var length = Formatter.FormatDuration(clip.Duration);
-        s_logger.Info($"Said A Recording Ended By Itself, Saved {length}");
-        if (ToastInGame("Recording Stopped", $"Saved {length}"))
-        {
-            return;
-        }
-
-        ShowBalloon(
-            "Recording Stopped",
-            $"Saved {length}, click to open",
-            () => _window.OpenClip(clip.Path),
-            isWarning: false
-        );
+        s_logger.Info($"Said A Recording Ended By Itself: Length={length}");
+        Notify("Recording Stopped", $"Saved {length}");
     }
 
     private async Task WarnIfBlackAsync(string path)
@@ -671,16 +631,18 @@ public sealed class Tray
         }
         catch (Exception exception) when (exception is TimeoutException or Win32Exception)
         {
-            s_logger.Warn($"Failed To Check A Clip For Black {exception.GetType().Name}");
+            s_logger.Warn(
+                $"Failed To Check A Clip For Black: Clip={Path.GetFileName(path)}, Error={exception.GetType().Name}"
+            );
             return;
         }
 
-        s_logger.Warn($"Saved A Black Clip, {Path.GetFileName(path)}");
-        const string detail = "The game may hide its picture, try borderless or windowed mode";
-        if (!ToastInGame("Clip is Black", detail, isWarning: true))
-        {
-            ShowBalloon("Clip is Black", detail, () => _window.OpenClip(path));
-        }
+        s_logger.Warn($"Saved A Black Clip: Clip={Path.GetFileName(path)}");
+        Notify(
+            "Clip is Black",
+            "The game may hide its picture, try borderless or windowed mode",
+            isProblem: true
+        );
     }
 
     private void AnnounceGame()
@@ -693,20 +655,14 @@ public sealed class Tray
         }
 
         _announcedGame = game;
-        if (
-            game is null
-            || !_controller.Settings.Notifications
-            || ToastInGame($"Recording {game}", null)
-        )
+        if (game is not null && _controller.Settings.Notifications)
         {
-            return;
+            Notify(
+                $"Recording {game}",
+                _shell.HotkeyProblem ?? $"Press {_shell.HotkeyText} to save a clip",
+                isProblem: _shell.HotkeyProblem is not null
+            );
         }
-
-        ShowBalloon(
-            $"Recording {game}",
-            _shell.HotkeyProblem ?? $"Press {_controller.Settings.Hotkey} to save a clip",
-            isWarning: false
-        );
     }
     #endregion
 
@@ -722,7 +678,7 @@ public sealed class Tray
         }
         else if (picked == exit)
         {
-            _ = ExitAsync();
+            _ = ExitAsync("Tray Menu");
         }
     }
 
