@@ -4,6 +4,10 @@ Every dated round, newest first: what changed, the owner's picks, what was measu
 
 ## 11 December 2026
 
+### v2.1.20 On .NET 11.0.1
+
+v2.1.19 was built with the laptop's user copy of the SDK (11.0.100), so it shipped runtime 11.0.0 without 11.0.1's security fixes, which the owner had installed machine wide (SDK 11.0.101). The same code rebuilt on 11.0.101 went out as v2.1.20 on the owner's word (`Yes, release v2.1.20`); `CLAUDE.md` now says the laptop builds with the machine wide SDK. The LetsShared sync now stamps copied files with the time of the copy (LetsShared `408aaf7`), so a sync can no longer leave a Release build compiling old shared code.
+
 ### LetsClip On LetsShared 44429f1 With LetsShared.Desktop
 
 The owner's rule for every app, carried by the LetsWatch session that runs the shared rounds: `all the apps look and behave like LetsClip, cleanly`, only sizes differing, and LetsShared holding only what two or more apps use. Nothing committed; publishing waits for every app.
