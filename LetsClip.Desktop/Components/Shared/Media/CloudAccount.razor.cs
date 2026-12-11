@@ -7,6 +7,8 @@ using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
+using LetsShared.Desktop.Interop;
+using LetsShared.Look.Components;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
@@ -179,12 +181,13 @@ public partial class CloudAccount
 
         // Asked First, Shared Links Stop Working, A Clip Here Stays
         if (
-            !await YesNoDialog.ConfirmAsync(
+            !await ConfirmDialog.AskAsync(
                 dialogs,
                 "Remove From Cloud",
                 clip.IsCloudOnly
                     ? "The clip is only in the cloud, so it is gone for good and shared links stop working"
-                    : "Links already shared stop working, the clip stays on this PC"
+                    : "Links already shared stop working, the clip stays on this PC",
+                removes: true
             )
         )
         {

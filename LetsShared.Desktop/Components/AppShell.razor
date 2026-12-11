@@ -1,0 +1,73 @@
+@* Providers *@
+<MudThemeProvider Theme="AppTheme.Custom"
+                  IsDarkMode
+                  DefaultScrollbar />
+<MudPopoverProvider />
+<MudDialogProvider BackdropClick="false"
+                   CloseOnEscapeKey="true" />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="4">
+        <MudStack Row
+                  AlignItems="AlignItems.Center"
+                  Class="mud-width-full px-2"
+                  Spacing="2">
+            <MudText Typo="Typo.h6"
+                     Class="mud-typography-nowrap mr-2">
+                @Name
+            </MudText>
+            @BarStart
+            <MudSpacer />
+            @BarEnd
+        </MudStack>
+    </MudAppBar>
+
+    @* Main Content *@
+    <MudMainContent Class="page-gutter">
+        <MudStack Row
+                  AlignItems="AlignItems.Start"
+                  Spacing="6">
+            @* Navigation Panel *@
+            @if (ShowsNavigation)
+            {
+                <MudPaper Elevation="4"
+                          Class="rounded-panel pa-2 nav-panel">
+                    <MudNavMenu Color="Color.Info"
+                                Rounded
+                                Margin="Margin.Dense">
+                        @Navigation
+                    </MudNavMenu>
+                </MudPaper>
+            }
+
+            @* Page *@
+            <MudElement HtmlTag="section"
+                        Class="main-panel page">
+                <SelfHealingBoundary @ref="_errorBoundary"
+                                     Home="@Home">
+                    <ChildContent>
+                        @ChildContent
+                    </ChildContent>
+                    <ErrorContent Context="exception">
+                        <MudPaper Elevation="4"
+                                  Class="rounded-panel">
+                            <EmptyState Icon="@Icons.Material.Rounded.Error"
+                                        Color="Color.Error"
+                                        Text="Something went wrong on this page">
+                                @* Recover *@
+                                <MudButton Variant="Variant.Filled"
+                                           Color="Color.Info"
+                                           Size="Size.Small"
+                                           StartIcon="@Icons.Material.Rounded.ArrowBack"
+                                           OnClick="() => _errorBoundary?.BackHome()">
+                                    @HomeText
+                                </MudButton>
+                            </EmptyState>
+                        </MudPaper>
+                    </ErrorContent>
+                </SelfHealingBoundary>
+            </MudElement>
+        </MudStack>
+    </MudMainContent>
+</MudLayout>

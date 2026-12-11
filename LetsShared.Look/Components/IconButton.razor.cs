@@ -36,6 +36,13 @@ public partial class IconButton
     [Parameter]
     public bool Busy { get; set; }
 
+    // A Link Instead Of A Press, Target Opens A Tab
+    [Parameter]
+    public string? Href { get; set; }
+
+    [Parameter]
+    public string? Target { get; set; }
+
     [Parameter]
     public EventCallback OnClick { get; set; }
 

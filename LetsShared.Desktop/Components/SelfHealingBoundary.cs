@@ -1,10 +1,9 @@
-using LetsClip.Desktop.Components.Pages;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Web;
 using NLog;
 
-namespace LetsClip.Desktop.Components.Layout;
+namespace LetsShared.Desktop.Components;
 
 public sealed class SelfHealingBoundary : ErrorBoundary
 {
@@ -17,6 +16,10 @@ public sealed class SelfHealingBoundary : ErrorBoundary
     [Inject]
     public required NavigationManager NavigationManager { get; set; }
 
+    // The Home Page, Relative To The Base
+    [Parameter]
+    public string Home { get; set; } = "";
+
     protected override Task OnErrorAsync(Exception exception)
     {
         s_logger.Error(exception, "Failed In A Page");
@@ -25,26 +28,26 @@ public sealed class SelfHealingBoundary : ErrorBoundary
             return Task.CompletedTask;
         }
 
-        // Back To The Clips, Once The Boundary Holds The Error
+        // Back Home, Once The Boundary Holds The Error
         _lastHealed = DateTime.UtcNow;
         _ = InvokeAsync(async () =>
         {
             await Task.Yield();
-            BackToClips();
+            BackHome();
         });
         return Task.CompletedTask;
     }
 
-    public void BackToClips()
+    public void BackHome()
     {
-        if (NavigationManager.ToBaseRelativePath(NavigationManager.Uri) is "" or Clips.Route)
+        if (NavigationManager.ToBaseRelativePath(NavigationManager.Uri) == Home)
         {
             Recover();
             return;
         }
 
         NavigationManager.LocationChanged += OnArrived;
-        NavigationManager.NavigateTo(Clips.Route);
+        NavigationManager.NavigateTo(Home);
     }
 
     private void OnArrived(object? sender, LocationChangedEventArgs eventArgs)

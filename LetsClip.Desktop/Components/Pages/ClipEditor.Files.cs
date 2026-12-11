@@ -6,6 +6,7 @@ using LetsClip.Desktop.Components.Shared.Media;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
+using LetsShared.Look.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
@@ -94,10 +95,11 @@ public partial class ClipEditor
         // Asked First, Every Saved Cut Goes To The Bin
         if (
             _wholeClip is not { } wholeClip
-            || !await YesNoDialog.ConfirmAsync(
+            || !await ConfirmDialog.AskAsync(
                 DialogService,
                 "Restore Original",
-                "The whole clip comes back from the Recycle Bin as it was recorded"
+                "The whole clip comes back from the Recycle Bin as it was recorded",
+                removes: true
             )
             || await SettledPathAsync() is not { } path
         )

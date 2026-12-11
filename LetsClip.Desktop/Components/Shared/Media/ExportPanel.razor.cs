@@ -7,6 +7,7 @@ using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
 using LetsClip.Services.Storage;
+using LetsShared.Look.Components;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
@@ -629,7 +630,7 @@ public partial class ExportPanel : IDisposable
     private Task<bool> ConfirmSaveAsync(string title)
     {
         // The Rest Goes To The Bin, Where Restore Finds It
-        return YesNoDialog.ConfirmAsync(DialogService, title, SaveQuestion);
+        return ConfirmDialog.AskAsync(DialogService, title, SaveQuestion, removes: true);
     }
 
     protected override void OnInitialized()
@@ -842,7 +843,12 @@ public partial class ExportPanel : IDisposable
         if (
             !asked
             && changes.OfType<string>().ToList() is { Count: > 0 } lines
-            && !await YesNoDialog.ConfirmAsync(DialogService, CloudText, string.Join('\n', lines))
+            && !await ConfirmDialog.AskAsync(
+                DialogService,
+                CloudText,
+                string.Join('\n', lines),
+                removes: true
+            )
         )
         {
             return;

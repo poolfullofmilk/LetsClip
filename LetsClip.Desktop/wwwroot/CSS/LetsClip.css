@@ -9,7 +9,6 @@
     --icon-shadow: 0 2px 8px rgb(0 0 0 / 60%);
     /* Thumbnail Chips And The Hover Preview's Bar */
     --picture-chip-padding: 12px;
-    --picture-chip-fill: color-mix(in srgb, var(--mud-palette-dark) 70%, transparent);
     --preview-bar-height: 6px;
 }
 
@@ -17,6 +16,11 @@
 .player-overlay {
     background-color: color-mix(in srgb, var(--mud-palette-surface) var(--popover-opacity), transparent);
     backdrop-filter: var(--glass-blur);
+}
+
+/* The Side Panel Keeps Its Width Beside The Page */
+.side-panel {
+    flex-shrink: 0;
 }
 
 /* The Editor's Side Panel Scrolls Like A Page */
@@ -27,14 +31,51 @@
     scrollbar-gutter: stable;
 }
 
+/* Editor Panels Sit Closer, Rows As Tall As Fields */
+.compact .setting-row {
+    min-height: var(--field-height);
+    padding-block: 0;
+}
+
+/* Short Windows Keep Every Row On Screen, No Scrollbar */
+@media (max-height: 720px) {
+    .compact .setting-row {
+        min-height: 32px;
+    }
+}
+
+/* The Old Value Struck Through, The New One Beside It */
+.changed-value {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    column-gap: 8px;
+    color: var(--mud-palette-text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+    .changed-value > * {
+        white-space: nowrap;
+    }
+
+    /* An Equal Value Shows Once, Grey, A Changed One Green */
+    .changed-value:not([data-changed]) > :not(:last-child) {
+        display: none;
+    }
+
+    .changed-value[data-changed] > :last-child {
+        color: var(--mud-palette-success);
+    }
+
+/* A Chip That Opens Its Fix Is Underlined */
+.mud-chip.action-chip .mud-chip-content {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
 /* Game Switches End Flush Like Setting Rows */
 .game-switch .mud-switch-span {
     margin-inline: -9px;
-}
-
-/* The Record Dot Pulses Every Two Seconds In Three Steps */
-.mud-chip.recording .mud-chip-icon {
-    animation: record-pulse 2s steps(1) infinite;
 }
 
 /* The Timeline Strip Fades In Like A Page */
@@ -93,19 +134,6 @@
         text-align: end;
     }
 
-/* The Help Dot Leads Down To Check For Updates */
-.update-dot .mud-menu-item-text::after {
-    content: "";
-    display: inline-block;
-    width: 9px;
-    height: 9px;
-    margin-left: 4px;
-    border-radius: var(--radius-pill);
-    background-color: var(--mud-palette-error);
-    box-shadow: var(--mud-elevation-1);
-    vertical-align: top;
-}
-
 /* Every Card's Title Row Holds Two Lines, Content Centred */
 .clip-title-row {
     min-height: calc(2 * var(--mud-typography-subtitle2-size) * var(--mud-typography-subtitle2-lineheight));
@@ -129,42 +157,6 @@
         object-fit: cover;
     }
 
-/* Stepped, A Smooth Fade Cost 30% Of A Core */
-@keyframes record-pulse {
-    38% {
-        opacity: 0.8;
-    }
-
-    42% {
-        opacity: 0.6;
-    }
-
-    46% {
-        opacity: 0.45;
-    }
-
-    50% {
-        opacity: 0.3;
-    }
-
-    88% {
-        opacity: 0.45;
-    }
-
-    92% {
-        opacity: 0.6;
-    }
-
-    96% {
-        opacity: 0.8;
-    }
-}
-
-/* Stop Recording, Its Seconds Never Shift It */
-.record-button {
-    font-variant-numeric: tabular-nums;
-}
-
 /* Export Progress, Centred In The App Bar */
 .appbar-center {
     position: absolute;
@@ -176,7 +168,6 @@
 
 /* When Windows Shows No Animations, Neither Does LetsClip */
 @media (prefers-reduced-motion: reduce) {
-    .mud-chip.recording .mud-chip-icon,
     .timeline-strip,
     .player video,
     .clip-thumb img,

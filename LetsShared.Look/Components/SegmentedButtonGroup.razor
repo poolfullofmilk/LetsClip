@@ -1,0 +1,32 @@
+@typeparam TValue
+
+@* Button Group *@
+<MudButtonGroup Size="Size"
+                Class="inset"
+                OverrideStyles="false">
+    @foreach (var option in Options)
+    {
+        @if (string.IsNullOrEmpty(option.Icon))
+        {
+            @* Text Button *@
+            <MudButton Variant="@(IsSelected(option.Value) ? Variant.Filled : Variant.Text)"
+                       Color="@(IsSelected(option.Value) ? Color.Info : Color.Default)"
+                       Size="Size"
+                       OnClick="@(() => OnOptionSelectedAsync(option.Value))">
+                @option.Label
+            </MudButton>
+        }
+        else
+        {
+            @* Icon Button *@
+            <Tooltip Text="@option.Label">
+                <MudIconButton Variant="@(IsSelected(option.Value) ? Variant.Filled : Variant.Text)"
+                               Color="@(IsSelected(option.Value) ? Color.Info : Color.Default)"
+                               Size="Size"
+                               Icon="@option.Icon"
+                               aria-label="@option.Label"
+                               OnClick="@(() => OnOptionSelectedAsync(option.Value))" />
+            </Tooltip>
+        }
+    }
+</MudButtonGroup>

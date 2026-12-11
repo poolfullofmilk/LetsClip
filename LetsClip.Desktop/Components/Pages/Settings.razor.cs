@@ -5,6 +5,8 @@ using LetsClip.Desktop.Components.Shared.Media;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Media;
+using LetsShared.Desktop.Interop;
+using LetsShared.Look.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
@@ -462,10 +464,11 @@ public partial class Settings : IDisposable
         }
 
         if (
-            !await YesNoDialog.ConfirmAsync(
+            !await ConfirmDialog.AskAsync(
                 DialogService,
                 "Reset to Default",
-                "Every setting goes back to its default, the clips folder and games stay"
+                "Every setting goes back to its default, the clips folder and games stay",
+                removes: true
             )
         )
         {

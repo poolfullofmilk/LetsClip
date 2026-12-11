@@ -88,16 +88,6 @@
     min-width: 0;
 }
 
-/* Cards Darken And Never Move */
-.hover-card {
-    cursor: pointer;
-    transition: background-color var(--quick);
-}
-
-    .hover-card:hover {
-        background-color: color-mix(in srgb, var(--mud-palette-black) var(--row-hover-amount), var(--mud-palette-surface));
-    }
-
 /* Five Across On A 2560 Wide Screen At 125% */
 .clip-grid {
     display: grid;
@@ -184,12 +174,6 @@
         .clip-thumb .mud-chip {
             padding-inline: var(--picture-chip-padding);
             box-shadow: var(--icon-shadow);
-        }
-
-        /* Glass Behind Each */
-        .clip-thumb .mud-chip {
-            background-color: var(--picture-chip-fill) !important;
-            backdrop-filter: var(--glass-blur);
         }
 
     /* A Playing Preview Has The Picture To Itself */

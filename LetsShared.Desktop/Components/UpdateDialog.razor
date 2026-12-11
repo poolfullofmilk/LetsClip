@@ -1,0 +1,42 @@
+<MudDialog>
+
+    <TitleContent>
+        <DialogTitle Text="@Title"
+                     Dialog="MudDialog"
+                     Closable="false" />
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudText Typo="Typo.body2"
+                     Class="text-relaxed">
+                @Text
+            </MudText>
+            @if (IsDownloading)
+            {
+                @* Download Progress *@
+                <ProgressRow Text="@_progressText"
+                             Detail="@($"{_percent}%")"
+                             Value="@_percent" />
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        @if (!IsDownloading)
+        {
+            @* Later Button *@
+            <MudButton Variant="Variant.Text"
+                       OnClick="() => MudDialog.Cancel()">
+                Later
+            </MudButton>
+        }
+        @* Update Button *@
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Info"
+                   StartIcon="@(IsDownloading ? null : Icons.Material.Rounded.SystemUpdateAlt)"
+                   Disabled="@_isInstalling"
+                   OnClick="InstallAsync">
+            @(IsDownloading ? "Downloading" : "Update Now")
+        </MudButton>
+    </DialogActions>
+
+</MudDialog>

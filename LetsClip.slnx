@@ -2,5 +2,6 @@
     <Project Path="LetsClip.Data/LetsClip.Data.csproj" />
     <Project Path="LetsClip.Services/LetsClip.Services.csproj" />
     <Project Path="LetsClip.Desktop/LetsClip.Desktop.csproj" />
+    <Project Path="LetsShared.Desktop/LetsShared.Desktop.csproj" />
     <Project Path="LetsShared.Look/LetsShared.Look.csproj" />
 </Solution>

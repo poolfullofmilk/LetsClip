@@ -2,6 +2,7 @@ using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Games;
+using LetsShared.Look.Components;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
@@ -21,6 +22,12 @@ public partial class GamesDialog : IDisposable
     private Dictionary<string, GameEntry> _listed = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly Dictionary<string, string> _icons = [with(StringComparer.OrdinalIgnoreCase)];
     private string? _search;
+    private static readonly SegmentedButtonOption<bool>[] s_kinds =
+    [
+        new(false, "Games"),
+        new(true, "Apps"),
+    ];
+
     private bool _showApps;
 
     private bool IsLoading => _apps is null || !Controller.GamesScanned;

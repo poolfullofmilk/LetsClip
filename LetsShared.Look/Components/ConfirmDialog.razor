@@ -1,0 +1,30 @@
+<MudDialog>
+
+    <DialogContent>
+        @* Question *@
+        <MudStack Spacing="3">
+            @foreach (var line in Question.Split('\n'))
+            {
+                <MudText Typo="Typo.body2"
+                         Class="text-relaxed">
+                    @line
+                </MudText>
+            }
+            @ChildContent
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        @* No Button *@
+        <MudButton Variant="Variant.Text"
+                   OnClick="() => MudDialog.Cancel()">
+            @NoText
+        </MudButton>
+        @* Yes Button *@
+        <MudButton Variant="Variant.Filled"
+                   Color="@(Removes ? Color.Error : Color.Info)"
+                   OnClick="() => MudDialog.Close(DialogResult.Ok(true))">
+            @YesText
+        </MudButton>
+    </DialogActions>
+
+</MudDialog>

@@ -36,13 +36,13 @@
                     data-clip="@DesktopShell.ClipUrl(Clip)" />
         @* Top Chips *@
         <MudElement HtmlTag="div"
-                    Class="clip-top-chips">
+                    Class="clip-top-chips picture-chips">
             <SourceChip Clip="Clip"
                         OnPicture />
         </MudElement>
         @* Picture Chips *@
         <MudElement HtmlTag="div"
-                    Class="clip-chips">
+                    Class="clip-chips picture-chips">
             @foreach (var text in (string[])[Formatter.FormatDuration(Clip.Duration), Time])
             {
                 <MudChip T="string"

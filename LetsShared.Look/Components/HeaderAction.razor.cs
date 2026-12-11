@@ -1,9 +1,8 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
-namespace LetsClip.Desktop.Components.Shared.Common;
+namespace LetsShared.Look.Components;
 
-// An Icon Over A Short Label, The Editor Header's Buttons
 public partial class HeaderAction
 {
     [Parameter]
@@ -29,6 +28,13 @@ public partial class HeaderAction
     // A Spinner In The Icon's Place While Its Work Runs
     [Parameter]
     public bool Busy { get; set; }
+
+    // A Link Instead Of A Press, Target Opens A Tab
+    [Parameter]
+    public string? Href { get; set; }
+
+    [Parameter]
+    public string? Target { get; set; }
 
     [Parameter]
     public EventCallback OnClick { get; set; }

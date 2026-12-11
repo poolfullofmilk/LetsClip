@@ -55,6 +55,10 @@ public static class AppTheme
 
             // Status Colors
             Info = AccentLight,
+
+            // Light Fills Carry The Bar's Dark Text
+            PrimaryContrastText = ChromeSurface,
+            InfoContrastText = ChromeSurface,
             Warning = "#f5b544",
 
             // UI Elements

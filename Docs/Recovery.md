@@ -82,7 +82,7 @@ The owner's rule: consistent on every kind of system, and anything that can fix 
 | A restore fails | Restore All stops there | `The clip could not be restored, it may be in use` |
 | A restored clip meets a cloud card's name | It keeps the name only if the card's details are its own (`ClipLibrary.Unrecycle`, `IsCardOf`), else (2); a save never takes a card's name (`IsTaken`) | Both clips |
 | A shrink fails | That clip stays, the rest go on | `Shrank 3 clips by 120 MB, 1 could not be shrunk, empty the Recycle Bin to free it` |
-| A page throws | `SelfHealingBoundary` logs it and goes to Clips; a second failure within 10 s shows the panel | Clips |
+| A page throws | The shared `SelfHealingBoundary` (`Home` Clips) logs it and goes to Clips; a second failure within 10 s shows the panel | Clips |
 | WebView2's renderer crashes | `ProcessFailed` reloads the page | A blink |
 | WebView2's browser exits | `MainWindow.RebuildPageAsync` releases the dead page without waiting (`browserGone: true`) and builds a new one | A blink |
 | `settings.json` cannot be read | Held: read every 500 ms for 5 s; damaged: kept as `settings.json.damaged` (`UserSettings.Load`); a secret from another PC or user reads as signed out (`Unprotect`) | Defaults |

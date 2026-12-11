@@ -9,6 +9,7 @@ using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
+using LetsShared.Desktop;
 using NLog;
 using HotkeyGesture = LetsClip.Data.Helpers.Hotkey;
 

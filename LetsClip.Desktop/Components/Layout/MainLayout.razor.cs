@@ -1,16 +1,24 @@
+using System.ComponentModel;
+using System.Net.Http;
+using System.Windows;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
-using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
+using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
+using LetsShared.Desktop.Components;
+using LetsShared.Desktop.Interop;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
+using NLog;
 
 namespace LetsClip.Desktop.Components.Layout;
 
 public partial class MainLayout : IDisposable
 {
+    private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
+
     [Inject]
     public required DesktopShell Shell { get; set; }
 
@@ -18,14 +26,12 @@ public partial class MainLayout : IDisposable
     public required IDialogService DialogService { get; set; }
 
     [Inject]
-    public required NavigationManager NavigationManager { get; set; }
+    public required CaptureController Controller { get; set; }
 
     [Inject]
     public required ISnackbar Snackbar { get; set; }
 
-    private SelfHealingBoundary? _errorBoundary;
     private bool _checking;
-    private MudMenu? _moreMenu;
     private Task _changesClosed = Task.CompletedTask;
 
     protected override void OnInitialized()
@@ -76,12 +82,6 @@ public partial class MainLayout : IDisposable
         await shown.Result;
     }
 
-    private Task OpenMoreAsync()
-    {
-        // A MudBlazor Button Keeps Its Press From The Activator
-        return _moreMenu?.ToggleMenuAsync(EventArgs.Empty) ?? Task.CompletedTask;
-    }
-
     private async Task CheckForUpdatesAsync()
     {
         // Offline It Waits Ten Seconds, More Spins Meanwhile
@@ -120,16 +120,81 @@ public partial class MainLayout : IDisposable
 
     private async Task ShowUpdateAsync(ReleaseInfo release)
     {
-        await DialogService.ShowAsync<UpdateDialog>(
+        IDialogReference? dialog = null;
+        dialog = await DialogService.ShowAsync<UpdateDialog>(
             null,
-            new DialogParameters<UpdateDialog> { { dialog => dialog.Release, release } },
+            new DialogParameters<UpdateDialog>
+            {
+                { update => update.Title, $"LetsClip {release.Tag} is Out" },
+                {
+                    update => update.Text,
+                    $"You have {AppInfo.VersionText}, updating restarts LetsClip and recording starts again by itself"
+                },
+                { update => update.Install, progress => InstallAsync(release, progress, dialog) },
+            },
             new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true }
         );
     }
 
-    private static void OpenLogs()
+    private async Task<bool> InstallAsync(
+        ReleaseInfo release,
+        IProgress<(long Received, long Total)> progress,
+        IDialogReference? dialog
+    )
     {
-        Explorer.OpenFolder(AppInfo.LogsDirectory);
+        // Debug Or Renamed Builds Have No Release Exe To Replace
+        if (!Updater.CanInstall)
+        {
+            OpenReleasePage(dialog);
+            return true;
+        }
+
+        try
+        {
+            // The Tray Downloads, Starts The New Exe And Exits
+            if (Application.Current is App { Tray: { } tray })
+            {
+                await tray.InstallUpdateAsync(release, progress);
+            }
+
+            return true;
+        }
+        catch (InvalidDataException exception)
+        {
+            // An Unverified Download Never Runs, By Hand Neither
+            s_logger.Error(exception, "Failed To Verify An Update");
+            Snackbar.Add(
+                "The update could not be verified and was not installed",
+                Severity.Warning
+            );
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            // A Protected Folder Takes A Manual Download
+            s_logger.Error(exception, "Failed To Update: Reason=App Folder Is Protected");
+            Snackbar.Add("LetsClip cannot write to its own folder", Severity.Warning);
+            OpenReleasePage(dialog);
+            return true;
+        }
+        catch (Exception exception)
+            when (exception
+                    is HttpRequestException
+                        or IOException
+                        or OperationCanceledException
+                        or Win32Exception
+            )
+        {
+            s_logger.Error(exception, "Failed To Update");
+            Snackbar.Add("The update failed, try again later", Severity.Warning);
+        }
+
+        return false;
+    }
+
+    private static void OpenReleasePage(IDialogReference? dialog)
+    {
+        Explorer.Open(AppInfo.LatestReleaseUrl);
+        dialog?.Close();
     }
 
     private async Task ReportProblemAsync()
@@ -140,13 +205,11 @@ public partial class MainLayout : IDisposable
         Explorer.Open(ProblemReport.IssueUrl());
     }
 
-    private async Task ShowAboutAsync()
-    {
-        await DialogService.ShowAsync<AboutDialog>(
-            (string?)null,
-            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }
-        );
-    }
+    // What Records Now Or Last, Graphics Card Or CPU
+    private string? EncoderText() =>
+        Controller.Recorder.Encoder is { } encoder
+            ? $"Records with {encoder.Name}{(encoder.GpuFrames ? " on the GPU" : "")}"
+            : null;
 
     public void Dispose()
     {

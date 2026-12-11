@@ -7,7 +7,7 @@
                    Color="Color.Error"
                    Size="Size.Small"
                    StartIcon="@Icons.Material.Rounded.Stop"
-                   Class="record-button"
+                   Class="tabular"
                    OnClick="StopAsync">
             @($"Stop {Formatter.FormatDuration(Math.Floor((DateTimeOffset.Now - since).TotalSeconds))}")
         </MudButton>

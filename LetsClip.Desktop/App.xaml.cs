@@ -4,6 +4,7 @@ using LetsClip.Data.Helpers;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
+using LetsShared.Desktop.Interop;
 using LetsShared.Look;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Web.WebView2.Core;

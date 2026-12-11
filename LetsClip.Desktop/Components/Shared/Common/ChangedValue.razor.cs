@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Components;
 
-namespace LetsShared.Look.Components;
+namespace LetsClip.Desktop.Components.Shared.Common;
 
 public partial class ChangedValue
 {

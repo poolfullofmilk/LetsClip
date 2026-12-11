@@ -553,22 +553,6 @@
     margin-top: 0;
 }
 
-/* An Icon Over Its Word, Reaching Into The Gaps So The Row Stays */
-.header-action {
-    min-width: 56px;
-    margin-block: -4px;
-    padding: 3px 8px;
-}
-
-    .header-action .mud-button-label {
-        flex-direction: column;
-        gap: 2px;
-    }
-
-        .header-action .mud-button-label > .mud-typography {
-            line-height: 16px;
-        }
-
 /* A Line Between The Header's Groups */
 .header-divider.mud-divider {
     align-self: center;

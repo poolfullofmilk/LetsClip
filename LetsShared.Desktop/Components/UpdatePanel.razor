@@ -1,0 +1,20 @@
+@* Update Panel *@
+<Panel Title="@($"Update {Name}")"
+       Class="@Class">
+    <MudStack Row
+              AlignItems="AlignItems.Center"
+              Spacing="4">
+        <MudText Typo="Typo.body2"
+                 Class="mud-text-secondary">
+            @Text
+        </MudText>
+        <MudSpacer />
+        @* Update Button *@
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Info"
+                   StartIcon="@Icon"
+                   OnClick="OnClick">
+            @ButtonText
+        </MudButton>
+    </MudStack>
+</Panel>

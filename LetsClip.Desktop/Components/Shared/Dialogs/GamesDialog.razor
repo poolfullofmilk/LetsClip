@@ -13,23 +13,9 @@
             <MudStack Row
                       Spacing="3">
                 @* Games Or Apps Group *@
-                <MudButtonGroup OverrideStyles="false"
-                                Class="inset">
-                    @* Games Button *@
-                    <MudButton Variant="@(_showApps ? Variant.Text : Variant.Filled)"
-                               Color="@(_showApps ? Color.Default : Color.Info)"
-                               Class="px-4"
-                               OnClick="() => _showApps = false">
-                        Games
-                    </MudButton>
-                    @* Apps Button *@
-                    <MudButton Variant="@(_showApps ? Variant.Filled : Variant.Text)"
-                               Color="@(_showApps ? Color.Info : Color.Default)"
-                               Class="px-4"
-                               OnClick="() => _showApps = true">
-                        Apps
-                    </MudButton>
-                </MudButtonGroup>
+                <SegmentedButtonGroup Options="s_kinds"
+                                      @bind-Value="_showApps"
+                                      Size="Size.Medium" />
                 @* Game Search *@
                 <SearchField @bind-Value="_search"
                              aria-label="Search Games and Apps" />

@@ -6,6 +6,8 @@ using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Media;
+using LetsShared.Desktop.Interop;
+using LetsShared.Look.Components;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
@@ -59,11 +61,10 @@ public partial class DeletedClips
         var clips = _deleted ?? [];
         if (
             clips.Count < 2
-            || await YesNoDialog.ConfirmAsync(
+            || await ConfirmDialog.AskAsync(
                 DialogService,
                 "Restore All",
-                $"{clips.Count} clips come back to the clips folder",
-                removes: false
+                $"{clips.Count} clips come back to the clips folder"
             )
         )
         {

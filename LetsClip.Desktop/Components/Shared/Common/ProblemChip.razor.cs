@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
-namespace LetsShared.Look.Components;
+namespace LetsClip.Desktop.Components.Shared.Common;
 
 public partial class ProblemChip
 {

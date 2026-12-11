@@ -1,137 +1,58 @@
 @inherits LayoutComponentBase
+@using LetsClip.Desktop.Components.Pages
 
-@* Providers *@
-<MudThemeProvider Theme="AppTheme.Custom"
-                  IsDarkMode
-                  DefaultScrollbar />
-<MudPopoverProvider />
-<MudDialogProvider BackdropClick="false"
-                   CloseOnEscapeKey="true" />
-<MudSnackbarProvider />
+<AppShell Name="@AppInfo.DisplayName"
+          Home="@Clips.Route"
+          HomeText="Back to Clips">
+    <BarStart>
+        <MoreMenu Dot="@(Shell.AvailableUpdate is not null)"
+                  Busy="_checking"
+                  LogsFolder="@AppInfo.LogsDirectory"
+                  Name="@AppInfo.DisplayName"
+                  Version="@($"{AppInfo.VersionText} · {AppInfo.Author}")"
+                  Description="A Windows 11 instant replay recorder that keeps the last moments of your game, app or monitor and saves them with one key. Trim, crop and upload clips to Discord, fitted under 20 MB, in the same app"
+                  Detail="EncoderText">
+            @* Check Updates *@
+            <MudMenuItem Icon="@Icons.Material.Rounded.SystemUpdateAlt"
+                         Label="Check for Updates"
+                         Class="@(Shell.AvailableUpdate is null ? null : "update-dot")"
+                         OnClick="CheckForUpdatesAsync" />
+            @* Report Problem *@
+            <MudMenuItem Icon="@Icons.Material.Rounded.BugReport"
+                         Label="Report a Problem"
+                         OnClick="ReportProblemAsync" />
+        </MoreMenu>
 
-<MudLayout>
-    <MudAppBar Elevation="4"
-               Style="background-color:color-mix(in srgb, var(--mud-palette-appbar-background) var(--glass-opacity), transparent); backdrop-filter:var(--glass-blur)">
-        <MudStack Row
-                  AlignItems="AlignItems.Center"
-                  Class="mud-width-full px-2"
-                  Spacing="2">
-            <MudText Typo="Typo.h6"
-                     Class="mud-typography-nowrap mr-2">
-                @AppInfo.DisplayName
-            </MudText>
-
-            @* More Menu *@
-            <MudBadge Dot
-                      Color="Color.Error"
-                      Overlap
-                      Visible="@(Shell.AvailableUpdate is not null)"
-                      Class="d-flex">
-                <MudMenu @ref="_moreMenu"
-                         Dense
-                         AnchorOrigin="Origin.BottomLeft"
-                         TransformOrigin="Origin.TopLeft">
-                    <ActivatorContent>
-                        @* More Button *@
-                        <IconButton Icon="@Icons.Material.Rounded.MoreVert"
-                                    Text="More"
-                                    Placement="Placement.Bottom"
-                                    Busy="_checking"
-                                    OnClick="OpenMoreAsync" />
-                    </ActivatorContent>
-                    <ChildContent>
-                        @* Check Updates *@
-                        <MudMenuItem Icon="@Icons.Material.Rounded.SystemUpdateAlt"
-                                     Label="Check for Updates"
-                                     Class="@(Shell.AvailableUpdate is null ? null : "update-dot")"
-                                     OnClick="CheckForUpdatesAsync" />
-                        @* Report Problem *@
-                        <MudMenuItem Icon="@Icons.Material.Rounded.BugReport"
-                                     Label="Report a Problem"
-                                     OnClick="ReportProblemAsync" />
-                        @* Open Logs *@
-                        <MudMenuItem Icon="@Icons.Material.Rounded.Description"
-                                     Label="Open Logs Folder"
-                                     OnClick="OpenLogs" />
-                        <MudDivider />
-                        @* About *@
-                        <MudMenuItem Icon="@AppTheme.InfoIcon"
-                                     Label="About"
-                                     OnClick="ShowAboutAsync" />
-                    </ChildContent>
-                </MudMenu>
-            </MudBadge>
-
-            @* Export Chip *@
-            <ExportChip />
-
-            <MudSpacer />
-
-            @* Disk Chip *@
-            <DiskChip />
-            @* Hotkey Chip *@
-            <HotkeyChip />
-            @* Record Button, Only While Recording *@
-            <RecordButton />
-            @* Save Button, Only While Recording *@
-            <SaveClipButton />
-            @* Capture Chip *@
-            <CaptureChip />
-        </MudStack>
-    </MudAppBar>
-
-    @* Main Content *@
-    <MudMainContent Class="page-gutter">
-        <MudStack Row
-                  AlignItems="AlignItems.Start"
-                  Spacing="6">
-            @* Navigation Panel *@
-            <MudPaper Elevation="4"
-                      Class="rounded-panel pa-2 nav-panel">
-                <MudNavMenu Color="Color.Info"
-                            Rounded
-                            Margin="Margin.Dense">
-                    @* Clips Link *@
-                    <MudNavLink Href="clips"
-                                Match="NavLinkMatch.Prefix"
-                                Icon="@Icons.Material.Rounded.VideoLibrary">
-                        Clips
-                    </MudNavLink>
-                    @* Settings Link *@
-                    <MudNavLink Href="settings"
-                                Match="NavLinkMatch.Prefix"
-                                Icon="@Icons.Material.Rounded.Settings">
-                        Settings
-                    </MudNavLink>
-                </MudNavMenu>
-            </MudPaper>
-
-            @* Page *@
-            <MudElement HtmlTag="section"
-                        Class="main-panel page">
-                <SelfHealingBoundary @ref="_errorBoundary">
-                    <ChildContent>
-                        @Body
-                    </ChildContent>
-                    <ErrorContent Context="exception">
-                        <MudPaper Elevation="4"
-                                  Class="rounded-panel">
-                            <EmptyState Icon="@Icons.Material.Rounded.Error"
-                                        Color="Color.Error"
-                                        Text="Something went wrong on this page">
-                                @* Recover *@
-                                <MudButton Variant="Variant.Filled"
-                                           Color="Color.Info"
-                                           Size="Size.Small"
-                                           StartIcon="@Icons.Material.Rounded.ArrowBack"
-                                           OnClick="() => _errorBoundary?.BackToClips()">
-                                    Back to Clips
-                                </MudButton>
-                            </EmptyState>
-                        </MudPaper>
-                    </ErrorContent>
-                </SelfHealingBoundary>
-            </MudElement>
-        </MudStack>
-    </MudMainContent>
-</MudLayout>
+        @* Export Chip *@
+        <ExportChip />
+    </BarStart>
+    <BarEnd>
+        @* Disk Chip *@
+        <DiskChip />
+        @* Hotkey Chip *@
+        <HotkeyChip />
+        @* Record Button, Only While Recording *@
+        <RecordButton />
+        @* Save Button, Only While Recording *@
+        <SaveClipButton />
+        @* Capture Chip *@
+        <CaptureChip />
+    </BarEnd>
+    <Navigation>
+        @* Clips Link *@
+        <MudNavLink Href="@Clips.Route"
+                    Match="NavLinkMatch.Prefix"
+                    Icon="@Icons.Material.Rounded.VideoLibrary">
+            Clips
+        </MudNavLink>
+        @* Settings Link *@
+        <MudNavLink Href="settings"
+                    Match="NavLinkMatch.Prefix"
+                    Icon="@Icons.Material.Rounded.Settings">
+            Settings
+        </MudNavLink>
+    </Navigation>
+    <ChildContent>
+        @Body
+    </ChildContent>
+</AppShell>

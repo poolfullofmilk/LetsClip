@@ -3,7 +3,7 @@
     <TitleContent>
         <DialogTitle Text="Shrink Clips"
                      Dialog="MudDialog"
-                     Closable="@(_running is null)" />
+                     Closable="false" />
     </TitleContent>
     <DialogContent>
         <MudStack Spacing="3">
@@ -109,6 +109,11 @@
                     @saving
                 </MudText>
             }
+            @* Cancel Button *@
+            <MudButton Variant="Variant.Text"
+                       OnClick="() => MudDialog.Cancel()">
+                Cancel
+            </MudButton>
             @* Shrink Button *@
             <MudButton Variant="Variant.Filled"
                        Color="Color.Info"

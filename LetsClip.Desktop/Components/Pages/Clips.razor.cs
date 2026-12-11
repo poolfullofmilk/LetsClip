@@ -9,6 +9,8 @@ using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
+using LetsShared.Desktop.Interop;
+using LetsShared.Look.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
@@ -100,6 +102,10 @@ public partial class Clips : IDisposable
         _reference ??= DotNetObjectReference.Create(this);
 
     private static bool IsFiltered => s_shownGames is not null || s_uneditedOnly;
+
+    // Each Picked Source And Only Unedited Count, None Picked Too
+    private static int FilterCount =>
+        (s_shownGames is { } shown ? Math.Max(1, shown.Count) : 0) + (s_uneditedOnly ? 1 : 0);
 
     private static bool IsSearched => !string.IsNullOrWhiteSpace(s_query);
 
@@ -525,10 +531,11 @@ public partial class Clips : IDisposable
         // A Changed Clip Replaces Its Cloud Copy, Asked First
         if (
             clip.CloudLink is not null
-            && !await YesNoDialog.ConfirmAsync(
+            && !await ConfirmDialog.AskAsync(
                 DialogService,
                 "Upload to Cloud",
-                CloudUpload.ReplacesText
+                CloudUpload.ReplacesText,
+                removes: true
             )
         )
         {
