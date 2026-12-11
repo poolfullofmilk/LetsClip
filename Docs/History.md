@@ -4,6 +4,14 @@ Every dated round, newest first: what changed, the owner's picks, what was measu
 
 ## 11 December 2026
 
+### v2.1.18 From The Laptop, Compact Docs
+
+The owner's words: `Just do the whole publish flow and release.. The actual release key is in my iCloud, you can access it. Update CLAUDE.md to keep this in mind`, and `cleanup/minimize the docs for this app, just make it more compact, remove useless things`.
+
+- The update key is read in place from his iCloud Drive on the work laptop (`CLAUDE.md`, `Docs/Release.md`), so the laptop releases too; the first release made there is v2.1.18.
+- The topic docs were rewritten compact, keeping every current rule and dropping dated stories, take numbers and repeats, which live here: Layout 81 to 43 KB, Behaviour 80 to 38, Capture 56 to 25, Export 55 to 29, Recovery 43 to 20, Release 26 to 13, Verify 37 to 17, FFmpeg 10 to 5, and `CLAUDE.md` with them. The page's suspend and release, written only as a measurement before, became a rule in `Docs/Behaviour.md`.
+- A fresh demo, the editor's header having changed, from the published exe alone in an empty folder, its lone exe test, on the laptop's left screen with the owner's copy closed: the library made anew (the 30 s 1080p60 Ceiling Shot at 16 Mbps with four named tracks), Cuphead and Rocket League seeded as empty exes under `C:\XboxGames` since the laptop's Apps list is work software, deleted after. 1006 frames over 73.1 s raw (the crop's encode took 29.6 s and the games scan 7.2 s on the i5), played back 45% faster with those waits at 20 and 6 times: 234 frames, 29.7 s with the 2.2 s hold, 1.34 MB at quality 60 (the gradients' grain costs bits; 1.08 MB at 45). Its Save and Copy put a copy on the owner's clipboard and sent Ceiling Shot's recording to his Recycle Bin. The game's volume ended at 60% and Cuphead at 2m, as scripted.
+
 ### Every Editor Action In The Header, Faster Cloud Clips And The Phone Gallery
 
 The owner's words on the work laptop: he picked B of the four editor layouts in `LetsClip editor actions, pick one` (Today, A a menu in the header, B every action as an icon over its word in the header, C a list in the panel), `but remove the "Show in Folder" here and also in the 3 dot menu`, `the "Download to PC" should actually be all the way below ... it should simply swap places between Download- and RemoveFromPC, same for the Cloud, I think it either swaps or hides, just check`, and `The top bar in the B style we chose has to have the "same" order and icons as the 3 dot menu`.
