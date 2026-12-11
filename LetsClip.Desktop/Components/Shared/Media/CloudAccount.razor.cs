@@ -126,7 +126,7 @@ public partial class CloudAccount
         try
         {
             var problem = await Task.Run(() =>
-                CloudUpload.DownloadAsync(link, path, clip.WrittenUtc, _ => { })
+                CloudUpload.DownloadAsync(link, path, clip.WrittenUtc)
             );
             if (problem is not null)
             {

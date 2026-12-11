@@ -736,19 +736,21 @@ public partial class Clips : IDisposable
         return s_renaming.Contains(path);
     }
 
-    private async Task DuplicateAsync(ClipInfo clip)
+    public static async Task<bool> DuplicateAsync(string path, ISnackbar snackbar)
     {
         // A Copy Beside It, The Watcher Draws Its Card
         try
         {
-            await Task.Run(() => ClipLibrary.Duplicate(clip.Path));
+            await Task.Run(() => ClipLibrary.Duplicate(path));
+            return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Snackbar.Add(
+            snackbar.Add(
                 "The clip could not be duplicated, the disk may be full",
                 Severity.Warning
             );
+            return false;
         }
     }
 

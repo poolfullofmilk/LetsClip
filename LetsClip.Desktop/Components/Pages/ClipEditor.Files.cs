@@ -7,6 +7,7 @@ using LetsClip.Desktop.Interop;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Pages;
@@ -145,6 +146,69 @@ public partial class ClipEditor
 
             _clip = clip with { CloudLink = null };
         }
+    }
+
+    [JSInvokable]
+    public void OnPlayerStalled()
+    {
+        // Streamed Too Slowly, A Copy Fetched Side By Side Plays Instead
+        if (
+            _cloudOnly
+            && !_copying
+            && _streamCopy is null
+            && _clip is { CloudLink: { } link } clip
+            && _path is { } path
+        )
+        {
+            _copying = true;
+            _ = CopyStreamAsync(link, path, clip.WrittenUtc);
+        }
+    }
+
+    private async Task CopyStreamAsync(string link, string path, DateTime written)
+    {
+        try
+        {
+            // One Copy Kept, The Last Cloud Clip That Stalled
+            var copy = StreamCopyOf(link);
+            Directory.CreateDirectory(AppInfo.ThumbnailsDirectory);
+            foreach (
+                var old in Directory.EnumerateFiles(AppInfo.ThumbnailsDirectory, "cloud-*.mp4")
+            )
+            {
+                if (old != copy)
+                {
+                    ClipLibrary.TryDelete(old);
+                }
+            }
+
+            if (
+                !File.Exists(copy)
+                && await Task.Run(() => CloudUpload.DownloadAsync(link, copy, written)) is not null
+            )
+            {
+                return;
+            }
+
+            if (_closed || _path != path || !_cloudOnly || _swapping)
+            {
+                return;
+            }
+
+            // The Picks Are Written First, The Clip Opens From The Copy
+            SaveNow();
+            _streamCopy = (path, DesktopShell.ThumbnailUrl(copy));
+            await LoadAsync(opening: false, play: !_paused || !_ready);
+        }
+        finally
+        {
+            _copying = false;
+        }
+    }
+
+    private static string StreamCopyOf(string link)
+    {
+        return Path.Combine(AppInfo.ThumbnailsDirectory, $"cloud-{FilePaths.KeyOf(link)}.mp4");
     }
 
     private Task<bool> DownloadAsync()

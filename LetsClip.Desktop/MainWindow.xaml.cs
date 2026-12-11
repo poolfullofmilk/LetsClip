@@ -405,7 +405,6 @@ public partial class MainWindow : Window
 
         // In The Tray The Page Sleeps, Recording Lives Outside It
         control.Visibility = Visibility.Hidden;
-        browser.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
         await Task.Delay(s_suspendDelay);
 
         // A Sleeping Page Cannot Answer An Export's Cut
@@ -445,8 +444,6 @@ public partial class MainWindow : Window
         {
             browser.Resume();
         }
-
-        browser.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal;
     }
 
     protected override void OnClosing(CancelEventArgs eventArgs)

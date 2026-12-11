@@ -1,0 +1,41 @@
+using Microsoft.AspNetCore.Components;
+using MudBlazor;
+
+namespace LetsClip.Desktop.Components.Shared.Common;
+
+// An Icon Over A Short Label, The Editor Header's Buttons
+public partial class HeaderAction
+{
+    [Parameter]
+    public required string Icon { get; set; }
+
+    // The Short Word Under The Icon
+    [Parameter]
+    public required string Label { get; set; }
+
+    // The Tooltip And The Name Screen Readers Hear
+    [Parameter]
+    public required string Text { get; set; }
+
+    [Parameter]
+    public Color Color { get; set; } = Color.Default;
+
+    [Parameter]
+    public Color IconColor { get; set; } = Color.Inherit;
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    // A Spinner In The Icon's Place While Its Work Runs
+    [Parameter]
+    public bool Busy { get; set; }
+
+    [Parameter]
+    public EventCallback OnClick { get; set; }
+
+    private Task PressAsync()
+    {
+        // A Press While It Works Does Nothing
+        return Busy ? Task.CompletedTask : OnClick.InvokeAsync();
+    }
+}

@@ -351,6 +351,16 @@ public partial class ExportPanel : IDisposable
         : ChangesFile ? "Save and Upload to Cloud"
         : "Upload to Cloud";
 
+    // The Header's Word, A Greyed Button Saying Why
+    private string CloudLabel =>
+        IsInCloud ? "Cloud"
+        : !KeepsVideo ? "Needs Video"
+        : !CloudFits ? "Up to 30s"
+        : "Cloud";
+
+    // The Editor Header Shows Copy, Discord And Cloud
+    public const string ShareSection = "EditorShare";
+
     // What Goes On Once A Rename Or Save Shows Here
     private Func<Task>? _afterChange;
 

@@ -9,19 +9,6 @@ public static class Explorer
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    public static void ShowFile(string path)
-    {
-        // A File Gone Since Loading Opens Its Folder Instead
-        if (File.Exists(path))
-        {
-            Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\""));
-        }
-        else if (Path.GetDirectoryName(path) is { } folder && Directory.Exists(folder))
-        {
-            OpenFolder(folder);
-        }
-    }
-
     public static void Open(string target)
     {
         // Opens In Its Default App, Explorer Cuts At 260

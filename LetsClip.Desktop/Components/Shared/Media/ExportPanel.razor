@@ -1,3 +1,32 @@
+@* Header Share Actions *@
+<SectionContent SectionName="@ShareSection">
+    @* Copy Button *@
+    <HeaderAction Icon="@Icons.Material.Rounded.ContentCopy"
+                  Label="Copy"
+                  Text="@ExportText"
+                  Disabled="@(!CanExport)"
+                  OnClick="ExportAsync" />
+    @if (Controller.Settings.DiscordWebhook is not null)
+    {
+        @* Discord Button *@
+        <HeaderAction Icon="@(IsSentToDiscord ? Icons.Material.Rounded.TaskAlt : Icons.Material.Rounded.Send)"
+                      IconColor="@(IsSentToDiscord ? Color.Success : Color.Inherit)"
+                      Label="Discord"
+                      Text="@DiscordText"
+                      Disabled="@(!CanDiscord)"
+                      OnClick="DiscordAsync" />
+    }
+    @if (Controller.Settings.CloudToken is not null)
+    {
+        @* Cloud Button *@
+        <HeaderAction Icon="@(IsInCloud ? Icons.Material.Rounded.Link : Icons.Material.Rounded.CloudUpload)"
+                      Label="@CloudLabel"
+                      Text="@CloudText"
+                      Disabled="@(!CanCloud)"
+                      OnClick="CloudAsync" />
+    }
+</SectionContent>
+
 @* Details Panel *@
 <Panel Title="Details"
        Class="compact fade-in">
@@ -105,59 +134,15 @@
         }
         else
         {
-            <MudStack Spacing="2">
-                <MudStack Row
-                          AlignItems="AlignItems.Center"
-                          Spacing="2">
-                    @* Copy Button *@
-                    <MudButton Variant="Variant.Filled"
-                               Color="Color.Info"
-                               StartIcon="@Icons.Material.Rounded.ContentCopy"
-                               Disabled="@(!CanExport)"
-                               Class="flex-grow-1"
-                               OnClick="ExportAsync">
-                        @ExportText
-                    </MudButton>
-                    @* Save Cut Button *@
-                    <IconButton Icon="@Icons.Material.Rounded.Save"
-                                Text="@SaveCutText"
-                                Color="Color.Info"
-                                Filled
-                                Square
-                                Disabled="@(!CanSaveCut)"
-                                Busy="Cutting"
-                                OnClick="SaveCutAsync" />
-                </MudStack>
-                @if (Controller.Settings.DiscordWebhook is not null || Controller.Settings.CloudToken is not null)
-                {
-                    <MudStack Row
-                              Spacing="2">
-                        @if (Controller.Settings.DiscordWebhook is not null)
-                        {
-                            @* Discord Button *@
-                            <MudButton Variant="Variant.Filled"
-                                       StartIcon="@(IsSentToDiscord ? Icons.Material.Rounded.TaskAlt : Icons.Material.Rounded.Send)"
-                                       IconColor="@(IsSentToDiscord ? Color.Success : Color.Inherit)"
-                                       Disabled="@(!CanDiscord)"
-                                       Class="fill wrap-button"
-                                       OnClick="DiscordAsync">
-                                @DiscordText
-                            </MudButton>
-                        }
-                        @if (Controller.Settings.CloudToken is not null)
-                        {
-                            @* Upload To Cloud Button *@
-                            <MudButton Variant="Variant.Filled"
-                                       StartIcon="@(IsInCloud ? Icons.Material.Rounded.Link : Icons.Material.Rounded.CloudUpload)"
-                                       Disabled="@(!CanCloud)"
-                                       Class="fill wrap-button"
-                                       OnClick="CloudAsync">
-                                @CloudText
-                            </MudButton>
-                        }
-                    </MudStack>
-                }
-            </MudStack>
+            @* Save Cut Button *@
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Info"
+                       StartIcon="@Icons.Material.Rounded.Save"
+                       Disabled="@(!CanSaveCut || Cutting)"
+                       FullWidth
+                       OnClick="SaveCutAsync">
+                @SaveCutText
+            </MudButton>
         }
 
     </MudStack>

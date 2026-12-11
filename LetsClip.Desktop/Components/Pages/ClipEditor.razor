@@ -44,48 +44,62 @@ else
                                      aria-label="Renaming" />
             }
             <MudSpacer />
-            @if (_wholeClip is not null && _clip is { CloudLink: null })
+            @* The Card Menu's Order: Share, Keep, Then Remove *@
+            <SectionOutlet SectionName="@ExportPanel.ShareSection" />
+            @if (!_cloudOnly)
             {
-                @* Restore Button *@
-                <IconButton Icon="@Icons.Material.Rounded.Restore"
-                            Text="Restore Original"
-                            Disabled="@(Exporting || _swapping)"
-                            Busy="_restoring"
-                            OnClick="RestoreOriginalAsync" />
+                <MudDivider Vertical
+                            FlexItem
+                            Class="header-divider" />
+                @* Duplicate Button *@
+                <HeaderAction Icon="@Icons.Material.Rounded.FileCopy"
+                              Label="Duplicate"
+                              Text="Duplicate"
+                              Disabled="@(Exporting || _swapping)"
+                              OnClick="DuplicateAsync" />
+                @if (_wholeClip is not null && _clip is { CloudLink: null })
+                {
+                    @* Restore Button *@
+                    <HeaderAction Icon="@Icons.Material.Rounded.Restore"
+                                  Label="Restore"
+                                  Text="Restore Original"
+                                  Disabled="@(Exporting || _swapping)"
+                                  Busy="_restoring"
+                                  OnClick="RestoreOriginalAsync" />
+                }
             }
-            @if (_cloudOnly)
-            {
-                @* Download Button *@
-                <IconButton Icon="@Icons.Material.Rounded.Download"
-                            Text="Download to PC"
-                            Disabled="@(Exporting || _swapping)"
-                            Busy="Fetching"
-                            OnClick="DownloadAsync" />
-            }
-            else
-            {
-                @* Show In Folder Button *@
-                <IconButton Icon="@Icons.Material.Rounded.FolderOpen"
-                            Text="Show in Folder"
-                            OnClick="ShowInFolderAsync" />
-            }
+            <MudDivider Vertical
+                        FlexItem
+                        Class="header-divider" />
             @if (_clip?.CloudLink is not null && Controller.Settings.CloudToken is not null)
             {
                 @* Remove From Cloud Button *@
-                <IconButton Icon="@Icons.Material.Rounded.CloudOff"
-                            Text="Remove From Cloud"
-                            Color="Color.Error"
-                            Disabled="@(Exporting || _swapping)"
-                            OnClick="RemoveCloudAsync" />
+                <HeaderAction Icon="@Icons.Material.Rounded.CloudOff"
+                              Label="Uncloud"
+                              Text="Remove From Cloud"
+                              Color="Color.Error"
+                              Disabled="@(Exporting || _swapping)"
+                              OnClick="RemoveCloudAsync" />
             }
-            @if (!_cloudOnly)
+            @if (_cloudOnly)
+            {
+                @* Download Button, In The Removal's Place *@
+                <HeaderAction Icon="@Icons.Material.Rounded.Download"
+                              Label="Download"
+                              Text="Download to PC"
+                              Disabled="@(Exporting || _swapping)"
+                              Busy="Fetching"
+                              OnClick="DownloadAsync" />
+            }
+            else
             {
                 @* Delete Button *@
-                <IconButton Icon="@Icons.Material.Rounded.Delete"
-                            Text="@(_clip?.DeleteText ?? "Delete Clip")"
-                            Color="Color.Error"
-                            Disabled="@(Exporting || _swapping)"
-                            OnClick="DeleteAsync" />
+                <HeaderAction Icon="@Icons.Material.Rounded.Delete"
+                              Label="Delete"
+                              Text="@(_clip?.DeleteText ?? "Delete Clip")"
+                              Color="Color.Error"
+                              Disabled="@(Exporting || _swapping)"
+                              OnClick="DeleteAsync" />
             }
         </MudStack>
 

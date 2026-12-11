@@ -96,8 +96,24 @@ Object.assign(
             for (const name of wakers) video.addEventListener(name, kick, { signal });
             // Waiting On Data Shows The Spinner, The Controls Stay Usable
             const player = video.parentElement;
-            video.addEventListener("waiting", () => (player.dataset.waiting = ""), { signal });
-            for (const name of ["playing", "canplay", "pause", "emptied"]) video.addEventListener(name, () => delete player.dataset.waiting, { signal });
+            // Two Seconds Waiting Asks For A Copy Fetched Side By Side
+            let stalled = 0;
+            const stall = () => dotnet.invokeMethodAsync("OnPlayerStalled").catch(() => {});
+            video.addEventListener(
+                "waiting",
+                () => {
+                    player.dataset.waiting = "";
+                    clearTimeout(stalled);
+                    stalled = setTimeout(stall, 2000);
+                },
+                { signal },
+            );
+            const ready = () => {
+                delete player.dataset.waiting;
+                clearTimeout(stalled);
+            };
+            for (const name of ["playing", "canplay", "pause", "emptied"]) video.addEventListener(name, ready, { signal });
+            signal.addEventListener("abort", () => clearTimeout(stalled));
             kick();
         };
 

@@ -479,7 +479,7 @@ public sealed partial class ClipLibrary
         TryDelete(LegacyPathOf(path));
     }
 
-    internal static void TryDelete(string path)
+    public static void TryDelete(string path)
     {
         try
         {

@@ -52,6 +52,9 @@ public static class CloudUpload
 
     private const string Unreachable = "The cloud could not be reached, try again";
 
+    // Connections A Download Runs At Once
+    private const int DownloadParts = 16;
+
     private const string Refused = "The cloud refused, check the account in Settings";
 
     // The Storage Answers In This Version's Words
@@ -62,7 +65,7 @@ public static class CloudUpload
     private const string VersionName = "version";
 
     // The Phone Gallery's Page, Raised Whenever It Changes
-    private const int GalleryVersion = 2;
+    private const int GalleryVersion = 3;
 
     // A Clip's Page, Older Ones Written Again By A Sync
     public const int PageVersion = 1;
@@ -494,56 +497,70 @@ public static class CloudUpload
         }
     }
 
-    public static async Task<string?> DownloadAsync(
-        string link,
-        string target,
-        DateTime written,
-        Action<double> received
-    )
+    public static async Task<string?> DownloadAsync(string link, string target, DateTime written)
     {
         // Beside Its Details Again, With Its Old Write Time
         var temporary = ClipLibrary.PartialPathIn(Path.GetDirectoryName(target) ?? "");
         try
         {
-            using (
-                var answer = await s_client.GetAsync(
-                    VideoOf(link),
-                    HttpCompletionOption.ResponseHeadersRead
-                )
-            )
+            var url = VideoOf(link);
+            long total;
+            using (var head = await s_client.SendAsync(new(HttpMethod.Head, url)))
             {
-                if (!answer.IsSuccessStatusCode)
+                total = head.Content.Headers.ContentLength ?? 0;
+                if (!head.IsSuccessStatusCode || total <= 0)
                 {
                     s_logger.Warn(
-                        $"Failed To Download A Clip From The Cloud: Clip={Path.GetFileName(target)}, Status={(int)answer.StatusCode}"
+                        $"Failed To Download A Clip From The Cloud: Clip={Path.GetFileName(target)}, Status={(int)head.StatusCode}"
                     );
                     return Unreachable;
                 }
+            }
 
-                // Each Megabyte Read Says How Far It Is
-                var total = answer.Content.Headers.ContentLength ?? 0;
-                await using var file = File.Create(temporary);
-                await using var body = await answer.Content.ReadAsStreamAsync();
-                var buffer = new byte[1 << 20];
-                var done = 0L;
-                // Half A Minute Without A Byte Ends It
-                using var stall = new CancellationTokenSource();
-                while (true)
-                {
-                    stall.CancelAfter(TimeSpan.FromSeconds(30));
-                    var read = await body.ReadAsync(buffer, stall.Token);
-                    if (read == 0)
-                    {
-                        break;
-                    }
-
-                    await file.WriteAsync(buffer.AsMemory(0, read));
-                    done += read;
-                    if (total > 0)
-                    {
-                        received(done / (double)total);
-                    }
-                }
+            // Side By Side, Since Some Networks Slow Each Connection
+            var part = Math.Clamp(total / DownloadParts, 1L << 20, 16L << 20);
+            using (
+                var file = File.OpenHandle(
+                    temporary,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None,
+                    FileOptions.Asynchronous,
+                    total
+                )
+            )
+            using (var failed = new CancellationTokenSource())
+            using (var gate = new SemaphoreSlim(DownloadParts))
+            {
+                await Task.WhenAll(
+                    Enumerable
+                        .Range(0, (int)((total + part - 1) / part))
+                        .Select(async index =>
+                        {
+                            await gate.WaitAsync(failed.Token);
+                            try
+                            {
+                                var from = index * part;
+                                await FetchPartAsync(
+                                    url,
+                                    file,
+                                    from,
+                                    Math.Min(total, from + part) - 1,
+                                    failed.Token
+                                );
+                            }
+                            catch
+                            {
+                                // One Part Lost Ends The Others
+                                await failed.CancelAsync();
+                                throw;
+                            }
+                            finally
+                            {
+                                gate.Release();
+                            }
+                        })
+                );
             }
 
             File.SetLastWriteTimeUtc(temporary, written);
@@ -567,6 +584,44 @@ public static class CloudUpload
         finally
         {
             ClipLibrary.TryDelete(temporary);
+        }
+    }
+
+    private static async Task FetchPartAsync(
+        string url,
+        Microsoft.Win32.SafeHandles.SafeFileHandle file,
+        long from,
+        long to,
+        CancellationToken cancel
+    )
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Range = new RangeHeaderValue(from, to);
+        using var answer = await s_client.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancel
+        );
+        if (answer.StatusCode != HttpStatusCode.PartialContent)
+        {
+            throw new HttpRequestException(null, null, answer.StatusCode);
+        }
+
+        await using var body = await answer.Content.ReadAsStreamAsync(cancel);
+        var buffer = new byte[1 << 16];
+        // Half A Minute Without A Byte Ends It
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        for (var at = from; at <= to; )
+        {
+            stall.CancelAfter(TimeSpan.FromSeconds(30));
+            var read = await body.ReadAsync(buffer, stall.Token);
+            if (read == 0)
+            {
+                throw new IOException();
+            }
+
+            await RandomAccess.WriteAsync(file, buffer.AsMemory(0, read), at, cancel);
+            at += read;
         }
     }
 
@@ -790,11 +845,16 @@ public static class CloudUpload
 
     private static string GalleryPage()
     {
-        // The Page In The App, Sign In Filled Here
-        using var stream = typeof(CloudUpload).Assembly.GetManifestResourceStream("Gallery.html");
+        // The Page In The App, Sign In And The App's Font Filled Here
+        var assembly = typeof(CloudUpload).Assembly;
+        using var stream = assembly.GetManifestResourceStream("Gallery.html");
         using var reader = new StreamReader(stream!);
+        using var woff = assembly.GetManifestResourceStream("Nunito-Latin.woff2");
+        using var font = new MemoryStream();
+        woff!.CopyTo(font);
         return reader
             .ReadToEnd()
+            .Replace("__FONT__", Convert.ToBase64String(font.ToArray()), StringComparison.Ordinal)
             .Replace("__TENANT__", Tenant, StringComparison.Ordinal)
             .Replace("__CLIENT__", ClientId, StringComparison.Ordinal)
             .Replace("__SCOPE__", Scope, StringComparison.Ordinal)

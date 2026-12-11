@@ -17,6 +17,10 @@
     </ItemGroup>
     <ItemGroup>
         <EmbeddedResource Include="Integration\Gallery.html" LogicalName="Gallery.html" />
+        <EmbeddedResource
+            Include="..\LetsShared.Look\wwwroot\Fonts\Nunito-Latin.woff2"
+            LogicalName="Nunito-Latin.woff2"
+        />
     </ItemGroup>
     <ItemGroup>
         <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">

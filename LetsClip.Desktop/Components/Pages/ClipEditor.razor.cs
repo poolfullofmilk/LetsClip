@@ -113,7 +113,15 @@ public partial class ClipEditor : IAsyncDisposable
     private Timer? _saveTimer;
 
     // No Disk Read, The Loaded Clip Knows Its Write Time
-    private string VideoUrl => _clip is null ? "" : DesktopShell.ClipUrl(_clip);
+    private string VideoUrl =>
+        _clip is null ? ""
+        : _cloudOnly && _streamCopy is { } copy && copy.Path == _path ? copy.Url
+        : DesktopShell.ClipUrl(_clip);
+
+    // A Cloud Clip's Copy Here, Fetched When Streaming Stalled
+    private (string Path, string Url)? _streamCopy;
+
+    private bool _copying;
 
     private string Title => _clip?.Title ?? "";
 
@@ -218,12 +226,12 @@ public partial class ClipEditor : IAsyncDisposable
         }
     }
 
-    private async Task LoadAsync(bool opening)
+    private async Task LoadAsync(bool opening, bool play = false)
     {
         // The Clip On Screen Stays Until The Next Is Ready
         var seamless = _clip is not null;
         _swapping = seamless;
-        _autoPlay = opening;
+        _autoPlay = opening || play;
         EndClip();
         var lifetime = new CancellationTokenSource();
         _lifetime = lifetime;
@@ -418,6 +426,12 @@ public partial class ClipEditor : IAsyncDisposable
         if (token.IsCancellationRequested)
         {
             return;
+        }
+
+        // Fetched Here Before, A Copy Plays At Once
+        if (cloud.CloudLink is { } link && StreamCopyOf(link) is var copy && File.Exists(copy))
+        {
+            _streamCopy = (cloud.Path, DesktopShell.ThumbnailUrl(copy));
         }
 
         var details = ClipLibrary.DetailsOf(cloud.Path);
@@ -697,11 +711,12 @@ public partial class ClipEditor : IAsyncDisposable
         }
     }
 
-    private async Task ShowInFolderAsync()
+    private async Task DuplicateAsync()
     {
-        if (await SettledPathAsync() is { } path)
+        // The Copy Shows On Clips, This One Stays Open
+        if (_path is { } path && await Clips.DuplicateAsync(path, Snackbar))
         {
-            Explorer.ShowFile(path);
+            Snackbar.Add("Duplicated, the copy is on the Clips page", Severity.Success);
         }
     }
 

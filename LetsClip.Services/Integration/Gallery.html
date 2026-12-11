@@ -5,8 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#141414">
 <meta name="robots" content="noindex">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="LetsClip">
 <title>LetsClip</title>
 <style>
+/* The App's Own Font, Carried In The Page */
+@font-face {
+    font-family: "Nunito";
+    font-weight: 200 1000;
+    font-display: swap;
+    src: url("data:font/woff2;base64,__FONT__") format("woff2");
+}
+
 /* LetsClip's Own Tokens */
 :root {
     --chrome: #141414;
@@ -22,15 +35,19 @@
     --icon-shadow: 0 2px 8px rgb(0 0 0 / 60%);
     --chip-fill: color-mix(in srgb, var(--raised) 70%, transparent);
     --fade: 150ms ease-out;
+    --quick: 120ms ease-out;
     color-scheme: dark;
+    background: var(--page);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
 }
 
 body {
     margin: 0;
-    background: var(--page);
     color: var(--text);
-    font: 14px/1.43 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font: 14px/1.43 "Nunito", system-ui, -apple-system, sans-serif;
     -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
 }
 
 button {
@@ -48,7 +65,7 @@ header {
     align-items: center;
     justify-content: space-between;
     height: 55px;
-    padding: env(safe-area-inset-top) 16px 0;
+    padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
     background: color-mix(in srgb, var(--chrome) 66%, transparent);
     box-shadow: var(--high);
     backdrop-filter: blur(12px);
@@ -61,7 +78,7 @@ h1 {
 }
 
 main {
-    padding: 16px;
+    padding: 16px max(16px, env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
 
 /* One Column On A Phone, More When Wider */
@@ -71,13 +88,44 @@ main {
     gap: 12px;
 }
 
+/* A Header Per Group With Its Count, As On Clips */
+.day {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 12px 8px -4px;
+    animation: fade-in var(--fade);
+}
+
+    .day:first-child {
+        margin-top: 0;
+    }
+
+    .day h2 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 700;
+    }
+
+    .day span {
+        color: var(--text-secondary);
+        font-size: 16px;
+    }
+
 .card {
     overflow: hidden;
     border-radius: var(--radius-panel);
     background: var(--raised);
     box-shadow: var(--low);
     animation: fade-in var(--fade);
+    transition: scale var(--quick);
 }
+
+    /* A Press Answers At Once */
+    .card:has(.picture:active) {
+        scale: 0.98;
+    }
 
 /* One Tile Shape For Stills And The Player */
 .picture {
@@ -165,7 +213,7 @@ main {
     min-width: 0;
 }
 
-    .text h2,
+    .text h3,
     .text p {
         margin: 0;
         overflow: hidden;
@@ -173,7 +221,7 @@ main {
         text-overflow: ellipsis;
     }
 
-    .text h2 {
+    .text h3 {
         font-size: 16px;
         font-weight: 700;
     }
@@ -185,7 +233,8 @@ main {
 /* Small Text Buttons In The Accent */
 .text-button {
     flex: none;
-    padding: 6px 8px;
+    min-height: 40px;
+    padding: 6px 12px;
     border-radius: var(--radius-button);
     background: none;
     color: var(--accent);
@@ -213,6 +262,7 @@ main {
     }
 
 .filled {
+    min-height: 44px;
     padding: 8px 22px;
     border-radius: var(--radius-button);
     background: var(--accent);
@@ -250,12 +300,13 @@ main {
 
 @media (min-width: 600px) {
     main {
-        padding: 24px 28px;
+        padding: 24px max(28px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left));
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .card,
+    .day,
     .state,
     .picture img,
     .picture video {
@@ -418,6 +469,20 @@ const dateText = (time) => {
     return `${shown} at ${time.getHours()}:${String(time.getMinutes()).padStart(2, "0")}`;
 };
 
+// Today, Yesterday, This Week, Last Week, Then Each Month
+const groupOf = (time) => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const day = new Date(time);
+    day.setHours(0, 0, 0, 0);
+    const monday = new Date(today);
+    monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+    const lastMonday = new Date(monday);
+    lastMonday.setDate(monday.getDate() - 7);
+    const days = Math.round((today - day) / 86400000);
+    return days <= 0 ? "Today" : days === 1 ? "Yesterday" : day >= monday ? "This Week" : day >= lastMonday ? "Last Week" : months[day.getMonth()] + (day.getFullYear() === today.getFullYear() ? "" : ` ${day.getFullYear()}`);
+};
+
 const lengthText = (seconds) => {
     const tenths = Math.round(Number((Math.max(0, seconds) * 10).toFixed(6)));
     const hours = Math.floor(tenths / 36000);
@@ -491,7 +556,7 @@ const cardElement = ({ name, facts, recorded, source, title }) => {
     };
     const words = element("div", "words");
     const text = element("div", "text");
-    text.append(element("h2", null, title), element("p", null, dateText(recorded)));
+    text.append(element("h3", null, title), element("p", null, dateText(recorded)));
     const copy = element("button", "text-button", "Copy Link");
     copy.type = "button";
     copy.onclick = () => copyLink(copy, isPage ? link : video);
@@ -526,7 +591,11 @@ const show = async () => {
             return;
         }
         const grid = element("section", "grid");
-        grid.append(...cards.map(cardElement));
+        for (const [group, members] of Map.groupBy(cards, (card) => groupOf(card.recorded))) {
+            const header = element("div", "day");
+            header.append(element("h2", null, group), element("span", null, String(members.length)));
+            grid.append(header, ...members.map(cardElement));
+        }
         main.replaceChildren(grid);
     } catch {
         say("The clips could not be listed, check the connection", "Try Again", show);

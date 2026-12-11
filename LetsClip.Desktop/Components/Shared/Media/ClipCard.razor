@@ -129,14 +129,7 @@
                                          Disabled="Exporting"
                                          OnClick="() => Discord.InvokeAsync()" />
                         }
-                        @if (Clip.IsCloudOnly)
-                        {
-                            @* Download To PC *@
-                            <MudMenuItem Icon="@Icons.Material.Rounded.Download"
-                                         Label="Download to PC"
-                                         OnClick="() => Download.InvokeAsync()" />
-                        }
-                        else
+                        @if (!Clip.IsCloudOnly)
                         {
                             @if (Clip.CloudLink is not null)
                             {
@@ -167,10 +160,6 @@
                                          Label="Duplicate"
                                          Disabled="Exporting"
                                          OnClick="Duplicate" />
-                            @* Show In Folder *@
-                            <MudMenuItem Icon="@Icons.Material.Rounded.FolderOpen"
-                                         Label="Show in Folder"
-                                         OnClick="() => Explorer.ShowFile(Clip.Path)" />
                         }
                         @* Details Menu *@
                         <MudMenu StartIcon="@AppTheme.InfoIcon"
@@ -198,7 +187,14 @@
                                          Disabled="Exporting"
                                          OnClick="() => RemoveCloud.InvokeAsync()" />
                         }
-                        @if (!Clip.IsCloudOnly)
+                        @if (Clip.IsCloudOnly)
+                        {
+                            @* Download To PC, In The Removal's Place *@
+                            <MudMenuItem Icon="@Icons.Material.Rounded.Download"
+                                         Label="Download to PC"
+                                         OnClick="() => Download.InvokeAsync()" />
+                        }
+                        else
                         {
                             @* Delete Clip *@
                             <MudMenuItem Icon="@Icons.Material.Rounded.Delete"
