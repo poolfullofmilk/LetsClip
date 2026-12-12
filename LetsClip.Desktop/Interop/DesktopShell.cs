@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Services.Integration;
+using LetsShared.Desktop.Updates;
 using Microsoft.Win32;
 using MudBlazor;
 using NLog;

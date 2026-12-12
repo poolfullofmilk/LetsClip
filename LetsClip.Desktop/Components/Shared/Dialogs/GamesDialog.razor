@@ -14,8 +14,7 @@
                       Spacing="3">
                 @* Games Or Apps Group *@
                 <SegmentedButtonGroup Options="s_kinds"
-                                      @bind-Value="_showApps"
-                                      Size="Size.Medium" />
+                                      @bind-Value="_showApps" />
                 @* Game Search *@
                 <SearchField @bind-Value="_search"
                              aria-label="Search Games and Apps" />
@@ -93,7 +92,7 @@
         </MudChip>
         <MudSpacer />
         @* Browse Button *@
-        <MudButton Variant="Variant.Filled"
+        <MudButton Variant="Variant.Text"
                    Color="Color.Info"
                    StartIcon="@Icons.Material.Rounded.FolderOpen"
                    OnClick="BrowseForGame">

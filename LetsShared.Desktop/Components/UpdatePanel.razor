@@ -1,6 +1,6 @@
 @* Update Panel *@
-<Panel Title="@($"Update {Name}")"
-       Class="@Class">
+<Panel Title="@($"Update {Updater.App.Name}")"
+       Class="fade-in">
     <MudStack Row
               AlignItems="AlignItems.Center"
               Spacing="4">
@@ -10,11 +10,15 @@
         </MudText>
         <MudSpacer />
         @* Update Button *@
-        <MudButton Variant="Variant.Filled"
+        <MudButton Variant="Variant.Text"
                    Color="Color.Info"
-                   StartIcon="@Icon"
-                   OnClick="OnClick">
-            @ButtonText
+                   StartIcon="@(_checking ? null : AppTheme.UpdateIcon)"
+                   OnClick="UpdateAsync">
+            @if (_checking)
+            {
+                <ButtonSpinner />
+            }
+            Update Now
         </MudButton>
     </MudStack>
 </Panel>

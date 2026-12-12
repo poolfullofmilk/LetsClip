@@ -1,7 +1,6 @@
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
-using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
@@ -35,10 +34,6 @@ public partial class ExportPanel : IDisposable
     // Sound Or Picture Left Out, Made Anew Into The Clip
     [Parameter]
     public required Func<ExportRequest, Task<bool>> SaveSelection { get; set; }
-
-    // The Typed Name, Kept Once Save Or Upload Is Pressed
-    [Parameter]
-    public required Func<string, Task<bool>> Rename { get; set; }
 
     // The Clip's File, Fetched First When Only In The Cloud
     [Parameter]
@@ -92,11 +87,10 @@ public partial class ExportPanel : IDisposable
     private bool ChangesFile => IsCut || IsCropped || !IsAsRecorded;
 
     // A Clip Always Keeps Its Picture
-    private bool CanSaveCut => CanCut && (NamePending || (ChangesFile && KeepsVideo));
+    private bool CanSaveCut => CanCut && ChangesFile && KeepsVideo;
 
     private string[] Changes =>
         [
-            .. NamePending ? ["Name"] : Array.Empty<string>(),
             .. IsCut ? ["Cut"] : Array.Empty<string>(),
             .. IsCropped ? ["Crop"] : Array.Empty<string>(),
             .. IsAsRecorded ? Array.Empty<string>() : ["Sound"],
@@ -104,56 +98,9 @@ public partial class ExportPanel : IDisposable
 
     // One Change Named, Several Together
     private string SaveCutText =>
-        !KeepsVideo ? (NamePending ? "Save Name" : "Save Needs Video")
+        !KeepsVideo ? "Save Needs Video"
         : Changes is [var change] ? $"Save {change}"
         : "Save Changes";
-
-    // Typed Here, The Clip Keeps It Once Saved
-    private string? _name;
-
-    private string NameText => _name ?? Clip.Title;
-
-    private bool NamePending =>
-        _name is not null && Clip.CustomTitleFrom(_name) != Clip.CustomTitle;
-
-    private void SetName(string typed)
-    {
-        _name = typed;
-    }
-
-    private async Task<bool> RenameNowAsync()
-    {
-        // Nothing Typed, Nothing To Do
-        if (!NamePending)
-        {
-            return true;
-        }
-
-        var renamed = await Rename(_name!);
-        if (renamed)
-        {
-            _name = null;
-        }
-
-        return renamed;
-    }
-
-    private async Task<bool> RenamesFirstAsync(Func<Task> then)
-    {
-        // The Name First, The Press Goes On Under It
-        if (!NamePending)
-        {
-            return false;
-        }
-
-        _afterChange = then;
-        if (!await RenameNowAsync())
-        {
-            _afterChange = null;
-        }
-
-        return true;
-    }
 
     // What Was Uploaded
     private ClipMetadata? _marks;
@@ -310,26 +257,26 @@ public partial class ExportPanel : IDisposable
         );
     }
 
-    // The Cloud Holds This Selection, So Discord Gets Its Link
-    private bool SendsLink => Clip.SharesLink && !ChangesFile;
+    // The Cloud Holds It As Shown, Its Link Is Shared
+    private bool IsInCloud => Clip.SharesLink && !ChangesFile;
 
     // The Channel Gets The Link, Or The Clip Fitted
     private bool IsSentToDiscord =>
         Controller.Settings.DiscordWebhook is { } webhook
         && _marks?.Uploaded
             == (
-                SendsLink && CloudLink is { } link
+                IsInCloud && CloudLink is { } link
                     ? ClipExporter.LinkKeyOf(link, webhook)
                     : ClipExporter.KeyOf(CurrentChoice(), webhook)
             );
 
     private string DiscordText =>
-        SendsLink
+        IsInCloud
             ? (IsSentToDiscord ? "Send Cloud Link Again" : "Send Cloud Link to Discord")
             : (IsSentToDiscord ? "Upload to Discord Again" : "Upload to Discord");
 
     // A Link Goes At Once, An Upload Needs A Selection
-    private bool CanDiscord => SendsLink ? !IsExporting && !Busy && !SendingLink : CanSend;
+    private bool CanDiscord => IsInCloud ? !IsExporting && !Busy && !SendingLink : CanSend;
 
     private bool SendingLink { get; set; }
 
@@ -337,9 +284,6 @@ public partial class ExportPanel : IDisposable
     private string? CloudLink => Clip.CloudLink;
 
     private bool CloudFits => CloudUpload.Fits(Range.Length);
-
-    // The Cloud Holds It As Shown, Its Link Is Shared
-    private bool IsInCloud => SendsLink && !NamePending;
 
     private bool CanCloud =>
         IsInCloud || (CanSend && CloudFits && KeepsVideo && (!ChangesFile || CanCut));
@@ -362,7 +306,7 @@ public partial class ExportPanel : IDisposable
     // The Editor Header Shows Copy, Discord And Cloud
     public const string ShareSection = "EditorShare";
 
-    // What Goes On Once A Rename Or Save Shows Here
+    // What Goes On Once A Save Shows Here
     private Func<Task>? _afterChange;
 
     // This Clip's Job Is A Send, Exported Or Waiting
@@ -587,36 +531,18 @@ public partial class ExportPanel : IDisposable
     {
         // Said Here Alone, Copy And Upload Say Their Own
         var saved = $"Saved the {SaveCutText["Save ".Length..].ToLowerInvariant()}";
-        if (ChangesFile && KeepsVideo)
-        {
-            // Asked First, A Streamed Clip's File Comes Back After
-            var written = Clip.WrittenUtc;
-            if (
-                !await ConfirmSaveAsync(SaveCutText)
-                || await SettledPath() is not { } path
-                || !await SaveFileAsync(path)
-            )
-            {
-                return;
-            }
 
-            // The Name Once The Saved Clip Shows Here
-            if (NamePending && Clip.WrittenUtc == written)
-            {
-                _afterChange = () => RenameThenSayAsync(saved);
-                return;
-            }
+        // Asked First, A Streamed Clip's File Comes Back After
+        if (
+            !await ConfirmSaveAsync(SaveCutText)
+            || await SettledPath() is not { } path
+            || !await SaveFileAsync(path)
+        )
+        {
+            return;
         }
 
-        await RenameThenSayAsync(saved);
-    }
-
-    private async Task RenameThenSayAsync(string saved)
-    {
-        if (await RenameNowAsync())
-        {
-            Snackbar.Add(saved, Severity.Success);
-        }
+        Snackbar.Add(saved, Severity.Success);
     }
 
     private Task<bool> SaveFileAsync(string path)
@@ -659,12 +585,7 @@ public partial class ExportPanel : IDisposable
     protected override void OnParametersSet()
     {
         // Another Clip Or A Cut, Its Own Marks
-        if (
-            _marks is null
-            || _markedPath != Clip.Path
-            || _markedWrite != Clip.WrittenUtc
-            || _markedTitle != Clip.CustomTitle
-        )
+        if (_marks is null || _markedPath != Clip.Path || _markedWrite != Clip.WrittenUtc)
         {
             ReadMarks();
             if (_afterChange is { } next)
@@ -683,29 +604,19 @@ public partial class ExportPanel : IDisposable
 
     private string? _markedPath;
     private DateTime _markedWrite;
-    private string? _markedTitle;
 
     private void ReadMarks()
     {
-        (_markedPath, _markedWrite, _markedTitle) = (Clip.Path, Clip.WrittenUtc, Clip.CustomTitle);
+        (_markedPath, _markedWrite) = (Clip.Path, Clip.WrittenUtc);
         _marks = ClipLibrary.DetailsOf(Clip.Path);
     }
 
-    private Task ExportAsync()
+    private async Task ExportAsync()
     {
-        return ExportAsync(asked: false);
-    }
-
-    private async Task ExportAsync(bool asked)
-    {
-        // Asked First, Renamed, A Streamed Clip's File Comes Back After
+        // Asked First, A Streamed Clip's File Comes Back After
         var cut = SavesCut;
         var title = IsCropped ? "Save Cut and Crop" : "Save Cut";
-        if (
-            (cut && !asked && !await ConfirmSaveAsync(title))
-            || await RenamesFirstAsync(() => ExportAsync(asked: true))
-            || await SettledPath() is not { } path
-        )
+        if ((cut && !await ConfirmSaveAsync(title)) || await SettledPath() is not { } path)
         {
             return;
         }
@@ -744,14 +655,8 @@ public partial class ExportPanel : IDisposable
 
     private async Task DiscordAsync()
     {
-        // Renamed First, Its Link Retitled With It
-        if (await RenamesFirstAsync(DiscordAsync))
-        {
-            return;
-        }
-
         // The Cloud's Link Needs No File Back
-        if (SendsLink && CloudLink is { } link)
+        if (IsInCloud && CloudLink is { } link)
         {
             SendingLink = true;
             try
@@ -850,12 +755,6 @@ public partial class ExportPanel : IDisposable
                 removes: true
             )
         )
-        {
-            return;
-        }
-
-        // The Name First, The Press Goes On Under It
-        if (await RenamesFirstAsync(() => CloudAsync(asked: true, saved)))
         {
             return;
         }

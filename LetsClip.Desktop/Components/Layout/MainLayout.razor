@@ -5,27 +5,18 @@
           Home="@Clips.Route"
           HomeText="Back to Clips">
     <BarStart>
+        @* More Menu *@
         <MoreMenu Dot="@(Shell.AvailableUpdate is not null)"
-                  Busy="_checking"
                   LogsFolder="@AppInfo.LogsDirectory"
-                  Name="@AppInfo.DisplayName"
-                  Version="@($"{AppInfo.VersionText} · {AppInfo.Author}")"
+                  PrivacyNote="It names your games, clips and sound devices, so read it first"
                   Description="A Windows 11 instant replay recorder that keeps the last moments of your game, app or monitor and saves them with one key. Trim, crop and upload clips to Discord, fitted under 20 MB, in the same app"
-                  Detail="EncoderText">
-            @* Check Updates *@
-            <MudMenuItem Icon="@Icons.Material.Rounded.SystemUpdateAlt"
-                         Label="Check for Updates"
-                         Class="@(Shell.AvailableUpdate is null ? null : "update-dot")"
-                         OnClick="CheckForUpdatesAsync" />
-            @* Report Problem *@
-            <MudMenuItem Icon="@Icons.Material.Rounded.BugReport"
-                         Label="Report a Problem"
-                         OnClick="ReportProblemAsync" />
-        </MoreMenu>
-
+                  Detail="EncoderText"
+                  UpdateFound="OfferByHandAsync" />
+    </BarStart>
+    <BarCenter>
         @* Export Chip *@
         <ExportChip />
-    </BarStart>
+    </BarCenter>
     <BarEnd>
         @* Disk Chip *@
         <DiskChip />

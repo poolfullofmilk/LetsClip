@@ -16,12 +16,22 @@ window.addEventListener(
     "keydown",
     (event) => {
         if (event.key !== "Escape") return;
-        const activator = document.querySelector('.mud-menu :is(button, .mud-menu-activator)[aria-expanded="true"]');
+        // Button Activators Only, Content Activators Close Through MudBlazor
+        const activator = document.querySelector('.mud-menu button[aria-expanded="true"]');
         if (!activator) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         activator.click();
-        activator.focus?.();
+        activator.focus();
+    },
+    true
+);
+
+// A Header Shadows Once Its Page Scrolls Under It
+document.addEventListener(
+    "scroll",
+    (event) => {
+        if (event.target instanceof Element && event.target.classList.contains("page-scroll")) event.target.closest(".scroll-header")?.toggleAttribute("data-scrolled", event.target.scrollTop > 0);
     },
     true
 );

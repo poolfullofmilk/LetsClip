@@ -3,11 +3,16 @@
     <DialogContent>
         @* Question *@
         <MudStack Spacing="3">
-            @foreach (var line in Question.Split('\n'))
+            @foreach (var parts in Paragraphs)
             {
                 <MudText Typo="Typo.body2"
                          Class="text-relaxed">
-                    @line
+                    @parts[0]
+                    @foreach (var part in parts.Skip(1))
+                    {
+                        <MudElement HtmlTag="b">@Name</MudElement>
+                        @part
+                    }
                 </MudText>
             }
             @ChildContent
@@ -15,13 +20,11 @@
     </DialogContent>
     <DialogActions>
         @* No Button *@
-        <MudButton Variant="Variant.Text"
-                   OnClick="() => MudDialog.Cancel()">
+        <MudButton OnClick="() => MudDialog.Cancel()">
             @NoText
         </MudButton>
         @* Yes Button *@
-        <MudButton Variant="Variant.Filled"
-                   Color="@(Removes ? Color.Error : Color.Info)"
+        <MudButton Color="@(Removes ? Color.Error : Color.Info)"
                    OnClick="() => MudDialog.Close(DialogResult.Ok(true))">
             @YesText
         </MudButton>

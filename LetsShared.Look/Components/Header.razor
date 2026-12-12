@@ -5,23 +5,11 @@
               AlignItems="AlignItems.Center"
               Spacing="1"
               Class="header-row">
-        @* Title Rail *@
-        <MudElement HtmlTag="div"
-                    Class="header-sections">
-            <MudStack Row
-                      AlignItems="AlignItems.Center"
-                      Spacing="1"
-                      Class="header-section">
-                <MudText Typo="Typo.h5"
-                         Class="header-title mx-2">
-                    @Title
-                </MudText>
-                @Detail
-            </MudStack>
-            <MudElement HtmlTag="div"
-                        aria-hidden="true"
-                        Class="header-labels" />
-        </MudElement>
+        <MudText Typo="Typo.h5"
+                 Class="header-title mx-2">
+            @Title
+        </MudText>
+        @Detail
         @TitleContent
     </MudStack>
 

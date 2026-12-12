@@ -8,10 +8,10 @@
         <MudStack Spacing="3"
                   AlignItems="AlignItems.Start">
             <MudStack Spacing="0">
-                <MudText Typo="Typo.h5">@Name</MudText>
+                <MudText Typo="Typo.h5">@Updater.App.Name</MudText>
                 <MudText Typo="Typo.body2"
                          Class="mud-text-secondary">
-                    @Version
+                    @Updater.App.VersionText · @Updater.App.Author
                 </MudText>
                 @if (Detail is { } detail)
                 {

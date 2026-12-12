@@ -42,8 +42,6 @@
     /* The Frame Is The Line Step, The Grip Text Grey */
     --grabber: color-mix(in srgb, var(--mud-palette-white) 15%, var(--mud-palette-surface));
     --grip: color-mix(in srgb, var(--mud-palette-white) 85%, var(--mud-palette-surface));
-    /* A Full Button's Height, Which Square Icon Buttons Share */
-    --action-size: calc(var(--mud-typography-button-size) * var(--mud-typography-button-lineheight) + 12px);
     /* One Screen Pixel In CSS Pixels, Kept Current By Script */
     --device-pixel: 1px;
     /* The Scrollbar As Drawn, Whole Screen Pixels Rounded Down */
@@ -77,6 +75,25 @@ body {
     background-color: color-mix(in srgb, var(--mud-palette-appbar-background) var(--glass-opacity), transparent);
     backdrop-filter: var(--glass-blur);
 }
+
+/* The Centre Slot Stays Centred, Edges On The Toolbar's Gutter */
+.app-bar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    column-gap: 16px;
+    padding-inline: 8px;
+}
+
+    /* With No Centre, Each End Still Keeps Its Side */
+    .app-bar > :first-child {
+        grid-column: 1;
+    }
+
+    .app-bar > :last-child {
+        grid-column: 3;
+        justify-self: end;
+    }
 
 /* Scaled 1080p Screens Get A Slimmer Frame */
 @media (max-width: 1440px) {
@@ -149,10 +166,47 @@ body {
     backdrop-filter: var(--glass-blur);
 }
 
-/* Inset Surfaces Sit Below Their Panel */
-.inset {
-    background-color: var(--inset-fill) !important;
+/* A Toggle Is One Inset Well, Reaching Into The Gaps */
+.segmented {
+    display: inline-flex;
+    margin-block: -4px;
+    border-radius: var(--mud-default-borderradius);
+    background-color: var(--inset-fill);
 }
+
+    .segmented .mud-button-root {
+        margin-block: 0;
+        border-radius: 0;
+    }
+
+    /* Outer Corners Follow The Well, Inner Ones Stay Square */
+    .segmented > :first-child,
+    .segmented > :first-child > .mud-button-root {
+        border-start-start-radius: var(--mud-default-borderradius);
+        border-end-start-radius: var(--mud-default-borderradius);
+    }
+
+    .segmented > :last-child,
+    .segmented > :last-child > .mud-button-root {
+        border-start-end-radius: var(--mud-default-borderradius);
+        border-end-end-radius: var(--mud-default-borderradius);
+    }
+
+    /* Text Options Stand As Tall As A Field */
+    .segmented > .mud-button-root {
+        height: var(--field-height);
+        margin-block: 4px;
+    }
+
+/* A Pick Is Tonal Blue, Its Width Unchanged */
+.mud-button-root[aria-pressed="true"]:not(.mud-picker-calendar-day) {
+    background-color: var(--tonal-info);
+    color: var(--mud-palette-info);
+}
+
+    .mud-button-root[aria-pressed="true"]:not(.mud-picker-calendar-day):is(:hover, :focus-visible, :active) {
+        background-color: var(--tonal-info-hover);
+    }
 
 /* A Panel Scrolled Into View Keeps The Page's Bottom Gap */
 .rounded-panel {
@@ -216,7 +270,8 @@ body {
         .scroll-header > .header-row::after {
             content: "";
             position: absolute;
-            z-index: 1;
+            /* Over Content That Sticks At 1, Like Group Titles */
+            z-index: 2;
             inset: 0 -24px;
             clip-path: inset(0 24px -32px);
             /* Fades In At The Left, Unclipped So Its Shadow Shows */
@@ -228,7 +283,7 @@ body {
             transition: opacity var(--quick);
         }
 
-/* Shadowed Once Content Passes Under, Set By The Page Script */
+/* Shadowed Once Content Passes Under, Set By The Shared Script */
 .scroll-header[data-scrolled] > .header-row::after {
     opacity: 1;
 }
@@ -381,31 +436,16 @@ body {
 }
 
 /* Header Actions Keep One Line, Only The Title Gives Way */
-.header-row > *,
-.header-section > * {
+.header-row > * {
     flex-shrink: 0;
     white-space: nowrap;
 }
 
-    .header-row > :is(.header-title, .header-sections),
-    .header-section > .header-title {
+    .header-row > .header-title {
         flex-shrink: 1;
         min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
-    }
-
-/* Section Names Stack In The Title's Place, Script Moved */
-.header-sections,
-.header-labels {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-}
-
-    .header-sections > *,
-    .header-labels > * {
-        grid-area: 1 / 1;
-        transition: translate var(--fade);
     }
 
 /* Prose Reads Relaxed, Titles And Rows Tight */
@@ -502,8 +542,7 @@ body {
     min-height: 320px;
 }
 
-    /* An Empty State Or A Page's Spinner Fills Its Room */
-    .empty-state,
+    /* A Page's Spinner Fills Its Room */
     .loading-state.page-loading {
         height: 100%;
     }
@@ -688,53 +727,19 @@ body {
 }
 
 /* Small Buttons Keep Their Padding, Not Their Smaller Text */
-:is(.mud-button-text-size-small, .mud-button-filled-size-small) {
+.mud-button-text-size-small {
     font-size: var(--mud-typography-button-size);
 }
 
-/* Filled Buttons Take The Theme Shadow Instead Of Material's Own */
-.mud-button-filled,
-.mud-button-filled:hover,
-.mud-button-filled:focus-visible,
-.mud-button-filled:active,
-.mud-fab,
-.mud-fab:hover,
-.mud-fab:focus-visible,
-.mud-fab:active,
+/* The Switch Thumb Takes The Theme Shadow, Not Material's */
 .mud-switch-button .mud-switch-thumb-medium {
     box-shadow: var(--mud-elevation-1);
 }
 
-/* Filled Icon Buttons Match The Plain 26 Px Circle */
-.mud-icon-button.mud-button-filled {
-    width: 26px;
-    height: 26px;
-    padding: 3px;
-    border-radius: var(--radius-pill);
-}
-
-/* Square Icon Buttons Match Full Buttons, As Tall, As Rounded */
-.mud-icon-button.square {
-    width: var(--action-size);
-    height: var(--action-size);
-    padding: 0;
-    border-radius: var(--mud-default-borderradius);
-}
-
 /* A Select Is Picked, Never Typed In */
-.mud-select input {
+.mud-select input[readonly] {
     caret-color: transparent;
 }
-
-/* Blue Buttons, Picks And Info Alerts Are Tonal */
-.mud-button-filled.mud-button-filled-info:not(:disabled, .mud-disabled) {
-    background-color: var(--tonal-info);
-    color: var(--mud-palette-info);
-}
-
-    .mud-button-filled.mud-button-filled-info:not(:disabled, .mud-disabled):is(:hover, :focus-visible, :active) {
-        background-color: var(--tonal-info-hover);
-    }
 
 /* MudBlazor's Own Movements Take The App's Two Speeds */
 .mud-icon-root,
@@ -897,7 +902,7 @@ body {
     }
 }
 
-/* Alerts Keep The Same 16 Px Edge As Buttons */
+/* Dense Alerts Keep A 16 Px Edge */
 .mud-alert.mud-dense {
     padding-inline: 16px;
 }
@@ -946,11 +951,6 @@ body {
         border-color: var(--mud-palette-info);
     }
 
-    /* A Floating Label Rests Inside A Full Height Fill */
-    .mud-input:is(.mud-shrink, :focus-within, :has(:-webkit-autofill)) ~ label.mud-input-label.mud-input-label-inputcontrol.mud-input-label-outlined:not(.mud-input-label-margin-dense) {
-        transform: translate(14px, 4px) scale(0.75);
-    }
-
     /* Autofill Keeps The Field's Rounding */
     .mud-input > input.mud-input-root-outlined.mud-input-root:-webkit-autofill,
     div.mud-input-slot.mud-input-root-outlined.mud-input-root:-webkit-autofill {
@@ -958,7 +958,7 @@ body {
     }
 
     /* Picked By Pointer, A Closed Select Drops Its Ring */
-    html[data-input="pointer"] .mud-input.mud-input-outlined:has(input[role="combobox"][aria-expanded="false"]):focus-within .mud-input-outlined-border {
+    html[data-input="pointer"] .mud-input.mud-input-outlined:has([role="combobox"][aria-autocomplete="none"][aria-expanded="false"]):focus-within .mud-input-outlined-border {
         border-color: transparent;
     }
 
@@ -1006,15 +1006,10 @@ body {
     color: inherit;
 }
 
-    /* Small Buttons Hold 18 Px Icons, Square Ones 24 */
+    /* Small Buttons Hold 18 Px Icons */
     .mud-button-icon-size-small .button-spinner {
         width: 18px;
         height: 18px;
-    }
-
-    .square .button-spinner {
-        width: 24px;
-        height: 24px;
     }
 
 /* Search Spinners Show At Once, In The Clear Button's Place */
@@ -1061,6 +1056,29 @@ body {
 /* Its Footer Sits Under A Line */
 .popover-footer {
     border-top: 1px solid var(--mud-palette-lines-default);
+}
+
+/* A Filter's Rows Scroll, A Fixed Option Heads Them */
+.filter-list {
+    max-height: 280px;
+    padding: 4px 12px 8px;
+    overflow-y: auto;
+}
+
+.filter-option {
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+}
+
+/* Each Row's Count Sits Greyed On The Right */
+.form-popover .mud-checkbox > .mud-typography {
+    flex: 1;
+    min-width: 0;
+}
+
+/* Divided Rows Carry A Line, All But The Last */
+.mud-list-item.divided:not(:last-child) {
+    border-bottom: 1px solid var(--mud-palette-lines-default);
 }
 
 /* Search Matches Read Tonal, With No Padding */

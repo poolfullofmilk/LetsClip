@@ -311,20 +311,26 @@ public partial class ClipEditor
         }
     }
 
-    private async Task<bool> RenameAsync(string typed)
+    private async Task RenameAsync()
     {
-        // The Player Lets Go, The Clip Opens Under Its Name
-        if (_clip is not { } clip || _swapping)
+        // Asked Like The Card's, Empty Gives The Default Back
+        if (
+            _clip is not { } clip
+            || !CanRename
+            || await RenameDialog.AskAsync(DialogService, clip) is not { } typed
+        )
         {
-            return false;
+            return;
         }
 
+        // Left Or Busy Since It Asked, The Old Name Stays
         var title = clip.CustomTitleFrom(typed);
-        if (title == clip.CustomTitle)
+        if (_closed || !CanRename || title == clip.CustomTitle)
         {
-            return true;
+            return;
         }
 
+        // The Player Lets Go, The Clip Opens Under Its Name
         (_swapping, _paused) = (true, true);
         SaveNow();
         await DetachAsync(holdFrame: true);
@@ -340,8 +346,6 @@ public partial class ClipEditor
         {
             await LoadAsync(opening: false);
         }
-
-        return renamed is not null;
     }
 
     private async Task<bool> ReplaceFileAsync(Func<Task> replace)

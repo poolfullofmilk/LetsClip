@@ -15,76 +15,16 @@ window.letsClip = (() => {
         scope.startViewTransition(change).ready.catch(() => {});
     };
 
-    // Each Page Remembers Its Scroll, Its Header Shadowed Once Scrolled
+    // Each Page Remembers Its Scroll
     const scrolled = new Map();
     document.addEventListener(
         "scroll",
         (event) => {
             if (!(event.target instanceof Element) || !event.target.classList.contains("page-scroll")) return;
             scrolled.set(location.pathname, event.target.scrollTop);
-            event.target.closest(".scroll-header")?.toggleAttribute("data-scrolled", event.target.scrollTop > 0);
-            watchSections(event.target);
         },
         true
     );
-
-    // A Passing Section Header Swaps In For The Title
-    let sectionFrame = 0;
-    const showSections = () =>
-        (sectionFrame ||= requestAnimationFrame(() => {
-            sectionFrame = 0;
-            const scroller = document.querySelector(".page-scroll");
-            const rail = scroller?.closest(".scroll-header")?.querySelector(".header-sections");
-            if (!rail) return;
-            const [title, labels] = rail.children;
-            const edge = scroller.getBoundingClientRect().top;
-            const sections = [...scroller.querySelectorAll("[data-section]")];
-            const index = sections.findLastIndex((section) => {
-                const box = section.getBoundingClientRect();
-                return box.top + box.height / 2 <= edge;
-            });
-            const state = (rail.sectionState ??= { active: title, index: -1 });
-            if (index !== state.index) {
-                if (!labels.childElementCount) {
-                    labels.append(title.cloneNode(true), title.cloneNode(true));
-                    for (const label of labels.children) moveLabel(label, 1, true);
-                }
-                const [first, second] = labels.children;
-                const entering = index < 0 ? title : state.active === first ? second : first;
-                const down = index > state.index;
-                if (entering !== title) nameLabel(entering, sections[index]);
-                moveLabel(entering, down ? 1 : -1, true);
-                moveLabel(entering, 0);
-                if (state.active !== entering) moveLabel(state.active, down ? -1 : 1);
-                state.active = entering;
-                state.index = index;
-            }
-            // Counts Follow A Filter Without A Slide
-            if (state.active !== title) nameLabel(state.active, sections[index]);
-        }));
-    const nameLabel = (label, section) => {
-        if (!section) return;
-        const [name, count] = label.children;
-        if (name.textContent !== section.dataset.section) name.textContent = section.dataset.section;
-        if (count && count.textContent !== section.dataset.count) count.textContent = section.dataset.count;
-    };
-    const moveLabel = (label, shift, instant = false) => {
-        if (instant) label.style.transition = "none";
-        label.style.translate = `0 ${shift * 100}%`;
-        if (!instant) return;
-        label.getBoundingClientRect();
-        label.style.transition = "";
-    };
-
-    // Sections Changing Unscrolled Move The Title Too
-    const watched = new WeakSet();
-    const watchSections = (scroller) => {
-        showSections();
-        if (watched.has(scroller)) return;
-        watched.add(scroller);
-        new MutationObserver(showSections).observe(scroller, { childList: true, subtree: true, attributeFilter: ["data-section", "data-count"] });
-    };
-    window.addEventListener("resize", showSections);
     const restoreScroll = () => {
         const scroller = document.querySelector(".page-scroll");
         if (scroller) scroller.scrollTop = scrolled.get(location.pathname) ?? 0;
@@ -109,7 +49,7 @@ window.letsClip = (() => {
     let listEnd = null;
     const watchEnd = (dotnet, method) => {
         listEnd?.disconnect();
-        const last = document.querySelector(".clip-grid > :last-child");
+        const last = [...document.querySelectorAll(".clip-grid > :last-child")].at(-1);
         if (!last) return;
         const near = (entries) => entries.some((entry) => entry.isIntersecting) && dotnet.invokeMethodAsync(method).catch(() => {});
         listEnd = new IntersectionObserver(near, { root: last.closest(".page-scroll"), rootMargin: "100% 0px" });

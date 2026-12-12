@@ -7,6 +7,7 @@ using LetsClip.Services.Games;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
 using LetsClip.Services.Storage;
+using LetsShared.Desktop.Updates;
 using NLog;
 
 namespace LetsClip.Services.Capture;
@@ -333,7 +334,7 @@ public sealed class CaptureController : IDisposable
             // In Turn, Each Reads The Setting As It Is Now
             lock (_registering)
             {
-                StartupRegistration.Apply(Settings.StartWithWindows, isInstall);
+                Updater.Register(isInstall, Settings.StartWithWindows);
             }
         });
     }

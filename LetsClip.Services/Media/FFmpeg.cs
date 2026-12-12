@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
-using LetsClip.Data.Helpers;
+using LetsShared.Desktop.Interop;
 using NLog;
 
 namespace LetsClip.Services.Media;
@@ -173,8 +173,13 @@ public static partial class FFmpeg
             }
             catch (OperationCanceledException)
             {
+                // Stuck In A Driver, It Can Take Seconds To Die
+                var killed = Stopwatch.GetTimestamp();
                 Kill(process);
                 await process.WaitForExitAsync(CancellationToken.None);
+                s_logger.Debug(
+                    $"Killed {NameOf(executable)}: Purpose={purpose}, Id={process.Id}, Died={Stopwatch.GetElapsedTime(killed).TotalMilliseconds:0} ms"
+                );
                 token.ThrowIfCancellationRequested();
 
                 // Past Its Limit Says So, Its Caller Decides What Follows

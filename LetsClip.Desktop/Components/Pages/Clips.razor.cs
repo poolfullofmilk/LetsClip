@@ -96,7 +96,6 @@ public partial class Clips : IDisposable
 
     private HashSet<string> _draft = [];
     private bool _draftUnedited;
-    private bool _filterOpen;
 
     private DotNetObjectReference<Clips> Reference =>
         _reference ??= DotNetObjectReference.Create(this);
@@ -438,6 +437,12 @@ public partial class Clips : IDisposable
         return Formatter.FormatGroup(clip.RecordedAt, DateTime.Today);
     }
 
+    private IEnumerable<IGrouping<string, ClipInfo>> GroupsOf(IReadOnlyList<ClipInfo> shown)
+    {
+        // Sorted By Time The Groups Follow In Order, Else One
+        return shown.Take(s_cards).GroupBy(clip => IsGrouped ? GroupOf(clip) : "");
+    }
+
     private Dictionary<string, int> GroupCounts(IReadOnlyList<ClipInfo> shown)
     {
         // Each Header Counts Its Shown Clips, Drawn Or Not
@@ -594,12 +599,6 @@ public partial class Clips : IDisposable
         // Checks Answer At Once, The Cards Follow Through Their Fade
         _draft = new HashSet<string>(s_shownGames ?? [.. Games], StringComparer.OrdinalIgnoreCase);
         _draftUnedited = s_uneditedOnly;
-        _filterOpen = true;
-    }
-
-    private void CloseFilter()
-    {
-        _filterOpen = false;
     }
 
     private async Task SetGameAsync(string game, bool shown)
@@ -790,6 +789,7 @@ public partial class Clips : IDisposable
                 // A Button Alone Would Keep It Open Until Pressed
                 options.RequireInteraction = false;
                 options.Action = "Undo";
+                options.ActionVariant = Variant.Text;
                 options.OnClick = _ =>
                 {
                     undone = true;

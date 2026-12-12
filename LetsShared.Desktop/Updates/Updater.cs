@@ -1,36 +1,31 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
-using LetsClip.Data.Helpers;
-using LetsClip.Data.ViewModels;
-using LetsClip.Services.Media;
 using NLog;
 
-namespace LetsClip.Services.Integration;
+namespace LetsShared.Desktop.Updates;
 
 public static partial class Updater
 {
-    // Releases Carry One Tagged Exe, Installed As LetsClip.exe
-    private const string ExecutablePrefix = "LetsClip_v";
-    private const string AfterUpdateArgument = "--after-update";
-    private const string InstalledFromArgument = "--installed-from";
-    public const string UninstallArgument = "--uninstall";
-
-    // The Running LetsClip Waits On These
+    // Signal Names And Switches Every Copy Understands
     public const string ShowSignal = "Show";
     public const string ExitSignal = "Exit";
+    public const string UninstallArgument = "--uninstall";
+    private const string AfterUpdateArgument = "--after-update";
+    private const string InstalledFromArgument = "--installed-from";
+    private const string TrayArgument = "--tray";
 
     // The Downloaded Copy Needs A Moment To Exit
     private const int DownloadDeleteAttempts = 10;
 
-    // The Owner's Public Key, The Private Half Stays Off GitHub
-    private const string SigningKey =
-        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXVuVWirBvHy4LvU4Tw+CV1+JO9hQWAiLIGOvP2QIWFAgmXclQKJ7laFwF8gttv+X7cZDkXiowsEkOxeWck30VQ==";
+    // One Set Wakes One Copy, Never This Many At Once
+    private const int MostCopies = 16;
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    // Checks Read The Redirect Itself, Downloads Follow It
+    // Checks Read The Redirect, Downloads Follow It, Never Off HTTPS
     private static readonly HttpClient s_checkClient = new(
         new HttpClientHandler { AllowAutoRedirect = false }
     )
@@ -41,14 +36,31 @@ public static partial class Updater
     {
         Timeout = TimeSpan.FromMinutes(5),
     };
-
-    // The Old Version May Finish A Long Save First
-    private static readonly TimeSpan s_previousExitWait = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan s_stallTimeout = TimeSpan.FromMinutes(1);
 
     static Updater()
     {
         Debug.Assert(SelfTestPasses(), "Updater SelfTest Failed");
+    }
+
+    // Set Once At Start, Before Any Other Call
+    public static ReleasedApp App
+    {
+        get => field ?? throw new InvalidOperationException("Updater.Use Was Not Called");
+        private set;
+    }
+
+    public static void Use(ReleasedApp app)
+    {
+        // The App's Own Constants, Checked In Debug Builds
+        Debug.Assert(
+            app.Name.Length > 0
+                && app.Name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+                && IsRepository(app.Repository)
+                && IsKey(app.SigningKey),
+            "Updater Got A Bad App"
+        );
+        App = app;
     }
 
     public static async Task<ReleaseInfo?> CheckAsync()
@@ -57,12 +69,12 @@ public static partial class Updater
         {
             // The Latest Release Url Redirects To The Tagged Release
             using var response = await s_checkClient.GetAsync(
-                AppInfo.LatestReleaseUrl,
+                App.ReleasePage,
                 HttpCompletionOption.ResponseHeadersRead
             );
             var location = response.Headers.Location?.ToString() ?? string.Empty;
             var tag = location[(location.LastIndexOf('/') + 1)..];
-            if (Version.TryParse(tag.TrimStart('v', 'V'), out var latest))
+            if (VersionOfTag(tag) is { } latest)
             {
                 s_logger.Debug($"Checked For Updates: Latest={tag}");
                 return new ReleaseInfo(tag, latest);
@@ -70,7 +82,7 @@ public static partial class Updater
 
             // No Redirect Means GitHub Lists No Release Right Now
             s_logger.Info(
-                $"Failed To Check For Updates: Status={(int)response.StatusCode}, Reason=No Release"
+                $"Failed To Check For Updates: Status={(int)response.StatusCode}, Reason={(location.Length == 0 ? "No Release" : "Unreadable Tag")}"
             );
             return null;
         }
@@ -83,10 +95,22 @@ public static partial class Updater
         }
     }
 
-    public static async Task<IReadOnlyList<string>?> ChangesAsync(string? from, string? to)
+    public static async Task<IReadOnlyList<string>?> FindChangesAsync(string? seenCommit)
+    {
+        // Null Keeps The Seen Commit, A List Replaces It
+        if (!CanInstall || App.Commit is not { Length: > 0 } commit || seenCommit == commit)
+        {
+            return null;
+        }
+
+        // After An Update Without A Record, This Build Alone Shows
+        return await ChangesAsync(seenCommit ?? (IsAfterUpdate ? commit + "^" : null), commit);
+    }
+
+    private static async Task<IReadOnlyList<string>?> ChangesAsync(string? from, string to)
     {
         // Commit Titles Between Two Builds, Newest First, Null When Unreadable
-        if (from is null || to is null || from == to)
+        if (from is null || !IsCommit(from) || !IsCommit(to))
         {
             return [];
         }
@@ -96,9 +120,9 @@ public static partial class Updater
             // Ponytail: GitHub Compares 250 Commits At Most, Page Beyond That
             using var request = new HttpRequestMessage(
                 HttpMethod.Get,
-                $"{AppInfo.CompareApiUrl}{from}...{to}"
+                $"https://api.github.com/repos/{App.Repository}/compare/{from}...{to}"
             );
-            request.Headers.UserAgent.ParseAdd(AppInfo.DisplayName);
+            request.Headers.UserAgent.ParseAdd(App.Name);
             using var response = await s_checkClient.SendAsync(request);
 
             // Adopts A Commit GitHub Never Saw, Others Ask Again
@@ -146,35 +170,22 @@ public static partial class Updater
         }
     }
 
-    // A Sandboxed, Debug Or Renamed Run Never Replaces An Exe
-    public static bool CanInstall =>
-        AppInfo.SandboxRoot == null
-        && (
-            IsVersioned(Environment.ProcessPath)
-            || string.Equals(
-                Path.GetFileName(Environment.ProcessPath),
-                Path.GetFileName(AppInfo.InstallPath),
-                StringComparison.OrdinalIgnoreCase
-            )
-        );
-
-    private static bool IsVersioned(string? path)
-    {
-        // A Download Or A Version Set Aside, Never LetsClip.exe Itself
-        var name = Path.GetFileName(path) ?? "";
-        return name.StartsWith(ExecutablePrefix, StringComparison.OrdinalIgnoreCase)
-            && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
-    }
-
     public static async Task<string> DownloadAsync(
         ReleaseInfo release,
         IProgress<(long Received, long Total)>? progress
     )
     {
+        // Only A Newer, Plainly Tagged Release, Never A Downgrade
+        if (VersionOfTag(release.Tag) != release.Version || release.Version <= App.Version)
+        {
+            throw new InvalidDataException($"Not An Update: {release.Tag}");
+        }
+
+        // Named Here From The Checked Version, Never Taken From GitHub
         var started = Stopwatch.StartNew();
-        var asset = $"LetsClip_{release.Tag}.exe";
-        Directory.CreateDirectory(AppInfo.InstallDirectory);
-        var targetPath = Path.Combine(AppInfo.InstallDirectory, asset);
+        var asset = $"{App.ExecutablePrefix}{release.Version}.exe";
+        Directory.CreateDirectory(App.InstallDirectory);
+        var targetPath = Path.Combine(App.InstallDirectory, asset);
 
         // A Name Only This Attempt Owns, Removed If It Fails
         var partialPath = $"{targetPath}.{Guid.NewGuid():N}.download";
@@ -185,7 +196,7 @@ public static partial class Updater
         try
         {
             using var response = await s_downloadClient.GetAsync(
-                $"{AppInfo.RepositoryUrl}/releases/download/{release.Tag}/{asset}",
+                $"{App.RepositoryUrl}/releases/download/{release.Tag}/{asset}",
                 HttpCompletionOption.ResponseHeadersRead,
                 stall.Token
             );
@@ -227,7 +238,7 @@ public static partial class Updater
 
                 // GitHub Vouches For The Download, The Signature For Its Author
                 downloaded.Position = 0;
-                if (!IsSigned(downloaded, signature))
+                if (!IsSigned(downloaded, signature, App.SigningKey))
                 {
                     throw new InvalidDataException($"Bad Signature For {release.Tag}");
                 }
@@ -242,62 +253,16 @@ public static partial class Updater
             // Only A Complete Download Gets The Real Name
             File.Move(partialPath, targetPath, overwrite: true);
             s_logger.Info(
-                $"Downloaded An Update: Version={release.Tag}, Took={started.Elapsed.TotalSeconds:0.0} s, File={Path.GetFileName(targetPath)}"
+                $"Downloaded An Update: Version={release.Tag}, Took={started.Elapsed.TotalSeconds:0.0} s, File={asset}"
             );
             return targetPath;
         }
         catch
         {
             // The Real Failure Is Thrown, Never A Locked Leftover's
-            ClipLibrary.TryDelete(partialPath);
+            TryDelete(partialPath);
             throw;
         }
-    }
-
-    private static bool IsSigned(Stream file, string? signature)
-    {
-        // An ECDSA P-256 Signature Of The Exe, OpenSSL's Form
-        var bytes = new byte[128];
-        if (!Convert.TryFromBase64String(signature ?? "", bytes, out var length))
-        {
-            return false;
-        }
-
-        using var key = ECDsa.Create();
-        key.ImportSubjectPublicKeyInfo(Convert.FromBase64String(SigningKey), out _);
-        return key.VerifyData(
-            file,
-            bytes.AsSpan(0, length).ToArray(),
-            HashAlgorithmName.SHA256,
-            DSASignatureFormat.Rfc3279DerSequence
-        );
-    }
-
-    private static bool IsSameVersion(Version file, Version tag)
-    {
-        // 2.0.14.0 Against 2.0.14 Or 2.1, Missing Parts Zero
-        return file.Major == tag.Major
-            && file.Minor == tag.Minor
-            && Math.Max(file.Build, 0) == Math.Max(tag.Build, 0)
-            && Math.Max(file.Revision, 0) == Math.Max(tag.Revision, 0);
-    }
-
-    private static bool SelfTestPasses()
-    {
-        // A Known Signature Holds, A Changed Byte Fails
-        const string signed =
-            "MEYCIQDrMuNndm0M94jttveQr5mazeLA5AKunFRNwQne4Nac6gIhAOjHUf4usmtVqF+Nc9DUNqZta8Y8FuPZGmrs3mJoZmPA";
-        return IsSigned(new MemoryStream("LetsClip"u8.ToArray()), signed)
-            && !IsSigned(new MemoryStream("LetsClap"u8.ToArray()), signed)
-            && !IsSigned(new MemoryStream("LetsClip"u8.ToArray()), null)
-            && !IsSigned(new MemoryStream("LetsClip"u8.ToArray()), "not a signature")
-            && IsSameVersion(new Version(2, 0, 14, 0), new Version(2, 0, 14))
-            && IsSameVersion(new Version(2, 1, 0, 0), new Version(2, 1))
-            && !IsSameVersion(new Version(2, 0, 13, 0), new Version(2, 0, 14))
-            && !IsSameVersion(new Version(2, 0, 14, 0), new Version(2, 1))
-            && IsVersioned(@"C:\Downloads\LetsClip_v2.1.exe")
-            && !IsVersioned(@"C:\Programs\LetsClip\LetsClip.exe")
-            && !IsVersioned(@"C:\Programs\LetsClip\LetsClip_v2.1.exe.download");
     }
 
     private static async Task<(string Digest, string? Signature)> ExpectedDetailsAsync(
@@ -310,8 +275,11 @@ public static partial class Updater
         string? signature = null;
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, AppInfo.ReleaseApiUrl + tag);
-            request.Headers.UserAgent.ParseAdd(AppInfo.DisplayName);
+            using var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                $"https://api.github.com/repos/{App.Repository}/releases/tags/{tag}"
+            );
+            request.Headers.UserAgent.ParseAdd(App.Name);
             using var response = await s_checkClient.SendAsync(request);
             response.EnsureSuccessStatusCode();
             using var release = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -342,5 +310,149 @@ public static partial class Updater
         return digest?.StartsWith(prefix, StringComparison.Ordinal) == true
             ? (digest[prefix.Length..].ToLowerInvariant(), signature)
             : throw new InvalidDataException($"Release {tag} Lists No Checksum");
+    }
+
+    private static bool IsSigned(Stream file, string? signature, string publicKey)
+    {
+        // An ECDSA P-256 Signature Of The Exe, OpenSSL's Form
+        var bytes = new byte[128];
+        using var key = KeyOf(publicKey);
+        if (key is null || !Convert.TryFromBase64String(signature ?? "", bytes, out var length))
+        {
+            return false;
+        }
+
+        try
+        {
+            return key.VerifyData(
+                file,
+                bytes.AsSpan(0, length).ToArray(),
+                HashAlgorithmName.SHA256,
+                DSASignatureFormat.Rfc3279DerSequence
+            );
+        }
+        catch (CryptographicException)
+        {
+            // A Malformed Signature Proves Nothing
+            return false;
+        }
+    }
+
+    private static ECDsa? KeyOf(string publicKey)
+    {
+        // Only The Owner's Kind Of Key, A P-256 One
+        var key = ECDsa.Create();
+        try
+        {
+            key.ImportSubjectPublicKeyInfo(Convert.FromBase64String(publicKey), out _);
+            if (key.KeySize == 256)
+            {
+                return key;
+            }
+        }
+        catch (Exception exception) when (exception is CryptographicException or FormatException)
+        {
+            // A Broken Key Verifies Nothing
+        }
+
+        key.Dispose();
+        return null;
+    }
+
+    private static bool IsKey(string publicKey)
+    {
+        using var key = KeyOf(publicKey);
+        return key is not null;
+    }
+
+    private static Version? VersionOfTag(string tag)
+    {
+        // A Plain Version After The V, Tags Never Bring Paths
+        return
+            tag.StartsWith('v')
+            && Version.TryParse(tag[1..], out var version)
+            && tag == "v" + version
+            ? version
+            : null;
+    }
+
+    private static bool IsSameVersion(Version file, Version tag)
+    {
+        // 2.0.14.0 Against 2.0.14 Or 2.1, Missing Parts Zero
+        return file.Major == tag.Major
+            && file.Minor == tag.Minor
+            && Math.Max(file.Build, 0) == Math.Max(tag.Build, 0)
+            && Math.Max(file.Revision, 0) == Math.Max(tag.Revision, 0);
+    }
+
+    private static bool IsCommit(string text)
+    {
+        // A Hash Or Its Parent, Nothing Else Reaches The Url
+        var hash = text.EndsWith('^') ? text[..^1] : text;
+        return hash.Length is >= 7 and <= 40 && hash.All(char.IsAsciiHexDigit);
+    }
+
+    private static bool IsRepository(string repository)
+    {
+        // Owner And Name, Letters, Digits And A Few Marks
+        return repository.Split('/') is [{ Length: > 0 } owner, { Length: > 0 } name]
+            && (owner + name).All(character =>
+                char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.'
+            );
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A Locked Leftover Harms Nothing, The Next Cleanup Takes It
+        }
+    }
+
+    private static bool SelfTestPasses()
+    {
+        // A Fresh Key Signs, A Changed Byte Fails
+        using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var publicKey = Convert.ToBase64String(signer.ExportSubjectPublicKeyInfo());
+        var signed = Convert.ToBase64String(
+            signer.SignData(
+                "Signed"u8,
+                HashAlgorithmName.SHA256,
+                DSASignatureFormat.Rfc3279DerSequence
+            )
+        );
+        return IsSigned(new MemoryStream("Signed"u8.ToArray()), signed, publicKey)
+            && !IsSigned(new MemoryStream("Signet"u8.ToArray()), signed, publicKey)
+            && !IsSigned(new MemoryStream("Signed"u8.ToArray()), null, publicKey)
+            && !IsSigned(new MemoryStream("Signed"u8.ToArray()), "not a signature", publicKey)
+            && !IsSigned(new MemoryStream("Signed"u8.ToArray()), signed, "bm90IGEga2V5")
+            && IsSameVersion(new Version(2, 0, 14, 0), new Version(2, 0, 14))
+            && IsSameVersion(new Version(2, 1, 0, 0), new Version(2, 1))
+            && !IsSameVersion(new Version(2, 0, 13, 0), new Version(2, 0, 14))
+            && !IsSameVersion(new Version(2, 0, 14, 0), new Version(2, 1))
+            && VersionOfTag("v2.1.20") == new Version(2, 1, 20)
+            && VersionOfTag("v2.1") == new Version(2, 1)
+            && VersionOfTag("2.1") is null
+            && VersionOfTag("v2. 1") is null
+            && VersionOfTag("v02.1") is null
+            && VersionOfTag("v2.1.exe") is null
+            && IsCommit("4812561")
+            && IsCommit(new string('a', 40) + "^")
+            && !IsCommit("master")
+            && !IsCommit("481..61")
+            && IsRepository("owner/App")
+            && !IsRepository("owner/App/releases")
+            && IsVersioned(@"C:\Downloads\App_v2.1.exe", "App_v")
+            && !IsVersioned(@"C:\Programs\App\App.exe", "App_v")
+            && !IsVersioned(@"C:\Programs\App\App_v2.1.exe.download", "App_v")
+            && AreSame(@"C:\Programs\App\", @"c:\programs\APP")
+            && !AreSame(@"C:\Programs\App", null)
+            && IsInside(@"D:\Clips", @"D:\")
+            && IsInside(@"C:\App\Clips", @"C:\App")
+            && !IsInside(@"C:\App Debug", @"C:\App");
     }
 }

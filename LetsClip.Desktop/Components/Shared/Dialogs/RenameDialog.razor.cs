@@ -38,7 +38,13 @@ public partial class RenameDialog
         var dialog = await dialogService.ShowAsync<RenameDialog>(
             null,
             new DialogParameters<RenameDialog> { { rename => rename.Clip, clip } },
-            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true }
+            new DialogOptions
+            {
+                MaxWidth = MaxWidth.ExtraSmall,
+                FullWidth = true,
+                // Leaves The Focus On The Name Field
+                DefaultFocus = DefaultFocus.None,
+            }
         );
         return await dialog.Result is { Canceled: false, Data: string name } ? name : null;
     }

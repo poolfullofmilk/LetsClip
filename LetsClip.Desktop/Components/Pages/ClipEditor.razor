@@ -4,21 +4,18 @@
 
 @if (_missing)
 {
-    <MudPaper Elevation="4"
-              Class="rounded-panel">
-        <EmptyState Icon="@Icons.Material.Rounded.VideocamOff"
-                    Color="Color.Warning"
-                    Text="This clip was moved or deleted outside LetsClip">
-            @* Back Button *@
-            <MudButton Variant="Variant.Filled"
-                       Color="Color.Info"
-                       Size="Size.Small"
-                       StartIcon="@Icons.Material.Rounded.ArrowBack"
-                       OnClick="Back">
-                Back to Clips
-            </MudButton>
-        </EmptyState>
-    </MudPaper>
+    <EmptyState Icon="@Icons.Material.Rounded.VideocamOff"
+                Color="Color.Warning"
+                Text="This clip was moved or deleted outside LetsClip">
+        @* Back Button *@
+        <MudButton Variant="Variant.Text"
+                   Color="Color.Info"
+                   Size="Size.Small"
+                   StartIcon="@Icons.Material.Rounded.ArrowBack"
+                   OnClick="Back">
+            Back to Clips
+        </MudButton>
+    </EmptyState>
 }
 else
 {
@@ -36,6 +33,11 @@ else
                      Class="header-title mx-2">
                 @Title
             </MudText>
+            @* Rename Button *@
+            <IconButton Icon="@Icons.Material.Rounded.DriveFileRenameOutline"
+                        Text="Rename Clip"
+                        Disabled="@(!CanRename)"
+                        OnClick="RenameAsync" />
             @if (Renaming)
             {
                 <MudProgressCircular Indeterminate
@@ -44,7 +46,7 @@ else
                                      aria-label="Renaming" />
             }
             <MudSpacer />
-            @* The Card Menu's Order: Share, Keep, Then Remove *@
+            @* Share Actions *@
             <SectionOutlet SectionName="@ExportPanel.ShareSection" />
             @if (!_cloudOnly)
             {
@@ -83,7 +85,7 @@ else
             }
             @if (_cloudOnly)
             {
-                @* Download Button, In The Removal's Place *@
+                @* Download Button *@
                 <HeaderAction Icon="@Icons.Material.Rounded.Download"
                               Label="Download"
                               Text="Download to PC"
@@ -125,7 +127,7 @@ else
                                 <MudProgressCircular Color="Color.Info"
                                                      Size="Size.Large"
                                                      Indeterminate
-                                                     Class="centred-spinner player-waiting" />
+                                                     Class="centred-spinner waiting-spinner" />
                             }
                             <MudElement @bind-Ref="_video"
                                         HtmlTag="video"
@@ -144,7 +146,8 @@ else
                                 @* Crop Frame *@
                                 <MudElement HtmlTag="div"
                                             Class="crop-box"
-                                            data-hidden="@(!_cropping)">
+                                            data-hidden="@(!_cropping)"
+                                            data-locked="@(!Changeable)">
                                     <MudElement HtmlTag="div"
                                                 Class="crop-frame"
                                                 Style="@CropStyle((_cropping ? _crop : _fadingCrop) ?? CropBox.Whole)"
@@ -187,14 +190,14 @@ else
                                 <TrimField Edge="Start"
                                            Icon="@Icons.Material.Rounded.FirstPage"
                                            Value="_range.Start"
-                                           Disabled="@(!Editable)"
+                                           Disabled="@(!Changeable)"
                                            OnCommit="@(start => PlaceAsync("start", start))"
                                            OnSet="@(() => MarkAsync("start"))"
                                            OnStep="@(direction => StepAsync("start", direction))" />
                                 <TrimField Edge="End"
                                            Icon="@Icons.Material.Rounded.LastPage"
                                            Value="_range.End"
-                                           Disabled="@(!Editable)"
+                                           Disabled="@(!Changeable)"
                                            OnCommit="@(end => PlaceAsync("end", end))"
                                            OnSet="@(() => MarkAsync("end"))"
                                            OnStep="@(direction => StepAsync("end", direction))" />
@@ -202,7 +205,7 @@ else
                                 <IconButton Icon="@Icons.Material.Rounded.Crop"
                                             Text="@(_cropping ? "Remove Crop" : "Crop")"
                                             Color="@(_cropping ? Color.Info : Color.Default)"
-                                            Disabled="@(!CanCrop || !Editable)"
+                                            Disabled="@(!CanCrop || !Changeable)"
                                             OnClick="ToggleCrop" />
                             </MudElement>
                             <MudElement HtmlTag="div"
@@ -253,6 +256,7 @@ else
                                 <MudElement @bind-Ref="_timeline"
                                             HtmlTag="div"
                                             Class="timeline-track"
+                                            data-locked="@(!Changeable)"
                                             aria-label="Trim Timeline">
                                     <MudElement HtmlTag="div"
                                                 Class="timeline-shade before"
@@ -299,9 +303,8 @@ else
                                  Clip="clip"
                                  SaveCut="SaveCutAsync"
                                  SaveSelection="SaveSelectionAsync"
-                                 Rename="RenameAsync"
                                  SettledPath="SettledPathAsync"
-                                 CanCut="@(Editable && !Exporting && !Fetching)"
+                                 CanCut="@(Changeable && !Fetching)"
                                  Cutting="@(_cutting || Fetching || Renaming)"
                                  Saving="_saving"
                                  Busy="@(_swapping || Fetching)"

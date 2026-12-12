@@ -1,4 +1,5 @@
 using LetsShared.Desktop.Interop;
+using LetsShared.Desktop.Updates;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
@@ -8,12 +9,6 @@ public partial class AboutDialog
 {
     [CascadingParameter]
     public required IMudDialogInstance MudDialog { get; set; }
-
-    [Parameter]
-    public required string Name { get; set; }
-
-    [Parameter]
-    public required string Version { get; set; }
 
     [Parameter]
     public required string Description { get; set; }

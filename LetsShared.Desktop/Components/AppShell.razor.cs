@@ -16,9 +16,12 @@ public partial class AppShell
     [Parameter]
     public required string HomeText { get; set; }
 
-    // The App Bar's Left After The Name, And Its Right
+    // The App Bar's Left After The Name, Centre And Right
     [Parameter]
     public RenderFragment? BarStart { get; set; }
+
+    [Parameter]
+    public RenderFragment? BarCenter { get; set; }
 
     [Parameter]
     public RenderFragment? BarEnd { get; set; }

@@ -1,28 +1,50 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
-using LetsClip.Data.Helpers;
+using LetsShared.Desktop.Interop;
 
-namespace LetsClip.Services.Integration;
+namespace LetsShared.Desktop.Updates;
 
 public static partial class Updater
 {
-    // A Restart Waits For The Crashed Copy, Like An Update
-    public static string RestartArguments =>
-        $"{AfterUpdateArgument} {Environment.ProcessId} \"{Environment.ProcessPath}\" --tray";
+    // A Sandboxed, Debug Or Renamed Run Never Replaces An Exe
+    public static bool CanInstall =>
+        IsReleaseRun
+        && (
+            IsVersioned(Environment.ProcessPath, App.ExecutablePrefix)
+            || string.Equals(
+                Path.GetFileName(Environment.ProcessPath),
+                Path.GetFileName(App.InstallPath),
+                StringComparison.OrdinalIgnoreCase
+            )
+        );
+
+    // Started By The Version It Replaced, Which Updates Do
+    public static bool IsAfterUpdate =>
+        Environment.GetCommandLineArgs().Contains(AfterUpdateArgument);
+
+    // Debug Builds And Tests Never Install, Update Or Register
+#if DEBUG
+    private static bool IsReleaseRun => false;
+#else
+    private static bool IsReleaseRun => !App.IsSandboxed;
+#endif
+
+    // Copied Whole First, A Cut Copy Never Takes The Name
+    private static string NewInstallPath => App.InstallPath + ".new";
 
     public static bool MoveToInstallFolder(string[] arguments)
     {
-        // Every Release Runs As Programs\LetsClip\LetsClip.exe
+        // Every Release Runs From The One Install Path
         var running = Environment.ProcessPath!;
-        if (!CanInstall || FilePaths.AreSame(running, AppInfo.InstallPath))
+        if (!CanInstall || AreSame(running, App.InstallPath))
         {
             return false;
         }
 
         try
         {
-            Directory.CreateDirectory(AppInfo.InstallDirectory);
+            Directory.CreateDirectory(App.InstallDirectory);
 
             // A Newer Download Takes Over From A Running Install
             if (RunningInstall() is { } occupant)
@@ -33,8 +55,16 @@ public static partial class Updater
                 }
             }
 
-            File.Copy(running, AppInfo.InstallPath, overwrite: true);
-            Start(AppInfo.InstallPath, [.. arguments, InstalledFromArgument, running]);
+            // An Older Download Starts The Newer Install Instead
+            if (File.Exists(App.InstallPath) && VersionOf(App.InstallPath) > App.Version)
+            {
+                Start(App.InstallPath, arguments);
+                return true;
+            }
+
+            File.Copy(running, NewInstallPath, overwrite: true);
+            File.Move(NewInstallPath, App.InstallPath, overwrite: true);
+            Start(App.InstallPath, [.. arguments, InstalledFromArgument, running]);
             return true;
         }
         catch (Exception exception)
@@ -47,29 +77,31 @@ public static partial class Updater
 
     private static bool TakeOver(Process occupant, string running, string[] arguments)
     {
-        // The Same Or A Newer Install Just Shows Its Window
-        var installed = VersionOf(AppInfo.InstallPath);
-        if (installed >= AppInfo.Version)
+        // The Same Or A Newer Install Shows Its Own Window
+        var installed = VersionOf(App.InstallPath);
+        if (installed >= App.Version)
         {
-            return false;
+            Start(App.InstallPath, arguments);
+            return true;
         }
 
-        // Set Aside Until The New One Starts, Asked To Exit
+        // Copied Whole, Then The Running Install Is Set Aside
+        File.Copy(running, NewInstallPath, overwrite: true);
         var aside = AsidePath(installed);
-        File.Move(AppInfo.InstallPath, aside, overwrite: true);
+        File.Move(App.InstallPath, aside, overwrite: true);
         try
         {
-            File.Copy(running, AppInfo.InstallPath);
+            File.Move(NewInstallPath, App.InstallPath, overwrite: true);
         }
         catch
         {
-            File.Move(aside, AppInfo.InstallPath);
+            File.Move(aside, App.InstallPath, overwrite: true);
             throw;
         }
 
-        Signal(ExitSignal);
+        SignalExit();
         Start(
-            AppInfo.InstallPath,
+            App.InstallPath,
             [
                 .. arguments,
                 AfterUpdateArgument,
@@ -84,8 +116,8 @@ public static partial class Updater
 
     private static Process? RunningInstall()
     {
-        // Another LetsClip Running From The Install Path
-        var name = Path.GetFileNameWithoutExtension(AppInfo.InstallPath);
+        // Another Copy Running From The Install Path
+        var name = Path.GetFileNameWithoutExtension(App.InstallPath);
         Process? found = null;
         foreach (var process in Process.GetProcessesByName(name))
         {
@@ -94,7 +126,7 @@ public static partial class Updater
                 if (
                     found is null
                     && process.Id != Environment.ProcessId
-                    && FilePaths.AreSame(process.MainModule?.FileName, AppInfo.InstallPath)
+                    && AreSame(process.MainModule?.FileName, App.InstallPath)
                 )
                 {
                     found = process;
@@ -124,47 +156,60 @@ public static partial class Updater
     {
         // Named Like Its Release, So Every Cleanup Knows It
         return Path.Combine(
-            AppInfo.InstallDirectory,
-            $"{ExecutablePrefix}{version.ToString(version.Build > 0 ? 3 : 2)}.exe"
+            App.InstallDirectory,
+            $"{App.ExecutablePrefix}{version.ToString(version.Build > 0 ? 3 : 2)}.exe"
         );
     }
 
-    private static void Signal(string signal)
+    private static void SignalExit()
     {
-        // The Running LetsClip Listens, Nothing Happens If None Runs
-        if (EventWaitHandle.TryOpenExisting(AppInfo.SignalName(signal), out var handle))
+        // Every Running Copy Listens, Nothing Happens If None Runs
+        if (!EventWaitHandle.TryOpenExisting(App.ExitSignalName, out var handle))
         {
-            using (handle)
+            return;
+        }
+
+        using (handle)
+        {
+            // Auto Reset Wakes One Copy, A Set Nobody Took Returns
+            for (var copy = 0; copy < MostCopies; copy++)
             {
                 handle.Set();
+                if (handle.WaitOne(0))
+                {
+                    break;
+                }
             }
         }
     }
 
     private static void Start(string executablePath, IEnumerable<string> arguments)
     {
-        var startInfo = new ProcessStartInfo(executablePath) { UseShellExecute = false };
+        var start = new ProcessStartInfo(executablePath) { UseShellExecute = false };
         foreach (var argument in arguments)
         {
-            startInfo.ArgumentList.Add(argument);
+            start.ArgumentList.Add(argument);
         }
 
-        Process.Start(startInfo.WithoutWebView())?.Dispose();
+        Process.Start(start.WithoutWebView())?.Dispose();
     }
 
     public static string? DownloadOf(string[] arguments)
     {
         // Set Only By The Copy That Just Installed This One
         var index = Array.IndexOf(arguments, InstalledFromArgument);
-        return AppInfo.SandboxRoot is null && index >= 0 && index + 1 < arguments.Length
+        return IsReleaseRun && index >= 0 && index + 1 < arguments.Length
             ? arguments[index + 1]
             : null;
     }
 
     public static void DeleteDownload(string download)
     {
-        // Only A Versioned LetsClip Exe, Never The One Running
-        if (!IsVersioned(download) || FilePaths.AreSame(download, Environment.ProcessPath))
+        // Only A Versioned Exe, Never The One Running
+        if (
+            !IsVersioned(download, App.ExecutablePrefix)
+            || AreSame(download, Environment.ProcessPath)
+        )
         {
             return;
         }
@@ -193,24 +238,35 @@ public static partial class Updater
         }
     }
 
-    public static void Launch(string executablePath, bool inTray)
+    public static async Task<string> DownloadNewestAsync(
+        ReleaseInfo release,
+        IProgress<(long Received, long Total)>? progress
+    )
+    {
+        // A Release Found Earlier May Be Gone, The Newest Wins
+        if (await CheckAsync() is { } latest && latest.Version > release.Version)
+        {
+            release = latest;
+        }
+
+        return await Task.Run(() => DownloadAsync(release, progress));
+    }
+
+    public static void Launch(string executablePath, bool inTray = false)
     {
         // The Installed Exe Steps Aside Until The New One Starts
         var previous = Environment.ProcessPath!;
         var target = executablePath;
         var swapped = false;
-        if (
-            FilePaths.AreSame(previous, AppInfo.InstallPath)
-            && !FilePaths.AreSame(executablePath, AppInfo.InstallPath)
-        )
+        if (AreSame(previous, App.InstallPath) && !AreSame(executablePath, App.InstallPath))
         {
-            var aside = AsidePath(AppInfo.Version);
+            var aside = AsidePath(App.Version);
             try
             {
                 File.Move(previous, aside, overwrite: true);
                 try
                 {
-                    File.Move(executablePath, AppInfo.InstallPath);
+                    File.Move(executablePath, App.InstallPath);
                 }
                 catch
                 {
@@ -218,7 +274,7 @@ public static partial class Updater
                     throw;
                 }
 
-                (previous, target, swapped) = (aside, AppInfo.InstallPath, true);
+                (previous, target, swapped) = (aside, App.InstallPath, true);
             }
             catch (Exception exception)
                 when (exception is IOException or UnauthorizedAccessException)
@@ -242,7 +298,7 @@ public static partial class Updater
                     AfterUpdateArgument,
                     Environment.ProcessId.ToString(CultureInfo.InvariantCulture),
                     previous,
-                    .. inTray ? ["--tray"] : Array.Empty<string>(),
+                    .. inTray ? [TrayArgument] : Array.Empty<string>(),
                 ]
             );
         }
@@ -268,7 +324,7 @@ public static partial class Updater
     {
         var index = Array.IndexOf(arguments, AfterUpdateArgument);
         if (
-            AppInfo.SandboxRoot != null
+            !IsReleaseRun
             || index < 0
             || index + 1 >= arguments.Length
             || !int.TryParse(arguments[index + 1], out var processId)
@@ -285,7 +341,7 @@ public static partial class Updater
             previousPath ??= previous.MainModule?.FileName;
 
             // Still Running After The Wait, Its Exe Stays
-            if (!previous.WaitForExit(s_previousExitWait))
+            if (!previous.WaitForExit(App.PreviousExitWait))
             {
                 return null;
             }
@@ -300,18 +356,18 @@ public static partial class Updater
 
     public static void DeleteOtherVersions()
     {
-        // Started Well As The Installed Exe, Older Ones Go
-        if (
-            AppInfo.SandboxRoot is not null
-            || !FilePaths.AreSame(Environment.ProcessPath, AppInfo.InstallPath)
-        )
+        // The Installed Exe Started Well, So Older Ones Go
+        if (!IsReleaseRun || !AreSame(Environment.ProcessPath, App.InstallPath))
         {
             return;
         }
 
-        // Older Versions And Downloads Cut Off Midway Alike
+        // Older Versions, Downloads And Copies Cut Off Midway Alike
         foreach (
-            var older in Directory.EnumerateFiles(AppInfo.InstallDirectory, ExecutablePrefix + "*")
+            var older in Directory
+                .EnumerateFiles(App.InstallDirectory, App.ExecutablePrefix + "*")
+                .Append(NewInstallPath)
+                .Where(File.Exists)
         )
         {
             try
@@ -337,7 +393,7 @@ public static partial class Updater
             Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)
         );
         if (
-            AppInfo.SandboxRoot is not null
+            !IsReleaseRun
             || current.Parent is not { } version
             || !IsUnpackedName(version.Name)
             || version.Parent is not { Name: ".net" } root
@@ -349,7 +405,7 @@ public static partial class Updater
         var unpackedFolders = root.EnumerateDirectories()
             .Where(folder => IsUnpackedName(folder.Name))
             .SelectMany(folder => folder.EnumerateDirectories())
-            .Where(unpacked => !FilePaths.AreSame(unpacked.FullName, current.FullName))
+            .Where(unpacked => !AreSame(unpacked.FullName, current.FullName))
             .ToList();
         foreach (var unpacked in unpackedFolders)
         {
@@ -359,9 +415,9 @@ public static partial class Updater
 
     private static bool IsUnpackedName(string name)
     {
-        // Named After The Exe, LetsClip Or An Older LetsClip_v Name
-        return name.Equals(AppInfo.DisplayName, StringComparison.OrdinalIgnoreCase)
-            || name.StartsWith(ExecutablePrefix, StringComparison.OrdinalIgnoreCase);
+        // Named After The Exe, The App Or A Versioned Download
+        return name.Equals(App.Name, StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith(App.ExecutablePrefix, StringComparison.OrdinalIgnoreCase);
     }
 
     private static void DeleteUnpacked(DirectoryInfo unpacked)
@@ -369,7 +425,7 @@ public static partial class Updater
         var version = unpacked.Parent!;
         try
         {
-            // Open Files Block A Rename, So A Running Copy Stays
+            // Open Files Block A Rename, A Running Copy Stays Whole
             if (!unpacked.Name.EndsWith("-old", StringComparison.Ordinal))
             {
                 unpacked.MoveTo(unpacked.FullName + "-old");
@@ -389,6 +445,53 @@ public static partial class Updater
             s_logger.Debug(
                 $"Kept An Unpacked Version: Version={version.Name}, Error={exception.GetType().Name}"
             );
+        }
+    }
+
+    private static bool IsVersioned(string? path, string prefix)
+    {
+        // A Download Or Version Set Aside, Never The Installed Exe
+        var name = Path.GetFileName(path) ?? "";
+        return name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool AreSame(string? first, string? second)
+    {
+        // Windows Paths Ignore Case, A Trailing Slash And Dots
+        return NormalPath(first) is { } one
+            && NormalPath(second) is { } other
+            && string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsInside(string? path, string? folder)
+    {
+        // The Folder Or Anything Below, Never A Similar Sibling
+        if (NormalPath(path) is not { } full || NormalPath(folder) is not { } root)
+        {
+            return false;
+        }
+
+        var prefix = Path.EndsInDirectorySeparator(root)
+            ? root
+            : root + Path.DirectorySeparatorChar;
+        return string.Equals(full, root, StringComparison.OrdinalIgnoreCase)
+            || full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? NormalPath(string? path)
+    {
+        try
+        {
+            return string.IsNullOrWhiteSpace(path)
+                ? null
+                : Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        }
+        catch (Exception exception)
+            when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            // A Path Windows Cannot Read Matches Nothing
+            return null;
         }
     }
 }

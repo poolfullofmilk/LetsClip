@@ -1,39 +1,36 @@
 @* No Clips Panel *@
-<MudPaper Elevation="4"
-          Class="rounded-panel">
-    <EmptyState Icon="@Icons.Material.Rounded.VideoLibrary"
-                Text="No Clips Yet">
-        <MudStack AlignItems="AlignItems.Center"
-                  Spacing="1"
-                  Class="mt-n2">
-            @if (RecordingText is { } recording)
-            {
-                <MudText Typo="Typo.body2"
-                         Align="Align.Center"
-                         Class="mud-text-secondary">
-                    @recording
-                </MudText>
-            }
-            @if (Shell.HotkeyProblem is null)
-            {
-                <MudText Typo="Typo.body2"
-                         Align="Align.Center"
-                         Class="mud-text-secondary">
-                    @($"Press {Shell.HotkeyText} to save what just happened")
-                </MudText>
-            }
-            else
-            {
-                @* Hotkey Problem Chip *@
-                <ProblemChip Text="@($"{Shell.HotkeyText} is Taken")"
-                             Tip="Change Hotkey"
-                             OnClick="OpenSettings" />
-            }
-        </MudStack>
-        @* Edit Games Button *@
-        @if (Controller.Settings.GamesOnly)
+<EmptyState Icon="@Icons.Material.Rounded.VideoLibrary"
+            Text="No Clips Yet">
+    <MudStack AlignItems="AlignItems.Center"
+              Spacing="1"
+              Class="mt-n2">
+        @if (RecordingText is { } recording)
         {
-            <EditGamesButton />
+            <MudText Typo="Typo.body2"
+                     Align="Align.Center"
+                     Class="mud-text-secondary">
+                @recording
+            </MudText>
         }
-    </EmptyState>
-</MudPaper>
+        @if (Shell.HotkeyProblem is null)
+        {
+            <MudText Typo="Typo.body2"
+                     Align="Align.Center"
+                     Class="mud-text-secondary">
+                @($"Press {Shell.HotkeyText} to save what just happened")
+            </MudText>
+        }
+        else
+        {
+            @* Hotkey Problem Chip *@
+            <ProblemChip Text="@($"{Shell.HotkeyText} is Taken")"
+                         Tip="Change Hotkey"
+                         OnClick="OpenSettings" />
+        }
+    </MudStack>
+    @* Edit Games Button *@
+    @if (Controller.Settings.GamesOnly)
+    {
+        <EditGamesButton />
+    }
+</EmptyState>

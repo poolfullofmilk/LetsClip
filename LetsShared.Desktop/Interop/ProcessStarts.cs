@@ -1,12 +1,12 @@
 using System.Diagnostics;
 
-namespace LetsClip.Data.Helpers;
+namespace LetsShared.Desktop.Interop;
 
 public static class ProcessStarts
 {
     public static ProcessStartInfo WithoutWebView(this ProcessStartInfo startInfo)
     {
-        // LetsClip's WebView2 Profile And Flags Never Reach Another App
+        // This App's WebView2 Profile And Flags Never Reach Another
         foreach (
             var name in startInfo
                 .Environment.Keys.Where(name =>

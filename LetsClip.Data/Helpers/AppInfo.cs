@@ -7,12 +7,8 @@ public static class AppInfo
     public const string DisplayName = "LetsClip";
     public const string Author = "Poolfullofmilk";
 
-    // The Update Check Reads Public GitHub Releases
+    // Cloud Links Name It As Their Provider
     public const string RepositoryUrl = "https://github.com/poolfullofmilk/LetsClip";
-    public const string LatestReleaseUrl = RepositoryUrl + "/releases/latest";
-    private const string RepositoryApiUrl = "https://api.github.com/repos/poolfullofmilk/LetsClip/";
-    public const string ReleaseApiUrl = RepositoryApiUrl + "releases/tags/";
-    public const string CompareApiUrl = RepositoryApiUrl + "compare/";
 
     public static Version Version { get; } =
         Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0);
@@ -58,19 +54,6 @@ public static class AppInfo
     public static readonly string LocalDirectory = Path.Combine(
         BaseOf(Environment.SpecialFolder.LocalApplicationData, "LocalAppData"),
         FolderName
-    );
-
-    // Where The Exe Lives, Wherever It Was First Run From
-    public static readonly string InstallDirectory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Programs",
-        DisplayName
-    );
-
-    // One Name For Every Version, So Windows Keeps Its Settings
-    public static readonly string InstallPath = Path.Combine(
-        InstallDirectory,
-        DisplayName + ".exe"
     );
 
     public static readonly string CacheDirectory = Path.Combine(LocalDirectory, "Cache");

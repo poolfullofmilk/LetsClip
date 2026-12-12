@@ -115,9 +115,20 @@ public static partial class DiscordPost
                 return (PostAnswer.Sent, null);
             }
 
-            s_logger.Warn(
-                $"Failed To Upload A Clip To Discord: Clip={Path.GetFileName(file)}, Status={(int)response.StatusCode}, Size={size}"
-            );
+            // Too Big Is Expected, A Smaller Fit Follows
+            if (response.StatusCode == HttpStatusCode.RequestEntityTooLarge)
+            {
+                s_logger.Info(
+                    $"Found A Clip Too Big For Discord: Clip={Path.GetFileName(file)}, Size={size}"
+                );
+            }
+            else
+            {
+                s_logger.Warn(
+                    $"Failed To Upload A Clip To Discord: Clip={Path.GetFileName(file)}, Status={(int)response.StatusCode}, Size={size}"
+                );
+            }
+
             return AnswerOf(response);
         }
         catch (Exception exception)

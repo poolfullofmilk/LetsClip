@@ -1,24 +1,14 @@
-@{
-    // A Spinner In The Icon's Place While The Press Works
-    RenderFragment spinner =
-        @<MudElement HtmlTag="span"
-                     Class="mud-button-icon-start mud-button-icon-size-small">
-            <MudProgressCircular Indeterminate
-                                 Class="button-spinner" />
-        </MudElement>;
-}
-
 @if (Controller.ShowsError)
 {
     @* Try Again Button *@
-    <MudButton Variant="Variant.Filled"
+    <MudButton Variant="Variant.Text"
                Color="Color.Info"
                Size="Size.Small"
                StartIcon="@(_retrying ? null : Icons.Material.Rounded.Refresh)"
                OnClick="TryAgainAsync">
         @if (_retrying)
         {
-            @spinner
+            <ButtonSpinner Size="Size.Small" />
         }
         Try Again
     </MudButton>
@@ -29,14 +19,14 @@ else if (Controller.CanSave)
     <Tooltip Text="@($"Or Press {Controller.Settings.Hotkey}")"
              Placement="Placement.Bottom"
              Disabled="@(Shell.HotkeyProblem is not null)">
-        <MudButton Variant="Variant.Filled"
+        <MudButton Variant="Variant.Text"
                    Color="Color.Info"
                    Size="Size.Small"
                    StartIcon="@(Status.IsSaving ? null : Icons.Material.Rounded.Save)"
                    OnClick="SaveAsync">
             @if (Status.IsSaving)
             {
-                @spinner
+                <ButtonSpinner Size="Size.Small" />
             }
             @Controller.SaveText
         </MudButton>

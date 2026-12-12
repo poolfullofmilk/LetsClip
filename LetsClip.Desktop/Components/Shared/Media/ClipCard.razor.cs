@@ -124,6 +124,17 @@ public partial class ClipCard
         }
     }
 
+    private async Task CloseMenuThenAsync(EventCallback action)
+    {
+        // Its Question Opens Over The Page, Not Over This Menu
+        if (_menu is not null)
+        {
+            await _menu.CloseMenuAsync();
+        }
+
+        await action.InvokeAsync();
+    }
+
     private void BuildMenu(MouseEventArgs click)
     {
         (_menuBuilt, _opening) = (true, click);

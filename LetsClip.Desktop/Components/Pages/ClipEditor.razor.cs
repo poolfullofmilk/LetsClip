@@ -130,6 +130,15 @@ public partial class ClipEditor : IAsyncDisposable
 
     private bool Renaming => _path is { } path && Clips.IsRenaming(path);
 
+    // Downloading, Cutting, Exporting Or Retitling, The Name Waits
+    private bool CanRename =>
+        !Exporting
+        && !_swapping
+        && !_cutting
+        && !Fetching
+        && !Renaming
+        && (_path is null || !CloudAccount.IsDownloading(_path));
+
     private string RecordedText =>
         _clip is { } clip ? Formatter.FormatDateTime(clip.RecordedAt) : "";
 
@@ -152,6 +161,9 @@ public partial class ClipEditor : IAsyncDisposable
     // A Cut Or Restore Swapping The File Locks Every Edit
     private bool Editable => _ready && !_swapping;
 
+    // An Export Reads The File, Nothing Changes It Meanwhile
+    private bool Changeable => Editable && !Exporting;
+
     private bool CanCrop => _ready && _media is not null && _keepsVideo;
 
     // The Clip's Own Pick, Told By The Panel
@@ -170,6 +182,7 @@ public partial class ClipEditor : IAsyncDisposable
     protected override void OnInitialized()
     {
         Controller.Exports.Changed += OnExportsChanged;
+        CloudAccount.DownloadsChanged += OnExportsChanged;
         Clips.ClipsChanged += OnClipsChanged;
     }
 
@@ -739,6 +752,7 @@ public partial class ClipEditor : IAsyncDisposable
         // Writes A Pending Trim, Then Lets Go Of The File
         _closed = true;
         Controller.Exports.Changed -= OnExportsChanged;
+        CloudAccount.DownloadsChanged -= OnExportsChanged;
         Clips.ClipsChanged -= OnClipsChanged;
         LetGoOfCuts();
         _saveTimer?.Dispose();

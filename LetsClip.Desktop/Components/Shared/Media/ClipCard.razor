@@ -34,6 +34,11 @@
         <MudElement HtmlTag="div"
                     Class="clip-preview"
                     data-clip="@DesktopShell.ClipUrl(Clip)" />
+        @* Preview Spinner *@
+        <MudProgressCircular Color="Color.Info"
+                             Size="Size.Small"
+                             Indeterminate
+                             Class="centred-spinner waiting-spinner" />
         @* Top Chips *@
         <MudElement HtmlTag="div"
                     Class="clip-top-chips picture-chips">
@@ -144,7 +149,7 @@
                                 <MudMenuItem Icon="@Icons.Material.Rounded.CloudUpload"
                                              Label="@CloudText"
                                              Disabled="@(Exporting || !CloudUpload.Fits(Clip.Duration))"
-                                             OnClick="() => Cloud.InvokeAsync()" />
+                                             OnClick="() => CloseMenuThenAsync(Cloud)" />
                             }
                         }
                         <MudDivider />
@@ -152,7 +157,7 @@
                         <MudMenuItem Icon="@Icons.Material.Rounded.DriveFileRenameOutline"
                                      Label="Rename"
                                      Disabled="Exporting"
-                                     OnClick="Rename" />
+                                     OnClick="() => CloseMenuThenAsync(Rename)" />
                         @if (!Clip.IsCloudOnly)
                         {
                             @* Duplicate Clip *@
@@ -185,11 +190,11 @@
                                          IconColor="Color.Error"
                                          Label="Remove From Cloud"
                                          Disabled="Exporting"
-                                         OnClick="() => RemoveCloud.InvokeAsync()" />
+                                         OnClick="() => CloseMenuThenAsync(RemoveCloud)" />
                         }
                         @if (Clip.IsCloudOnly)
                         {
-                            @* Download To PC, In The Removal's Place *@
+                            @* Download To PC *@
                             <MudMenuItem Icon="@Icons.Material.Rounded.Download"
                                          Label="Download to PC"
                                          OnClick="() => Download.InvokeAsync()" />

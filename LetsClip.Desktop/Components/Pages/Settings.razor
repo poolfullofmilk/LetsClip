@@ -22,6 +22,8 @@
                      Elevation="4"
                      TabHeaderClass="mb-6"
                      AlwaysShowScrollButtons
+                     PrevIcon="@Icons.Material.Rounded.ChevronLeft"
+                     NextIcon="@Icons.Material.Rounded.ChevronRight"
                      Rounded>
 
                 @* Recording Tab *@
@@ -68,7 +70,7 @@
                                     Cancel
                                 </MudButton>
                                 @* Keep Keys Button *@
-                                <MudButton Variant="Variant.Filled"
+                                <MudButton Variant="Variant.Text"
                                            Color="Color.Info"
                                            Size="Size.Small"
                                            Disabled="@(_pendingKey is not { IsUsable: true })"
@@ -79,7 +81,7 @@
                             @* Hotkey Button *@
                             <Tooltip Text="Change Hotkey"
                                      Disabled="_capturingKey">
-                                <MudButton Variant="Variant.Filled"
+                                <MudButton Variant="Variant.Text"
                                            Color="Color.Info"
                                            Size="Size.Small"
                                            Class="@(_capturingKey ? "waiting" : null)"
@@ -92,7 +94,6 @@
                         <SettingRow Title="Save Sound">
                             @* Save Sound Volume *@
                             <VolumeButton Text="@(Controller.Settings.SaveSound ? "Mute Save Sound" : "Unmute Save Sound")"
-                                          Filled
                                           OnClick="ToggleSaveSound"
                                           Value="@(Controller.Settings.SaveSound ? Controller.Settings.SaveSoundVolume : 0)"
                                           ValueChanged="SetSaveSoundVolume" />
@@ -122,13 +123,12 @@
                                 @* Default Folder Button *@
                                 <IconButton Icon="@Icons.Material.Rounded.Refresh"
                                             Text="Use Default Folder"
-                                            Filled
                                             OnClick="UseDefaultFolderAsync" />
                             }
                             @* Open Folder Button *@
                             <Tooltip Text="Open Clips Folder"
                                      RootClass="d-flex path-button">
-                                <MudButton Variant="Variant.Filled"
+                                <MudButton Variant="Variant.Text"
                                            Size="Size.Small"
                                            StartIcon="@Icons.Material.Rounded.FolderOpen"
                                            Disabled="Controller.Library.IsUnavailable"
@@ -140,7 +140,7 @@
                                 </MudButton>
                             </Tooltip>
                             @* Change Folder Button *@
-                            <MudButton Variant="Variant.Filled"
+                            <MudButton Variant="Variant.Text"
                                        Color="Color.Info"
                                        Size="Size.Small"
                                        OnClick="PickFolderAsync">
@@ -176,7 +176,7 @@
                                 @if (Controller.HasHardwareEncoder)
                                 {
                                     @* Shrink Clips Button *@
-                                    <MudButton Variant="Variant.Filled"
+                                    <MudButton Variant="Variant.Text"
                                                Color="Color.Info"
                                                Size="Size.Small"
                                                StartIcon="@Icons.Material.Rounded.Compress"
@@ -225,7 +225,6 @@
                             <IconButton Icon="@(_meter is null ? Icons.Material.Rounded.Mic : Icons.Material.Rounded.Stop)"
                                         Text="@(_meter is null ? "Test Microphone" : "Stop Test")"
                                         Color="@(_meter is null ? Color.Default : Color.Info)"
-                                        Filled
                                         Disabled="@(!Controller.Settings.Microphone || _microphones is [])"
                                         OnClick="ToggleMicrophoneTestAsync" />
                             @* Microphone Select *@

@@ -3,13 +3,12 @@ using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
-using LetsClip.Services.Integration;
 using LetsShared.Desktop.Interop;
+using LetsShared.Desktop.Updates;
 using LetsShared.Look;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
-using MudBlazor;
 using MudBlazor.Services;
 using NLog;
 
@@ -36,6 +35,25 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs eventArgs)
     {
         base.OnStartup(eventArgs);
+
+        // Every Updater Call Reads These, So They Come First
+        Updater.Use(
+            new ReleasedApp
+            {
+                Name = AppInfo.DisplayName,
+                Author = AppInfo.Author,
+                Repository = "poolfullofmilk/LetsClip",
+                SigningKey =
+                    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXVuVWirBvHy4LvU4Tw+CV1+JO9hQWAiLIGOvP2QIWFAgmXclQKJ7laFwF8gttv+X7cZDkXiowsEkOxeWck30VQ==",
+                Version = AppInfo.Version,
+                Commit = AppInfo.Commit,
+                ExitSignalName = AppInfo.SignalName(Updater.ExitSignal),
+                IsSandboxed = AppInfo.SandboxRoot is not null,
+                RunsInTray = true,
+                PreviousExitWait = TimeSpan.FromMinutes(3),
+                UninstallWait = TimeSpan.FromMinutes(3),
+            }
+        );
         if (eventArgs.Args.Contains(Updater.UninstallArgument))
         {
             Uninstall();
@@ -278,23 +296,8 @@ public partial class App : Application
         services.AddBlazorWebViewDeveloperTools();
 #endif
         services.AddMudServices(configuration =>
-        {
-            // Snackbar Defaults Are Not Rounded, LetsClip Uses Rounded
-            configuration.SnackbarConfiguration.ShowCloseIcon = false;
-            configuration.SnackbarConfiguration.SuccessIcon = Icons.Material.Rounded.CheckCircle;
-            configuration.SnackbarConfiguration.WarningIcon = Icons.Material.Rounded.Warning;
-            configuration.SnackbarConfiguration.InfoIcon = AppTheme.InfoIcon;
-            configuration.SnackbarConfiguration.ErrorIcon = Icons.Material.Rounded.Error;
-            configuration.SnackbarConfiguration.PositionClass = Defaults
-                .Classes
-                .Position
-                .BottomRight;
-
-            // Slightly See-Through With A Quick Fade
-            configuration.SnackbarConfiguration.MaximumOpacity = 90;
-            configuration.SnackbarConfiguration.ShowTransitionDuration = 150;
-            configuration.SnackbarConfiguration.HideTransitionDuration = 150;
-        });
+            AppTheme.SetSnackbars(configuration.SnackbarConfiguration)
+        );
 
         services.AddSingleton(controller);
         services.AddSingleton(shell);
@@ -388,14 +391,42 @@ public partial class App : Application
     {
         // Windows Asked Already, So It Just Goes, Clips Stay
         var clips = Services.Storage.UserSettings.Load().ClipsDirectory;
-        Updater.Uninstall(clips);
+
+        // A Copy Still Running Keeps Every File And Entry
+        if (!Updater.Uninstall([AppInfo.LocalDirectory, AppInfo.OldLogsDirectory], clips))
+        {
+            MessageBox.Show(
+                $"Close {AppInfo.DisplayName} first, then uninstall it",
+                AppInfo.DisplayName,
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning
+            );
+            Shutdown(1);
+            return;
+        }
+
+        // The Old Documents Folder Goes Only Once Empty
+        var oldFolder = Path.GetDirectoryName(AppInfo.OldLogsDirectory)!;
+        if (!FilePaths.IsInside(clips, oldFolder))
+        {
+            try
+            {
+                Directory.Delete(oldFolder);
+            }
+            catch (Exception exception)
+                when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Missing, Holding Files Or Locked, It Stays
+            }
+        }
+
         MessageBox.Show(
             $"{AppInfo.DisplayName} is uninstalled, your clips stay in {FilePaths.ShownPath(clips)}",
             AppInfo.DisplayName,
             MessageBoxButton.OK,
             MessageBoxImage.Information
         );
-        Updater.DeleteInstallAfterExit(clips);
+        Updater.DeleteInstallAfterExit([Path.Combine(AppInfo.DataDirectory, "WebView2")], clips);
         Shutdown();
     }
 

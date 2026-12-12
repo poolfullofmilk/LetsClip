@@ -102,6 +102,17 @@
         transition: width 50ms linear;
     }
 
+/* Shown Only While A Player Or Preview Waits On Data */
+.waiting-spinner {
+    z-index: 1;
+    display: none;
+    pointer-events: none;
+}
+
+    [data-waiting] > .waiting-spinner {
+        display: inline-block;
+    }
+
 /* The Clips Folder Button Shows Its Path, Long Ones Shortened */
 .path-button {
     min-width: 0;
@@ -113,11 +124,6 @@
         min-width: 0;
         max-width: 100%;
     }
-
-/* Automatic Sits Apart From The Devices Below It */
-.mud-list-item.divided {
-    border-bottom: 1px solid var(--mud-palette-lines-default);
-}
 
 /* Facts Read As Label And Value, Inset Like Menu Items */
 .info-facts {
@@ -156,15 +162,6 @@
         height: 100%;
         object-fit: cover;
     }
-
-/* Export Progress, Centred In The App Bar */
-.appbar-center {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    translate: -50% -50%;
-    font-variant-numeric: tabular-nums;
-}
 
 /* When Windows Shows No Animations, Neither Does LetsClip */
 @media (prefers-reduced-motion: reduce) {

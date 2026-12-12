@@ -42,6 +42,7 @@ document.addEventListener(
         clearTimeout(timer);
         cancelAnimationFrame(frame);
         delete holder.dataset.playing;
+        holder.parentElement?.removeAttribute("data-waiting");
         if (!video) return;
         // After Its Fade, Then The File Is Let Go
         setTimeout(() => {
@@ -68,6 +69,10 @@ document.addEventListener(
             Object.assign(entry, { video, bar });
             // Left Before It Played, The Picture Stays
             video.addEventListener("playing", () => previewed === entry && (holder.dataset.playing = ""), { once: true });
+            // Waiting On Data Shows The Spinner, Delayed To Never Flash
+            const wait = (on) => previewed === entry && holder.parentElement?.toggleAttribute("data-waiting", on);
+            video.addEventListener("waiting", () => wait(true));
+            for (const name of ["playing", "canplay", "error"]) video.addEventListener(name, () => wait(false));
             video.play().catch(() => {});
             const follow = () => {
                 if (previewed !== entry) return;

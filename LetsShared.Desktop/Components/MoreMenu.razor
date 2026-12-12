@@ -13,11 +13,19 @@
             <IconButton Icon="@Icons.Material.Rounded.MoreVert"
                         Text="More"
                         Placement="Placement.Bottom"
-                        Busy="Busy"
+                        Busy="_checking"
                         OnClick="ToggleAsync" />
         </ActivatorContent>
         <ChildContent>
-            @ChildContent
+            @* Check For Updates *@
+            <MudMenuItem Icon="@AppTheme.UpdateIcon"
+                         Label="Check for Updates"
+                         Class="@(Dot ? "update-dot" : null)"
+                         OnClick="CheckForUpdatesAsync" />
+            @* Report A Problem *@
+            <MudMenuItem Icon="@Icons.Material.Rounded.BugReport"
+                         Label="Report a Problem"
+                         OnClick="ReportProblemAsync" />
             @* Open Logs *@
             <MudMenuItem Icon="@Icons.Material.Rounded.Description"
                          Label="Open Logs Folder"

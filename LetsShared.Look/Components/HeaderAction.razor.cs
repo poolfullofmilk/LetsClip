@@ -14,7 +14,11 @@ public partial class HeaderAction
 
     // The Tooltip And The Name Screen Readers Hear
     [Parameter]
-    public required string Text { get; set; }
+    public string? Text { get; set; }
+
+    // A Toggle's Option, Null For A Plain Action
+    [Parameter]
+    public bool? Pressed { get; set; }
 
     [Parameter]
     public Color Color { get; set; } = Color.Default;
@@ -38,6 +42,14 @@ public partial class HeaderAction
 
     [Parameter]
     public EventCallback OnClick { get; set; }
+
+    private string? PressedText =>
+        Pressed switch
+        {
+            true => "true",
+            false => "false",
+            null => null,
+        };
 
     private Task PressAsync()
     {

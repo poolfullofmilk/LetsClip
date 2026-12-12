@@ -8,8 +8,8 @@ using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Games;
-using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
+using LetsShared.Desktop.Updates;
 using LetsShared.Look;
 using MudBlazor.Utilities;
 using NLog;
@@ -331,20 +331,15 @@ public sealed class Tray
     private async Task FindChangesAsync()
     {
         // A New Build Shows What It Brought, Once
-        var seen = _controller.Settings.SeenCommit;
-        if (!Updater.CanInstall || AppInfo.Commit is not { } commit || seen == commit)
-        {
-            return;
-        }
+        var changes = await Updater.FindChangesAsync(_controller.Settings.SeenCommit);
 
-        // Unreadable Now, The Next Start Asks Again
-        var changes = seen is null ? [] : await Updater.ChangesAsync(seen, commit);
+        // Seen Already Or Unreadable Now, The Next Start Asks Again
         if (changes is null)
         {
             return;
         }
 
-        _controller.UpdateSettings(settings => settings with { SeenCommit = commit });
+        _controller.UpdateSettings(settings => settings with { SeenCommit = Updater.App.Commit });
         if (changes is [_, ..])
         {
             _shell.ReportChanges(changes);

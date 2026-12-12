@@ -53,19 +53,6 @@
     width: 240px;
 }
 
-/* The Filter List Scrolls */
-.filter-list {
-    max-height: 280px;
-    padding: 4px 12px 8px;
-    overflow-y: auto;
-}
-
-/* Unedited Only Heads The List, The Footer Ends It */
-.filter-option {
-    padding: 4px 12px;
-    border-bottom: 1px solid var(--mud-palette-lines-default);
-}
-
 /* Deleted Clips Scroll Like The Filter, Each Row Two Lines */
 .deleted-list {
     max-height: 280px;
@@ -82,12 +69,6 @@
         min-width: 0;
     }
 
-/* Each Row's Clip Count Sits Greyed On The Right */
-.form-popover .mud-checkbox > .mud-typography {
-    flex: 1;
-    min-width: 0;
-}
-
 /* Five Across On A 2560 Wide Screen At 125% */
 .clip-grid {
     display: grid;
@@ -95,14 +76,25 @@
     gap: 12px;
 }
 
-/* A Day's Header Spans The Row, 24 Px Above */
-.clip-day {
-    grid-column: 1 / -1;
-    margin: 12px 8px -4px;
+/* The Gap Between Groups, Inside So The Next Title Pushes */
+.clip-group:not(:last-child) > .clip-grid {
+    padding-bottom: 16px;
 }
 
-    .clip-day:first-child {
-        margin-top: 0;
+/* Stuck Under The Header Until The Next Group Pushes It */
+.clip-day {
+    position: sticky;
+    top: -8px;
+    z-index: 1;
+    margin-inline: -16px calc(var(--scrollbar-width) - var(--page-gutter));
+    padding: 8px calc(var(--page-gutter) - var(--scrollbar-width) + 8px) 8px 24px;
+    background: color-mix(in srgb, var(--mud-palette-background) var(--glass-opacity), transparent);
+    backdrop-filter: var(--glass-blur);
+}
+
+    /* The First Starts Stuck, Its Words At The Content's Top */
+    .clip-group:first-of-type > .clip-day {
+        margin-top: -8px;
     }
 
 /* Thumbnails Keep The Clip's Shape, Portrait Ones Fit Inside */

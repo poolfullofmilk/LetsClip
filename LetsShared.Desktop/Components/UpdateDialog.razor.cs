@@ -1,22 +1,40 @@
+using System.ComponentModel;
+using System.Net.Http;
+using LetsShared.Desktop.Interop;
+using LetsShared.Desktop.Updates;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
+using NLog;
 
 namespace LetsShared.Desktop.Components;
 
 public partial class UpdateDialog
 {
+    private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
+
+    // One Offer At A Time, A Reloaded Page Offers Again
+    private static IDialogService? s_offeringIn;
+
     [CascadingParameter]
     public required IMudDialogInstance MudDialog { get; set; }
 
-    [Parameter]
-    public required string Title { get; set; }
+    [Inject]
+    public required ISnackbar Snackbar { get; set; }
 
     [Parameter]
-    public required string Text { get; set; }
+    public required ReleaseInfo Release { get; set; }
 
-    // Downloads And Starts The New Version, False When It Failed
+    // Starts The New Version, False When It Did Not
     [Parameter]
-    public required Func<IProgress<(long Received, long Total)>, Task<bool>> Install { get; set; }
+    public required Func<
+        ReleaseInfo,
+        IProgress<(long Received, long Total)>,
+        Task<bool>
+    > Install { get; set; }
+
+    // What Else The Restart Brings, After The Shared Sentence
+    [Parameter]
+    public string? RestartNote { get; set; }
 
     private bool _isInstalling;
     private int _percent;
@@ -24,6 +42,47 @@ public partial class UpdateDialog
 
     // A Question The App Asks First Shows No Empty Download
     private bool IsDownloading => _progressText.Length > 0;
+
+    private string Text =>
+        $"You have {Updater.App.VersionText}, updating restarts {Updater.App.Name}{(RestartNote is null ? "" : " " + RestartNote)}";
+
+    public static async Task OfferAsync(
+        IDialogService dialogs,
+        ReleaseInfo release,
+        Func<ReleaseInfo, IProgress<(long Received, long Total)>, Task<bool>> install,
+        string? restartNote = null
+    )
+    {
+        if (s_offeringIn == dialogs)
+        {
+            return;
+        }
+
+        s_offeringIn = dialogs;
+        try
+        {
+            var parameters = new DialogParameters<UpdateDialog>
+            {
+                { dialog => dialog.Release, release },
+                { dialog => dialog.Install, install },
+                { dialog => dialog.RestartNote, restartNote },
+            };
+            var shown = await dialogs.ShowAsync<UpdateDialog>(
+                null,
+                parameters,
+                new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true }
+            );
+            await shown.Result;
+        }
+        finally
+        {
+            // A Stale Page's Offer Never Frees A Newer One
+            if (s_offeringIn == dialogs)
+            {
+                s_offeringIn = null;
+            }
+        }
+    }
 
     private async Task InstallAsync()
     {
@@ -47,7 +106,7 @@ public partial class UpdateDialog
             _progressText = text;
             StateHasChanged();
         });
-        if (!await Install(progress))
+        if (!await TryInstallAsync(progress))
         {
             _isInstalling = false;
             _progressText = "";
@@ -55,12 +114,63 @@ public partial class UpdateDialog
         }
     }
 
+    private async Task<bool> TryInstallAsync(IProgress<(long Received, long Total)> progress)
+    {
+        // Debug Or Renamed Builds Have No Release Exe To Replace
+        if (!Updater.CanInstall)
+        {
+            OpenReleasePage();
+            return true;
+        }
+
+        try
+        {
+            return await Install(Release, progress);
+        }
+        catch (InvalidDataException exception)
+        {
+            // An Unverified Download Never Runs, By Hand Neither
+            s_logger.Error(exception, "Failed To Verify An Update");
+            Snackbar.Add(
+                "The update could not be verified and was not installed",
+                Severity.Warning
+            );
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            // A Protected Folder Takes A Manual Download
+            s_logger.Error(exception, "Failed To Update: Reason=App Folder Is Protected");
+            Snackbar.Add($"{Updater.App.Name} cannot write to its own folder", Severity.Warning);
+            OpenReleasePage();
+            return true;
+        }
+        catch (Exception exception)
+            when (exception
+                    is HttpRequestException
+                        or IOException
+                        or OperationCanceledException
+                        or Win32Exception
+            )
+        {
+            s_logger.Error(exception, "Failed To Update");
+            Snackbar.Add("The update failed, try again later", Severity.Warning);
+        }
+
+        return false;
+    }
+
+    private void OpenReleasePage()
+    {
+        Explorer.Open(Updater.App.ReleasePage);
+        MudDialog.Close();
+    }
+
     private Task SetEscapeAsync(bool closable)
     {
         return MudDialog.SetOptionsAsync(MudDialog.Options with { CloseOnEscapeKey = closable });
     }
 
-    public static string FormatProgress(long received, long total)
+    private static string FormatProgress(long received, long total)
     {
         // Whole Megabytes Only, Then Starting Once Downloaded
         const long Megabyte = 1_048_576;

@@ -4,8 +4,9 @@ namespace LetsShared.Look;
 
 public static class AppTheme
 {
-    // The One Icon For Details, Notes And About
+    // Shared Icons, Details And About, Then Updates
     public const string InfoIcon = Icons.Material.Rounded.Notes;
+    public const string UpdateIcon = Icons.Material.Rounded.SystemUpdateAlt;
 
     // Application Font First, System Fonts Until It Loads
     private static readonly string[] s_fontFamily =
@@ -132,6 +133,22 @@ public static class AppTheme
             AppbarHeight = "55px",
         },
     };
+
+    public static void SetSnackbars(SnackbarConfiguration snackbars)
+    {
+        // Rounded Icons, No Close X, Bottom Right
+        snackbars.ShowCloseIcon = false;
+        snackbars.SuccessIcon = Icons.Material.Rounded.CheckCircle;
+        snackbars.WarningIcon = Icons.Material.Rounded.Warning;
+        snackbars.InfoIcon = InfoIcon;
+        snackbars.ErrorIcon = Icons.Material.Rounded.Error;
+        snackbars.PositionClass = Defaults.Classes.Position.BottomRight;
+
+        // Slightly See-Through With A Quick Fade
+        snackbars.MaximumOpacity = 90;
+        snackbars.ShowTransitionDuration = 150;
+        snackbars.HideTransitionDuration = 150;
+    }
 
     private static Typography BuildTypography()
     {

@@ -19,26 +19,14 @@ public static class Explorer
         // A File Or Folder In Its Default App, Through Explorer
         try
         {
-            var start = new ProcessStartInfo(s_explorer, $"\"{target}\"");
-
-            // What It Opens Never Inherits This App's WebView2 Profile
-            foreach (
-                var name in start
-                    .Environment.Keys.Where(key =>
-                        key.StartsWith("WEBVIEW2_", StringComparison.OrdinalIgnoreCase)
-                    )
-                    .ToList()
-            )
-            {
-                start.Environment.Remove(name);
-            }
-
-            Process.Start(start)?.Dispose();
+            Process
+                .Start(new ProcessStartInfo(s_explorer, $"\"{target}\"").WithoutWebView())
+                ?.Dispose();
         }
         catch (Win32Exception exception)
         {
             // A Failed Shell Launch Never Fails What Asked
-            s_logger.Warn($"Failed To Open Explorer {exception.GetType().Name}");
+            s_logger.Warn($"Failed To Open Explorer: Error={exception.GetType().Name}");
         }
     }
 

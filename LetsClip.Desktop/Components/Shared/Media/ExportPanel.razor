@@ -30,26 +30,12 @@
 @* Details Panel *@
 <Panel Title="Details"
        Class="compact fade-in">
-    <SettingRow Title="Name">
-        @* Name Field *@
-        <MudTextField T="string"
-                      Value="@NameText"
-                      ValueChanged="SetName"
-                      Immediate
-                      Placeholder="@Clip.DefaultTitle"
-                      Variant="Variant.Outlined"
-                      Margin="Margin.Dense"
-                      Disabled="@(IsExporting || Busy || Cutting)"
-                      aria-label="Clip Name"
-                      Class="name-field" />
-    </SettingRow>
     @ChildContent
     <SettingRow Title="Video">
         @* Video Button *@
         <IconButton Icon="@(KeepsVideo ? Icons.Material.Rounded.Videocam : Icons.Material.Rounded.VideocamOff)"
                     Text="@(KeepsVideo ? "Leave Out Video" : "Keep Video")"
                     Color="@(KeepsVideo ? Color.Default : Color.Error)"
-                    Filled
                     Disabled="@VideoLocked"
                     OnClick="ToggleVideo" />
     </SettingRow>
@@ -61,7 +47,6 @@
                 @* Part Volume *@
                 <VolumeButton @key="part"
                               Text="@VolumeText(part)"
-                              Filled
                               OnIcon="@PartIcon(part, true)"
                               OffIcon="@PartIcon(part, false)"
                               Disabled="@SoundLocked(part)"
@@ -79,7 +64,6 @@
             <IconButton Icon="@(WithAudio ? Icons.Material.Rounded.VolumeUp : Icons.Material.Rounded.VolumeOff)"
                         Text="@(WithAudio ? "Mute Audio" : "Unmute Audio")"
                         Color="@(WithAudio ? Color.Default : Color.Error)"
-                        Filled
                         Disabled="@SoundLocked(AudioTracks.Game)"
                         OnClick="@(() => TogglePartAsync(AudioTracks.Game))" />
         </SettingRow>
@@ -122,7 +106,7 @@
                 @if (Saving is null)
                 {
                     @* Cancel Button *@
-                    <MudButton Variant="Variant.Filled"
+                    <MudButton Variant="Variant.Text"
                                Color="Color.Error"
                                FullWidth
                                Class="mt-2 appear"
@@ -135,7 +119,7 @@
         else
         {
             @* Save Cut Button *@
-            <MudButton Variant="Variant.Filled"
+            <MudButton Variant="Variant.Text"
                        Color="Color.Info"
                        StartIcon="@Icons.Material.Rounded.Save"
                        Disabled="@(!CanSaveCut || Cutting)"

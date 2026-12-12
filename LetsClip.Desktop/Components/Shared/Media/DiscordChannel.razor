@@ -12,7 +12,6 @@
         <IconButton Icon="@Icons.Material.Rounded.LinkOff"
                     Text="Disconnect Discord"
                     Color="Color.Error"
-                    Filled
                     OnClick="Disconnect" />
     }
     else
@@ -20,7 +19,7 @@
         @* Connect Box *@
         <MudElement HtmlTag="div">
             @* Connect Button *@
-            <MudButton Variant="Variant.Filled"
+            <MudButton Variant="Variant.Text"
                        Color="Color.Info"
                        Size="Size.Small"
                        StartIcon="@Icons.Material.Rounded.Link"
@@ -52,7 +51,7 @@
                 <Footer>
                     <MudSpacer />
                     @* Connect Link Button *@
-                    <MudButton Variant="Variant.Filled"
+                    <MudButton Variant="Variant.Text"
                                Color="Color.Info"
                                Size="Size.Small"
                                Disabled="@(!CanConnect)"

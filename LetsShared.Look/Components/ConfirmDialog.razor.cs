@@ -12,6 +12,10 @@ public partial class ConfirmDialog
     [Parameter]
     public required string Question { get; set; }
 
+    // Shown In Bold Where The Question Says {0}
+    [Parameter]
+    public string? Name { get; set; }
+
     // A Removal Answers Yes In Red
     [Parameter]
     public bool Removes { get; set; }
@@ -26,13 +30,17 @@ public partial class ConfirmDialog
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
+    private IEnumerable<string[]> Paragraphs =>
+        Question.Split('\n').Select(line => line.Split("{0}"));
+
     public static async Task<bool> AskAsync(
         IDialogService dialogService,
         string? title,
         string question,
         bool removes = false,
         string yesText = "Yes",
-        string noText = "No"
+        string noText = "No",
+        string? name = null
     )
     {
         var parameters = new DialogParameters<ConfirmDialog>
@@ -41,6 +49,7 @@ public partial class ConfirmDialog
             { dialog => dialog.Removes, removes },
             { dialog => dialog.YesText, yesText },
             { dialog => dialog.NoText, noText },
+            { dialog => dialog.Name, name },
         };
         var options = new DialogOptions
         {

@@ -5,6 +5,7 @@ using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsShared.Desktop.Interop;
+using LetsShared.Desktop.Updates;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
@@ -78,7 +79,7 @@ public partial class CaptureChip : IDisposable
                 ),
                 CaptureFix.Monitor => ("Pick Another Monitor", OpenSettings),
                 CaptureFix.Reinstall => ("Download LetsClip Again", () =>
-                    Open(AppInfo.LatestReleaseUrl)
+                    Open(Updater.App.ReleasePage)
                 ),
                 _ => null,
             }

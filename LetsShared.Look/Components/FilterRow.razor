@@ -1,0 +1,23 @@
+@* Filter Checkbox *@
+<MudCheckBox T="bool"
+             Value="Value"
+             ValueChanged="ValueChanged"
+             Color="Color.Info"
+             CheckedIcon="@Icons.Material.Rounded.CheckBox"
+             UncheckedIcon="@Icons.Material.Rounded.CheckBoxOutlineBlank"
+             Disabled="Disabled"
+             Dense>
+    <MudStack Row
+              AlignItems="AlignItems.Center"
+              Justify="Justify.SpaceBetween"
+              Spacing="4">
+        <MudText Typo="Typo.body2">@Text</MudText>
+        @if (Count is not null)
+        {
+            <MudText Typo="Typo.body2"
+                     Class="mud-text-secondary flex-shrink-0">
+                @Count
+            </MudText>
+        }
+    </MudStack>
+</MudCheckBox>

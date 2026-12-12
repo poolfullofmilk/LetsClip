@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using MudBlazor;
 
 namespace LetsShared.Look.Components;
 
@@ -13,9 +12,6 @@ public partial class SegmentedButtonGroup<TValue>
 
     [Parameter]
     public EventCallback<TValue> ValueChanged { get; set; }
-
-    [Parameter]
-    public Size Size { get; set; } = Size.Small;
 
     private bool IsSelected(TValue optionValue) =>
         EqualityComparer<TValue>.Default.Equals(optionValue, Value);

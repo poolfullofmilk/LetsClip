@@ -423,6 +423,9 @@ public sealed class ExportRunner
             var steps = answer == PostAnswer.TooBig || (send.Trial && answer == PostAnswer.Busy);
             if (send.Smaller is not { } smaller || !steps)
             {
+                s_logger.Warn(
+                    $"Failed To Send A Clip To Discord: Answer={answer}, Limit={send.Limit:0.#} MB"
+                );
                 return outcome with
                 {
                     File = file,

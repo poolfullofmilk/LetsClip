@@ -1,16 +1,25 @@
 @* Empty State *@
-<MudStack AlignItems="AlignItems.Center"
-          Justify="Justify.Center"
-          Spacing="4"
-          Class="pa-8 empty-state">
-    <MudIcon Icon="@Icon"
-             Size="Size.Large"
-             Color="Color"
-             Class="@(Color == Color.Default ? "mud-text-secondary" : null)" />
-    <MudText Typo="Typo.subtitle1"
-             Align="Align.Center"
-             Class="mud-text-secondary">
-        @Text
-    </MudText>
-    @ChildContent
-</MudStack>
+<MudPaper Elevation="Elevation"
+          Class="rounded-panel">
+    <MudStack AlignItems="AlignItems.Center"
+              Justify="Justify.Center"
+              Spacing="4"
+              Class="pa-8 empty-state">
+        @if (Icon is not null)
+        {
+            <MudIcon Icon="@Icon"
+                     Size="Size.Large"
+                     Color="Color"
+                     Class="@(Color == Color.Default ? "mud-text-secondary" : null)" />
+        }
+        @if (Text is not null)
+        {
+            <MudText Typo="Typo.subtitle1"
+                     Align="Align.Center"
+                     Class="mud-text-secondary">
+                @Text
+            </MudText>
+        }
+        @ChildContent
+    </MudStack>
+</MudPaper>

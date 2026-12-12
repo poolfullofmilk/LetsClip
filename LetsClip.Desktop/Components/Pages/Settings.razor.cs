@@ -6,6 +6,7 @@ using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Media;
 using LetsShared.Desktop.Interop;
+using LetsShared.Desktop.Updates;
 using LetsShared.Look.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -518,7 +519,7 @@ public partial class Settings : IDisposable
         var full = Path.GetFullPath(folder);
         if (
             FilePaths.IsInside(full, AppInfo.LocalDirectory)
-            || FilePaths.IsInside(full, AppInfo.InstallDirectory)
+            || FilePaths.IsInside(full, Updater.App.InstallDirectory)
             || FilePaths.IsInside(full, Path.Combine(AppInfo.DataDirectory, "WebView2"))
         )
         {

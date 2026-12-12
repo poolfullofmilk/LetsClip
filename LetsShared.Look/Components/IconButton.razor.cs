@@ -18,12 +18,13 @@ public partial class IconButton
     [Parameter]
     public Color Color { get; set; } = Color.Default;
 
+    // A Solid Circle, Only Over Pictures
     [Parameter]
     public bool Filled { get; set; }
 
-    // A Full Button's Height And Corners, To Sit Beside One
+    // Placed Or Shown On Hover By Its Card
     [Parameter]
-    public bool Square { get; set; }
+    public string? Class { get; set; }
 
     [Parameter]
     public bool Disabled { get; set; }
