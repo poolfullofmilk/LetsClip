@@ -76,7 +76,7 @@
     gap: 12px;
 }
 
-/* The Page Scrolls From The App Bar Down, Titles Included */
+/* The Page Scrolls Under The App Bar's Glass, Titles Included */
 .clips-page {
     --title-gap: calc(var(--page-top) - var(--mud-appbar-height));
     --title-height: calc(var(--title-gap) + var(--field-height) + 8px);
@@ -84,14 +84,32 @@
 }
 
     .clips-page > .page-scroll {
-        margin-top: calc(-1 * var(--title-gap));
+        margin-top: calc(-1 * var(--page-top));
         padding-top: 0;
+        scroll-padding-top: calc(var(--mud-appbar-height) + var(--title-height));
     }
+
+        /* Only Titles Show Under The Glass, Cards Stay Behind This */
+        .clips-page > .page-scroll::before {
+            content: "";
+            display: block;
+            position: sticky;
+            z-index: 1;
+            top: 0;
+            height: calc(var(--mud-appbar-height) + 8px);
+            margin: 0 calc(var(--scrollbar-width) - var(--page-gutter)) -8px -16px;
+            background: var(--mud-palette-background);
+        }
+
+        /* The Bar Covers The Scrollbar's Top */
+        .clips-page > .page-scroll::-webkit-scrollbar-track {
+            margin-top: var(--mud-appbar-height);
+        }
 
     /* The Tools Stay Put Over The Titles Passing Under */
     .clips-page > .header-row {
         position: absolute;
-        z-index: 2;
+        z-index: 3;
         inset: 0 0 auto;
         pointer-events: none;
     }
@@ -100,19 +118,50 @@
             pointer-events: auto;
         }
 
+        /* The Stuck Title Casts The Shadow Instead */
+        .clips-page > .header-row::after {
+            content: none;
+        }
+
     .clips-page .page-loading {
-        height: calc(100% - var(--title-height));
+        height: calc(100% - var(--mud-appbar-height) - var(--title-height));
     }
 
 /* Each Title Pushes The Last One Out */
 .clip-title {
-    top: 0;
-    z-index: 1;
+    position: relative;
+    z-index: 2;
     height: var(--title-height);
     margin-inline: -16px calc(var(--scrollbar-width) - var(--page-gutter));
     padding: var(--title-gap) 8px 8px 24px;
     background: var(--mud-palette-background);
 }
+
+    .clip-title.sticky {
+        position: sticky;
+        top: var(--mud-appbar-height);
+        container-type: scroll-state;
+    }
+
+        /* Under Its Bottom Edge Only, The Next Title Covers It */
+        .clip-title.sticky::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            clip-path: inset(0 0 -32px);
+            mask-image: linear-gradient(to right, transparent, #000 48px);
+            mask-clip: no-clip;
+            box-shadow: var(--mud-elevation-4);
+            opacity: 0;
+            transition: opacity var(--quick);
+            pointer-events: none;
+        }
+
+        @container scroll-state(stuck: top) {
+            .clip-title.sticky::after {
+                opacity: 1;
+            }
+        }
 
 /* Thumbnails Keep The Clip's Shape, Portrait Ones Fit Inside */
 .clip-thumb {

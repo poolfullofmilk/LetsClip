@@ -27,7 +27,7 @@ public static partial class Updater
         }
     }
 
-    // Named Without A Version, Made Once When Installed
+    // Named Without A Version, Made Once At The First Install
     private static string DesktopShortcutPath =>
         Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
@@ -65,8 +65,9 @@ public static partial class Updater
 
             WriteShortcut(ShortcutPath);
 
-            // Kept Current After, Never Brought Back Once Deleted
-            if (isInstall || File.Exists(DesktopShortcutPath))
+            // Only Where It Was Never Installed, No Update Makes Another
+            using var installed = Registry.CurrentUser.OpenSubKey(UninstallKeyPath + App.Name);
+            if (isInstall && installed is null)
             {
                 WriteShortcut(DesktopShortcutPath);
             }
