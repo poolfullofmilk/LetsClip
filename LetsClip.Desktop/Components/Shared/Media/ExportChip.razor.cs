@@ -23,14 +23,12 @@ public partial class ExportChip : IDisposable
 
     private ExportRunner Exports => Controller.Exports;
 
-    // A Cut Or Crop Shows No Percent, Waiting Exports Follow
+    // How Far And How Long, Waiting Exports Follow
     private string Text =>
         (
-            Exports.Progress.Phase is ExportRunner.CutPhase or ExportRunner.CropPhase
-                ? Exports.Progress.Phase
-            : Exports.LeftText is { } left
+            Exports.LeftText is { } left
                 ? $"{Exports.Progress.Phase} {Exports.Progress.Fraction * 100:0}% · {left}"
-            : $"{Exports.Progress.Phase} {Exports.Progress.Fraction * 100:0}%"
+                : $"{Exports.Progress.Phase} {Exports.Progress.Fraction * 100:0}%"
         ) + (Exports.Waiting.Count > 0 ? $", {Exports.Waiting.Count} Waiting" : "");
 
     protected override void OnInitialized()
@@ -98,18 +96,9 @@ public partial class ExportChip : IDisposable
             return;
         }
 
-        // Copies Land On The Clipboard, Failed Cuts Say So
+        // Copies Land On The Clipboard
         var said = DesktopShell.CopyFile(file, Snackbar);
-        if (outcome.Problem is { } cutProblem)
-        {
-            Snackbar.Add(cutProblem, Severity.Warning);
-        }
-
-        Shell.Announce(
-            "Copy Ready",
-            outcome.Problem ?? said,
-            outcome.Problem is not null || said != DesktopShell.FileCopied
-        );
+        Shell.Announce("Copy Ready", said, said != DesktopShell.FileCopied);
     }
 
     private void Show()

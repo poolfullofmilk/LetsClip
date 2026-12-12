@@ -17,6 +17,7 @@
                                       @bind-Value="_showApps" />
                 @* Game Search *@
                 <SearchField @bind-Value="_search"
+                             @bind-Value:after="ShowMatches"
                              aria-label="Search Games and Apps" />
             </MudStack>
             @if (IsLoading)
@@ -92,7 +93,7 @@
         </MudChip>
         <MudSpacer />
         @* Browse Button *@
-        <MudButton Variant="Variant.Text"
+        <MudButton Variant="Variant.Filled"
                    Color="Color.Info"
                    StartIcon="@Icons.Material.Rounded.FolderOpen"
                    OnClick="BrowseForGame">

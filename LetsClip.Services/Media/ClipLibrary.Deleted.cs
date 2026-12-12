@@ -47,14 +47,13 @@ public sealed partial class ClipLibrary
             return false;
         }
 
-        RecycleExport(path, stored?.Export, reason, attempts);
-
-        // A Clip In The Cloud Keeps Its Card There
+        // Before The Watcher Forgets Them, Cloud Cards Stay
         if (!inCloud && File.Exists(details))
         {
             _ = Recycle(details, reason, attempts);
         }
 
+        RecycleExport(path, stored?.Export, reason, attempts);
         return true;
     }
 
@@ -108,7 +107,7 @@ public sealed partial class ClipLibrary
         var target = Unrecycle(clip.InfoPath, clip.OriginalPath);
 
         // Its Details Return With It
-        var recycled = RecycledFrom(Path.GetDirectoryName(clip.OriginalPath)!);
+        var recycled = RecycledFrom(Path.GetDirectoryName(clip.OriginalPath)!, "$I*.json");
         if (Nearest(recycled, MetadataPathOf(clip.OriginalPath), clip.DeletedAt) is { } details)
         {
             Unrecycle(details.Info, MetadataPathOf(target));

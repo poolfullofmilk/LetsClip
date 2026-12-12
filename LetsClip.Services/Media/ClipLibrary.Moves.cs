@@ -157,7 +157,8 @@ public sealed partial class ClipLibrary
             {
                 var target = ClipSaver.UniquePath(
                     exportsTo,
-                    Path.GetFileNameWithoutExtension(export)
+                    Path.GetFileNameWithoutExtension(export),
+                    Path.GetExtension(export)
                 );
                 await MoveFileAsync(export, target, Moved);
                 if (Path.GetFileName(target) != Path.GetFileName(export))

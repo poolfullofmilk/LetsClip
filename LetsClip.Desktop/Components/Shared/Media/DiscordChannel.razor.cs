@@ -4,6 +4,7 @@ using LetsClip.Data.Helpers;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
@@ -33,6 +34,16 @@ public partial class DiscordChannel
     private void Close()
     {
         _open = false;
+    }
+
+    private async Task KeyAsync(KeyboardEventArgs key)
+    {
+        // The Pasted Link Lands Before Enter Reads It
+        await Task.Yield();
+        if (key.Key == "Enter" && CanConnect)
+        {
+            await ConnectAsync();
+        }
     }
 
     private async Task ConnectAsync()

@@ -159,16 +159,12 @@ public sealed partial class ClipLibrary
     private static ClipMetadata WithoutLocalFiles(ClipMetadata details)
     {
         // Nothing Of One PC's Files Or Selection Crosses To Another
-        return details.WithBox(null) with
+        return details.WithoutPicks() with
         {
             Export = null,
             WholeClip = null,
             WholeClipRecycled = null,
             CloudBehind = false,
-            TrimStart = null,
-            TrimEnd = null,
-            Sound = null,
-            NoVideo = false,
         };
     }
 

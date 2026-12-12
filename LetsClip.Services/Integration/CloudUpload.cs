@@ -68,7 +68,7 @@ public static class CloudUpload
     private const int GalleryVersion = 3;
 
     // A Clip's Page, Older Ones Written Again By A Sync
-    public const int PageVersion = 1;
+    public const int PageVersion = 2;
 
     // The Owner's Tenant And The LetsClip App Registered In It
     private const string Tenant = "59163363-79db-4c9d-a5d8-7babebfec208";
@@ -396,7 +396,7 @@ public static class CloudUpload
             status ??= await PutAsync(
                 access,
                 $"{link}.json",
-                new StringContent(CardOf(page)),
+                new StringContent(Card()),
                 "application/json; charset=utf-8",
                 Changing,
                 cancel
@@ -939,7 +939,7 @@ public static class CloudUpload
             var status = await PutAsync(
                 access,
                 $"{link}.json",
-                new StringContent(CardOf(page)),
+                new StringContent(Card()),
                 "application/json; charset=utf-8",
                 Changing,
                 cancel
@@ -1193,7 +1193,7 @@ public static class CloudUpload
 
     private static string PageOf(CloudPage page, string link, string? poster)
     {
-        // No Linked Title, The Card Names The Clip
+        // WhatsApp Shows No Card Without A Title
         static string Tag(string property, string value) =>
             $"<meta property=\"{property}\" content=\"{WebUtility.HtmlEncode(value)}\">";
         var title = WebUtility.HtmlEncode(page.Title);
@@ -1211,6 +1211,7 @@ public static class CloudUpload
         [
             Tag("og:site_name", "LetsClip"),
             $"<link rel=\"alternate\" type=\"application/json+oembed\" href=\"{link}.json\">",
+            Tag("og:title", page.Title),
             Tag("og:type", "video.other"),
             Tag("og:url", link),
             Tag("og:description", words),
@@ -1241,9 +1242,9 @@ public static class CloudUpload
             """;
     }
 
-    private static string CardOf(CloudPage page)
+    private static string Card()
     {
-        // LetsClip Links To Its Repository, The Name Plain
+        // LetsClip Links To Its Repository, The Page Names The Clip
         return JsonSerializer.Serialize(
             new Dictionary<string, string>
             {
@@ -1251,7 +1252,6 @@ public static class CloudUpload
                 ["type"] = "video",
                 ["provider_name"] = "LetsClip",
                 ["provider_url"] = AppInfo.RepositoryUrl,
-                ["author_name"] = page.Title,
             }
         );
     }
@@ -1348,7 +1348,7 @@ public static class CloudUpload
             && !page.Contains("<b>", StringComparison.Ordinal)
             && page.Contains("content=\"https://a.net/clips/Q.mp4\"", StringComparison.Ordinal)
             && page.Contains("href=\"https://a.net/clips/Q.json\"", StringComparison.Ordinal)
-            && !page.Contains("og:title", StringComparison.Ordinal)
+            && page.Contains("og:title\" content=\"&lt;b&gt;", StringComparison.Ordinal)
             && !page.Contains("og:image", StringComparison.Ordinal)
             && page.Contains("content=\"10th of December 2026 at 14:05\"", StringComparison.Ordinal)
             && page.Contains("og:pubdate\" content=\"2026-12-10T14:05:00", StringComparison.Ordinal)
@@ -1374,7 +1374,7 @@ public static class CloudUpload
                 == ""
             && ListedIn(XDocument.Parse("<Error><Code>AuthenticationFailed</Code></Error>"), [])
                 is null
-            && CardOf(new("<b>", null, 1920, 1080, recorded))
+            && Card()
                 .Contains(
                     "\"provider_url\":\"https://github.com/poolfullofmilk/LetsClip\"",
                     StringComparison.Ordinal

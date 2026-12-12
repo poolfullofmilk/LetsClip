@@ -1,15 +1,15 @@
 # LetsClip, Release, Install And Updates
 
-Publishing, signing, how LetsClip installs, updates and uninstalls itself, the update test and the demo. Read before a release or before touching the install code, `LetsShared.Desktop/Updates` or the csproj.
+Publishing, signing, how LetsClip installs, updates and uninstalls itself, the update test and the screenshots. Read before a release or before touching the install code, `LetsShared.Desktop/Updates` or the csproj.
 
 ## Releasing
 
 Only once the owner said publish. The release commit is the tested tree plus the version bump: nothing that passed this round runs again, and the release verify below is the check.
 
 1. `git pull`.
-2. Raise the patch of `<Version>` in `LetsClip.Desktop.csproj`. LetsClip's versions keep three parts (`2.1.21`) and read like the tag (`v2.1.21`, `AppInfo.VersionText`); never reuse a tag, since installs take only a higher version. Fix the README only where a fact is now wrong, and take a new demo only when a screen it shows changed.
+2. Raise the patch of `<Version>` in `LetsClip.Desktop.csproj`. LetsClip's versions keep three parts (`2.1.21`) and read like the tag (`v2.1.21`, `AppInfo.VersionText`); never reuse a tag, since installs take only a higher version. Fix the README only where a fact is now wrong, and take a new screenshot only when a screen it shows changed.
 3. Commit and push, then publish from that commit: `dotnet publish LetsClip.Desktop -c Release -p:BaseOutputPath=<scratch>\`.
-4. The lone exe test: copy the exe alone into an empty folder, start it with `LETSCLIP_ROOT` on a scratch folder (never `C:\LetsClip`, the demo library), see it reach Recording or Waiting, then exit it through its signal.
+4. The lone exe test: copy the exe alone into an empty folder, start it with `LETSCLIP_ROOT` on a scratch folder, see it reach Recording or Waiting, then exit it through its signal.
 5. Sign in Git Bash and create the release, the exe its only asset and the signature its whole body:
 
    ```
@@ -66,12 +66,10 @@ Only when the updater or the install code changed; otherwise the signature verif
 - Expected on v2.1.21: the 102 MB download in 2.3 s in whole MB steps, Starting… for about 3 s, the new copy up 2.2 s after the old one exited, `LetsClip_v<old>.exe` deleted, `AttemptedUpdate` cleared and What Changed shown, which uses up the owner's own. The dialog's main button keeps reading Downloading during Starting…, a known cosmetic flaw of the shared dialog.
 - End by starting his copy again outside the Claude app's container, through a `.cmd` that `explorer.exe` opens running `LetsClip.exe --tray`, and check his Run value and shortcuts.
 
-## The Demo
+## The Screenshots
 
-`Demo.webp` at the root is the README's one picture, under the title, with no stills; retake it only when a screen it shows changed, from the published exe in an empty folder.
+The README shows two screenshots side by side, `Screenshots/Clips.png` and `Screenshots/Editor.png`, never a video, the owner's rule of 12 December 2026. Retake one only when the screen it shows changed.
 
-- The library is `C:\LetsClip` (`LETSCLIP_ROOT`), the documented demo library, which stays. It is made with FFmpeg when gone: `gradients` with light `noise` added only after `format=yuv420p` (on packed RGBA it smeared grey), in LetsClip's format (H.264, a keyframe a second, no B frames, BT.709, AAC 48 kHz), `aevalsrc` bursts for a game-like waveform, the 30 s 1080p60 one at 16 Mbps with tracks named as `ClipSaver` writes them. Name them like recordings (`Rocket League 2026-11-14 09-10-12.mp4`), start once to write details, stop, set `Title`, `Game` or `Monitor`, `TrimStart` and `TrimEnd`, start again. The set: Ceiling Shot (kept 4 to 21.5 s) and Triple Save as Rocket League today, No Hit Run as Cuphead (portrait) yesterday, an untitled 2 minute 720p30 Monitor 1 clip this week, Overtime Winner last week. A couple of copies of the owner's Overwatch clips may join, player muted; the rest stays neutral, and no text may name him.
-- Seed `settings.json` with `"DefaultsVersion": 4`, F10 with his copy closed and the game he plays in `RemovedGames`. The work laptop has no games and its Apps tab lists work software that must never appear in the public demo: seed Cuphead and Rocket League there as empty exes in `C:\XboxGames\<Game>\Content` (the scanner reads that folder) and delete `C:\XboxGames` right after.
-- The script, about 25 to 30 s, never scrolling, each thing pressed once: rest on a card, open its menu, filter to Rocket League, open Ceiling Shot, drag Cut End and Cut Start, Crop on, drag a corner and a side and move the box, lower the game under the voice, Save and Copy, Yes, the Copied notice, then Settings, Edit Games and Apps, Cuphead's Tune popover, a 2m Replay Length, Save, ending on the list. The pointer glides 170 ms over five steps, drags take ten; pauses 1.5 s on the hover preview, 1 s on a new page, a quarter to half a second between steps; the export's wait plays 20 times faster and the games scan six times.
-- Recording: `Page.startScreencast` (JPEG 92, every frame acknowledged) with a soft white pointer gliding to each target before real mouse events and fading out, never sliding out (the screencast then freezes). Measure a dropdown again when the pointer arrives, and leave the panel after a pick. Silence the page by overriding `HTMLMediaElement`'s `volume` setter and `play`. Open Ceiling Shot once first so its strip exists, keep a copy of it and its details, and press Restore Original between takes.
-- The WebP: 12 FPS by frame times, 1280 wide, quality 60, the last frame held 2.2 s, 0.6 to 1.4 MB, built and decoded back with Pillow, since LetsClip's FFmpeg has no WebP encoder.
+- They come from a Debug sandbox (`LETSCLIP_ROOT`) over CDP: `Emulation.setDeviceMetricsOverride` at 1600 x 845 and scale 1.6 gives 2560 x 1352.
+- The library is made new each time with LetsClip's own FFmpeg, nine clips of 18 to 60 s: `gradients` in four colours a clip (`speed=0.012`, linear or radial, a light `noise` after `format=yuv420p`), `aevalsrc` swells for a waveform, H.264 at 12 Mbps with a keyframe a second, no B frames. Named like recordings (`Rocket League 2026-12-12 11-42-08.mp4`), four today, four yesterday, one last week, so two full rows show, with `Title` and `Game` in their details files.
+- Nothing may name the owner, his games or his folders. Editor shows Ceiling Shot with Cut Start at 4 s and Cut End at 17 s.

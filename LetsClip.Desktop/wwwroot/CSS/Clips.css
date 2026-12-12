@@ -76,26 +76,43 @@
     gap: 12px;
 }
 
-/* The Gap Between Groups, Inside So The Next Title Pushes */
-.clip-group:not(:last-child) > .clip-grid {
-    padding-bottom: 16px;
+/* The Page Scrolls From The App Bar Down, Titles Included */
+.clips-page {
+    --title-gap: calc(var(--page-top) - var(--mud-appbar-height));
+    --title-height: calc(var(--title-gap) + var(--field-height) + 8px);
+    position: relative;
 }
 
-/* Stuck Under The Header Until The Next Group Pushes It */
-.clip-day {
-    position: sticky;
-    top: -8px;
-    z-index: 1;
-    margin-inline: -16px calc(var(--scrollbar-width) - var(--page-gutter));
-    padding: 8px calc(var(--page-gutter) - var(--scrollbar-width) + 8px) 8px 24px;
-    background: color-mix(in srgb, var(--mud-palette-background) var(--glass-opacity), transparent);
-    backdrop-filter: var(--glass-blur);
-}
-
-    /* The First Starts Stuck, Its Words At The Content's Top */
-    .clip-group:first-of-type > .clip-day {
-        margin-top: -8px;
+    .clips-page > .page-scroll {
+        margin-top: calc(-1 * var(--title-gap));
+        padding-top: 0;
     }
+
+    /* The Tools Stay Put Over The Titles Passing Under */
+    .clips-page > .header-row {
+        position: absolute;
+        z-index: 2;
+        inset: 0 0 auto;
+        pointer-events: none;
+    }
+
+        .clips-page > .header-row > * {
+            pointer-events: auto;
+        }
+
+    .clips-page .page-loading {
+        height: calc(100% - var(--title-height));
+    }
+
+/* Each Title Pushes The Last One Out */
+.clip-title {
+    top: 0;
+    z-index: 1;
+    height: var(--title-height);
+    margin-inline: -16px calc(var(--scrollbar-width) - var(--page-gutter));
+    padding: var(--title-gap) 8px 8px 24px;
+    background: var(--mud-palette-background);
+}
 
 /* Thumbnails Keep The Clip's Shape, Portrait Ones Fit Inside */
 .clip-thumb {

@@ -85,18 +85,19 @@ public sealed record ClipMetadata(
         };
     }
 
-    // Named, Cut, Cropped, Trimmed Or Sound Picked
+    // As Recorded, The Editor's Trim, Crop And Sound Gone
+    public ClipMetadata WithoutPicks()
+    {
+        return WithBox(null) with
+        {
+            TrimStart = null,
+            TrimEnd = null,
+            Sound = null,
+            NoVideo = false,
+        };
+    }
+
+    // Named Or Cut, Unsaved Picks Never Count
     [JsonIgnore]
-    public bool IsEdited =>
-        Title is not null
-        || Cut
-        || CropArea is not null
-        || Crop is not null
-        || Sound is not null
-        || NoVideo
-        || (
-            TrimStart is { } start
-            && TrimEnd is { } end
-            && new TrimRange(start, end).CutsShort(Duration)
-        );
+    public bool IsEdited => Title is not null || Cut;
 }

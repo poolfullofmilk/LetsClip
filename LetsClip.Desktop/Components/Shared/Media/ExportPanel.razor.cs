@@ -229,16 +229,16 @@ public partial class ExportPanel : IDisposable
     // Its Own Frames And Sound, The Clip Itself Is Copied
     private bool OnlyCopies => !IsCropped && IsAsRecorded;
 
-    // A Cut Saves Its Crop Too, Then Copies The Clip
-    private bool CopiesClip => OnlyCopies || (IsCut && IsAsRecorded);
-
     // Copied Either Way, A Crop Or Muted Sound Made First
     private string ExportText => SavesCut ? "Save and Copy" : "Copy File";
 
     // A Clip Keeps Its Picture, Sound Alone Is Only Copied
     private bool SavesCut => IsCut && KeepsVideo;
 
-    private bool CanExport => CopiesClip ? !Busy && (!IsCut || CanSaveCut) : CanSend;
+    private bool CanExport =>
+        SavesCut ? !Busy && CanSaveCut
+        : OnlyCopies ? !Busy
+        : CanSend;
 
     // Any Valid Selection Fits Discord Or Uploads
     private bool CanSend => !IsExporting && !Busy && Range.IsValidFor(Media.Duration);
@@ -310,7 +310,9 @@ public partial class ExportPanel : IDisposable
     private Func<Task>? _afterChange;
 
     // This Clip's Job Is A Send, Exported Or Waiting
-    private bool IsSending => Exports.RequestOf(Clip.Path)?.Send is not null;
+    private bool IsSending =>
+        Exports.RequestOf(Clip.Path) is { } request
+        && (request.Send is not null || request.Cloud is not null);
 
     private (int Width, int Height) OutputSize =>
         Budget is { } budget
@@ -364,7 +366,7 @@ public partial class ExportPanel : IDisposable
     private long SavedTracksBytes(ExportBudget budget)
     {
         // A Crop Saved Into The Clip Copies Every Track
-        return CopiesClip && WithAudio
+        return IsAsRecorded && (IsCut || !IsCropped) && WithAudio
             ? (long)((SoundBitsOf(AllTracks) - budget.AudioBitsPerSecond) / 8 * Range.Length)
             : 0;
     }
@@ -418,7 +420,7 @@ public partial class ExportPanel : IDisposable
 
     // A Waiting Turn, Under The Rows
     private string? HintText =>
-        OtherExporting ? "Another clip is being made, this one waits its turn" : null;
+        OtherExporting ? "Another clip is being copied or uploaded first" : null;
 
     private async Task SetPicksAsync(SoundMix sound, bool video)
     {
@@ -615,16 +617,15 @@ public partial class ExportPanel : IDisposable
     {
         // Asked First, A Streamed Clip's File Comes Back After
         var cut = SavesCut;
-        var title = IsCropped ? "Save Cut and Crop" : "Save Cut";
-        if ((cut && !await ConfirmSaveAsync(title)) || await SettledPath() is not { } path)
+        if ((cut && !await ConfirmSaveAsync(ExportText)) || await SettledPath() is not { } path)
         {
             return;
         }
 
-        // Saved First With Its Crop, Then The Clip Is Copied
-        if (CopiesClip)
+        // Saved As Shown First, Then The Clip Is Copied
+        if (cut || OnlyCopies)
         {
-            if (!cut || await SaveCut(path, Range, IsCropped ? Crop : null))
+            if (!cut || await SaveFileAsync(path))
             {
                 DesktopShell.CopyFile(path, Snackbar);
             }
@@ -633,7 +634,7 @@ public partial class ExportPanel : IDisposable
         }
 
         // Made At Full Quality, Copied Once Ready, Even After Leaving
-        _ = Exports.RunAsync(RequestOf(path), cut);
+        _ = Exports.RunAsync(RequestOf(path));
     }
 
     private ExportRequest RequestOf(string path)

@@ -237,8 +237,9 @@ public sealed partial class ClipLibrary : IDisposable
             {
                 PictureMade?.Invoke(clip.Path, picture);
             }
-            else
+            else if (!clip.IsCloudOnly)
             {
+                // A Cloud Picture May Only Be Offline, Asked Again
                 lock (_picturesGate)
                 {
                     _failedPictures.Add((clip.Path, clip.WrittenUtc));

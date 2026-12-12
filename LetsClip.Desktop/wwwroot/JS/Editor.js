@@ -94,6 +94,16 @@ Object.assign(
             timeline.addEventListener("pointerup", up, { signal });
             timeline.addEventListener("pointercancel", up, { signal });
             for (const name of wakers) video.addEventListener(name, kick, { signal });
+            // The Browser's Own Play Starts Over At The End Too
+            video.addEventListener(
+                "play",
+                () => {
+                    if (!document.fullscreenElement) return;
+                    const { start, end } = readRange();
+                    play(start, end);
+                },
+                { signal }
+            );
             // Waiting On Data Shows The Spinner, The Controls Stay Usable
             const player = video.parentElement;
             // Two Seconds Waiting Asks For A Copy Fetched Side By Side

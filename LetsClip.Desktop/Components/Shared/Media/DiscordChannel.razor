@@ -19,7 +19,7 @@
         @* Connect Box *@
         <MudElement HtmlTag="div">
             @* Connect Button *@
-            <MudButton Variant="Variant.Text"
+            <MudButton Variant="Variant.Filled"
                        Color="Color.Info"
                        Size="Size.Small"
                        StartIcon="@Icons.Material.Rounded.Link"
@@ -40,6 +40,8 @@
                                       Variant="Variant.Outlined"
                                       Margin="Margin.Dense"
                                       Immediate
+                                      AutoFocus
+                                      OnKeyDown="KeyAsync"
                                       aria-label="Webhook Link"
                                       Class="my-0" />
                         <MudText Typo="Typo.caption"
@@ -51,7 +53,7 @@
                 <Footer>
                     <MudSpacer />
                     @* Connect Link Button *@
-                    <MudButton Variant="Variant.Text"
+                    <MudButton Variant="Variant.Filled"
                                Color="Color.Info"
                                Size="Size.Small"
                                Disabled="@(!CanConnect)"

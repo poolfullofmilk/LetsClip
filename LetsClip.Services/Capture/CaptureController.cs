@@ -287,6 +287,11 @@ public sealed class CaptureController : IDisposable
             // Written In Turn, Quick Changes Land On Disk In Order
             before = Settings;
             updated = change(Settings);
+            if (updated == before)
+            {
+                return;
+            }
+
             Settings = updated;
             updated.Save();
         }

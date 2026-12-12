@@ -142,7 +142,7 @@ public partial class ClipEditor
 
     private void ScheduleTrimSave()
     {
-        // The Selection Survives A Restart, Written Once Dragging Settles
+        // Kept Through A Rename Or Download, Written Once Settled
         if (_path is not { } path)
         {
             return;
@@ -176,6 +176,7 @@ public partial class ClipEditor
     {
         // Taken Once, So Nothing Is Written Twice
         Interlocked.Exchange(ref _pendingTrim, null)?.Invoke();
+        Interlocked.Exchange(ref _pendingVolume, null)?.Invoke();
     }
 
     private string Percent(double seconds)

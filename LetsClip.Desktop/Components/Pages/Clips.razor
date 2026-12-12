@@ -9,164 +9,174 @@
 }
 
 <MudElement HtmlTag="div"
-            Class="page-fill fill-column">
-    <Header Title="Clips">
-        <Detail>
+            Class="page-fill fill-column scroll-header clips-page">
+    @* Clip Tools *@
+    <MudStack Row
+              AlignItems="AlignItems.Center"
+              Justify="Justify.FlexEnd"
+              Spacing="1"
+              Class="header-row">
+        @* Sort Menu *@
+        <Tooltip Text="Sort Clips"
+                 Disabled="@(shown.Count < 2)">
+            <MudBadge Dot
+                      Color="Color.Info"
+                      Overlap
+                      Visible="@(Controller.Settings.ClipSort != ClipSort.Newest)"
+                      Class="d-flex">
+                <MudMenu Icon="@Icons.Material.Rounded.SwapVert"
+                         AriaLabel="Sort Clips"
+                         Size="Size.Small"
+                         Dense
+                         Disabled="@(shown.Count < 2)"
+                         AnchorOrigin="Origin.BottomRight"
+                         TransformOrigin="Origin.TopRight">
+                    @foreach (var sort in Enum.GetValues<ClipSort>())
+                    {
+                        @* Sort Item *@
+                        <MudMenuItem OnClick="() => SetSortAsync(sort)">
+                            <ItemLabel Text="@($"{sort} First")"
+                                       Checked="@(sort == Controller.Settings.ClipSort)" />
+                        </MudMenuItem>
+                    }
+                </MudMenu>
+            </MudBadge>
+        </Tooltip>
+        @* Filter Button *@
+        <FilterButton Text="Filter by Source"
+                      Count="FilterCount"
+                      Disabled="@(s_clips is not { Count: > 0 } && !IsFiltered)"
+                      Opening="OpenFilter"
+                      Reset="ResetFilterAsync">
+            <MudElement HtmlTag="div"
+                        Class="filter-option">
+                @* Unedited Checkbox *@
+                <FilterRow Text="Only Unedited Clips"
+                           Count="UneditedCount"
+                           Value="_draftUnedited"
+                           ValueChanged="SetUneditedAsync"
+                           Disabled="UneditedDisabled" />
+            </MudElement>
+            <MudElement HtmlTag="div"
+                        Class="filter-list">
+                @foreach (var game in Games)
+                {
+                    @* Game Checkbox *@
+                    <FilterRow Text="@game"
+                               Count="CountOf(game)"
+                               Value="@_draft.Contains(game)"
+                               ValueChanged="@(on => SetGameAsync(game, on))"
+                               Disabled="OneSource" />
+                }
+            </MudElement>
+        </FilterButton>
+        @* Open Folder *@
+        <IconButton Icon="@Icons.Material.Rounded.FolderOpen"
+                    Text="Open Clips Folder"
+                    Disabled="Controller.Library.IsUnavailable"
+                    OnClick="OpenFolder" />
+        @* Recently Deleted *@
+        <DeletedClips />
+        @* Clip Search *@
+        <SearchField Value="@s_query"
+                     ValueChanged="SearchAsync"
+                     DebounceInterval="250"
+                     Disabled="@(s_clips is not { Count: > 0 })"
+                     aria-label="Search Clips"
+                     Class="clip-search my-0" />
+    </MudStack>
+
+    @* Page Scroll *@
+    <MudElement HtmlTag="div"
+                Class="page-scroll">
+        @* Clips Title *@
+        <MudStack Row
+                  AlignItems="AlignItems.Center"
+                  Spacing="3"
+                  Class="@(IsGrouped ? "clip-title" : "clip-title sticky")">
+            <MudText Typo="Typo.h5">Clips</MudText>
             <MudText Typo="Typo.subtitle1"
                      Class="mud-text-secondary">
                 @CountText(shown.Count)
             </MudText>
-        </Detail>
-        <TitleContent>
-            <MudSpacer />
-            @* Sort Menu *@
-            <Tooltip Text="Sort Clips"
-                     Disabled="@(shown.Count < 2)">
-                <MudBadge Dot
-                          Color="Color.Info"
-                          Overlap
-                          Visible="@(Controller.Settings.ClipSort != ClipSort.Newest)"
-                          Class="d-flex">
-                    <MudMenu Icon="@Icons.Material.Rounded.SwapVert"
-                             AriaLabel="Sort Clips"
-                             Size="Size.Small"
-                             Dense
-                             Disabled="@(shown.Count < 2)"
-                             AnchorOrigin="Origin.BottomRight"
-                             TransformOrigin="Origin.TopRight">
-                        @foreach (var sort in Enum.GetValues<ClipSort>())
-                        {
-                            @* Sort Item *@
-                            <MudMenuItem OnClick="() => SetSortAsync(sort)">
-                                <ItemLabel Text="@($"{sort} First")"
-                                           Checked="@(sort == Controller.Settings.ClipSort)" />
-                            </MudMenuItem>
-                        }
-                    </MudMenu>
-                </MudBadge>
-            </Tooltip>
-            @* Filter Button *@
-            <FilterButton Text="Filter by Source"
-                          Count="FilterCount"
-                          Disabled="@(s_clips is not { Count: > 0 } && !IsFiltered)"
-                          Opening="OpenFilter"
-                          Reset="ResetFilterAsync">
-                <MudElement HtmlTag="div"
-                            Class="filter-option">
-                    @* Unedited Checkbox *@
-                    <FilterRow Text="Only Unedited Clips"
-                               Count="UneditedCount"
-                               Value="_draftUnedited"
-                               ValueChanged="SetUneditedAsync"
-                               Disabled="UneditedDisabled" />
-                </MudElement>
-                <MudElement HtmlTag="div"
-                            Class="filter-list">
-                    @foreach (var game in Games)
+        </MudStack>
+        <CaptureNotice />
+        @if (s_clips is null)
+        {
+            <Loading Class="page-loading" />
+        }
+        else if (s_clips.Count == 0 && Controller.Library.IsUnavailable)
+        {
+            <EmptyState Icon="@Icons.Material.Rounded.FolderOff"
+                        Color="Color.Warning"
+                        Text="Clips Folder Not Available" />
+        }
+        else if (s_clips.Count == 0)
+        {
+            <NoClips />
+        }
+        else if (shown.Count == 0)
+        {
+            <EmptyState Icon="@Icons.Material.Rounded.FilterList"
+                        Text="@(IsFiltered ? "No Clips Match This Filter" : "No Clips Found")">
+                @* Show All Button *@
+                <MudButton Variant="Variant.Text"
+                           Color="Color.Info"
+                           Size="Size.Small"
+                           OnClick="ShowAllAsync">
+                    Show All Clips
+                </MudButton>
+            </EmptyState>
+        }
+        else
+        {
+            foreach (var cards in GroupsOf(shown))
+            {
+                @* Clip Group *@
+                <MudElement @key="cards.Key"
+                            HtmlTag="section"
+                            Class="clip-group">
+                    @if (cards.Key.Length > 0)
                     {
-                        @* Game Checkbox *@
-                        <FilterRow Text="@game"
-                                   Count="CountOf(game)"
-                                   Value="@_draft.Contains(game)"
-                                   ValueChanged="@(on => SetGameAsync(game, on))"
-                                   Disabled="OneSource" />
+                        <MudStack Row
+                                  AlignItems="AlignItems.Center"
+                                  Spacing="3"
+                                  Class="clip-title sticky">
+                            <MudText Typo="Typo.h5">@cards.Key</MudText>
+                            <MudText Typo="Typo.subtitle1"
+                                     Class="mud-text-secondary">
+                                @counts[cards.Key]
+                            </MudText>
+                        </MudStack>
                     }
-                </MudElement>
-            </FilterButton>
-            @* Open Folder *@
-            <IconButton Icon="@Icons.Material.Rounded.FolderOpen"
-                        Text="Open Clips Folder"
-                        Disabled="Controller.Library.IsUnavailable"
-                        OnClick="OpenFolder" />
-            @* Recently Deleted *@
-            <DeletedClips />
-            @* Clip Search *@
-            <SearchField Value="@s_query"
-                         ValueChanged="SearchAsync"
-                         DebounceInterval="250"
-                         Disabled="@(s_clips is not { Count: > 0 })"
-                         aria-label="Search Clips"
-                         Class="clip-search my-0" />
-        </TitleContent>
-        <ChildContent>
-            <CaptureNotice />
-            @if (s_clips is null)
-            {
-                <Loading Class="page-loading" />
-            }
-            else if (s_clips.Count == 0 && Controller.Library.IsUnavailable)
-            {
-                <EmptyState Icon="@Icons.Material.Rounded.FolderOff"
-                            Color="Color.Warning"
-                            Text="Clips Folder Not Available" />
-            }
-            else if (s_clips.Count == 0)
-            {
-                <NoClips />
-            }
-            else if (shown.Count == 0)
-            {
-                <EmptyState Icon="@Icons.Material.Rounded.FilterList"
-                            Text="@(IsFiltered ? "No Clips Match This Filter" : "No Clips Found")">
-                    @* Show All Button *@
-                    <MudButton Variant="Variant.Text"
-                               Color="Color.Info"
-                               Size="Size.Small"
-                               OnClick="ShowAllAsync">
-                        Show All Clips
-                    </MudButton>
-                </EmptyState>
-            }
-            else
-            {
-                foreach (var cards in GroupsOf(shown))
-                {
-                    @* Clip Group *@
-                    <MudElement @key="cards.Key"
-                                HtmlTag="section"
-                                Class="clip-group">
-                        @if (cards.Key.Length > 0)
+                    @* Clip Cards *@
+                    <MudElement HtmlTag="div"
+                                Class="clip-grid">
+                        @foreach (var clip in cards)
                         {
-                            <MudStack Row
-                                      AlignItems="AlignItems.Center"
-                                      Spacing="3"
-                                      Class="clip-day">
-                                <MudText Typo="Typo.h6">@cards.Key</MudText>
-                                <MudText Typo="Typo.subtitle1"
-                                         Class="mud-text-secondary">
-                                    @counts[cards.Key]
-                                </MudText>
-                            </MudStack>
+                            @* Clip Card *@
+                            <ClipCard @key="clip.Path"
+                                      Clip="clip"
+                                      Query="@s_query"
+                                      Time="@TimeOf(clip)"
+                                      CardStyle="@CardStyle(clip)"
+                                      Exporting="@Controller.Exports.IsExporting(clip.Path)"
+                                      MakingPicture="@(clip.ThumbnailPath is null && Controller.Library.IsMakingPictures)"
+                                      Open="() => Open(clip)"
+                                      Rename="() => RenameAsync(clip)"
+                                      Duplicate="() => DuplicateAsync(clip.Path, Snackbar)"
+                                      Delete="() => DeleteAsync(clip)"
+                                      HasChannel="@(Controller.Settings.DiscordWebhook is not null)"
+                                      Discord="() => DiscordAsync(clip)"
+                                      CanCloud="@(Controller.Settings.CloudToken is not null)"
+                                      Cloud="() => ToCloudAsync(clip)"
+                                      Working="@(CloudAccount.IsDownloading(clip.Path) || IsRenaming(clip.Path) || _preparing.Contains(clip.Path))"
+                                      RemoveCloud="() => RemoveCloudAsync(clip)"
+                                      Download="() => DownloadAsync(clip)" />
                         }
-                        @* Clip Cards *@
-                        <MudElement HtmlTag="div"
-                                    Class="clip-grid">
-                            @foreach (var clip in cards)
-                            {
-                                @* Clip Card *@
-                                <ClipCard @key="clip.Path"
-                                          Clip="clip"
-                                          Query="@s_query"
-                                          Time="@TimeOf(clip)"
-                                          CardStyle="@CardStyle(clip)"
-                                          Exporting="@Controller.Exports.IsExporting(clip.Path)"
-                                          MakingPicture="@(clip.ThumbnailPath is null && Controller.Library.IsMakingPictures)"
-                                          Open="() => Open(clip)"
-                                          Rename="() => RenameAsync(clip)"
-                                          Duplicate="() => DuplicateAsync(clip.Path, Snackbar)"
-                                          Delete="() => DeleteAsync(clip)"
-                                          HasChannel="@(Controller.Settings.DiscordWebhook is not null)"
-                                          Discord="() => DiscordAsync(clip)"
-                                          CanCloud="@(Controller.Settings.CloudToken is not null)"
-                                          Cloud="() => ToCloudAsync(clip)"
-                                          Working="@(CloudAccount.IsDownloading(clip.Path) || IsRenaming(clip.Path) || _preparing.Contains(clip.Path))"
-                                          RemoveCloud="() => RemoveCloudAsync(clip)"
-                                          Download="() => DownloadAsync(clip)" />
-                            }
-                        </MudElement>
                     </MudElement>
-                }
+                </MudElement>
             }
-        </ChildContent>
-    </Header>
+        }
+    </MudElement>
 </MudElement>

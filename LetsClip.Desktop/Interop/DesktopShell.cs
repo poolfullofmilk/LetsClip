@@ -43,6 +43,9 @@ public sealed class DesktopShell
 
     public event Action? UpdatesChanged;
 
+    // Closed To The Tray, The Editor Is Left
+    public event Action? WindowClosed;
+
     public string? HotkeyProblem { get; private set; }
 
     public string HotkeyText { get; private set; } = Hotkey.Default.ToString();
@@ -95,6 +98,11 @@ public sealed class DesktopShell
         return release;
     }
     #endregion
+
+    public void ReportClosed()
+    {
+        WindowClosed?.Invoke();
+    }
 
     public void Announce(string title, string? detail, bool isProblem)
     {

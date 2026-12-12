@@ -95,15 +95,11 @@ public sealed partial class ClipLibrary
             await ReplacedAsync(
                 path,
                 stored =>
-                    Remembering(stored, left).WithBox(null) with
+                    Remembering(stored, left).WithoutPicks() with
                     {
-                        TrimStart = null,
-                        TrimEnd = null,
                         Cut = true,
                         Width = media.Width,
                         Height = media.Height,
-                        Sound = null,
-                        NoVideo = false,
                     },
                 media.Duration
             );

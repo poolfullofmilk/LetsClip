@@ -70,7 +70,7 @@
                                     Cancel
                                 </MudButton>
                                 @* Keep Keys Button *@
-                                <MudButton Variant="Variant.Text"
+                                <MudButton Variant="Variant.Filled"
                                            Color="Color.Info"
                                            Size="Size.Small"
                                            Disabled="@(_pendingKey is not { IsUsable: true })"
@@ -81,7 +81,7 @@
                             @* Hotkey Button *@
                             <Tooltip Text="Change Hotkey"
                                      Disabled="_capturingKey">
-                                <MudButton Variant="Variant.Text"
+                                <MudButton Variant="Variant.Filled"
                                            Color="Color.Info"
                                            Size="Size.Small"
                                            Class="@(_capturingKey ? "waiting" : null)"
@@ -128,7 +128,7 @@
                             @* Open Folder Button *@
                             <Tooltip Text="Open Clips Folder"
                                      RootClass="d-flex path-button">
-                                <MudButton Variant="Variant.Text"
+                                <MudButton Variant="Variant.Filled"
                                            Size="Size.Small"
                                            StartIcon="@Icons.Material.Rounded.FolderOpen"
                                            Disabled="Controller.Library.IsUnavailable"
@@ -140,7 +140,7 @@
                                 </MudButton>
                             </Tooltip>
                             @* Change Folder Button *@
-                            <MudButton Variant="Variant.Text"
+                            <MudButton Variant="Variant.Filled"
                                        Color="Color.Info"
                                        Size="Size.Small"
                                        OnClick="PickFolderAsync">
@@ -176,7 +176,7 @@
                                 @if (Controller.HasHardwareEncoder)
                                 {
                                     @* Shrink Clips Button *@
-                                    <MudButton Variant="Variant.Text"
+                                    <MudButton Variant="Variant.Filled"
                                                Color="Color.Info"
                                                Size="Size.Small"
                                                StartIcon="@Icons.Material.Rounded.Compress"

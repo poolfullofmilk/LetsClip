@@ -194,7 +194,20 @@ public partial class CloudAccount
             return false;
         }
 
-        if (await CloudUpload.RemoveAsync(token, link) is { } problem)
+        // Its Card And The Editor Show It Working Meanwhile
+        string? problem;
+        Receive(clip.Path);
+        try
+        {
+            problem = await CloudUpload.RemoveAsync(token, link);
+        }
+        finally
+        {
+            s_received.TryRemove(clip.Path, out _);
+            DownloadsChanged?.Invoke();
+        }
+
+        if (problem is not null)
         {
             snackbar.Add(problem, Severity.Warning);
             return false;

@@ -24,7 +24,8 @@
             @NoText
         </MudButton>
         @* Yes Button *@
-        <MudButton Color="@(Removes ? Color.Error : Color.Info)"
+        <MudButton Variant="Variant.Filled"
+                   Color="@(Removes ? Color.Error : Color.Info)"
                    OnClick="() => MudDialog.Close(DialogResult.Ok(true))">
             @YesText
         </MudButton>

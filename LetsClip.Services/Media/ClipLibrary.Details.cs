@@ -36,6 +36,15 @@ public sealed partial class ClipLibrary
         }
     }
 
+    public static void ForgetPicks(string path)
+    {
+        // Written Only When Something Was Picked
+        if (DetailsOf(path) is { } details && details != details.WithoutPicks())
+        {
+            UpdateMetadata(path, stored => stored.WithoutPicks());
+        }
+    }
+
     public static void Forget(string path)
     {
         // A Deleted Clip Takes Its Pictures And Metadata With It

@@ -201,13 +201,15 @@ public partial class Clips : IDisposable
             }
         }
 
-        if (s_clips is not { } clips)
+        // Clips Not Shown Yet Get Theirs With Their Card
+        var clips = s_clips ?? [];
+        foreach (var path in made.Keys.Except(clips.Select(clip => clip.Path)))
         {
-            foreach (var (path, picture) in made)
-            {
-                s_earlyPictures[path] = picture;
-            }
+            s_earlyPictures[path] = made[path];
+        }
 
+        if (s_clips is null)
+        {
             return;
         }
 
@@ -227,7 +229,7 @@ public partial class Clips : IDisposable
 
     private static IReadOnlyList<ClipInfo> WithEarlyPictures(IReadOnlyList<ClipInfo> clips)
     {
-        // The First Start Paints Before Its List Lands
+        // Painted Before Their List Landed, As While Hidden
         if (s_earlyPictures.Count == 0)
         {
             return clips;
@@ -459,7 +461,7 @@ public partial class Clips : IDisposable
 
     private async Task<ExportChoice?> ChoiceOfAsync(ClipInfo clip)
     {
-        // The Kept Selection, Crop And Sound, As The Editor Exports
+        // The Whole Clip, Its Picks Live Only In The Editor
         MediaInfo? media;
         try
         {
@@ -478,24 +480,20 @@ public partial class Clips : IDisposable
             return null;
         }
 
-        var metadata = ClipLibrary.MetadataOf(clip.Path);
-        var range = metadata is { TrimStart: { } start, TrimEnd: { } end }
-            ? TrimRange.Fit(start, end, media.Duration)
-            : TrimRange.Whole(media.Duration);
         return new ExportChoice(
             clip,
             media,
-            range,
-            metadata?.Mix ?? new(),
-            metadata?.NoVideo != true,
-            metadata?.Box,
+            TrimRange.Whole(media.Duration),
+            new(),
+            true,
+            null,
             Controller.Settings.ExportsDirectory
         );
     }
 
     private async Task DiscordAsync(ClipInfo clip)
     {
-        // The Cloud's Link, Else Its Kept Selection
+        // The Cloud's Link, Else The Whole Clip
         _preparing.Add(clip.Path);
         try
         {
@@ -526,13 +524,6 @@ public partial class Clips : IDisposable
 
     private async Task ToCloudAsync(ClipInfo clip)
     {
-        // A Kept Trim Or Crop Saves First, The Editor Asks
-        if (HasKeptEdit(clip))
-        {
-            Open(clip);
-            return;
-        }
-
         // A Changed Clip Replaces Its Cloud Copy, Asked First
         if (
             clip.CloudLink is not null
@@ -554,18 +545,6 @@ public partial class Clips : IDisposable
         {
             Snackbar.Add(say, Severity.Warning);
         }
-    }
-
-    private static bool HasKeptEdit(ClipInfo clip)
-    {
-        return ClipLibrary.MetadataOf(clip.Path) is { } metadata
-            && (
-                metadata.Box is not null
-                || metadata.Sound is not null
-                || metadata.NoVideo
-                || metadata is { TrimStart: { } start, TrimEnd: { } end }
-                    && TrimRange.Fit(start, end, clip.Duration).CutsShort(clip.Duration)
-            );
     }
 
     private async Task RemoveCloudAsync(ClipInfo clip)

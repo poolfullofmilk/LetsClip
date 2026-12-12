@@ -1,7 +1,7 @@
 @if (Controller.ShowsError)
 {
     @* Try Again Button *@
-    <MudButton Variant="Variant.Text"
+    <MudButton Variant="Variant.Filled"
                Color="Color.Info"
                Size="Size.Small"
                StartIcon="@(_retrying ? null : Icons.Material.Rounded.Refresh)"
@@ -19,7 +19,7 @@ else if (Controller.CanSave)
     <Tooltip Text="@($"Or Press {Controller.Settings.Hotkey}")"
              Placement="Placement.Bottom"
              Disabled="@(Shell.HotkeyProblem is not null)">
-        <MudButton Variant="Variant.Text"
+        <MudButton Variant="Variant.Filled"
                    Color="Color.Info"
                    Size="Size.Small"
                    StartIcon="@(Status.IsSaving ? null : Icons.Material.Rounded.Save)"

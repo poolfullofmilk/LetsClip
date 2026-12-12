@@ -1,6 +1,8 @@
 # LetsClip
 
-![Demo](Demo.webp)
+| Clips | Editor |
+|---|---|
+| ![Clips](Screenshots/Clips.png) | ![Editor](Screenshots/Editor.png) |
 
 ## Features
 - Keeps the last moments of your game, app or monitor, saved with one key

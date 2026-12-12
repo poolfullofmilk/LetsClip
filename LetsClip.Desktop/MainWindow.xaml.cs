@@ -455,6 +455,7 @@ public partial class MainWindow : Window
         {
             eventArgs.Cancel = true;
             Hide();
+            _shell.ReportClosed();
         }
 
         base.OnClosing(eventArgs);

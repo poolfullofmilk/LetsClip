@@ -38,6 +38,8 @@
     --inset-fill: color-mix(in srgb, var(--mud-palette-black) 22%, transparent);
     --tonal-info: color-mix(in srgb, var(--mud-palette-secondary) 20%, transparent);
     --tonal-info-hover: color-mix(in srgb, var(--mud-palette-secondary) 30%, transparent);
+    --tonal-error: color-mix(in srgb, var(--mud-palette-error) 18%, transparent);
+    --tonal-error-hover: color-mix(in srgb, var(--mud-palette-error) 28%, transparent);
     --lifted-surface: color-mix(in srgb, var(--mud-palette-white) 10%, var(--mud-palette-surface));
     /* The Frame Is The Line Step, The Grip Text Grey */
     --grabber: color-mix(in srgb, var(--mud-palette-white) 15%, var(--mud-palette-surface));
@@ -166,10 +168,9 @@ body {
     backdrop-filter: var(--glass-blur);
 }
 
-/* A Toggle Is One Inset Well, Reaching Into The Gaps */
+/* A Toggle Is One Inset Well Around Its Options */
 .segmented {
     display: inline-flex;
-    margin-block: -4px;
     border-radius: var(--mud-default-borderradius);
     background-color: var(--inset-fill);
 }
@@ -195,7 +196,11 @@ body {
     /* Text Options Stand As Tall As A Field */
     .segmented > .mud-button-root {
         height: var(--field-height);
-        margin-block: 4px;
+    }
+
+    /* Captioned Ones Are Taller, So The Well Reaches Into Gaps */
+    .segmented:has(.header-action) {
+        margin-block: -4px;
     }
 
 /* A Pick Is Tonal Blue, Its Width Unchanged */
@@ -727,8 +732,35 @@ body {
 }
 
 /* Small Buttons Keep Their Padding, Not Their Smaller Text */
-.mud-button-text-size-small {
+:is(.mud-button-text-size-small, .mud-button-filled-size-small) {
     font-size: var(--mud-typography-button-size);
+}
+
+/* Filled Buttons Are Tonal And Flat, Blue Or Red */
+.mud-button-filled-info {
+    --button-fill: var(--tonal-info);
+    --button-fill-hover: var(--tonal-info-hover);
+    --button-text: var(--mud-palette-info);
+}
+
+.mud-button-filled-error {
+    --button-fill: var(--tonal-error);
+    --button-fill-hover: var(--tonal-error-hover);
+    --button-text: var(--mud-palette-error);
+}
+
+.mud-button-root.mud-button-filled:is(.mud-button-filled-info, .mud-button-filled-error):not(.mud-icon-button, :disabled) {
+    background-color: var(--button-fill);
+    color: var(--button-text);
+}
+
+    .mud-button-root.mud-button-filled:is(.mud-button-filled-info, .mud-button-filled-error):not(.mud-icon-button, :disabled):is(:hover, :focus-visible, :active) {
+        background-color: var(--button-fill-hover);
+    }
+
+.mud-button-filled,
+.mud-button-filled:is(:hover, :focus-visible, :active) {
+    box-shadow: none;
 }
 
 /* The Switch Thumb Takes The Theme Shadow, Not Material's */

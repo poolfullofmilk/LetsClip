@@ -50,10 +50,7 @@ public static class MediaProbe
     )
     {
         // An Unchanged File Is Never Read Twice In A Row
-        var file = new FileInfo(path);
-        var key = file.Exists
-            ? $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}"
-            : null;
+        var key = KeyOf(path);
         lock (s_recent)
         {
             if (
@@ -76,19 +73,31 @@ public static class MediaProbe
                     Packets = await ListPacketsAsync(path, probed, token),
                 }
             : probed.Media;
-        if (key is not null && media is not null)
+        Remember(key, media);
+        return media;
+    }
+
+    private static string? KeyOf(string path)
+    {
+        var file = new FileInfo(path);
+        return file.Exists ? $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}" : null;
+    }
+
+    private static void Remember(string? key, MediaInfo? media)
+    {
+        if (key is null || media is null)
         {
-            lock (s_recent)
-            {
-                s_recent.Add((key, media));
-                if (s_recent.Count > RecentProbes)
-                {
-                    s_recent.RemoveAt(0);
-                }
-            }
+            return;
         }
 
-        return media;
+        lock (s_recent)
+        {
+            s_recent.Add((key, media));
+            if (s_recent.Count > RecentProbes)
+            {
+                s_recent.RemoveAt(0);
+            }
+        }
     }
 
     public static async Task<(MediaInfo Media, Task<PacketMap?> Packets)?> ProbeThenListAsync(
@@ -97,9 +106,27 @@ public static class MediaProbe
     )
     {
         // The Streams At Once, The Listing Runs On Behind Them
+        var key = KeyOf(path);
         return await ProbeStreamsAsync(path, token) is { } probed
-            ? (probed.Media, ListPacketsAsync(path, probed, token))
+            ? (probed.Media, ListThenRememberAsync(key, path, probed, token))
             : null;
+    }
+
+    private static async Task<PacketMap?> ListThenRememberAsync(
+        string? key,
+        string path,
+        Probed probed,
+        CancellationToken token
+    )
+    {
+        // A Copy Or Crop From The Editor Reads Nothing Again
+        var packets = await ListPacketsAsync(path, probed, token);
+        if (packets is not null)
+        {
+            Remember(key, probed.Media with { Packets = packets });
+        }
+
+        return packets;
     }
 
     private static async Task<Probed?> ProbeStreamsAsync(string path, CancellationToken token)

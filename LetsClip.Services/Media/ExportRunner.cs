@@ -20,8 +20,6 @@ public sealed record ExportOutcome(
 
 public sealed class ExportRunner
 {
-    public const string CutPhase = "Saving the Cut";
-
     public const string CropPhase = "Saving the Crop";
 
     public const string SelectionPhase = "Saving the Clip";
@@ -36,8 +34,6 @@ public sealed class ExportRunner
 
     // Passing Trouble Is Posted Again, Up To This Many Times
     private const int PostAttempts = 3;
-
-    private const string CutProblem = "The clip could not be cut, it may be in use";
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private CancellationTokenSource? _cancel;
@@ -76,9 +72,6 @@ public sealed class ExportRunner
         }
     }
 
-    // The Open Editor Cuts Its Clip, It Holds The File
-    public (string Path, Func<TrimRange, CropBox?, Task<bool>> Cut)? Editor { get; set; }
-
     public IReadOnlyList<ExportRequest> Waiting => _waiting;
 
     // Running Or Waiting, The Page And Exit Wait For Both
@@ -102,7 +95,7 @@ public sealed class ExportRunner
         return _waiting.Any(request => request.SourcePath == path);
     }
 
-    public async Task RunAsync(ExportRequest request, bool saveCut = false)
+    public async Task RunAsync(ExportRequest request)
     {
         // A Clip Already In Line Is Not Added Twice
         if (IsExporting(request.SourcePath))
@@ -162,13 +155,6 @@ public sealed class ExportRunner
                     File = await MakeAsync(request, new Phased(progress, MakePhase), token),
                 };
             }
-
-            if (saveCut)
-            {
-                Progress = new(request.Crop is null ? CutPhase : CropPhase, 1);
-                Progressed?.Invoke();
-                outcome = await CutAsync(outcome);
-            }
         }
         catch (OperationCanceledException)
         {
@@ -199,13 +185,18 @@ public sealed class ExportRunner
 
         if (outcome.File is { } exported)
         {
-            // Remembered With Its Clip, The One Before It Recycled
+            // Remembered With Its Clip, The Last One Was Waited For
             var name = Path.GetFileName(exported);
             ClipLibrary.UpdateMetadata(request.SourcePath, stored =>
             {
                 if (stored.Export != name)
                 {
-                    ClipLibrary.RecycleExport(request.SourcePath, stored.Export, "Replaced Copy");
+                    ClipLibrary.RecycleExport(
+                        request.SourcePath,
+                        stored.Export,
+                        "Replaced Copy",
+                        attempts: 1
+                    );
                 }
 
                 return stored with
@@ -569,47 +560,6 @@ public sealed class ExportRunner
         {
             // A Job's Own Words, Never An Encoder's Or A Try's
             inner.Report(value with { Phase = phase });
-        }
-    }
-
-    private async Task<ExportOutcome> CutAsync(ExportOutcome outcome)
-    {
-        var request = outcome.Request;
-
-        // The Open Editor Releases The File And Reports Itself
-        if (Editor is { } editor && editor.Path == request.SourcePath)
-        {
-            await editor.Cut(request.Range, request.Crop);
-            return outcome;
-        }
-
-        try
-        {
-            await Task.Run(() =>
-                ClipLibrary.CutAsync(
-                    request.SourcePath,
-                    request.Range,
-                    request.Crop,
-                    null,
-                    CancellationToken.None
-                )
-            );
-            return outcome;
-        }
-        catch (Exception exception)
-            when (exception
-                    is IOException
-                        or UnauthorizedAccessException
-                        or InvalidDataException
-                        or TimeoutException
-                        or Win32Exception
-                        or ExportException
-            )
-        {
-            s_logger.Warn(
-                $"Failed To Cut A Clip: Clip={Path.GetFileName(request.SourcePath)}, Error={exception.GetType().Name}"
-            );
-            return outcome with { Problem = CutProblem };
         }
     }
 }

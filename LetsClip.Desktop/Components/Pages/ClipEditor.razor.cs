@@ -29,6 +29,9 @@ public partial class ClipEditor : IAsyncDisposable
     public required CaptureController Controller { get; set; }
 
     [Inject]
+    public required DesktopShell Shell { get; set; }
+
+    [Inject]
     public required IJSRuntime JavaScript { get; set; }
 
     [Inject]
@@ -44,6 +47,7 @@ public partial class ClipEditor : IAsyncDisposable
     private CancellationTokenSource? _lifetime;
     private DotNetObjectReference<ClipEditor>? _reference;
     private Action? _pendingTrim;
+    private Action? _pendingVolume;
     private PlayerClock? _clock;
     private ElementReference _video;
     private ElementReference _playhead;
@@ -184,6 +188,13 @@ public partial class ClipEditor : IAsyncDisposable
         Controller.Exports.Changed += OnExportsChanged;
         CloudAccount.DownloadsChanged += OnExportsChanged;
         Clips.ClipsChanged += OnClipsChanged;
+        Shell.WindowClosed += OnWindowClosed;
+    }
+
+    private void OnWindowClosed()
+    {
+        // Closing Leaves The Editor Like Going Back
+        _ = InvokeAsync(Back);
     }
 
     private void OnClipsChanged()
@@ -268,6 +279,11 @@ public partial class ClipEditor : IAsyncDisposable
         }
 
         var path = Path.Combine(Controller.Settings.ClipsDirectory, fileName);
+        if (opening)
+        {
+            // Every Visit Starts From The Clip As Saved
+            await Task.Run(() => ClipLibrary.ForgetPicks(path), CancellationToken.None);
+        }
 
         // A Cloud Clip Streams Until A Save Fetches It
         if (IsCloudOnly(path) && ClipLibrary.CloudCardAt(path) is { } cloud)
@@ -499,7 +515,6 @@ public partial class ClipEditor : IAsyncDisposable
     {
         // One Step, So Nothing On Screen Changes Piecemeal
         (_clip, _media, _path) = (loaded.Clip, loaded.Media, loaded.Path);
-        Controller.Exports.Editor = (loaded.Path, CutHereAsync);
         (_stripUrl, _duration, _range) = (loaded.StripUrl, loaded.Media.Duration, loaded.Range);
         (_crop, _cropping, _placeCrop) = (loaded.Crop, loaded.Crop is not null, true);
         (_wholeClip, _cloudOnly) = (loaded.WholeClip, loaded.CloudOnly);
@@ -535,16 +550,6 @@ public partial class ClipEditor : IAsyncDisposable
     {
         (_clip, _media, _path, _stripUrl) = (null, null, null, null);
         (_missing, _swapping) = (true, false);
-        LetGoOfCuts();
-    }
-
-    private void LetGoOfCuts()
-    {
-        // Exports Ending Later Cut The File Directly
-        if (Controller.Exports.Editor?.Cut.Target == this)
-        {
-            Controller.Exports.Editor = null;
-        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -627,7 +632,7 @@ public partial class ClipEditor : IAsyncDisposable
 
     private void EndClip()
     {
-        // Its Loads Stop And Its Pending Trim Is Written
+        // Its Loads Stop And What Waits Is Written
         _lifetime?.Cancel();
         _lifetime?.Dispose();
         _lifetime = null;
@@ -688,16 +693,19 @@ public partial class ClipEditor : IAsyncDisposable
         // Each Change Shows Its Level Over The Clip
         (_muted, _volume) = (muted, volume);
         _volumeShown++;
+        await JavaScript.CallAsync("letsClip.setVolume", volume, muted);
 
         // The Next Clip Opens At This Level
-        Controller.UpdateSettings(settings =>
-            settings with
-            {
-                PlayerMuted = muted,
-                PlayerVolume = volume,
-            }
+        Volatile.Write(ref _pendingVolume, () =>
+            Controller.UpdateSettings(settings =>
+                settings with
+                {
+                    PlayerMuted = muted,
+                    PlayerVolume = volume,
+                }
+            )
         );
-        await JavaScript.CallAsync("letsClip.setVolume", volume, muted);
+        SaveSoon();
     }
 
     private async Task FullScreenAsync()
@@ -754,7 +762,7 @@ public partial class ClipEditor : IAsyncDisposable
         Controller.Exports.Changed -= OnExportsChanged;
         CloudAccount.DownloadsChanged -= OnExportsChanged;
         Clips.ClipsChanged -= OnClipsChanged;
-        LetGoOfCuts();
+        Shell.WindowClosed -= OnWindowClosed;
         _saveTimer?.Dispose();
         EndClip();
         await DetachAsync();

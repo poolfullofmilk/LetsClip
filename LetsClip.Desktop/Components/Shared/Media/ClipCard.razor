@@ -183,7 +183,7 @@
                             </MudElement>
                         </MudMenu>
                         <MudDivider />
-                        @if (Clip.CloudLink is not null)
+                        @if (Clip.CloudLink is not null && CanCloud)
                         {
                             @* Remove From Cloud *@
                             <MudMenuItem Icon="@Icons.Material.Rounded.CloudOff"

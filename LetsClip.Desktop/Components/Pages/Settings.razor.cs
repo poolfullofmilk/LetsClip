@@ -142,9 +142,16 @@ public partial class Settings : IDisposable
     private async Task ShrinkClipsAsync()
     {
         // The Picked Clips Shrink, Then The Space Is Read Again
+        await FinishDeletesAsync();
         var dialog = await ShrinkDialog.ShowAsync(DialogService);
         await dialog.Result;
         await MeasureSpaceAsync();
+    }
+
+    private async Task FinishDeletesAsync()
+    {
+        Snackbar.Clear();
+        await Clips.FinishDeletesAsync();
     }
 
     private async Task MeasureSpaceAsync()
@@ -556,9 +563,14 @@ public partial class Settings : IDisposable
 
     private async Task ChangeFolderAsync(string? folder)
     {
-        // Every Clip Moves Along, The Folder Changes Once There
+        // Every Clip Moves Along, Waiting Deletes Finish First
         var from = Controller.Settings.ClipsDirectory;
         var to = folder ?? AppInfo.DefaultClipsDirectory;
+        if (!FilePaths.AreSame(from, to))
+        {
+            await FinishDeletesAsync();
+        }
+
         var bytes = await Task.Run(() => ClipLibrary.BytesToMove(from));
         if (!FilePaths.AreSame(from, to) && Controller.Exports.IsBusy)
         {

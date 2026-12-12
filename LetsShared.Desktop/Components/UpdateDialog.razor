@@ -25,12 +25,13 @@
         {
             @* Later Button *@
             <MudButton Variant="Variant.Text"
+                       Disabled="@_isInstalling"
                        OnClick="() => MudDialog.Cancel()">
                 Later
             </MudButton>
         }
         @* Update Button *@
-        <MudButton Variant="Variant.Text"
+        <MudButton Variant="Variant.Filled"
                    Color="Color.Info"
                    StartIcon="@(IsDownloading ? null : AppTheme.UpdateIcon)"
                    Disabled="@_isInstalling"

@@ -22,12 +22,6 @@ public partial class ClipEditor
     }
 
     #region Cuts And Restore
-    private Task<bool> CutHereAsync(TrimRange range, CropBox? crop)
-    {
-        // An Export That Ended Here Cuts Through The Player
-        return _path is { } path ? SaveCutAsync(path, range, crop) : Task.FromResult(false);
-    }
-
     private async Task<bool> SaveCutAsync(string path, TrimRange range, CropBox? crop)
     {
         // Cut And Crop, The Whole Clip To The Bin

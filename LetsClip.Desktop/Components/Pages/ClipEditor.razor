@@ -81,6 +81,7 @@ else
                               Text="Remove From Cloud"
                               Color="Color.Error"
                               Disabled="@(Exporting || _swapping)"
+                              Busy="@(_path is { } removing && CloudAccount.IsDownloading(removing))"
                               OnClick="RemoveCloudAsync" />
             }
             @if (_cloudOnly)
@@ -179,7 +180,7 @@ else
 
                         @if (_playError)
                         {
-                            <Notice Text="This clip could not play, it may be in use or damaged" />
+                            <Notice Text="@(_cloudOnly ? "This clip could not be streamed, check your connection" : "This clip could not play, it may be in use or damaged")" />
                         }
 
                         @* Player Controls *@

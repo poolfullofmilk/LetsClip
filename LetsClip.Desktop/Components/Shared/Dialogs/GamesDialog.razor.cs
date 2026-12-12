@@ -42,15 +42,22 @@ public partial class GamesDialog : IDisposable
 
     // Library Games Under Games, Everything Else Under Apps
     private IReadOnlyList<AddedGame> ShownRows =>
-        [
-            .. _rows.Where(row =>
-                IsInstalledGame(row) != _showApps
-                && (
-                    string.IsNullOrWhiteSpace(_search)
-                    || row.Name.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase)
-                )
-            ),
-        ];
+        [.. _rows.Where(row => IsInstalledGame(row) != _showApps && Matches(row))];
+
+    private bool Matches(AddedGame row)
+    {
+        return string.IsNullOrWhiteSpace(_search)
+            || row.Name.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase);
+    }
+
+    private void ShowMatches()
+    {
+        // Found Only On The Other Side, That Side Shows
+        if (ShownRows.Count == 0 && _rows.Exists(Matches))
+        {
+            _showApps = !_showApps;
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -154,7 +161,7 @@ public partial class GamesDialog : IDisposable
 
         // The Added Exe Shows Where It Lands
         var game = GameWatcher.GameOf(path);
-        _showApps = !IsInstalledGame(game);
+        (_showApps, _search) = (!IsInstalledGame(game), null);
         Controller.SetRecorded([game], true);
     }
 

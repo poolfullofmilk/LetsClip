@@ -11,18 +11,20 @@ for (const [type, input] of [["pointerdown", "pointer"], ["keydown", "keys"]]) {
     document.addEventListener(type, () => (document.documentElement.dataset.input = input), true);
 }
 
-// Escape Closes An Open Menu, Focus Returns To Its Button
+// Escape Closes An Open Menu Or Form Popover
 window.addEventListener(
     "keydown",
     (event) => {
         if (event.key !== "Escape") return;
         // Button Activators Only, Content Activators Close Through MudBlazor
         const activator = document.querySelector('.mud-menu button[aria-expanded="true"]');
-        if (!activator) return;
+        // An Open Select Inside A Form Popover Closes First
+        const overlay = document.querySelector(".mud-popover-open:not(.form-popover)") ? null : document.querySelector(".form-popover-overlay");
+        if (!activator && !overlay) return;
         event.preventDefault();
         event.stopImmediatePropagation();
-        activator.click();
-        activator.focus();
+        (activator ?? overlay).click();
+        activator?.focus();
     },
     true
 );
