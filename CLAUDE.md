@@ -1,161 +1,228 @@
 # LetsClip
 
-An instant replay recorder for Windows 11, a lightweight Medal.tv in the owner's words: a WPF window hosting a MudBlazor `BlazorWebView`, laid out like `SoTF.Editor`, with `WiFiWatch`'s tray and startup registration. It starts with Windows in the tray and keeps the last 30 seconds to 30 minutes of a monitor, game or added app in memory, with system or game and voice app sound and a cleaned microphone on tracks of their own beside the mix. A hotkey saves it as an MP4 ending two seconds after the press; Record keeps everything until Stop. The Clips page groups, searches and manages clips; the editor trims to the frame over the waveform, crops and saves cuts losslessly. Clips upload to a Discord channel (fitted under 20 MB as HEVC when needed) or to the owner's own cloud behind a link Discord embeds. It installs itself as `LetsClip.exe`, updates from signed releases and runs its own slim FFmpeg build. `Docs` holds how each part works.
+An instant replay recorder for Windows 11, a lightweight Medal.tv in the owner's words: a WPF window hosting a MudBlazor `BlazorWebView`, started with Windows in the tray. It keeps the last 30 seconds to 30 minutes of a monitor, game or added app in memory, with system or game and voice chat sound and a cleaned microphone on tracks of their own beside the mix. A hotkey saves it as an MP4 ending two seconds after the press; Record keeps everything until Stop. The Clips page groups, searches and manages clips; the editor trims to the frame over the waveform, crops and saves cuts losslessly. Clips upload to a Discord channel (fitted under 20 MB as HEVC when needed) or to the owner's own Azure storage behind a link Discord embeds. It installs itself as `LetsClip.exe`, updates from signed releases and runs its own slim FFmpeg build as child processes. No database.
 
 | Project | Holds |
 |---|---|
-| `LetsClip.Data` (`net11.0`) | `Helpers` (`AppInfo`, `Formatter`, `ClipNames`, `SizeBudget`, `TrimRange`, `Hotkey`, `FilePaths` (`ShownPath`), `AudioTracks`, each with a Debug self test; `ProcessStarts` keeps WebView2's variables out of every process started), `ViewModels` (`CropBox` with a self test, `DeletedClip`, `SoundMix`, `SoundPick`), `Enums` |
-| `LetsClip.Services` (`net11.0-windows`) | `Capture` (`ReplayRecorder` with `.Recovery.cs` and `.Saving.cs`, `CaptureSession`, `SegmentProcess`, `SegmentBuffer`, `SegmentMemory`, `SegmentCache`, `AudioMixer` with `.AudioSource.cs`, `ClipSaver`, `MonitorCatalog`, `AudioDevices`, `MicrophoneMeter`, `CacheFolders`, `CaptureController` the app's one entry point), `Games` (`GameScanner`, `GameWatcher`), `Integration` (`StartupRegistration`, `Updater` with `.Install.cs` and `.Uninstall.cs`, `ProblemReport`, `DiscordPost`, `CloudUpload` with `Gallery.html`), `Media` (`FFmpeg`, `MediaProbe`, `VideoEncoders`, `ClipLibrary` in eight files (listing, `Moves`, `Cuts`, `Pictures`, `Details`, `Shrinks`, `Cloud` the sync, `Deleted` the Recycle Bin), `ClipExporter` with `.Running.cs` and `.Encoding.cs`, `ExportRunner`), `Storage` (`UserSettings`) |
-| `LetsClip.Desktop` (`net11.0-windows`) | `App`, `MainWindow` (the page host), `Tray` (owns `WindowMessages` and `Notify`), `Interop` (`DesktopShell`, `MonitorOverlay`, `OverlayNotice`, `WindowMessages`, `TrayMenu`, `SaveChime`, `PageScript`), `Components` (`MainLayout` on the shared `AppShell` and `MoreMenu`, `ClipEditor` with `.Timeline.cs` and `.Files.cs`, `Settings` (`SavingRoute`), `ClipCard`, `ChangedValue`, `ProblemChip`, `RecordButton`, `GameSettingsButton`, `NoClips`, `DeletedClips`, `ProgressRow`, `FormPopover`, `EditGamesButton`, `DiscordChannel`, `AccountChip`, `CloudAccount`, `DiskChip` (`IsAlmostFull`), `ShrinkDialog`, `VolumeRow`, `SearchField`), `CostColors`, `wwwroot` (`CSS/LetsClip.css` after the shared `Look.css`, then `Clips.css`, `Editor.css`; `JS/Page.js` after `Look.js`, `AppShell.js`, `Editor.js`), `FFmpeg` (`Build-FFmpeg.ps1` with its `.patch` files, `Get-FFmpeg.ps1`) |
-| `LetsShared.Look` (`net10.0`) | A copy of the shared look (`AppTheme`, small components such as `HeaderAction`, `ConfirmDialog` and `SegmentedButtonGroup`, `Look.css`, `Look.js`, served under `_content/LetsShared.Look`) from the private `poolfullofmilk/LetsShared`, pinned by `LetsShared.pin`. Never edited here: change it in LetsShared, commit there, then `LetsShared\Sync.ps1 -App <this folder>` |
-| `LetsShared.Desktop` (`net11.0-windows`) | The same for the desktop shell, referenced by Desktop and Services: `WindowBounds`, `Interop` (`PageWebView`, `WindowCaptionTheme`, `WindowPlacement`, `Explorer`), `Components` (`AppShell` with `SelfHealingBoundary`, `MoreMenu` ending in Open Logs Folder and About, `AboutDialog`, `UpdateDialog`). `Directory.Build.props` embeds the shared projects' symbols and keeps `bin` and `obj` out of every project's items, else a publish to another output path takes an old build's files |
+| `LetsClip.Data` (`net11.0`) | `Helpers` (`AppInfo`, and `Formatter`, `ClipNames`, `SizeBudget`, `TrimRange`, `Hotkey`, `FilePaths`, `AudioTracks`, each with a Debug self test), `ViewModels` (`ClipMetadata`, `ClipInfo`, `CropBox`, `PacketMap`, `ExportBudget` and the rest), `Enums` |
+| `LetsClip.Services` (`net11.0-windows`) | `Capture` (`CaptureController`, the app's one entry point, `ReplayRecorder`, `CaptureSession`, the `Segment*` classes, `AudioMixer`, `ClipSaver`, `MonitorCatalog`, `AudioDevices`, `MicrophoneMeter`), `Games` (`GameScanner`, `GameWatcher`), `Integration` (`DiscordPost`, `CloudUpload` with `Gallery.html`), `Media` (`FFmpeg`, `MediaProbe`, `VideoEncoders`, `ClipLibrary` in eight files, `ClipExporter`, `ExportRunner`), `Storage` (`UserSettings`) |
+| `LetsClip.Desktop` (`net11.0-windows`) | `App` (start, install, uninstall), `MainWindow`, `Tray` (exit, updates, notices), `Interop` (`DesktopShell`, `OverlayNotice`, `MonitorOverlay`, `WindowMessages`, `TrayMenu`, `SaveChime`, `PageScript`), `Components` (`MainLayout` on the shared `AppShell`, the pages `Clips`, `ClipEditor` and `Settings`, `Shared` by purpose), `wwwroot` (`LetsClip.css`, `Clips.css`, `Editor.css`, `Page.js`, `AppShell.js`, `Editor.js`), `FFmpeg` (build and fetch scripts, patches, the fetched binaries) |
+| `LetsShared.Look`, `LetsShared.Desktop` | Copies of the private `poolfullofmilk/LetsShared`, pinned by `LetsShared.pin`, never edited here: change LetsShared, commit there, then `powershell -File ..\LetsShared\Sync.ps1 -App .`. The desktop copy holds the updater (`Updates`), `ProblemReport`, `ProcessStarts`, `AppShell`, `MoreMenu` and the update dialogs |
 
-Packages: MudBlazor 9.14.0, `Microsoft.AspNetCore.Components.WebView.Wpf` 11.0.10, `Microsoft.Web.WebView2` 1.0.4370.26, NAudio.Wasapi 3.3.0, NLog 6.2.2, `System.Numerics.Tensors` 11.0.0 (WebView2 and Tensors only lift transitive versions; the owner keeps everything newest and none vulnerable). .NET 11, Windows 11 alone (`windows10.0.22000`). FFmpeg 9.0.2 runs as child processes: LetsClip's own slim GPL build, hosted as `ffmpeg.zip` of the pre-release tagged `ffmpeg` and pinned by SHA-256 in `Get-FFmpeg.ps1` (`Docs/FFmpeg.md`). No database.
+Licence: MIT (`LICENSE.txt`). The FFmpeg build stays GPL v2 or later as a separate program and `scale_d3d11.patch` under FFmpeg's licence; their notice and source in `THIRD-PARTY-NOTICES.txt` stay whole.
 
-Licence: MIT (`LICENSE.txt`, the README's last bullet, the top of `THIRD-PARTY-NOTICES.txt`). The FFmpeg build stays GPL v2 or later as a separate program and `scale_d3d11.patch` under FFmpeg's licence; their notice and source in `THIRD-PARTY-NOTICES.txt` stay whole.
-
-## Read The Project Memory
-
-"Read the project memory" (or catch up) means this, and every round starts with it before anything is touched:
-
-1. This file, whole.
-2. Every file in `Docs` but `History.md`, whole. They bind like this file.
-3. The auto memory: `MEMORY.md` in the main checkout's memory folder under `~/.claude/projects` and every file it lists (a worktree has its own folder, which is not this one).
-4. `Docs/History.md` is searched, never read whole: before changing a behaviour, search it for what the change touches (a class, a setting, a word on screen) for why it is so and what was measured.
-
-The shared rules in `~/.claude/CLAUDE.md` bind on top; this file wins where the two differ.
-
-| File | Holds |
-|---|---|
-| `Docs/Capture.md` | Automatic recording, capture, the replay in memory, timing, audio, saves |
-| `Docs/Export.md` | Fits for Discord, lossless cuts, trim points, exports, uploads |
-| `Docs/Layout.md` | Text and layout rules, colours, radii, shadows, every owner pick about looks |
-| `Docs/Behaviour.md` | What looks wrong but is not, and why |
-| `Docs/Recovery.md` | Every failure, how it heals and what the person sees, reliability research |
-| `Docs/Release.md` | Publish notes, screenshots and the demo, updates and installs |
-| `Docs/FFmpeg.md` | Building LetsClip's FFmpeg, what to run again on every FFmpeg update |
-| `Docs/Verify.md` | The sandbox, the standard test pass, the tools and baseline costs |
-| `Docs/History.md` | Every dated round, newest first: the owner's picks and what they replaced, measurements, what was skipped |
-
-## Every Round, Start To Release
-
-Do every step, in order, every round, without being reminded. Measure rather than eyeball, look at every screen the round touched, and never call something done that was not seen working.
-
-1. `git pull` first, since the owner edits the README on GitHub.
-2. Read every file the change touches and its callers before editing. A problem the owner points out once is a pattern: fix the same control, wording, spacing or shadow everywhere in the same round.
-3. Build with `dotnet build LetsClip.slnx`: zero errors, zero warnings. Stop a running sandbox first, it locks `bin`.
-4. Run every check: `dotnet format analyzers` and `dotnet format style` with `--verify-no-changes --severity info` on each of the three projects, `csharpier format .` then `csharpier check .`, `powershell -File ~/.claude/scripts/RazorStyle.ps1`, `git ls-files --eol` showing no `w/lf` and no `w/-text`, the comment length check over the C# and the CSS and JS under `wwwroot`, and the Title Case scan (`Docs/Verify.md`). A `sed` line ending fix leaves a lone CR at the end of a file without a final newline (`w/-text`): trim that byte.
-5. Run a ponytail ultra audit over what the round touched or grew (dead parameters and fields, single use wrappers, markup repeated where one shared component belongs, settings nobody needs), apply it and say what was cut.
-6. Run the sandbox and the standard test pass (`Docs/Verify.md`): on the owner's second monitor, the sweep at three page sizes with every state measured and screenshotted, every touched control used for real, and a measured test on FFmpeg's own sources for any media change.
-7. Update the docs: the topic files for what it does now, `Docs/Behaviour.md` for what looks wrong but is not, `Docs/History.md` for the day at its top (the owner's words, what they replaced, numbers, what was left). This file changes only for layout, data and standing rules, a new rule worded without date or story.
-8. Release only once the owner said publish (for the round, or by asking for the whole publish flow):
-   1. `git pull` again.
-   2. Publish to a scratch folder with `-p:BaseOutputPath=<folder>\`, then make the demo (`Docs/Release.md`) from that exe copied alone into an empty folder, which is also the lone exe test.
-   3. Update the README to what shipped, short: the title, `Demo.webp` under it as the one picture, then Features, Quick start, Important and Technical details (`Docs/Release.md`).
-   4. Bump `<Version>` to the next patch (`1.8.5` after `1.8.4`) unless the owner names another.
-   5. Commit everything as one short Title Case line with no body and no attribution, publish again from that commit (the exe embeds it as `AppInfo.Commit` for What Changed), and push to `master`.
-   6. Sign the exe in Git Bash with the update signing key (`~/.letsclip/update-signing.pem` on the gaming PC, `C:\Users\YusufTuncay\iCloudDrive\Backup\Random\LetsClip-UpdateSigning.pem` on the work laptop): `openssl dgst -sha256 -sign <key> <exe> | base64 -w0 > <signature file>`. Then `gh release create v<version> <exe> --title "LetsClip v<version>" --notes-file <signature file>`, the body that one line alone. Check that `releases/latest` redirects to it, the asset's `digest` matches the local exe and the body verifies (`Docs/Release.md`, Signed Updates): installs refuse an unsigned update.
-   7. Two minutes after the new release went up, delete the previous one with its tag (`gh release delete <tag> --yes --cleanup-tag`) and the local tag (`git tag -d`). Delete every workflow run but the release commit's (`gh api -X DELETE repos/poolfullofmilk/LetsClip/actions/runs/<id>`); here the release commit's Build run runs to its end and is kept, before the shared rule's cancel.
-   8. Leave the owner's copy to update itself once the release is live and verified. Only if a test stopped it, start it again through an `explorer.exe`-started `.cmd` with `--tray`.
-   9. Stop the sandbox and everything tests started (`ffmpeg.exe`, `node.exe`, stand-in games) with PowerShell's `Stop-Process`, and delete `C:\LetsClip` (if the safety check refuses, ask the owner).
-9. Report in a few lines what changed and anything left for the owner.
+`Docs/Verify.md` holds the sandbox and the tests, `Docs/Release.md` publishing, signing, install, updates and the demo, and `LetsClip.Desktop/FFmpeg/README.md` the FFmpeg build and what to rerun on every FFmpeg update. The dated history up to 12 December 2026 and the old topic docs, with the measurements behind many values here, are in git: search `git show 278989f:Docs/History.md` (or `Capture.md`, `Export.md`, `Layout.md`, `Behaviour.md`, `Recovery.md`) for a class, setting or word before changing a behaviour.
 
 ## Build, Run And Publish
 
-The FFmpeg binaries are not in git. After cloning, once:
+The FFmpeg binaries are not in git, and a build without them stops (`RequireFFmpeg`). After cloning, once:
 
-```bash
+```
 powershell -ExecutionPolicy Bypass -File LetsClip.Desktop/FFmpeg/Get-FFmpeg.ps1
 ```
 
-```bash
+```
 dotnet build LetsClip.slnx
-```
-
-```bash
 dotnet run --project LetsClip.Desktop
+dotnet publish LetsClip.Desktop -c Release -p:BaseOutputPath=<scratch folder>\
 ```
 
-```bash
-dotnet publish LetsClip.Desktop -c Release
-```
-
-The notes behind these, the screenshots and the update flow are in `Docs/Release.md`.
+A Release build is one self contained ReadyToRun exe of about 107 MB, `LetsClip_v<Version>.exe`, holding `wwwroot` and `FFmpeg`, unpacked once to about 233 MB under `%Temp%\.net\LetsClip`. Publish to a scratch `BaseOutputPath`, since a Release exe running from `bin\Release` locks it. The csproj stamps the commit (`AppInfo.Commit`) What Changed compares from, so a release is published from its own commit. Razor errors in unchanged files in Release while Debug builds clean are the build server's state: `dotnet build-server shutdown`.
 
 ## Where Data Lives
 
 | What | Where |
 |---|---|
-| Settings (`UserSettings`) | `%AppData%\LetsClip\settings.json`, written through a flushed temporary file and a rename. The Discord webhook and the cloud's refresh token are encrypted for the Windows user (`dpapi:`, `UserSettings.Protect`; a plain older value is encrypted at the next save, another PC or user reads as signed out), logged only as Set or Removed. `CloudOffered` shows the Cloud row once someone signed in on that PC. An unreadable file is kept as `settings.json.damaged` (`UserSettings.Load`) |
-| Clip metadata (trim, recorded time, frame rate, resolution, size, name, game, cut, crop, last export, last Discord upload, its whole clip in the Recycle Bin, its cloud link and `CloudBehind`) | `<clips folder>\.Details\<file name>.json`, hidden, so a folder moved in Explorer keeps them; ignored when the size differs or the write time is over 2 s off (`ClipLibrary.IsSameTime`). Older `%AppData%\LetsClip\Clips\<hash of path>.json` move beside their clip when listed. A clip without details adopts those of a clip that left with its size and time (`ClipLibrary.Adopt`), else takes its source from its name (`ClipNames.SourceFrom`). Leftovers of clips gone while closed are swept once a start (`SweepLeftovers`); a missing resolution comes from one probe (`ClipLibrary.AddSizeAsync`); a deleted clip takes its details into the Recycle Bin (`ClipLibrary.RecycleClip`). A cloud copy keeps the details, so the clip lists as a cloud card; its blob carries a copy as metadata, from which another signed in PC writes its own |
+| Settings | `%AppData%\LetsClip\settings.json` (`UserSettings`), written through a flushed temporary file and a rename; an unreadable one is kept as `settings.json.damaged`. The Discord webhook and the cloud's refresh token are DPAPI encrypted for the Windows user (`dpapi:`), so another PC or user reads as signed out |
+| Clip details | `<clips folder>\.Details\<file name>.json`, hidden, so a folder moved in Explorer keeps them; matched by size and a write time within 2 s, since FAT32 and exFAT round it. A clip renamed in Explorer adopts the details of a clip that left with its size and time (`ClipLibrary.Adopt`). A cloud copy keeps them, so the clip lists as a cloud card |
+| Saved clips | `Videos\LetsClip` or the picked folder, never inside LetsClip's own folders, named `<game, app or monitor> yyyy-MM-dd HH-mm-ss.mp4` or their given name. Changing the folder moves every clip, export and details file |
+| Exports | `<clips folder>\Exports`, one per clip, named like it (`.mp4`, or `.ogg` or `.m4a` for the sound alone); a new one sends the last to the Recycle Bin, as does an export whose clip is gone |
+| A saved cut's whole clip | Through `<clips folder>\.Originals` for `File.Replace`, then the Recycle Bin, where Restore Original finds it; leftovers there go to the bin at the next start |
+| Deleted clips | Windows' Recycle Bin, never emptied by LetsClip; Recently Deleted reads its `$I` records and moves the `$R` file home, since Windows has no restore call |
+| Replay | Native memory up to 1.25 GB or a sixteenth of the PC's memory (`SegmentMemory.Budget`), the oldest segments spilling to `%LocalAppData%\LetsClip\Cache\<session guid>` |
+| Thumbnails, strips, waveforms, icons, stills | `%LocalAppData%\LetsClip\Thumbnails`, named by the clip file's size and write time |
+| Logs | `%LocalAppData%\LetsClip\Logs`, the owner's pick over Documents, which OneDrive syncs; one file a day at Debug, 30 kept |
+| Running mark | `%LocalAppData%\LetsClip\running`, left behind by a crash and read as `LastExit=Unexpected` |
 | WebView2 profile | `%AppData%\LetsClip\WebView2` |
-| Replay cache | Native memory, up to 1.25 GB or a sixteenth of the PC's memory (`SegmentMemory.Budget`); past it the oldest segments spill to `%LocalAppData%\LetsClip\Cache\<session guid>\seg_*.ts` and `aud_*.ts`. Older `join-video.ts`, `join-audio.ts` and `after.mp4` are still cleaned |
-| Thumbnails, timeline strips and waveforms | `%LocalAppData%\LetsClip\Thumbnails` (`.end.jpg`, `.strip40.jpg`, `.sound.txt`), named by the file's size and write time (`PicturePathOf`), deleted with the clip; also Games and Apps icons (`icon-<path key>.png`, `DesktopShell.IconUrl`), one stalled cloud clip (`cloud-<link key>.mp4`, `ClipEditor.OnPlayerStalled`) and cloud cards' pictures (`CloudUpload.FetchAsync`) |
-| Logs | `%LocalAppData%\LetsClip\Logs` (`AppInfo.LogsDirectory`, the owner's pick over the shared rule's Documents), one file a day at Debug, two line entries (`App.LogLayout`), newest 30 kept. An older `Documents\LetsClip\Logs` moves there once (`App.MoveOldLogs`) |
-| Running mark | `%LocalAppData%\LetsClip\running`, written at start (`App.MarkRunning`) and deleted at exit (`App.MarkExited`); found at a start it logs `LastExit=Unexpected` |
-| Phone gallery | The blob `gallery` in the cloud's `clips` container (`CloudUpload.GalleryUrl`), `Gallery.html` with the sign in's values, written by a sync when the cloud holds none or an older `GalleryVersion` |
-| Saved clips | `Videos\LetsClip` or the folder picked in Settings, never inside LetsClip's own folders, shown relative to the profile (`FilePaths.ShownPath`); named `<game, app or monitor> yyyy-MM-dd HH-mm-ss.mp4` or their given name (`ClipNames`, `ClipLibrary.RenameAsync`), a cloud card's name counting as taken (`ClipLibrary.IsTaken`); a monitor's clip takes the name of a switched on game or app in front (`CaptureController.SaveAsync`). Changing the folder moves every clip and export with their details (`ClipLibrary.MoveAllAsync`) |
-| Exports | `<clips folder>\Exports`, one per clip, named like it: `.mp4`, or for the sound alone `.ogg` (Opus) or `.m4a`; a new one recycles the old, and an export whose clip is gone goes to the Recycle Bin (`ClipLibrary.SweepExports`) |
-| A saved cut's whole clip | Passes through `<clips folder>\.Originals\<same file name>` for the `File.Replace` step, then to the Recycle Bin, where Restore Original finds it (`ClipLibrary.ReplaceClipAsync`, `WholeClipOf`); older leftovers there go to the bin at the next start or folder move |
-| Deleted clips | Windows' own Recycle Bin on the clips drive (`<drive>\$Recycle.Bin\<user SID>`, `$I` and `$R` files), never emptied by LetsClip; Recently Deleted restores by moving the `$R` file home and deleting its record (`ClipLibrary.DeletedFrom`, `Restore`) |
-| The exe | `%LocalAppData%\Programs\LetsClip\LetsClip.exe` (`AppInfo.InstallPath`), one name for every version. A Release start elsewhere outside a sandbox copies itself there and restarts (`Updater.MoveToInstallFolder`); over an older running install it renames that aside as `LetsClip_v<old>.exe`, asks it to exit (`{FolderName}.Exit`) and takes the name (`TakeOver`). Updates download as `LetsClip_v<new>.exe` through a `.download` file and swap names (`Updater.Launch`). A start deletes every `LetsClip_v*` beside it (`DeleteOtherVersions`) and a download from elsewhere (`--installed-from`, `Updater.DeleteDownload`) |
-| Start with Windows | `HKCU\...\Run` value `LetsClip` with `--tray`; `Start Menu\Programs\LetsClip.lnk`, or `Programs\01 Apps\LetsClip.lnk` where that folder exists; `Desktop\LetsClip.lnk`, made only when a download installs itself, never brought back once deleted; the Uninstall entry `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\LetsClip` (`"LetsClip.exe" --uninstall`). Written on a pool thread (`StartupRegistration.Apply`, `CaptureController.RegisterWithWindows`). `--uninstall` removes all of these, the cache, thumbnails, logs, WebView2's profile, the unpacked app and the install folder (`Updater.Uninstall`), never a folder holding the clips folder, and keeps clips, details and settings; a Debug build or sandbox leaves the real install alone (`StartupRegistration.Registers`) |
-| The unpacked app | `%Temp%\.net\LetsClip\<id>`, about 233 MB per build; every Release start deletes the other extractions under `LetsClip` and `LetsClip_v*` (`Updater.DeleteOldUnpackedVersions`), renaming each first so a running copy keeps its own. Skipped in a sandbox |
+| Phone gallery | The blob `gallery` in the cloud's `clips` container |
+| The install | `%LocalAppData%\Programs\LetsClip\LetsClip.exe`, the Run value `LetsClip` with `--tray`, the Start menu shortcut (in `Programs\01 Apps` where it exists), a Desktop shortcut only from a downloaded install, and the Uninstall entry (`Docs/Release.md`) |
 
-A Debug build uses `LetsClip Debug` for all of these (`AppInfo.FolderName`) and never registers with Windows. `LETSCLIP_ROOT` moves every one of them under a scratch folder, gives the app its own single instance handle and skips the registration, for tests.
+A Debug build uses `LetsClip Debug` for all of these (`AppInfo.FolderName`). `LETSCLIP_ROOT` moves every one under a scratch folder and gives the app its own signals, in Release too, which then never installs or registers.
 
-## This Project's Working Agreement
+## The Owner's Rules
 
-The owner's standing rules, on top of the shared `CLAUDE.md`; dated picks live in `Docs/History.md`.
-
-- Everything is consistent across the app and across systems: a remark about one place is a rule for every place, fixed everywhere in the same round. Pixel perfect means measured.
-- Every feature is as simple as it can be: no overkill, no extra steps, nothing confusing. The user wants to clip, cut and maybe upload. Clips stay on the PC until an upload is pressed.
-- Reliability, consistency and future-proofing go before lighter or smoother.
-- Performance work is reported first with measured numbers, and done only on the owner's pick.
-- LetsClip never changes how another app runs: nothing it starts carries its WebView2 profile or flags, and anything heavier for other apps (FFmpeg's CPU priority, memory) is measured and reported for the owner's pick.
-- **Windows 11 only**: nothing older is supported, tested, fixed or mentioned in docs, README, release notes or reports. Windows 11 features are used without fallback or version check. The Services and Desktop csproj declare `SupportedOSPlatform("windows10.0.22000")` (`GenerateSupportedOSPlatformAttribute` off).
-- A handoff or outside audit does not override these rules: no branches, no test projects, the owner decides when to publish.
-- A handoff says what was done, never that it works: every fix in it is rerun on the final build, the problem shown first on the release it fixes (`git archive master` into a scratch folder) and then gone, and the report says which held, which changed and what was found.
-- A new look (icon, colour, glyph) is shown first as a few designs side by side, in the app at real size and enlarged, for the owner to pick, then applied exactly. Icons are solid and measured centred.
-- Hard no, removed: 2 second jumps beside Play, a capture panel on Clips, Next and Previous clip, editor keys and the wheel (no keyboard: a click plays or pauses, no timeline zoom), the size beside the clip count, bitrate and verdict chips, the Size Limit info button, On or Muted beside Audio, Use Recommended Settings, the filter's Apply and All, a facts tooltip on cards, Reset Crop, Captions and speech search, the Discord Plan row, the Exported panel, a Fit for Discord button, Delete Originals When Cutting, Kept Originals, Export Time, a Quality setting, Copy Export on cards, Search Sources, the Frame Rate detail row, and anything in the tray menu beyond Open LetsClip and Exit. Not wanted: multi select, favourites, looping the selection, Shift keeping the crop's shape, a second exports folder button, a mark on new or edited cards, a header Copy File.
+- Consistent and simple: a remark about one place is a rule for every place, and pixel perfect means measured. People want to clip, cut and maybe upload, with no extra steps; clips stay on the PC until an upload is pressed.
+- Reliability, consistency and future proofing go before lighter or smoother. Performance work is reported first with measured numbers and done only on his pick.
+- LetsClip never changes how another app runs: nothing it starts carries its WebView2 profile or flags (`ProcessStarts.WithoutWebView`, links through `explorer.exe`), else a WebView2 app started from it opens LetsClip's profile. Anything heavier for other apps is measured and reported for his pick.
+- Windows 11 only: nothing older is supported, tested or mentioned anywhere, and its features are used without fallback (`SupportedOSPlatform("windows10.0.22000")`).
+- A handoff or outside audit never overrides these rules. A handoff says what was done, never that it works: each fix is rerun on the final build, the problem shown first on the release it fixes, and the report says which held.
+- A new look (icon, colour, glyph) is first shown as a few designs side by side, at real size and enlarged, for his pick. Icons are solid and measured centred.
+- Removed, never to return: 2 second jumps beside Play, a capture panel on Clips, Next and Previous clip, editor keys and the wheel (a click plays or pauses, no timeline zoom), the size beside the clip count, bitrate and verdict chips, the Size Limit info button, On or Muted beside Audio, Use Recommended Settings, the filter's Apply and All, a facts tooltip on cards, Reset Crop, captions and speech search, the Discord Plan row, the Exported panel, a Fit for Discord button, Delete Originals When Cutting, Kept Originals, Export Time, a Quality setting, Copy Export on cards, Search Sources, the Frame Rate detail row, a Name field in Details, and anything in the tray menu beyond Open LetsClip and Exit. Not wanted: multi select, favourites, looping the selection, Shift keeping the crop's shape, a second exports folder button, a mark on new or edited cards, a header Copy File.
 - Wanted and kept: the hover preview, Sort Clips, clip facts under Details in each card's menu, Disk Space in Settings, automatic healing, group headers with counts, the source chip on every clip, step arrows on Start and End, Recently Deleted, the crop's side grips, Duplicate, and a question before Restore All and before saving a cut or crop.
-- Movement takes 120 ms for a hover and 150 ms for what arrives or opens (`--quick-time`, `--fade-time`); never slow the crossfades or flash a spinner on a quick load.
-- What people read says clip or copy, never export, and one Open Clips Folder covers both. A removal is red; a question that removes nothing answers with a blue Yes.
-- Problems: one setting's lasting problem is a warning chip left of its control, underlined and clickable when it opens its fix (`action-chip`); a global one also gets an app bar chip left of Save (`HotkeyChip`, `DiskChip`); a failed press is a warning snackbar; a full width Notice only for a whole page or panel (`Docs/Layout.md`).
+- Words: what people read says clip or copy, never export, and one Open Clips Folder covers both. No full path on screen: a folder shows relative to the profile (`FilePaths.ShownPath`). No app is named where nothing goes to it. Dates read `Today at 8:05` or `17th of November at 11:22`, the year only when not this one, group headers `November` or `October 2025`; numbers follow the Windows culture; file names keep `yyyy-MM-dd HH-mm-ss`. Labels are Title Case with a, an, the, and, or, as, at, by, for, in, is, of, on, per, to and with lower case mid label; sentences are sentence case.
+- Problems: anything that can fix itself does so unnoticed; only what lasts or what the person alone can fix is shown. One setting's lasting problem is a warning chip left of its control, underlined and clickable when it opens its fix; a global one also gets an app bar chip left of Save (`HotkeyChip`, `DiskChip`); a failed press is a warning snackbar; a full width Notice only for a whole page or panel.
 - A control that would change nothing is disabled; one already on can always be turned off. A greyed control says why with Not Used where its value was, never a tooltip.
-- Numbers follow live: every value on the editor's right follows a drag, slide or change while it happens. Trim and crop drags call Blazor one call at a time, the newest waiting (`OnRanging`, `OnCropping`); Blazor draws only the numbers.
-- Tooltips open above their control, inside the window, arrow on the button; only the app bar's open below and the volume buttons' to the left.
-- Dates read `17th of November at 11:22`, the year only when not this one, group headers `November` or `October 2025`; file names keep `yyyy-MM-dd HH-mm-ss`.
-- Title Case every round: labels in Title Case with `Docs/Layout.md`'s joining words lower case, sentences in sentence case, log lines every word capitalised (`Docs/Verify.md`).
-- The log reads like LetsWatch's: two lines an entry, a past tense message with every word capitalised and `Key=Value` after a colon (`Saved A Clip: Clip=..., Length=1m`), exception types never messages, nothing secret or personal beyond Set or Removed.
-- The waveform is one outline of the mix (`drawWave` in `Editor.js` over `.sound.txt`); a new look renames the suffix.
-- Copy File means exactly what was recorded, without loss; only a crop, a sound left out or a needed Discord fit encodes.
-- Capture stays H.264, Discord fits are HEVC, falling back to the same card's H.264; no AV1.
-- A Discord upload sends the selection as it is first, then a fit for the size the channel took (20 MB until it took more) and, when that is more, a 20 MB one behind it (`Docs/Export.md`). A fit never says Too Long while a smaller picture, lower frame rate or the sound alone could fit: past 240p at 15 FPS it goes blurrier with a warning, the numbers shown being what the file comes out as.
-- A cloud sync adds, forgets or unlinks cards only from a listing read whole, forgetting one only when its own link answers 404 too; anything letting a sync remove more is asked first. Only uploads and removals sync.
-- A change to `Gallery.html` raises `CloudUpload.GalleryVersion`, so an older LetsClip never writes over a newer page.
-- The defaults are the owner's settings (a minute, Save Sound on, microphone at 80% through `DefaultsVersion` 3 and 4; `OnlyGameAndDiscord` for new installs alone). A later default gets the next version's block, unless he names new installations only.
-- Every notice is one overlay pill in LetsControl's look without a button: never a Windows notification, never clickable, its words saying what is true. Notifications are off by default and gate only Clip Saved and the game being recorded; with them off the chime answers the press, and problems, a recording that ended by itself, the black clip warning and the unknown app offer show regardless.
-- Updates may restart LetsClip in the background, losing the unsaved replay, but never while Record runs (`Tray.InstallWhenIdleAsync`); Update Now waits for a running save.
-- What Changed shows only once an update is installed; the offer names the version and Update Now, nothing more.
+- Numbers follow live: every value on the editor's right follows a drag, slide or change while it happens. Drags tell Blazor one call at a time, the newest waiting (`OnRanging`, `OnCropping`), and Blazor redraws only the numbers.
+- Movement takes 120 ms for a hover and 150 ms for what arrives or opens; never slow the crossfades or flash a spinner on a quick load. Loading is one centred spinner, never a skeleton.
+- The window is at least 1280 wide and a smaller screen zooms the page (`FitToScreen`): never a stacked or icon only layout.
+- The Clips header holds only Search, Sort Clips, Filter by Source, Open Clips Folder and Recently Deleted.
+- Tooltips open above their control, inside the window; only the app bar's open below and the volume buttons' to the left.
+- Closing the window hides it to the tray with no question and no notice; only the tray's Exit ends LetsClip.
+- Every notice outside the window is one `OverlayNotice` pill in LetsControl's look: never a Windows notification, never clickable, its words saying what is true. Notifications are off by default and gate only Clip Saved and the game being recorded; with them off the chime answers a press, and problems, a recording that ended by itself, the black clip warning and the unknown app offer show regardless.
+- The log reads like LetsWatch's: two lines an entry (`App.LogLayout`), `Key=Value` after the message's colon, secrets only as Set or Removed (`UserSettings.ForLog`).
+- Never do anything with hotkeys: no mouse buttons, screenshot key or second save key. A press during a save does nothing and one within 2 s of the last is ignored.
 - Ignore HDR: it stays blocked with its message.
-- Never do anything with hotkeys: no mouse buttons, screenshot key or second save key; a press during a save does nothing and one within 2 s of the last is ignored. Sandboxes, stills and the demo use the default F10 and run only while the owner's copy is closed; no test adds, changes or presses a global key, and CDP page keys stay inside the page.
-- The demo never scrolls and stays about 25 to 30 s: after the editor it opens Settings, Edit Games and Apps and a game's Tune popover and gives that game its own replay length (`Docs/Release.md`). It may use a couple of copies of the owner's Overwatch clips, player muted; everything else stays neutral.
-- On the work laptop a demo take may seed its games with empty exe files under `C:\XboxGames\<Game>\Content` (the scanner reads that folder), since the laptop has no games and its Apps tab lists work software that must never appear in the public demo; delete `C:\XboxGames` right after the take.
-- Tests read copies of clips, never the owner's files, and a capture change is checked on a fresh recording. Every test FFmpeg has a time limit, and every `ffmpeg.exe` and `node.exe` a test started is stopped before a turn ends (`Stop-Process -Id`; Git Bash's `taskkill` does nothing). A driver checks what is under the pointer before every press, and the report says when a test touched the owner's clipboard or Recycle Bin.
-- With the second monitor off the sandbox may sit on the first (125%, 1522 x 827 CSS pixels).
-- Force killing the owner's copy can leave AMF stuck, so the install script waits 10 s before the new exe.
-- A Release exe outside a sandbox installs itself over the owner's install (a lower `-p:Version=0.0.1` only shows his window, a higher one replaces it). Install tests back up the Run value, shortcuts, `settings.json`, clip details and logs, end with `--uninstall` and reinstall his released version. Every sandbox runs only with his copy closed, and his copy is checked to run again after (`Docs/Verify.md`).
-- LetsClip's FFmpeg is one pre-release, tag `ffmpeg`, title FFmpeg, `ffmpeg.zip` its only asset: a rebuild replaces the zip and pins its SHA-256, so older commits no longer fetch theirs. Step 8.7 deletes only the previous app release.
-- The update signing key is `~/.letsclip/update-signing.pem` on the gaming PC, and the owner's copy in his iCloud Drive, `C:\Users\YusufTuncay\iCloudDrive\Backup\Random\LetsClip-UpdateSigning.pem`, on the work laptop. A release signs with whichever exists, read in place: never copied into a repository, committed, uploaded or printed. Without it installs stop updating themselves.
-- The gaming PC has the .NET 11 SDK machine wide; a missing SDK goes into a user folder with `dotnet-install.ps1` and `DOTNET_ROOT`, since a session cannot answer an admin prompt. The work laptop has it machine wide too (11.0.101 in `C:\Program Files\dotnet`); its older user copy in `%LocalAppData%\Microsoft\dotnet11` is 11.0.100 with runtime 11.0.0, never used, since a self contained exe ships the runtime it was built with. A release builds with the newest SDK installed (`dotnet --list-runtimes`), its runtime carrying the latest security fixes. `~/.claude/scripts` exists only on the gaming PC: on the laptop, check by hand that added comments capitalise each word and stay within 71 characters.
-- Laptop work goes straight to `master` when its commit is under `poolfullofmilk` (the noreply address of `~/.gitconfig-personal`, never the work email) and signed with the `Work Laptop Signing` SSH key (`git log --format=%G?` reads `G`, GitHub shows Verified); check both before pushing. It may then be released from the laptop with the iCloud key. A commit failing either check goes to a `temp` branch with a `HANDOFF.md`, nothing released; when the owner says on the gaming PC "pull the latest changes from temp branch and apply the handoff file", a session reads `HANDOFF.md` whole, squashes the work onto `master` under the PC's own identity, runs the sweep it lists and all of step 8, then deletes `HANDOFF.md` and `temp` locally and remotely. Laptop sessions test on `\\.\DISPLAY1`, 1920 x 1080 at 125%.
-- A Claude app session may start in an empty worktree with edits to the main checkout refused: `git worktree add --detach <path> master`, copy `LetsClip.Desktop\FFmpeg`'s binaries in, apply the main checkout's diff (`git -C main diff --binary | git -C worktree apply`, plus untracked files), `git add -A` there, work and test, then carry it back the same way. The main checkout's changes stay unstaged. Where the Edit tool is refused but the shell is not, write through shell commands.
+- The defaults are his settings: a minute, Save Sound on, the microphone on at 80%, given to existing installs by `UserSettings.DefaultsVersion` blocks 3 and 4, and Only Record Game and Voice Chat on for new installs alone. A later default reaches existing users once through a new block (raise `CurrentDefaults`), unless he names new installations only; nobody's choices are reset unasked.
+- About shows the GitHub repository description word for word, its last full stop left out; both change together at a publish.
+
+## How It Works
+
+### Capture
+
+- Recording has no switch: `CaptureController` starts it at launch and after an unlock, a wake, the display or a monitor returning, and only Exit ends it. Screens say Recording, never Buffering, Starting or Stopping; restarts stay out of sight and Save stays enabled.
+- Every ask (a setting, the page, the tray, a Windows event, the game watcher) runs `CaptureController.StepAsync` alone under one semaphore and restarts only when the wanted `CaptureOptions` differ from the running ones. Settings reach capture 2 s after the last change (`StepWhenSettledAsync`), since each restart clears the replay.
+- Every failure retries by itself after 2, 5, 15 and 30 s, then each minute. The error shows only after four quiet failures, about a minute, or at once for what the person alone can fix (`CaptureBlockedException`: HDR, too little space, FFmpeg missing, the monitor gone), Try Again beside it.
+- Holds (locked, asleep, display off, exiting) stop recording and clear the history. Every other end keeps the ended replay for its length plus 15 s (`ReplayRecorder.KeptReplay`), saved as its own clip beside the new session's, so one press can give two clips; nothing splices across sessions.
+- Two FFmpeg processes, video and audio: in one, the scheduler held the video to 6 FPS whenever the audio pipe lagged. Every child is opted out of power throttling (`FFmpeg.Start`), which dropped capture to 35 to 45 FPS while the window showed.
+- Segments are one second MPEG-TS files, each through its own named pipe read by a blocking thread, never the thread pool, into native memory (`SegmentBuffer`), never the .NET heap, where two large arrays a second forced a full collection every 26 s.
+- Monitor frames are timed by count (`setpts`), since `ddagrab`'s stamps double up under CPU load; window frames keep their stamps.
+- The encoder is the first that encodes test frames (`VideoEncoders.WorksAsync`): AMF, NVENC or Quick Sync for each GPU present, the recorded monitor's card first, since Quick Sync refuses on a laptop whose Intel GPU drives no display, then x264. One second GOP, no B frames, BT.709. AMF runs VBR peak without preanalysis, which loads onnxruntime at about 420 MB. x264 runs 4 threads: its default held 643 MB and fell to 56 FPS at 1080p60 on the i5. Capture stays H.264: HEVC measured 0.39 dB better at the same rate, not worth the risk.
+- AMF can hang at init after another AMF process was killed, so a hardware encoder gets two starts before the next one, and `UpgradeAsync` moves back to a better encoder by itself.
+- Windows arrive sized by `gfxcapture`'s patched Lanczos and convert on the GPU (`scale_d3d11`, LetsClip's patch, for AMF and NVENC); a monitor converts there only upright at its own size (`ReplayRecorder.ConvertsOnGpu`). A scaled or turned monitor stays on the CPU's Lanczos, his pick, until real display changes on his monitors prove a GPU route keeps display change recovery. A failed GPU start falls back silently to the CPU route.
+- Games Only records the game's own window, never the desktop. Known games come from the Steam, Epic, Riot, Rockstar, Roblox and Xbox libraries, `Games` folders and what Windows saw run, plus added apps; a launcher is never the game. A library game outranks an added app: an open browser added as an app once kept a later game from ever recording.
+- The game's window is LetsClip's pick, the largest visible, uncloaked, unowned top level window, never `MainWindowHandle`. A window Windows refuses is skipped for 30 s and the next tried 2 s later, since Windows can refuse a healthy window once. A different listed game filling a monitor in front for two checks takes the recording, never during Record or a save, so a launcher counted as a game never holds it.
+- A Record switch turned off puts a game in `RemovedGames` and takes an app out of `AddedGames`; turned back on it undoes exactly that, so a game never returns as an app (`CaptureController.SetRecorded`). An exe under the Windows folder is never offered or added: a keep awake helper was once offered as `Microsoft Windows Operating System`.
+- An unknown app filling a monitor is offered once ever (`OfferedApps`), and with Games Only and no game a press adds it and saves nothing; `GameWatcher.MayBeGame` keeps browsers, players, Remote Desktop and voice apps out.
+- Refresh rates are `QueryDisplayConfig`'s fraction rounded (59.94 reads 60), never `DEVMODE`'s, which truncates.
+- A stall is 20 s without a segment, so an 8 to 9 s disk freeze passes with the history kept. Idle wakes nothing: `StatusChanged` fires only on a real change and the health check runs only while a session runs.
+
+### Sound
+
+- With parts apart the audio FFmpeg reads a `5.0` or `7.1` layout that is no surround: each part on its own channels and each volume on a channel of its own, multiplied in, so a volume change applies within 40 ms without a restart. A clip holds the mix first and default, then its Game, Microphone and Voice Chat tracks.
+- Game and Voice Chat records the game and each voice app by process loopback, which covers a process and its direct children: a voice app that started the game stays out of its tree, Steam is no voice app since it starts every game, and music cannot get a track. A second recorder of one tree nearly cancels the first.
+- The mixer's pipe is 32 bit float and only the mix has a limiter (`alimiter=limit=0.95` after `amix` with `normalize=0`).
+- Audio threads run in Windows' `Audio` class with a second of WASAPI buffer, the writer 300 ms behind the clock, and logs go out on NLog's own thread: a busy laptop starved normal threads, and one log write blocked audio for a second.
+- The save chime mutes the loopback while it plays, so it never lands in a clip, and an idle output first gets half a second of inaudible signal to wake it.
+- Noise Cancellation (`CaptureSession.VoiceCleaning`) has one sensitivity for everyone, no strength setting, and is measured: the gate does the noise work, since `afftdn` alone takes off 6 to 8 dB whatever its setting; `speechnorm` ends the chain, as faster settings raised the noise with the speech; voice chat skips `speechnorm`, which would undo Voice Chat Volume. `adeclick`, `anlmdn` and `arnndn` crash FFmpeg 9.0.2 on some inputs. Measure any change on synthetic voices and noise first.
+
+### Saves And Record
+
+- A save ends two seconds after the press (his words: `I press at 9:00:00, it should save a clip that's 1 minute long, but from 8:59:02 till 9:00:02`) and keeps exactly its replay length; that length is the span asked for, since the remux's progress times read 0 or negative under `-copyts`.
+- A save writes a hidden `.LetsClip-<guid>.mp4` and renames it only once FFmpeg reports its end with video written; a leftover from a crash is ignored and never deleted, since the folder is the person's. `CacheFolders.Delete` deletes only segment files in a GUID folder directly under the cache.
+- Free space counts only what spills, so a full C: never stops a replay held in memory. A save checks that its segments plus 50 MB fit the clips drive and otherwise refuses at once.
+- Record pins its segments from the press until its save ends. A restart, lost session, update, Exit, shutdown or sign out stops and saves it first, waiting as long as the save takes, and an ended one always says Recording Stopped or Recording Not Saved. Meanwhile the encoder upgrade and background updates wait, and it stops itself before the clips drive fills.
+- Shutdown or sign out during Record or a save answers no with `Saving the recording`, saves like Exit, then exits (`Tray.EndSession`). The reason sits on a plain message window (`WindowMessages`), since Windows ends a windowless app 5 s into a shutdown and WPF's `SessionEnding` alone was not enough.
+
+### Editor And Clips
+
+- The waveform is one outline of the mix (`drawWave` over `.sound.txt`); a new look renames the suffix, so old files are not read.
+- Trim points are frame starts from the packet listing: Set End Here takes the next frame's start, so the frame seen is the last kept, and the player seeks half a millisecond inside each edge.
+- A lossless cut is `-ss` before `-i` with `-c copy`: FFmpeg starts at the keyframe before and the MP4 edit list hides the pre-roll. Cuts and encodes start 1 ms early (`TrimRange.EdgeMargin`), since FFmpeg drops a frame starting before `-ss`; no `-shortest`, which dropped the last frame when the sound ended first. A copy caps each frame's duration at the selection's end (`setts`), since a still window's last frame kept its long one.
+- Every save replaces the clip in one `File.Replace` through `.Originals`, only once the result's probed length matches its selection, the whole clip going to the Recycle Bin for Restore Original. A crop always encodes, at the clip's own bits per pixel.
+- The editor's Rename is disabled while the clip downloads (from the editor or its card), a cut or crop saves, the clip exports or uploads, or its cloud link takes a new name (`ClipEditor.CanRename`, checked again after the dialog), since a rename then split the file from its details. A clip exporting or waiting cannot be trimmed, cropped or saved (`Changeable`, `data-locked`), nor deleted, restored or removed from the cloud.
+- Each loaded clip gets its own `_lifetime` and `ExportPanel` is keyed (`_panelKey`), so a rename or a jump never inherits the last clip's probe and picks. The library forgets a clip's details only once its folder settles with the file still gone (`Settle`), since a cut moves the file away and back.
+- A card closes its menu before opening a dialog (`ClipCard.CloseMenuThenAsync`): MudBlazor closes a menu only after its item's `OnClick` returns, and an open menu behind a dialog takes Escape and focus from it.
+- `RenameDialog` sets `DefaultFocus.None`, since MudBlazor's focus trap moves focus off the field the dialog focuses itself. It stays per dialog: a global None breaks Escape in dialogs without a field.
+- A deleted clip waits until its Undo snackbar closes, then goes to the Recycle Bin with its details; Exit and opening Recently Deleted finish pending deletes first, so a clip never reaches the bin without its details. That snackbar sets `RequireInteraction = false`, since MudBlazor 9 reads a missing value as true and the clip would never go.
+- Cards carry a `view-transition-name` only while 120 or fewer are drawn: Chromium captures every named element twice, and 1,000 named cards made one sort take 10.5 s. Card changes animate inside `.page-scroll`, since a document wide transition sends every click to the root.
+- No card render touches the disk: a thumbnail's URL has no stamp, its picture named by size and write time, and a clip's URL carries `ClipInfo.WrittenUtc`, read once when listed. A card is its own component (`ShouldRender`) whose menu is built on the first press.
+
+### Export And Discord
+
+- Copy File means exactly what was recorded, without loss; only a crop, a sound part left out or a needed Discord fit encodes. A clip has one export, named like it. The sweep of leftover exports bins only one that no details name and whose stem, numbered or not, matches no clip, and only on a drive with a Recycle Bin: never widen it.
+- A fit for Discord is HEVC (`hvc1`) on the graphics card after a 12 frame test, then its H.264, then x264 two pass, stepping through 1080p, 720p, 540p, 360p, then 240p at 60, 30 and 15 FPS (`SizeBudget`), then blurrier with a warning; it never says Too Long while a smaller picture, lower frame rate or the sound alone could fit. The steps sit just above AMF's floors (H.264 about 1.7 to 2 Mbps at 1080p, HEVC overshooting below about 1.5 Mbps), and AMF's HEVC refuses anything under 384 x 216. No AV1: Discord states no support for AV1 uploads, while HEVC plays in its desktop and web apps.
+- AMF exports stay `-quality quality -rc vbr_peak` without preanalysis or VBAQ, which moved VMAF by 0.09 or less and ran 1.1 to 1.8 times slower. A pass has no time limit, since a fixed one killed long crops still working, only 15 s without progress (10 s to a hardware encoder's first, counted once FFmpeg runs, as Windows can take 5 s to start it). Frames are thinned with `fps=<rate>:round=up` before the scale; plain `fps` starts a frame late.
+- A sound only fit is Ogg Opus, since Discord plays `.ogg` inline but shows an MP4's sound as a black video. A re-encoded sound is evened toward -14 LUFS (EBU R128 over the selection, at most +10 dB); a copy keeps its sound.
+- A webhook gets the server's limit (20 MiB, or 50 or 100 MB with boosts), never Nitro's, and nothing says which. Upload sends the selection as it is first, when no bigger than what the channel took or as a trial up to 100 MB, then a fit for the size the channel took (`UserSettings.DiscordLimit`, 20 MB at first), then 20 MB when that is more. Discord reads every byte before a 413. A 413 steps down; passing trouble is retried three times on a final post, never on a trial.
+- While the clip's cloud copy is current and nothing is changed, Discord posts the cloud link alone and Discord draws its card from it.
+- Size and Bitrate read About at 92% of the limit for an encode, which lands at 86 to 95%. For a copy they are weighed from the packet listing plus the sound's lead-in from the keyframe before, and a remixed sound counts a flat 128 kbps.
+
+### Cloud
+
+- The cloud is the owner's alone: Microsoft sign in with PKCE for the single tenant registration `LetsClip`, through a loopback page on `127.0.0.1`, since Explorer cuts links at 260 characters and Microsoft's address is about 430. The Cloud row stays hidden until someone signed in on that install, since only his account passes Microsoft's page.
+- The sign in's loopback reads each request's whole head, since an unread one resets the connection, and answers the same page five minutes more, since Edge resends.
+- Storage is the account `poolfullofmilk`, container `clips`, public blobs under a random 96 bit name, every request sending `x-ms-version` 2021-08-06 so open ended ranges answer 206 and the clip view can seek. Clip, still, strip and outline are immutable for a year, so a replaced one needs a new name; page and card are `no-cache`.
+- A clip of 30 s or less uploads as saved and moves there: the file leaves for the Recycle Bin with Undo and the details stay as a cloud card. A cloud copy stays as uploaded: a later cut marks it behind (`IsCloudBehind`) and the next upload replaces it under a new link; deleting the clip reads Remove From PC and never touches the blob.
+- A sync adds, forgets or unlinks cards only from a listing read whole, forgetting one only when its own link answers 404 too; anything letting a sync remove more is asked first. Only uploads and removals sync. A blob carries its clip's details as metadata, from which another signed in PC writes its own; they are outside input (`Gallery.html` sets every value with `textContent`), and nothing of one PC's (export, whole clip, trim, crop, picks) crosses.
+- `temporarily_unavailable` and `server_error` never sign the row out: a sync every ten minutes would meet them.
+- A change to `Gallery.html` raises `CloudUpload.GalleryVersion`, and one to the clip page `PageVersion`, so an older LetsClip never writes over a newer page and a sync rewrites older ones.
+- Links stay on `blob.core.windows.net`: storage serves a custom domain over HTTP only, Discord's embed needs HTTPS and the domain root carries mail, so a custom domain needs a paid front.
+
+### Updates
+
+- LetsClip runs the shared updater (`Updater.Use` first in `App.OnStartup`), in the tray, with 3 minute waits for a replaced copy and for uninstall. Since 12 December 2026 it follows the shared, LetsPlay derived behaviour in five edge cases (`Docs/Release.md`).
+- An update may restart LetsClip in the background, losing the unsaved replay, but only after 10 minutes hidden with nothing saving, exporting, shrinking or recording (`Tray.InstallWhenIdleAsync`), never during Record. Update Now stops and saves Record and waits for running saves (`CaptureHolds.Exiting`).
+- What Changed shows only once an update is installed; the offer names the version, with Later and Update Now, nothing more.
+
+## Looks Wrong But Is Not
+
+- A saved clip holds up to a second of keyframe pre-roll at negative times behind its MP4 edit list; players never show it. A warm-up clip can start with a second of audio before its first frame, and a still window's clip can end its video before its audio.
+- Its chime and notice come about 2.5 s after the press on a monitor, since the save ends 2 s after it.
+- A window capture on the CPU route with AMF or NVENC opens a second, unused D3D11 device (`d3d11va=spare`): sharing the capture's device crashed AMD's driver on a window resize. About 2300 handles for a window capture are three devices, not a leak.
+- The capture's reader skips standard error lines not starting with `[`, since AMF prints onnxruntime's core lines first.
+- Every FFmpeg run closes its redirected pipes itself (`FFmpeg.Release`): .NET leaves hand read pipes open after `Process.Dispose`, two handles a run.
+- `ExtendedLimits` and `AdapterDescription` lay out only the fields read, at their 64 bit offsets; the app is x64 only.
+- With Games and Apps Only off, a press names a monitor's clip after a switched on game or app in front, while it still records the whole monitor.
+- The preview plays with sound while recording, so it lands in the next clip, except under Game and Voice Chat. `letsClip.setVolume` sets `muted` itself, since a `muted` attribute never mutes an element Blazor adds.
+- Record Until Stopped turns the whole tray tile red, and its tooltip refreshes on pointer moves, not every second.
+- The probe reads the nominal frame rate (`r_frame_rate`), so a 60 FPS recording of a 32 FPS game reads 60.
+- The editor shows from the plain probe within 300 ms and settles frame times and sizes when the packet listing lands, so an early upload is sized from estimates; a listing that timed out is not retried that run.
+- Save Crop takes seconds where Save Cut is instant, since a crop encodes.
+- Restore Original hides while the clip has a cloud copy, which holds the cut; Remove From Cloud first.
+- A short selection's Size can exceed its length times Bitrate: Size counts the hidden pre-roll, Bitrate never does. A sound kept at a lower level can read the same Size and a kilobit more Bitrate, since the parts are mixed anew into one 128 kbps track.
+- A small crop box over a still picture's busiest part reads up to a third under, since Size counts the kept part as busy as the whole; the light `TestClips` read far under.
+- With B frames (foreign clips) a copy keeps frames past End hidden behind the edit list; LetsClip records without them, so its own cuts are frame exact.
+- A cut clip sorts by its recorded date, since its file's write time is new.
+- The filter's boxes bind a copy (`_draft`), since the cards change inside a view transition and bound boxes would flick back.
+- Thumbnails use `-noaccurate_seek` without `-skip_frame nokey`, which left short cuts without a picture.
+- A hover preview starts only when the pointer itself moves, never when cards scroll under it.
+- The player's video is `object-fit: cover` with no background, since a fractional box showed a black hairline. Its frame loop runs only while playing or seeking: left running paused, it held WebView2 at about 7.6% of a core.
+- The trim frame is padding and a spread, never borders, which Chromium floors to screen pixels; its parts round to `--device-pixel`, so each is whole screen pixels at any scale.
+- No `scroll-timeline` or `animation-timeline` in `wwwroot`: one stalled precision trackpads for one to two seconds a scroll.
+- Discord's sent mark is one key per clip: a cloud link and an upload replace each other's mark, so after a saved cut leaves the cloud copy behind the button reads Upload to Discord, not Again.
+- Shrink Clips skips clips under 4 Mbps (most exports, every shrunk clip) and lists oldest first.
+- A file the Recycle Bin cannot hold (no bin, too large) is deleted for good without a dialog, the owner's pick (`Leave it`, `ShellToBinQuietly`).
+- A cloud card can vanish by itself (removed on another PC), and a `(2)` card met a local clip holding its name or is a replaced copy whose old blobs failed to go (removed unawaited, only logged). A page's `og:description` and Discord's footer can differ: Discord draws its own date from `og:pubdate`.
+- Hidden or minimised, the page is suspended after 1 s and released after 10 minutes. WebView2's memory target is never set to Low: that paged about 320 MB out and made every open hang for seconds on the work laptop.
+- WebView2 keeps `--autoplay-policy=no-user-gesture-required` though clips open from a press, since a profile whose processes still run with other flags refuses a new environment, as right after an update.
+- A maximized window from the tray shows activated even in a sandbox, since WPF refuses an unactivated maximized show.
+- The notice hides from capture only while a monitor records, so tests can see it otherwise, and raises itself every 250 ms against a fullscreen game's topmost.
+- With no microphone or output the switch stays on: Automatic records silence with no problem and connects when a device appears. A saved device that is gone shows and records Automatic until it returns, rather than reading Unplugged Device.
+- Connect after Disconnect, Record and Restore ignore a second click within 600 ms: a double click once opened two sign ins.
+- Fix chips open the Saving tab through `Settings.SavingRoute` (`settings/1`), so reordering the tabs moves it.
+- About names the author `Poolfullofmilk` (`AppInfo.Author`) while the csproj's `Company` keeps the account's name.
+- Every settings save writes new DPAPI bytes for the webhook and cloud token, so `settings.json` differs byte for byte even when nothing changed.
+- Reset to Default keeps the clips folder, the games list and what pages remember, named in `UserSettings.WithDefaults`, so a new setting resets by itself.
+- `Microsoft.Web.WebView2` and `System.Numerics.Tensors` are referenced only to lift transitive versions: the owner keeps every package newest and none vulnerable.
+- The manifest declares Windows 11 (`maxversiontested` 10.0.26300.0) or Windows applies its oldest compatibility, and the log names `Windows 11 Build 26300`, since Windows 11 reports 10.0.
+
+## Every Round
+
+1. `git pull` first, since the owner edits the README on GitHub.
+2. Build and run the checks below, then a ponytail ultra audit over what the round grew (dead parameters, single use wrappers, repeated markup, unneeded settings), applied and named.
+3. Test only where the change reaches, once, on the final code (`Docs/Verify.md`), and never call something done that was not seen working.
+4. Update this file, or `Docs/Verify.md` and `Docs/Release.md`, for what changed: rules worded without date or story.
+5. Release only once the owner said publish (`Docs/Release.md`), then report in a few lines.
+
+To close the owner's copy, ask it to exit through its signal `LetsClip.Exit` or have him exit from the tray; never `Stop-Process` a LetsClip, sandboxes included, since force killing can leave AMF stuck.
+
+## Verify
+
+- `powershell -File ~/.claude/scripts/Check.ps1` from the root, and `powershell -File ..\LetsShared\Sync.ps1 -App . -Check` prints `Shared Copy Matches`.
+- No test project: the Debug self tests (`SelfTestPasses` through `Debug.Assert`) run on first use of each helper.
+- The sandbox over CDP only on the screens the change touched, the test pass only on the rows it reaches, a measured test on FFmpeg's own sources for any media change, and the Title Case scan when visible text changed (`Docs/Verify.md`).
+
+## Work Laptop And Worktrees
+
+- Laptop work goes straight to `master` when its commit is by `poolfullofmilk` (the noreply address, never the work email) and signed with the `Work Laptop Signing` SSH key (`git log --format=%G?` reads `G`); check both before pushing, and it may then be released there with the iCloud key. A commit failing either goes to a `temp` branch with a `HANDOFF.md` and nothing is released; when the owner says on the gaming PC to apply it, read `HANDOFF.md` whole, squash the work onto `master` under the PC's identity, run what it lists and the release, then delete `HANDOFF.md` and `temp` locally and remotely.
+- On the laptop `~/.claude/scripts` does not exist: check by hand that added comments capitalise every word and stay within 71 characters. Laptop tests run on `\\.\DISPLAY1`, 1920 x 1080 at 125%.
+- A missing .NET SDK goes into a user folder with `dotnet-install.ps1` and `DOTNET_ROOT`, since a session cannot answer an admin prompt. A release builds with the newest SDK installed, its runtime carrying the latest security fixes.
+- A worktree needs `LetsClip.Desktop\FFmpeg`'s binaries copied in, since they are not in git.
 
 ## Every Repository Of The Owner's
 
-The owner's rules of 1 December 2026, the same section in every repository's `CLAUDE.md`:
+The owner's rules of 1 December 2026, the same in every repository:
 
-- The README matches the owner's other repositories: the title, at most one picture (a screenshot or the demo, nothing else), then `Features`, `Quick start`, `⚠️ Important` and `Technical details`, a handful of short bullets each with no end punctuation. Every Features bullet starts with a verb (`Keeps`, `Shows`). The last Technical details bullet is the licence, `MIT, see [LICENSE.txt](LICENSE.txt)`. A downloaded exe gets this Important line word for word: `Windows may warn on the first run since the app is not signed: More info, then Run anyway`.
+- The README matches his other repositories: the title, at most one picture (a screenshot or the demo), then `Features`, `Quick start`, `⚠️ Important` and `Technical details`, a handful of short bullets each with no end punctuation. Every Features bullet starts with a verb. The last Technical details bullet is the licence, `MIT, see [LICENSE.txt](LICENSE.txt)`. A downloaded exe gets this Important line word for word: `Windows may warn on the first run since the app is not signed: More info, then Run anyway`.
 - The repository's description on GitHub is one or two sentences: what the app is, then what it does best.
-- One workflow run stays visible in Actions. After every push, cancel the runs it started and delete them (`gh run cancel <id>`, `gh run delete <id>`); a run that makes a release, such as a tag's, finishes first. Then delete every run but the newest: `gh run list -L 100 --json databaseId -q '.[1:][].databaseId' | xargs -rn1 gh run delete`.
+- One workflow run stays visible in Actions: after every push, cancel and delete the runs it started (a run that makes a release finishes first), then delete every run but the newest: `gh run list -L 100 --json databaseId -q '.[1:][].databaseId' | xargs -rn1 gh run delete`.
