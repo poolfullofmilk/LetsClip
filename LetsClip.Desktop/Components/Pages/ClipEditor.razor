@@ -80,8 +80,8 @@ else
                               Label="Uncloud"
                               Text="Remove From Cloud"
                               Color="Color.Error"
-                              Disabled="@(Exporting || _swapping)"
-                              Busy="@(_path is { } removing && CloudAccount.IsDownloading(removing))"
+                              Disabled="@(Exporting || _swapping || Fetching)"
+                              Busy="@(!Fetching && _path is { } removing && CloudAccount.IsDownloading(removing))"
                               OnClick="RemoveCloudAsync" />
             }
             @if (_cloudOnly)
@@ -90,8 +90,8 @@ else
                 <HeaderAction Icon="@Icons.Material.Rounded.Download"
                               Label="Download"
                               Text="Download to PC"
-                              Disabled="@(Exporting || _swapping)"
-                              Busy="Fetching"
+                              Disabled="@(Exporting || _swapping || (Fetching && !_downloading))"
+                              Busy="_downloading"
                               OnClick="DownloadAsync" />
             }
             else
@@ -308,6 +308,7 @@ else
                                  CanCut="@(Changeable && !Fetching)"
                                  Cutting="@(_cutting || Fetching || Renaming)"
                                  Saving="_saving"
+                                 Saved="OfferUndo"
                                  Busy="@(_swapping || Fetching)"
                                  KeptRange="_range"
                                  KeptCrop="_crop"

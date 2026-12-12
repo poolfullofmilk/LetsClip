@@ -114,9 +114,9 @@
                              TransformOrigin="Origin.TopRight">
                         @if (Clip.IsCloudOnly)
                         {
-                            @* Copy Cloud Link *@
+                            @* Copy Link *@
                             <MudMenuItem Icon="@Icons.Material.Rounded.Link"
-                                         Label="Copy Cloud Link"
+                                         Label="Copy Link"
                                          OnClick="CopyLink" />
                         }
                         else
@@ -130,7 +130,7 @@
                         {
                             @* Discord Item *@
                             <MudMenuItem Icon="@Icons.Material.Rounded.Send"
-                                         Label="@(Clip.SharesLink ? "Send Cloud Link to Discord" : "Upload to Discord")"
+                                         Label="@(Clip.SharesLink ? "Send Link to Discord" : "Upload to Discord")"
                                          Disabled="Exporting"
                                          OnClick="() => Discord.InvokeAsync()" />
                         }
@@ -138,9 +138,9 @@
                         {
                             @if (Clip.CloudLink is not null)
                             {
-                                @* Copy Cloud Link *@
+                                @* Copy Link *@
                                 <MudMenuItem Icon="@Icons.Material.Rounded.Link"
-                                             Label="Copy Cloud Link"
+                                             Label="Copy Link"
                                              OnClick="CopyLink" />
                             }
                             @if (CanCloud && (Clip.CloudLink is null || Clip.IsCloudBehind))

@@ -80,11 +80,11 @@ public partial class ExportChip : IDisposable
                 Snackbar,
                 copied
                     ? "Uploaded to the cloud and removed here, link copied"
-                    : "Uploaded to the cloud and removed here, Copy Cloud Link shares it"
+                    : "Uploaded to the cloud and removed here, Copy Link shares it"
             );
             Shell.Announce(
                 "Uploaded to Cloud",
-                copied ? "Removed here, link copied" : "Removed here, Copy Cloud Link shares it",
+                copied ? "Removed here, link copied" : "Removed here, Copy Link shares it",
                 false
             );
             return;

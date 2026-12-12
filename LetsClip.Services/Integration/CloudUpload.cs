@@ -36,8 +36,7 @@ public static class CloudUpload
 
     public const string CopiedText = "Link copied, paste it anywhere with Ctrl+V";
 
-    public const string AlreadyThere =
-        "This clip is in the cloud already, Copy Cloud Link shares it";
+    public const string AlreadyThere = "This clip is in the cloud already, Copy Link shares it";
 
     public const string ReplacesText =
         "The cloud copy is replaced, links already shared stop working";

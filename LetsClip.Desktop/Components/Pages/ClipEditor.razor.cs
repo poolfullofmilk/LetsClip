@@ -75,6 +75,11 @@ public partial class ClipEditor : IAsyncDisposable
     private bool _closed;
     private bool _cutting;
     private bool _restoring;
+    private bool _downloading;
+
+    // The Details Before The Last Save, For Its Undo
+    private (ClipMetadata Details, DateTimeOffset SavedAt)? _beforeSave;
+    private Snackbar? _undo;
 
     // Streamed From The Cloud Until A Save Fetches It
     private bool _cloudOnly;
@@ -225,6 +230,11 @@ public partial class ClipEditor : IAsyncDisposable
     {
         _ = InvokeAsync(() =>
         {
+            if (Exporting)
+            {
+                ForgetUndo();
+            }
+
             // An Upload Just Done Shows Its Link Here
             if (!_cloudOnly && _clip is { } clip && _path is { } path)
             {
@@ -256,6 +266,7 @@ public partial class ClipEditor : IAsyncDisposable
         var seamless = _clip is not null;
         _swapping = seamless;
         _autoPlay = opening || play;
+        ForgetUndo();
         EndClip();
         var lifetime = new CancellationTokenSource();
         _lifetime = lifetime;
@@ -759,6 +770,7 @@ public partial class ClipEditor : IAsyncDisposable
     {
         // Writes A Pending Trim, Then Lets Go Of The File
         _closed = true;
+        ForgetUndo();
         Controller.Exports.Changed -= OnExportsChanged;
         CloudAccount.DownloadsChanged -= OnExportsChanged;
         Clips.ClipsChanged -= OnClipsChanged;

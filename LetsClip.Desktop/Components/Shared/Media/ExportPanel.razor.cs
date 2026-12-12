@@ -47,9 +47,13 @@ public partial class ExportPanel : IDisposable
     [Parameter]
     public bool CanCut { get; set; }
 
-    // The Cut Is Being Written, Its Button Spins
+    // The File Is Written, Fetched Or Renamed, Saves Wait
     [Parameter]
     public bool Cutting { get; set; }
+
+    // Says What Was Saved, Beside Its Undo
+    [Parameter]
+    public EventCallback<string> Saved { get; set; }
 
     // A Crop Being Saved, Shown Like An Export
     [Parameter]
@@ -272,38 +276,41 @@ public partial class ExportPanel : IDisposable
 
     private string DiscordText =>
         IsInCloud
-            ? (IsSentToDiscord ? "Send Cloud Link Again" : "Send Cloud Link to Discord")
+            ? (IsSentToDiscord ? "Send Link Again" : "Send Link to Discord")
             : (IsSentToDiscord ? "Upload to Discord Again" : "Upload to Discord");
 
     // A Link Goes At Once, An Upload Needs A Selection
-    private bool CanDiscord => IsInCloud ? !IsExporting && !Busy && !SendingLink : CanSend;
+    private bool CanDiscord => IsInCloud ? !IsExporting && !Busy : CanSend;
 
-    private bool SendingLink { get; set; }
+    // Each Press Spins Its Own Button Until It Is Done
+    private bool _sendingLink;
+    private bool _copying;
+    private bool _saving;
 
     // One Cloud Copy Per Clip, A Changed Clip Replaces It
     private string? CloudLink => Clip.CloudLink;
 
     private bool CloudFits => CloudUpload.Fits(Range.Length);
 
-    private bool CanCloud =>
-        IsInCloud || (CanSend && CloudFits && KeepsVideo && (!ChangesFile || CanCut));
+    // Signed In And It Fits, Else The Button Only Saves
+    private bool Uploads => Controller.Settings.CloudToken is not null && CloudFits && KeepsVideo;
 
-    // What A Press Does, A Save First Said Too
-    private string CloudText =>
-        IsInCloud ? "Copy Cloud Link"
-        : !KeepsVideo ? "Cloud Needs Video"
-        : !CloudFits ? "Cloud Takes Up to 30s"
-        : ChangesFile ? "Save and Upload to Cloud"
+    // One Button For What Comes Next, Save, Upload Or Share
+    private bool CanNext =>
+        IsInCloud || (Uploads && !ChangesFile ? CanSend : CanSaveCut && !Cutting);
+
+    private string NextText =>
+        IsInCloud ? "Copy Link"
+        : !Uploads ? SaveCutText
+        : ChangesFile ? "Save and Upload"
         : "Upload to Cloud";
 
-    // The Header's Word, A Greyed Button Saying Why
-    private string CloudLabel =>
-        IsInCloud ? "Cloud"
-        : !KeepsVideo ? "Needs Video"
-        : !CloudFits ? "Up to 30s"
-        : "Cloud";
+    private string NextIcon =>
+        IsInCloud ? Icons.Material.Rounded.Link
+        : Uploads ? Icons.Material.Rounded.CloudUpload
+        : Icons.Material.Rounded.Save;
 
-    // The Editor Header Shows Copy, Discord And Cloud
+    // The Editor Header Shows Copy And Discord
     public const string ShareSection = "EditorShare";
 
     // What Goes On Once A Save Shows Here
@@ -418,9 +425,11 @@ public partial class ExportPanel : IDisposable
             : tracks.Count * SizeBudget.AudioBitsPerSecond;
     }
 
-    // A Waiting Turn, Under The Rows
+    // A Waiting Turn Or Too Long A Clip
     private string? HintText =>
-        OtherExporting ? "Another clip is being copied or uploaded first" : null;
+        OtherExporting ? "Another clip is being copied or uploaded first"
+        : Controller.Settings.CloudToken is not null && !CloudFits ? CloudUpload.TooLong
+        : null;
 
     private async Task SetPicksAsync(SoundMix sound, bool video)
     {
@@ -526,25 +535,42 @@ public partial class ExportPanel : IDisposable
         };
     }
 
-    private const string SaveQuestion =
-        "The clip keeps only what is selected, the rest goes to the Recycle Bin";
+    private Task NextAsync()
+    {
+        // A Press While It Saves Does Nothing
+        return _saving ? Task.CompletedTask
+            : IsInCloud || Uploads ? CloudAsync()
+            : SaveCutAsync();
+    }
 
     private async Task SaveCutAsync()
     {
-        // Said Here Alone, Copy And Upload Say Their Own
-        var saved = $"Saved the {SaveCutText["Save ".Length..].ToLowerInvariant()}";
-
-        // Asked First, A Streamed Clip's File Comes Back After
-        if (
-            !await ConfirmSaveAsync(SaveCutText)
-            || await SettledPath() is not { } path
-            || !await SaveFileAsync(path)
-        )
+        // A Streamed Clip's File Comes Back First
+        _saving = true;
+        try
         {
-            return;
+            if (await SettledPath() is { } path)
+            {
+                await SaveAndSayAsync(path);
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task<bool> SaveAndSayAsync(string path)
+    {
+        // Named Before The Save Clears What Changed
+        var saved = $"Saved the {SaveCutText["Save ".Length..].ToLowerInvariant()}";
+        if (!await SaveFileAsync(path))
+        {
+            return false;
         }
 
-        Snackbar.Add(saved, Severity.Success);
+        await Saved.InvokeAsync(saved);
+        return true;
     }
 
     private Task<bool> SaveFileAsync(string path)
@@ -553,12 +579,6 @@ public partial class ExportPanel : IDisposable
         return IsAsRecorded
             ? SaveCut(path, Range, IsCropped ? Crop : null)
             : SaveSelection(RequestOf(path));
-    }
-
-    private Task<bool> ConfirmSaveAsync(string title)
-    {
-        // The Rest Goes To The Bin, Where Restore Finds It
-        return ConfirmDialog.AskAsync(DialogService, title, SaveQuestion, removes: true);
     }
 
     protected override void OnInitialized()
@@ -615,26 +635,31 @@ public partial class ExportPanel : IDisposable
 
     private async Task ExportAsync()
     {
-        // Asked First, A Streamed Clip's File Comes Back After
-        var cut = SavesCut;
-        if ((cut && !await ConfirmSaveAsync(ExportText)) || await SettledPath() is not { } path)
+        // A Streamed Clip's File Comes Back First
+        _copying = true;
+        try
         {
-            return;
-        }
-
-        // Saved As Shown First, Then The Clip Is Copied
-        if (cut || OnlyCopies)
-        {
-            if (!cut || await SaveFileAsync(path))
+            var (cut, copies) = (SavesCut, SavesCut || OnlyCopies);
+            if (await SettledPath() is not { } path)
             {
-                DesktopShell.CopyFile(path, Snackbar);
+                return;
             }
 
-            return;
+            if (!copies)
+            {
+                // Made At Full Quality, Copied Once Ready, Even After Leaving
+                _ = Exports.RunAsync(RequestOf(path));
+            }
+            else if (!cut || await SaveAndSayAsync(path))
+            {
+                // Saved As Shown First, Then The Clip Is Copied
+                DesktopShell.CopyFile(path, Snackbar);
+            }
         }
-
-        // Made At Full Quality, Copied Once Ready, Even After Leaving
-        _ = Exports.RunAsync(RequestOf(path));
+        finally
+        {
+            _copying = false;
+        }
     }
 
     private ExportRequest RequestOf(string path)
@@ -659,14 +684,14 @@ public partial class ExportPanel : IDisposable
         // The Cloud's Link Needs No File Back
         if (IsInCloud && CloudLink is { } link)
         {
-            SendingLink = true;
+            _sendingLink = true;
             try
             {
                 await SendLinkToDiscordAsync(Clip.Path, link, Controller.Settings, Snackbar);
             }
             finally
             {
-                SendingLink = false;
+                _sendingLink = false;
                 ReadMarks();
             }
 
@@ -723,12 +748,7 @@ public partial class ExportPanel : IDisposable
         }
     }
 
-    private Task CloudAsync()
-    {
-        return CloudAsync(asked: false);
-    }
-
-    private async Task CloudAsync(bool asked, bool saved = false)
+    private async Task CloudAsync()
     {
         // The Cloud Holds This Clip, Its Link Is Copied Again
         if (IsInCloud && CloudLink is { } link)
@@ -737,22 +757,13 @@ public partial class ExportPanel : IDisposable
             return;
         }
 
-        // Asked Once, Each Thing The Press Changes On A Line
-        var saves = ChangesFile && !saved;
-        string?[] changes =
-        [
-            saves ? SaveQuestion : null,
-            CloudLink is not null && (saves || Clip.IsCloudBehind)
-                ? CloudUpload.ReplacesText
-                : null,
-        ];
+        // Links Already Shared Would Break, Only That Is Asked
         if (
-            !asked
-            && changes.OfType<string>().ToList() is { Count: > 0 } lines
+            CloudLink is not null
             && !await ConfirmDialog.AskAsync(
                 DialogService,
-                CloudText,
-                string.Join('\n', lines),
+                NextText,
+                CloudUpload.ReplacesText,
                 removes: true
             )
         )
@@ -760,17 +771,17 @@ public partial class ExportPanel : IDisposable
             return;
         }
 
-        // A Streamed Clip's File Comes Back Only Now
-        if (Clip.IsCloudOnly && await SettledPath() is null)
+        if (!ChangesFile)
         {
+            await UploadAsync();
             return;
         }
 
         // Saved First, The Changed Clip Uploads Once It Shows Here
-        if (saves)
+        _saving = true;
+        var written = Clip.WrittenUtc;
+        try
         {
-            var written = Clip.WrittenUtc;
-
             // Another Clip Opened Meanwhile, The Press Does Nothing
             if (
                 await SettledPath() is not { } path
@@ -784,11 +795,22 @@ public partial class ExportPanel : IDisposable
             // Already Shown Here, Else Once It Arrives
             if (Clip.WrittenUtc == written)
             {
-                _afterChange = () => CloudAsync(asked: true, saved: true);
+                _afterChange = UploadAsync;
                 return;
             }
-        }
 
+            await UploadAsync();
+        }
+        finally
+        {
+            // Spins On Until The Upload's Bar Takes Over
+            _saving = _afterChange is not null;
+        }
+    }
+
+    private async Task UploadAsync()
+    {
+        _saving = false;
         var seconds = Clip.Duration;
         if (
             Controller.Settings.CloudToken is { } token

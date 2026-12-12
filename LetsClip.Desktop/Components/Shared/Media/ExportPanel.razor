@@ -5,25 +5,17 @@
                   Label="Copy"
                   Text="@ExportText"
                   Disabled="@(!CanExport)"
+                  Busy="_copying"
                   OnClick="ExportAsync" />
     @if (Controller.Settings.DiscordWebhook is not null)
     {
         @* Discord Button *@
-        <HeaderAction Icon="@(IsSentToDiscord ? Icons.Material.Rounded.TaskAlt : Icons.Material.Rounded.Send)"
-                      IconColor="@(IsSentToDiscord ? Color.Success : Color.Inherit)"
+        <HeaderAction Icon="@Icons.Material.Rounded.Send"
                       Label="Discord"
                       Text="@DiscordText"
                       Disabled="@(!CanDiscord)"
+                      Busy="_sendingLink"
                       OnClick="DiscordAsync" />
-    }
-    @if (Controller.Settings.CloudToken is not null)
-    {
-        @* Cloud Button *@
-        <HeaderAction Icon="@(IsInCloud ? Icons.Material.Rounded.Link : Icons.Material.Rounded.CloudUpload)"
-                      Label="@CloudLabel"
-                      Text="@CloudText"
-                      Disabled="@(!CanCloud)"
-                      OnClick="CloudAsync" />
     }
 </SectionContent>
 
@@ -118,17 +110,34 @@
         }
         else
         {
-            @* Save Cut Button *@
-            <MudButton Variant="Variant.Filled"
-                       Color="Color.Info"
-                       StartIcon="@Icons.Material.Rounded.Save"
-                       Disabled="@(!CanSaveCut || Cutting)"
-                       FullWidth
-                       OnClick="SaveCutAsync">
-                @SaveCutText
-            </MudButton>
+            <MudStack Spacing="1">
+                @* Next Step Button *@
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Info"
+                           StartIcon="@(_saving ? null : NextIcon)"
+                           Disabled="@(!_saving && !CanNext)"
+                           FullWidth
+                           OnClick="NextAsync">
+                    @if (_saving)
+                    {
+                        <ButtonSpinner />
+                    }
+                    @(_saving ? "Saving" : NextText)
+                </MudButton>
+                @if (Uploads && ChangesFile)
+                {
+                    @* Save Only Button *@
+                    <MudButton Variant="Variant.Text"
+                               Color="Color.Info"
+                               Disabled="@(_saving || !CanSaveCut || Cutting)"
+                               FullWidth
+                               Class="appear"
+                               OnClick="SaveCutAsync">
+                        Save Only
+                    </MudButton>
+                }
+            </MudStack>
         }
-
     </MudStack>
 </Panel>
 

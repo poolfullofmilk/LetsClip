@@ -84,6 +84,37 @@ public partial class ClipEditor
         }
     }
 
+    private void OfferUndo(string saved)
+    {
+        // The Save's Own Undo, Gone Once The Clip Changes Again
+        ForgetUndo();
+        if (_path is not { } path || _beforeSave is not var (before, savedAt))
+        {
+            return;
+        }
+
+        _undo = Snackbar.Add(saved, Severity.Success, options =>
+        {
+            // A Button Alone Would Keep It Open Until Pressed
+            options.RequireInteraction = false;
+            options.Action = "Undo";
+            options.ActionVariant = Variant.Text;
+            options.OnClick = _ =>
+                InvokeAsync(() =>
+                    ReplaceFileAsync(() => ClipLibrary.UndoSaveAsync(path, before, savedAt))
+                );
+        });
+    }
+
+    private void ForgetUndo()
+    {
+        if (_undo is { } shown)
+        {
+            _undo = null;
+            Snackbar.Remove(shown);
+        }
+    }
+
     private async Task RestoreOriginalAsync()
     {
         // Asked First, Every Saved Cut Goes To The Bin
@@ -207,10 +238,18 @@ public partial class ClipEditor
         return Path.Combine(AppInfo.ThumbnailsDirectory, $"cloud-{FilePaths.KeyOf(link)}.mp4");
     }
 
-    private Task<bool> DownloadAsync()
+    private async Task DownloadAsync()
     {
         // Same Fetch As A Save, With The Card's Message
-        return BringBackAsync(quiet: false);
+        _downloading = true;
+        try
+        {
+            await BringBackAsync(quiet: false);
+        }
+        finally
+        {
+            _downloading = false;
+        }
     }
 
     private Task<bool> BringBackAsync(bool quiet = true)
@@ -352,7 +391,10 @@ public partial class ClipEditor
 
         // Pending Writes Land First, Then The Player Lets Go
         (_swapping, _paused) = (true, true);
+        ForgetUndo();
+        StateHasChanged();
         SaveNow();
+        var before = _path is { } current ? ClipLibrary.MetadataOf(current) : null;
         await DetachAsync(holdFrame: true);
 
         // Its Strip, Outline And Listing Stop Reading The File
@@ -362,6 +404,7 @@ public partial class ClipEditor
         {
             await Task.Run(replace);
             replaced = true;
+            _beforeSave = before is null ? null : (before, DateTimeOffset.Now);
             if (_path is { } changed)
             {
                 Clips.Replaced(changed);

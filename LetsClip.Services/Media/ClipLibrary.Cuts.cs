@@ -261,12 +261,7 @@ public sealed partial class ClipLibrary
             return null;
         }
 
-        var whole = metadata.WholeClip
-            ?? Path.Combine(
-                Path.GetDirectoryName(path) ?? "",
-                OriginalsFolder,
-                Path.GetFileName(path)
-            );
+        var whole = metadata.WholeClip ?? AsideOf(path);
         // Every Save Sends A File Here, So Stamps Match Closely
         var (left, gap) = metadata.WholeClipRecycled is { } stamped
             ? (stamped, s_stampGap)
@@ -276,10 +271,36 @@ public sealed partial class ClipLibrary
         return Nearest(recycled, whole, left, gap)?.Info;
     }
 
-    public static async Task RestoreAsync(string path, string wholeClip)
+    private static string AsideOf(string path)
+    {
+        return Path.Combine(
+            Path.GetDirectoryName(path) ?? "",
+            OriginalsFolder,
+            Path.GetFileName(path)
+        );
+    }
+
+    public static Task UndoSaveAsync(string path, ClipMetadata before, DateTimeOffset savedAt)
+    {
+        // The File The Save Replaced, Nearest In The Bin
+        var aside = AsideOf(path);
+        var recycled = RecycledFrom(Path.GetDirectoryName(aside)!, "$I*.mp4");
+        return Nearest(recycled, aside, savedAt, s_companionGap) is { } replaced
+            ? RestoreAsync(path, replaced.Info, before)
+            : throw new InvalidDataException("The replaced clip is no longer in the bin");
+    }
+
+    public static async Task RestoreAsync(
+        string path,
+        string wholeClip,
+        ClipMetadata? before = null
+    )
     {
         // The Recorded Clip Swaps Back, The Cut To The Bin
-        if (MetadataOf(path) is not { CloudLink: null } metadata)
+        if (
+            MetadataOf(path) is not { } metadata
+            || (before is null && metadata.CloudLink is not null)
+        )
         {
             throw new InvalidDataException("Only a clip outside the cloud restores");
         }
@@ -318,12 +339,24 @@ public sealed partial class ClipLibrary
                     },
                 media?.Duration ?? metadata.Duration
             );
-            s_logger.Info($"Restored The Whole Clip: Clip={Path.GetFileName(path)}");
+            if (before is not null)
+            {
+                // An Undone Save Gives Its Picks And Marks Back Too
+                UpdateMetadata(path, _ => before);
+            }
+
+            s_logger.Info(
+                $"{(before is null ? "Restored The Whole Clip" : "Undid A Save")}: Clip={Path.GetFileName(path)}"
+            );
         }
         finally
         {
             // A Failed Swap Sends It Back, Still Found There
-            if (File.Exists(temporary) && Recycle(temporary, "Whole Clip"))
+            if (
+                File.Exists(temporary)
+                && Recycle(temporary, "Whole Clip")
+                && before is null or { Cut: false, Shrunk: false }
+            )
             {
                 UpdateMetadata(path, stored =>
                     stored with
@@ -357,11 +390,7 @@ public sealed partial class ClipLibrary
     )
     {
         // Set Aside In One Step, Then To The Bin
-        var aside = Path.Combine(
-            Path.GetDirectoryName(path) ?? "",
-            OriginalsFolder,
-            Path.GetFileName(path)
-        );
+        var aside = AsideOf(path);
         var folder = Directory.CreateDirectory(Path.GetDirectoryName(aside)!);
         folder.Attributes |= FileAttributes.Hidden;
         if (File.Exists(aside))
