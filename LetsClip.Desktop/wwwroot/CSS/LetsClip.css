@@ -73,6 +73,11 @@
     text-underline-offset: 2px;
 }
 
+/* Filled Buttons Lift Slightly, Like The Chips */
+.mud-button-root.mud-button-filled:not(.mud-icon-button, :disabled) {
+    box-shadow: var(--mud-elevation-1);
+}
+
 /* Game Switches End Flush Like Setting Rows */
 .game-switch .mud-switch-span {
     margin-inline: -9px;

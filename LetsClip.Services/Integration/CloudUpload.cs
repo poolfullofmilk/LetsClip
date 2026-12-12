@@ -13,6 +13,7 @@ using System.Web;
 using System.Xml;
 using System.Xml.Linq;
 using LetsClip.Data.Helpers;
+using LetsClip.Data.ViewModels;
 using LetsClip.Services.Media;
 using NLog;
 
@@ -23,7 +24,8 @@ public sealed record CloudPage(
     string? Poster,
     int Width,
     int Height,
-    DateTimeOffset Recorded
+    DateTimeOffset Recorded,
+    string? Preview = null
 );
 
 public sealed record CloudBlob(string? Details, int Version);
@@ -46,6 +48,17 @@ public static class CloudUpload
         // A Frame Over Still Counts As 30 Seconds
         return seconds <= LongestSeconds + 0.05;
     }
+
+    public static bool Takes(ClipInfo clip)
+    {
+        // Short Enough, And Not There As It Is Now
+        return !clip.SharesLink && Fits(clip.Duration);
+    }
+
+    // Discord Draws No Card For A Slow, Big Video
+    public const double PreviewMegabytes = 25;
+
+    private const string PreviewSuffix = ".small.mp4";
 
     private const string SignInAgain = "Sign in to the cloud again in Settings";
 
@@ -375,6 +388,18 @@ public static class CloudUpload
                 stranded = link;
             }
 
+            if (page.Preview is { } preview)
+            {
+                status ??= await PutAsync(
+                    access,
+                    link + PreviewSuffix,
+                    new DiscordPost.Upload(preview, _ => { }),
+                    "video/mp4",
+                    Lasting,
+                    cancel
+                );
+            }
+
             if (page.Poster is { } still)
             {
                 status ??= await PutAsync(
@@ -403,7 +428,7 @@ public static class CloudUpload
             status ??= await PutAsync(
                 access,
                 link,
-                new StringContent(PageOf(page, link, poster)),
+                new StringContent(PageOf(page, link, poster, page.Preview is not null)),
                 "text/html; charset=utf-8",
                 Changing,
                 cancel,
@@ -465,6 +490,7 @@ public static class CloudUpload
                 [
                     link,
                     $"{link}.mp4",
+                    link + PreviewSuffix,
                     $"{link}.jpg",
                     $"{link}.json",
                     .. ClipLibrary.SharedSuffixes.Select(suffix => link + suffix),
@@ -922,11 +948,13 @@ public static class CloudUpload
             using var still = await s_client.SendAsync(head, cancel);
             var poster = still.IsSuccessStatusCode ? $"{link}.jpg" : null;
 
-            // The Video Is Untouched, So Its Size Stays As Uploaded
+            // The Videos Are Untouched, What Describes Them Stays
+            var previewed = false;
             using var old = await s_client.GetAsync(link, cancel);
             if (old.IsSuccessStatusCode)
             {
                 var html = await old.Content.ReadAsStringAsync(cancel);
+                previewed = html.Contains(link + PreviewSuffix, StringComparison.Ordinal);
                 if (
                     SizeOf(html, "width") is > 0 and var width
                     && SizeOf(html, "height") is > 0 and var height
@@ -946,7 +974,7 @@ public static class CloudUpload
             status ??= await PutAsync(
                 access,
                 link,
-                new StringContent(PageOf(page, link, poster)),
+                new StringContent(PageOf(page, link, poster, previewed)),
                 "text/html; charset=utf-8",
                 Changing,
                 cancel,
@@ -1190,8 +1218,11 @@ public static class CloudUpload
         return stored.IsSuccessStatusCode ? null : stored.StatusCode;
     }
 
-    private static string PageOf(CloudPage page, string link, string? poster)
+    private static string PageOf(CloudPage page, string link, string? poster, bool previewed)
     {
+        // Cards Play The Lighter Copy, The Page The Clip Itself
+        var video = previewed ? link + PreviewSuffix : $"{link}.mp4";
+
         // WhatsApp Shows No Card Without A Title
         static string Tag(string property, string value) =>
             $"<meta property=\"{property}\" content=\"{WebUtility.HtmlEncode(value)}\">";
@@ -1216,8 +1247,8 @@ public static class CloudUpload
             Tag("og:description", words),
             Tag("og:pubdate", recorded),
             poster is null ? null : Tag("og:image", poster),
-            Tag("og:video", $"{link}.mp4"),
-            Tag("og:video:secure_url", $"{link}.mp4"),
+            Tag("og:video", video),
+            Tag("og:video:secure_url", video),
             Tag("og:video:type", "video/mp4"),
             sized ? Tag("og:video:width", page.Width.ToString(CultureInfo.InvariantCulture)) : null,
             sized
@@ -1341,7 +1372,12 @@ public static class CloudUpload
             && !IsPage("https://a.net/clips/0f.mp4")
             && VideoOf("https://a.net/clips/Q") == "https://a.net/clips/Q.mp4"
             && VideoOf("https://a.net/clips/0f.mp4") == "https://a.net/clips/0f.mp4"
-            && PageOf(new("<b>\"x\"", null, 1920, 1080, recorded), "https://a.net/clips/Q", null)
+            && PageOf(
+                new("<b>\"x\"", null, 1920, 1080, recorded),
+                "https://a.net/clips/Q",
+                null,
+                false
+            )
                 is var page
             && page.Contains("&lt;b&gt;&quot;x&quot;", StringComparison.Ordinal)
             && !page.Contains("<b>", StringComparison.Ordinal)
@@ -1352,8 +1388,14 @@ public static class CloudUpload
             && page.Contains("content=\"10th of December 2026 at 14:05\"", StringComparison.Ordinal)
             && page.Contains("og:pubdate\" content=\"2026-12-10T14:05:00", StringComparison.Ordinal)
             && page.Contains("og:video:width\" content=\"1920\"", StringComparison.Ordinal)
-            && !PageOf(new("x", null, 0, 0, recorded), "https://a.net/clips/Q", null)
-                .Contains("og:video:width", StringComparison.Ordinal)
+            && PageOf(new("x", null, 0, 0, recorded), "https://a.net/clips/Q", null, true)
+                is var light
+            && !light.Contains("og:video:width", StringComparison.Ordinal)
+            && light.Contains(
+                "og:video\" content=\"https://a.net/clips/Q.small.mp4\"",
+                StringComparison.Ordinal
+            )
+            && light.Contains("<video src=\"https://a.net/clips/Q.mp4\"", StringComparison.Ordinal)
             && SizeOf(page, "width") == 1920
             && SizeOf(page, "height") == 1080
             && SizeOf("<meta>", "width") == 0

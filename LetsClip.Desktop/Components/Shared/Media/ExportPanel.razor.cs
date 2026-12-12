@@ -1,6 +1,7 @@
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
@@ -274,47 +275,91 @@ public partial class ExportPanel : IDisposable
                     : ClipExporter.KeyOf(CurrentChoice(), webhook)
             );
 
-    private string DiscordText =>
-        IsInCloud
-            ? (IsSentToDiscord ? "Send Link Again" : "Send Link to Discord")
-            : (IsSentToDiscord ? "Upload to Discord Again" : "Upload to Discord");
+    // What The Pressed Button Does Now, Beside Its Spinner
+    private string? _working;
 
-    // A Link Goes At Once, An Upload Needs A Selection
-    private bool CanDiscord => IsInCloud ? !IsExporting && !Busy : CanSend;
-
-    // Each Press Spins Its Own Button Until It Is Done
-    private bool _sendingLink;
     private bool _copying;
-    private bool _saving;
 
     // One Cloud Copy Per Clip, A Changed Clip Replaces It
     private string? CloudLink => Clip.CloudLink;
 
     private bool CloudFits => CloudUpload.Fits(Range.Length);
 
-    // Signed In And It Fits, Else The Button Only Saves
-    private bool Uploads => Controller.Settings.CloudToken is not null && CloudFits && KeepsVideo;
+    private bool HasChannel => Controller.Settings.DiscordWebhook is not null;
 
-    // One Button For What Comes Next, Save, Upload Or Share
+    // A Clip Keeps Its Picture, Sound Alone Is Only Sent
+    private bool NeedsSave => ChangesFile && KeepsVideo;
+
+    // Signed In, It Fits, And It Is Not There Yet
+    private bool NeedsUpload =>
+        Controller.Settings.CloudToken is not null && CloudFits && KeepsVideo && !IsInCloud;
+
+    // All Done, Its Link Is What Is Left To Share
+    private bool IsShared => IsInCloud && (!HasChannel || IsSentToDiscord);
+
+    // A Link Goes At Once, An Upload Needs A Selection
     private bool CanNext =>
-        IsInCloud || (Uploads && !ChangesFile ? CanSend : CanSaveCut && !Cutting);
+        NeedsSave ? CanSaveCut && !Cutting
+        : IsInCloud ? !IsExporting && !Busy
+        : (HasChannel || NeedsUpload) && CanSend;
 
+    // One Press Does All That Is Left
     private string NextText =>
-        IsInCloud ? "Copy Link"
-        : !Uploads ? SaveCutText
-        : ChangesFile ? "Save and Upload"
+        IsShared ? "Copy Link"
+        : HasChannel
+            ? (NeedsSave, NeedsUpload) switch
+            {
+                (true, true) => "Save, Upload and Send",
+                (true, false) => "Save and Send",
+                (false, true) => "Upload and Send",
+                _ => SendText,
+            }
+        : !NeedsUpload ? SaveCutText
+        : NeedsSave ? "Save and Upload"
         : "Upload to Cloud";
 
+    private string SendText => IsSentToDiscord ? "Send to Discord Again" : "Send to Discord";
+
     private string NextIcon =>
-        IsInCloud ? Icons.Material.Rounded.Link
-        : Uploads ? Icons.Material.Rounded.CloudUpload
+        IsShared ? Icons.Material.Rounded.Link
+        : HasChannel ? Icons.Material.Rounded.Send
+        : NeedsUpload ? Icons.Material.Rounded.CloudUpload
         : Icons.Material.Rounded.Save;
 
-    // The Editor Header Shows Copy And Discord
+    // For Whoever Wants To Stop Sooner Or Share Elsewhere
+    private IEnumerable<(string Text, Func<Task> Press)> OtherSteps
+    {
+        get
+        {
+            if (HasChannel && NeedsUpload)
+            {
+                var text = NeedsSave ? "Save and Upload" : "Upload to Cloud";
+                yield return (text, () => ShareAsync(text, upload: true, send: false));
+            }
+
+            if (NeedsSave && (HasChannel || NeedsUpload))
+            {
+                yield return ("Save Only", SaveCutAsync);
+            }
+
+            if (HasChannel && IsInCloud)
+            {
+                yield return IsShared
+                    ? (SendText, () => ShareAsync(SendText, upload: false, send: true))
+                    : ("Copy Link", CopyLinkAsync);
+            }
+        }
+    }
+
+    // The Editor Header Shows Copy
     public const string ShareSection = "EditorShare";
+
+    private const string SavingText = "Saving";
 
     // What Goes On Once A Save Shows Here
     private Func<Task>? _afterChange;
+
+    private bool _left;
 
     // This Clip's Job Is A Send, Exported Or Waiting
     private bool IsSending =>
@@ -425,12 +470,6 @@ public partial class ExportPanel : IDisposable
             : tracks.Count * SizeBudget.AudioBitsPerSecond;
     }
 
-    // A Waiting Turn Or Too Long A Clip
-    private string? HintText =>
-        OtherExporting ? "Another clip is being copied or uploaded first"
-        : Controller.Settings.CloudToken is not null && !CloudFits ? CloudUpload.TooLong
-        : null;
-
     private async Task SetPicksAsync(SoundMix sound, bool video)
     {
         // Kept With This Clip, And The Player's Crop Box Follows
@@ -537,16 +576,17 @@ public partial class ExportPanel : IDisposable
 
     private Task NextAsync()
     {
-        // A Press While It Saves Does Nothing
-        return _saving ? Task.CompletedTask
-            : IsInCloud || Uploads ? CloudAsync()
+        // A Press While It Works Does Nothing
+        return _working is not null ? Task.CompletedTask
+            : IsShared ? CopyLinkAsync()
+            : HasChannel || NeedsUpload ? ShareAsync(NextText, NeedsUpload, HasChannel)
             : SaveCutAsync();
     }
 
     private async Task SaveCutAsync()
     {
         // A Streamed Clip's File Comes Back First
-        _saving = true;
+        _working = SavingText;
         try
         {
             if (await SettledPath() is { } path)
@@ -556,7 +596,7 @@ public partial class ExportPanel : IDisposable
         }
         finally
         {
-            _saving = false;
+            _working = null;
         }
     }
 
@@ -684,15 +724,16 @@ public partial class ExportPanel : IDisposable
         // The Cloud's Link Needs No File Back
         if (IsInCloud && CloudLink is { } link)
         {
-            _sendingLink = true;
+            _working = "Sending";
             try
             {
                 await SendLinkToDiscordAsync(Clip.Path, link, Controller.Settings, Snackbar);
             }
             finally
             {
-                _sendingLink = false;
+                _working = null;
                 ReadMarks();
+                StateHasChanged();
             }
 
             return;
@@ -731,7 +772,7 @@ public partial class ExportPanel : IDisposable
                 Uploaded = ClipExporter.LinkKeyOf(link, webhook),
             }
         );
-        snackbar.Add("Sent the cloud link to Discord", Severity.Success);
+        snackbar.Add("Sent to Discord", Severity.Success);
     }
 
     public static void SendToDiscord(
@@ -748,21 +789,25 @@ public partial class ExportPanel : IDisposable
         }
     }
 
-    private async Task CloudAsync()
+    private Task CopyLinkAsync()
     {
-        // The Cloud Holds This Clip, Its Link Is Copied Again
-        if (IsInCloud && CloudLink is { } link)
+        if (CloudLink is { } link)
         {
             DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
-            return;
         }
 
+        return Task.CompletedTask;
+    }
+
+    private async Task ShareAsync(string title, bool upload, bool send)
+    {
         // Links Already Shared Would Break, Only That Is Asked
         if (
-            CloudLink is not null
+            upload
+            && CloudLink is not null
             && !await ConfirmDialog.AskAsync(
                 DialogService,
-                NextText,
+                title,
                 CloudUpload.ReplacesText,
                 removes: true
             )
@@ -771,15 +816,15 @@ public partial class ExportPanel : IDisposable
             return;
         }
 
-        if (!ChangesFile)
+        if (!NeedsSave)
         {
-            await UploadAsync();
+            await PassOnAsync(upload, send);
             return;
         }
 
-        // Saved First, The Changed Clip Uploads Once It Shows Here
-        _saving = true;
-        var written = Clip.WrittenUtc;
+        // Saved First, It Goes On Once It Shows Here
+        _working = SavingText;
+        var (written, length) = (Clip.WrittenUtc, Range.Length);
         try
         {
             // Another Clip Opened Meanwhile, The Press Does Nothing
@@ -792,30 +837,71 @@ public partial class ExportPanel : IDisposable
                 return;
             }
 
-            // Already Shown Here, Else Once It Arrives
-            if (Clip.WrittenUtc == written)
+            if (_left)
             {
-                _afterChange = UploadAsync;
+                await PassOnLeftAsync(path, length, upload, send);
                 return;
             }
 
-            await UploadAsync();
+            // Already Shown Here, Else Once It Arrives
+            if (Clip.WrittenUtc == written)
+            {
+                _afterChange = () => PassOnAsync(upload, send);
+                return;
+            }
+
+            await PassOnAsync(upload, send);
         }
         finally
         {
             // Spins On Until The Upload's Bar Takes Over
-            _saving = _afterChange is not null;
+            _working = _afterChange is null ? null : SavingText;
         }
     }
 
-    private async Task UploadAsync()
+    private async Task PassOnAsync(bool upload, bool send)
     {
-        _saving = false;
+        // Through The Cloud Discord Gets The Link, Else The File
+        _working = null;
+        if (!upload)
+        {
+            await DiscordAsync();
+            return;
+        }
+
         var seconds = Clip.Duration;
+        if (await SettledPath() is { } path)
+        {
+            Upload(path, seconds, send);
+        }
+    }
+
+    private async Task PassOnLeftAsync(string path, double length, bool upload, bool send)
+    {
+        // Left While It Saved, The Rest Still Goes
+        if (upload)
+        {
+            Upload(path, length, send);
+            return;
+        }
+
+        var saved = Clip with
+        {
+            SizeBytes = new FileInfo(path).Length,
+            WrittenUtc = File.GetLastWriteTimeUtc(path),
+        };
+        if (await Clips.ChoiceOfAsync(saved, Controller, Snackbar) is { } choice)
+        {
+            SendToDiscord(Exports, choice, Controller.Settings, Snackbar);
+        }
+    }
+
+    private void Upload(string path, double seconds, bool send)
+    {
+        var settings = Controller.Settings;
         if (
-            Controller.Settings.CloudToken is { } token
-            && await SettledPath() is { } settled
-            && Exports.Cloud(settled, seconds, token) is { } say
+            settings.CloudToken is { } token
+            && Exports.Cloud(path, seconds, token, send ? settings.DiscordWebhook : null) is { } say
         )
         {
             Snackbar.Add(say, Severity.Warning);
@@ -829,6 +915,7 @@ public partial class ExportPanel : IDisposable
 
     public void Dispose()
     {
+        _left = true;
         Exports.Changed -= OnExportsChanged;
         Exports.Progressed -= OnExportsChanged;
         Exports.Finished -= OnExportFinished;

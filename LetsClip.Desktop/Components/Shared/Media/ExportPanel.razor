@@ -1,4 +1,4 @@
-@* Header Share Actions *@
+@* Header Copy *@
 <SectionContent SectionName="@ShareSection">
     @* Copy Button *@
     <HeaderAction Icon="@Icons.Material.Rounded.ContentCopy"
@@ -7,16 +7,6 @@
                   Disabled="@(!CanExport)"
                   Busy="_copying"
                   OnClick="ExportAsync" />
-    @if (Controller.Settings.DiscordWebhook is not null)
-    {
-        @* Discord Button *@
-        <HeaderAction Icon="@Icons.Material.Rounded.Send"
-                      Label="Discord"
-                      Text="@DiscordText"
-                      Disabled="@(!CanDiscord)"
-                      Busy="_sendingLink"
-                      OnClick="DiscordAsync" />
-    }
 </SectionContent>
 
 @* Details Panel *@
@@ -80,12 +70,12 @@
     </SettingRow>
     <MudStack Spacing="3"
               Class="pt-3 pb-4">
-        @if (HintText is { } hint)
+        @if (OtherExporting)
         {
             <MudText Typo="Typo.caption"
                      Align="Align.Center"
                      Class="mud-text-secondary">
-                @hint
+                Another clip is being copied or uploaded first
             </MudText>
         }
 
@@ -114,28 +104,32 @@
                 @* Next Step Button *@
                 <MudButton Variant="Variant.Filled"
                            Color="Color.Info"
-                           StartIcon="@(_saving ? null : NextIcon)"
-                           Disabled="@(!_saving && !CanNext)"
+                           StartIcon="@(_working is null ? NextIcon : null)"
+                           Disabled="@(_working is null && !CanNext)"
                            FullWidth
                            OnClick="NextAsync">
-                    @if (_saving)
+                    @if (_working is not null)
                     {
                         <ButtonSpinner />
                     }
-                    @(_saving ? "Saving" : NextText)
+                    @(_working ?? NextText)
                 </MudButton>
-                @if (Uploads && ChangesFile)
-                {
-                    @* Save Only Button *@
-                    <MudButton Variant="Variant.Text"
-                               Color="Color.Info"
-                               Disabled="@(_saving || !CanSaveCut || Cutting)"
-                               FullWidth
-                               Class="appear"
-                               OnClick="SaveCutAsync">
-                        Save Only
-                    </MudButton>
-                }
+                <MudStack Row
+                          Spacing="1">
+                    @foreach (var (text, press) in OtherSteps)
+                    {
+                        @* Shorter Step Button *@
+                        <MudButton @key="text"
+                                   Variant="Variant.Text"
+                                   Color="Color.Info"
+                                   Disabled="@(_working is not null || !CanNext)"
+                                   FullWidth
+                                   Class="appear"
+                                   OnClick="press">
+                            @text
+                        </MudButton>
+                    }
+                </MudStack>
             </MudStack>
         }
     </MudStack>

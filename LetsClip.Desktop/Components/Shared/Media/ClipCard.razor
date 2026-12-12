@@ -130,9 +130,9 @@
                         {
                             @* Discord Item *@
                             <MudMenuItem Icon="@Icons.Material.Rounded.Send"
-                                         Label="@(Clip.SharesLink ? "Send Link to Discord" : "Upload to Discord")"
+                                         Label="@(Uploads ? "Upload and Send" : "Send to Discord")"
                                          Disabled="Exporting"
-                                         OnClick="() => Discord.InvokeAsync()" />
+                                         OnClick="() => CloseMenuThenAsync(Discord)" />
                         }
                         @if (!Clip.IsCloudOnly)
                         {
@@ -143,12 +143,12 @@
                                              Label="Copy Link"
                                              OnClick="CopyLink" />
                             }
-                            @if (CanCloud && (Clip.CloudLink is null || Clip.IsCloudBehind))
+                            @if (Uploads)
                             {
                                 @* Upload To Cloud *@
                                 <MudMenuItem Icon="@Icons.Material.Rounded.CloudUpload"
-                                             Label="@CloudText"
-                                             Disabled="@(Exporting || !CloudUpload.Fits(Clip.Duration))"
+                                             Label="Upload to Cloud"
+                                             Disabled="Exporting"
                                              OnClick="() => CloseMenuThenAsync(Cloud)" />
                             }
                         }

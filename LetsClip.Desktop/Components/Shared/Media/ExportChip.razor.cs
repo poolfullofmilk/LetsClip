@@ -52,7 +52,8 @@ public partial class ExportChip : IDisposable
     {
         var request = outcome.Request;
         var sending = request.Send is not null || request.Cloud is not null;
-        if (outcome.Problem is { } problem && (outcome.File is null || sending))
+        var unsaid = outcome.Link is null && (outcome.File is null || sending);
+        if (outcome.Problem is { } problem && unsaid)
         {
             Snackbar.Add(problem, Severity.Warning);
             Shell.Announce(sending ? "Upload Failed" : "Copy Failed", problem, true);
@@ -62,9 +63,9 @@ public partial class ExportChip : IDisposable
         // Uploaded, Whichever Page Shows
         if (outcome.SentLimit is not null)
         {
-            Snackbar.Add("Uploaded to Discord", Severity.Success);
+            Snackbar.Add("Sent to Discord", Severity.Success);
             Shell.Announce(
-                "Uploaded to Discord",
+                "Sent to Discord",
                 Path.GetFileNameWithoutExtension(request.SourcePath),
                 false
             );
@@ -74,17 +75,20 @@ public partial class ExportChip : IDisposable
         // Moved To The Cloud, Link Copied, The Editor Follows
         if (outcome.Link is { } moved)
         {
-            var copied = DesktopShell.TryCopy(moved);
-            Clips.DeleteLater(
-                request.SourcePath,
-                Snackbar,
-                copied
-                    ? "Uploaded to the cloud and removed here, link copied"
-                    : "Uploaded to the cloud and removed here, Copy Link shares it"
-            );
+            var then = DesktopShell.TryCopy(moved) ? "link copied" : "Copy Link shares it";
+            var done = outcome.LinkSent ? "Sent to Discord" : "Uploaded to the cloud";
+            Clips.DeleteLater(request.SourcePath, Snackbar, $"{done} and removed here, {then}");
+            if (outcome.Problem is { } unsent)
+            {
+                // The Cloud Has It, Only Discord Did Not Answer
+                Snackbar.Add(unsent, Severity.Warning);
+                Shell.Announce("Not Sent to Discord", unsent, true);
+                return;
+            }
+
             Shell.Announce(
-                "Uploaded to Cloud",
-                copied ? "Removed here, link copied" : "Removed here, Copy Link shares it",
+                outcome.LinkSent ? "Sent to Discord" : "Uploaded to Cloud",
+                $"Removed here, {then}",
                 false
             );
             return;

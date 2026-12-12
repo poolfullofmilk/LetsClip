@@ -459,7 +459,11 @@ public partial class Clips : IDisposable
             : Formatter.FormatDateTime(clip.RecordedAt);
     }
 
-    private async Task<ExportChoice?> ChoiceOfAsync(ClipInfo clip)
+    public static async Task<ExportChoice?> ChoiceOfAsync(
+        ClipInfo clip,
+        CaptureController controller,
+        ISnackbar snackbar
+    )
     {
         // The Whole Clip, Its Picks Live Only In The Editor
         MediaInfo? media;
@@ -476,7 +480,7 @@ public partial class Clips : IDisposable
 
         if (media is not { HasVideo: true, Duration: > 0 })
         {
-            Snackbar.Add("The clip could not be read, it may be in use", Severity.Warning);
+            snackbar.Add("The clip could not be read, it may be in use", Severity.Warning);
             return null;
         }
 
@@ -487,12 +491,19 @@ public partial class Clips : IDisposable
             new(),
             true,
             null,
-            Controller.Settings.ExportsDirectory
+            controller.Settings.ExportsDirectory
         );
     }
 
     private async Task DiscordAsync(ClipInfo clip)
     {
+        // Uploaded First Where The Cloud Takes It, Like The Editor
+        if (Controller.Settings.CloudToken is not null && CloudUpload.Takes(clip))
+        {
+            await ToCloudAsync(clip, Controller.Settings.DiscordWebhook);
+            return;
+        }
+
         // The Cloud's Link, Else The Whole Clip
         _preparing.Add(clip.Path);
         try
@@ -506,7 +517,7 @@ public partial class Clips : IDisposable
                     Snackbar
                 );
             }
-            else if (await ChoiceOfAsync(clip) is { } choice)
+            else if (await ChoiceOfAsync(clip, Controller, Snackbar) is { } choice)
             {
                 ExportPanel.SendToDiscord(
                     Controller.Exports,
@@ -522,14 +533,14 @@ public partial class Clips : IDisposable
         }
     }
 
-    private async Task ToCloudAsync(ClipInfo clip)
+    private async Task ToCloudAsync(ClipInfo clip, string? webhook = null)
     {
         // A Changed Clip Replaces Its Cloud Copy, Asked First
         if (
             clip.CloudLink is not null
             && !await ConfirmDialog.AskAsync(
                 DialogService,
-                "Upload to Cloud",
+                webhook is null ? "Upload to Cloud" : "Upload and Send",
                 CloudUpload.ReplacesText,
                 removes: true
             )
@@ -540,7 +551,7 @@ public partial class Clips : IDisposable
 
         if (
             Controller.Settings.CloudToken is { } token
-            && Controller.Exports.Cloud(clip.Path, clip.Duration, token) is { } say
+            && Controller.Exports.Cloud(clip.Path, clip.Duration, token, webhook) is { } say
         )
         {
             Snackbar.Add(say, Severity.Warning);

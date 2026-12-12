@@ -39,7 +39,7 @@ How a change is checked. Each test runs once per round, on the final code, and o
 - A sandbox closed to the tray never answers `Page.captureScreenshot`: run drivers under `timeout` and bring it back with its Show signal. Synthetic scrolling never takes a precision trackpad's path; the owner checks trackpads by hand.
 - A Debug build with `-p:Version=0.9 -p:BaseOutputPath=<scratch>\` shows the Update dialog without touching `bin`.
 - Sweep at `1920 x 1009`, `1600 x 845` and `1264 x 680` (widest common, narrowest above the 1440 px layout step, smallest the window allows), and screenshot each touched state at the first and last, zooming 4 to 6 times on alignment, shadows, radii and spacing. Measure, never eyeball (rects of `.mud-paper`, `.header-row`, `.setting-row`, paddings, radii, switches against their row's edge): no sideways scroll, nothing past its panel, no wrapping label, no overlap, dots only on long names and paths. Known false alarms: shapes inside one SVG icon, the joined Games and Apps buttons (1 px) and the sandbox path's dots.
-- Use every touched control for real: selects by mouse, typed times with Enter and with blur, drags, the filter, delete and Undo, Save and Copy, Save Cut and its Undo, Save and Upload, Restore Original, hotkey picking, the games search. The console stays free of errors.
+- Use every touched control for real: selects by mouse, typed times with Enter and with blur, drags, the filter, delete and Undo, Save and Copy, Save Cut and its Undo, Save, Upload and Send, Restore Original, hotkey picking, the games search. The console stays free of errors.
 
 ## Harnesses And Stand-Ins
 

@@ -128,13 +128,14 @@ public static partial class ClipExporter
             throw new ExportException(TooSmallMessage);
         }
 
-        // HEVC On The Card, Then Its H.264, x264 Last
+        // HEVC On The Card If Allowed, H.264, Then x264
         var encoders = new List<VideoEncoder>();
         var hardware = VideoEncoders
             .Candidates()
             .Where(candidate => video && candidate.IsHardware && !candidate.GpuFrames)
             .ToList();
-        foreach (var family in new[] { hardware.Select(VideoEncoders.HevcOf), hardware })
+        var newer = request.PlaysAnywhere ? [] : hardware.Select(VideoEncoders.HevcOf);
+        foreach (var family in new[] { newer, hardware })
         {
             foreach (var candidate in family)
             {

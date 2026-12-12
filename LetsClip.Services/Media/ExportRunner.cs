@@ -15,7 +15,8 @@ public sealed record ExportOutcome(
     string? Problem,
     double? SentLimit = null,
     double? RefusedLimit = null,
-    string? Link = null
+    string? Link = null,
+    bool LinkSent = false
 );
 
 public sealed class ExportRunner
@@ -24,11 +25,13 @@ public sealed class ExportRunner
 
     public const string SelectionPhase = "Saving the Clip";
 
-    public const string SendPhase = "Uploading to Discord";
+    public const string SendPhase = "Sending to Discord";
 
     public const string FitPhase = "Fitting for Discord";
 
     public const string CloudPhase = "Uploading to Cloud";
+
+    private const string PreviewPhase = "Making the Preview";
 
     private const string MakePhase = "Making the Copy";
 
@@ -224,7 +227,14 @@ public sealed class ExportRunner
             ClipLibrary.UpdateMetadata(request.SourcePath, metadata =>
             {
                 replaced = metadata.CloudLink;
-                return metadata with { CloudLink = link, CloudBehind = false };
+                return metadata with
+                {
+                    CloudLink = link,
+                    CloudBehind = false,
+                    Uploaded = outcome.LinkSent
+                        ? ClipExporter.LinkKeyOf(link, uploaded.Webhook!)
+                        : metadata.Uploaded,
+                };
             });
             if (replaced is not null)
             {
@@ -236,9 +246,9 @@ public sealed class ExportRunner
         Finished?.Invoke(outcome);
     }
 
-    public string? Cloud(string path, double seconds, string token)
+    public string? Cloud(string path, double seconds, string token, string? webhook = null)
     {
-        // The Clip As Saved, Its Link Copied Once There
+        // Its Link Is Copied, A Webhook Gets It Too
         if (!CloudUpload.Fits(seconds))
         {
             return CloudUpload.TooLong;
@@ -258,7 +268,7 @@ public sealed class ExportRunner
                 0,
                 0,
                 "",
-                Cloud: new CloudSend(token)
+                Cloud: new CloudSend(token, webhook)
             )
         );
         return null;
@@ -448,9 +458,10 @@ public sealed class ExportRunner
     )
     {
         // The Clip's Own File, Its Page Named Like Its Card
-        progress.Report(new(CloudPhase, 0));
         var path = request.SourcePath;
         var metadata = ClipLibrary.MetadataOf(path);
+        var preview = await PreviewAsync(request, new Phased(progress, PreviewPhase), token);
+        progress.Report(new(CloudPhase, 0));
 
         // The Timeline's Pictures Go Along, Made Now If Never Opened
         var making = ClipLibrary.PosterAsync(path, request.Range.Length);
@@ -466,7 +477,8 @@ public sealed class ExportRunner
                 await making,
                 metadata?.Width ?? 0,
                 metadata?.Height ?? 0,
-                ClipLibrary.RecordedAtOf(path, metadata, path)
+                ClipLibrary.RecordedAtOf(path, metadata, path),
+                preview
             );
             var (link, problem) = await Task.Run(
                 () =>
@@ -480,7 +492,10 @@ public sealed class ExportRunner
                     ),
                 token
             );
-            return new ExportOutcome(request, null, problem, Link: link);
+            var uploaded = new ExportOutcome(request, null, problem, Link: link);
+            return link is null || cloud.Webhook is not { } webhook
+                ? uploaded
+                : await SendUploadedAsync(uploaded, webhook, link, Path.GetFileName(path), token);
         }
         finally
         {
@@ -488,6 +503,90 @@ public sealed class ExportRunner
             {
                 ClipLibrary.TryDelete(poster);
             }
+
+            if (preview is not null)
+            {
+                ClipLibrary.TryDelete(preview);
+            }
+        }
+    }
+
+    private static async Task<string?> PreviewAsync(
+        ExportRequest request,
+        IProgress<ExportProgress> progress,
+        CancellationToken token
+    )
+    {
+        // Only Big Clips Need A Lighter Copy For Discord's Card
+        var path = request.SourcePath;
+        if (new FileInfo(path).Length <= CloudUpload.PreviewMegabytes * 1e6)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (
+                await Task.Run(() => MediaProbe.ProbeAsync(path, token), token) is not { } media
+                || !media.HasVideo
+            )
+            {
+                return null;
+            }
+
+            var fit = new ExportRequest(
+                path,
+                TrimRange.Whole(media.Duration),
+                CloudUpload.PreviewMegabytes,
+                ClipExporter.FrameRateOf(media, planned: true),
+                0,
+                AppInfo.ThumbnailsDirectory,
+                PlaysAnywhere: true
+            );
+            var made = await Task.Run(() => ClipExporter.ExportAsync(fit, progress, token), token);
+
+            // Named Like Leftovers, So A Crash Never Keeps It
+            var preview = Path.Combine(
+                AppInfo.ThumbnailsDirectory,
+                $"preview-{Guid.NewGuid():N}.tmp.mp4"
+            );
+            File.Move(made, preview);
+            return preview;
+        }
+        catch (Exception exception)
+            when (exception is ExportException or IOException or TimeoutException or Win32Exception)
+        {
+            // The Link Works Without It, Its Card May Not
+            s_logger.Warn($"Failed To Make A Cloud Preview: Error={exception.GetType().Name}");
+            return null;
+        }
+    }
+
+    private static async Task<ExportOutcome> SendUploadedAsync(
+        ExportOutcome uploaded,
+        string webhook,
+        string link,
+        string clip,
+        CancellationToken token
+    )
+    {
+        try
+        {
+            var answer = await SendLinkAsync(webhook, link, clip, token);
+            return answer == PostAnswer.Sent
+                ? uploaded with
+                {
+                    LinkSent = true,
+                }
+                : uploaded with
+                {
+                    Problem = ProblemOf(answer),
+                };
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelled After The Upload, The Cloud Keeps The Clip
+            return uploaded;
         }
     }
 
@@ -513,13 +612,18 @@ public sealed class ExportRunner
         );
     }
 
-    public static Task<PostAnswer> SendLinkAsync(string webhook, string link, string clip)
+    public static Task<PostAnswer> SendLinkAsync(
+        string webhook,
+        string link,
+        string clip,
+        CancellationToken token = default
+    )
     {
         // The Cloud Link As A Message, Retried Like Uploads
         return RetriedAsync(
-            () => DiscordPost.PostLinkAsync(webhook, link, clip, CancellationToken.None),
+            () => DiscordPost.PostLinkAsync(webhook, link, clip, token),
             PostAttempts,
-            CancellationToken.None
+            token
         );
     }
 

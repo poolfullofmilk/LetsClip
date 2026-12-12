@@ -22,7 +22,8 @@ public sealed record ExportRequest(
     long CropBytes = 0,
     DiscordSend? Send = null,
     string? Done = null,
-    CloudSend? Cloud = null
+    CloudSend? Cloud = null,
+    bool PlaysAnywhere = false
 )
 {
     // Sound Parts Mixed Anew, Each At Its Own Level
@@ -38,7 +39,7 @@ public sealed record DiscordSend(
     bool Trial = false
 );
 
-public sealed record CloudSend(string Token);
+public sealed record CloudSend(string Token, string? Webhook = null);
 
 public sealed record ExportChoice(
     ClipInfo Clip,

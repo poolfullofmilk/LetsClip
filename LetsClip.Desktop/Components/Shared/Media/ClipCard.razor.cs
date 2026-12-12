@@ -95,8 +95,8 @@ public partial class ClipCard
         }
     }
 
-    private string CloudText =>
-        CloudUpload.Fits(Clip.Duration) ? "Upload to Cloud" : "Cloud Takes Up to 30s";
+    // The Cloud Takes It, Discord Then Gets Its Link
+    private bool Uploads => CanCloud && CloudUpload.Takes(Clip);
 
     // Screen Readers Hear The Facts
     private string Description =>
