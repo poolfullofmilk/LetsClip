@@ -137,6 +137,14 @@
                                          Disabled="Exporting"
                                          OnClick="() => CloseMenuThenAsync(Discord)" />
                         }
+                        @if (OverLimit is { } limit)
+                        {
+                            @* Cloud Limit Item *@
+                            <MudMenuItem Icon="@Icons.Material.Rounded.Warning"
+                                         IconColor="Color.Warning"
+                                         Label="@($"Over {limit} Cloud Limit")"
+                                         OnClick="OpenCloudSettings" />
+                        }
                         @if (!Clip.IsCloudOnly)
                         {
                             @if (Clip.CloudLink is not null)

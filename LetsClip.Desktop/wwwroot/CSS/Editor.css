@@ -558,10 +558,3 @@
         width: 100px;
         height: auto;
     }
-
-/* A Line Between The Header's Groups */
-.header-divider.mud-divider {
-    align-self: center;
-    height: 32px;
-    margin: 0 4px;
-}

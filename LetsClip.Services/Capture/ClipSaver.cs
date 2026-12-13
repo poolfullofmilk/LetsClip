@@ -45,6 +45,7 @@ public static class ClipSaver
         string? game,
         int? monitor,
         IReadOnlyList<string> stems,
+        bool isReplay,
         ClipLibrary library
     )
     {
@@ -99,7 +100,8 @@ public static class ClipSaver
                     game,
                     size.Width,
                     size.Height,
-                    Monitor: monitor
+                    Monitor: monitor,
+                    Replay: isReplay
                 )
             );
             return await library.GetAsync(finalPath, CancellationToken.None)

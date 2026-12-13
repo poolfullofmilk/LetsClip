@@ -1,21 +1,22 @@
 @* Cloud Account *@
 <MudElement HtmlTag="div"
             Class="d-flex align-center justify-end gap-2">
-    @if (Controller.Settings.CloudUser is { } user)
+    @if (Controller.Settings is { CloudToken: not null, CloudUser: { } user })
     {
         @* Account Chip *@
         <AccountChip Icon="@Icons.Material.Rounded.Person"
                      Text="@user"
                      Link="@CloudUpload.GalleryUrl"
                      Tip="Open Cloud Gallery" />
-        @* Disconnect Button *@
-        <IconButton Icon="@Icons.Material.Rounded.LinkOff"
-                    Text="Disconnect Cloud"
-                    Color="Color.Error"
-                    OnClick="Disconnect" />
     }
     else
     {
+        @if (IsSignedOut(Controller.Settings))
+        {
+            @* Signed Out Chip *@
+            <ProblemChip Text="Signed Out"
+                         Clickable="false" />
+        }
         @* Connect Button *@
         <MudButton Variant="Variant.Filled"
                    Color="Color.Info"
@@ -24,5 +25,14 @@
                    OnClick="ConnectAsync">
             @(CloudUpload.SignIn.Running is not null ? "Waiting for the Browser" : "Connect")
         </MudButton>
+    }
+    @if (Controller.Settings.CloudUser is not null)
+    {
+        @* Disconnect Button *@
+        <IconButton Icon="@Icons.Material.Rounded.LinkOff"
+                    Text="Disconnect Cloud"
+                    Color="Color.Error"
+                    Disabled="_asking"
+                    OnClick="DisconnectAsync" />
     }
 </MudElement>

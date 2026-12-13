@@ -77,7 +77,10 @@ public sealed class CaptureController : IDisposable
     public CaptureController()
     {
         Settings = UserSettings.Load();
-        Library = new ClipLibrary(Settings.ClipsDirectory);
+        Library = new ClipLibrary(Settings.ClipsDirectory)
+        {
+            ShowsCloud = Settings.CloudUser is not null,
+        };
         Recorder = new ReplayRecorder(Library);
         Recorder.Failed += failure => _ = RetryAsync(failure);
         Games.GameChanged += name => _ = OnGameChangedAsync(name);
@@ -132,10 +135,10 @@ public sealed class CaptureController : IDisposable
 
     private void KeepCloudKey(string used, string? renewed)
     {
-        // A Renewed Key Lasts Longer, A Refused One Signs Out
+        // Renewed It Lasts Longer, Refused The Account Waits Signed Out
         UpdateSettings(settings =>
             settings.CloudToken != used ? settings
-            : renewed is null ? settings with { CloudToken = null, CloudUser = null }
+            : renewed is null ? settings with { CloudToken = null }
             : settings with { CloudToken = renewed }
         );
     }
@@ -302,6 +305,7 @@ public sealed class CaptureController : IDisposable
         }
 
         Library.SetFolder(updated.ClipsDirectory);
+        Library.ShowsCloud = updated.CloudUser is not null;
         if (before.StartWithWindows != updated.StartWithWindows)
         {
             RegisterWithWindows();

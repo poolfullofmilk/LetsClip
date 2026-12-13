@@ -156,12 +156,10 @@ public sealed partial record UserSettings(
             ?? new UserSettings(DefaultsVersion: CurrentDefaults);
 
         // Another PC's Or User's Secrets Read As Signed Out
-        var token = Unprotect(settings.CloudToken);
         settings = settings with
         {
             DiscordWebhook = Unprotect(settings.DiscordWebhook),
-            CloudToken = token,
-            CloudUser = token is null ? null : settings.CloudUser,
+            CloudToken = Unprotect(settings.CloudToken),
         };
 
         if (settings.DefaultsVersion >= CurrentDefaults)

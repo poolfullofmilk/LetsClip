@@ -689,25 +689,19 @@ public partial class Clips : IDisposable
         if (clip.CloudLink is not null && controller.Settings.CloudToken is { } token)
         {
             s_renaming.Add(renamed);
-            _ = RetitleAsync(token, renamed, snackbar);
+            _ = RetitleAsync(token, renamed);
         }
 
         ClipsChanged?.Invoke();
         return renamed;
     }
 
-    private static async Task RetitleAsync(string token, string path, ISnackbar snackbar)
+    private static async Task RetitleAsync(string token, string path)
     {
         // Its Cloud Link Shows The New Name Too
         try
         {
-            if (!await Task.Run(() => ClipLibrary.RewriteCloudPageAsync(token, path)))
-            {
-                snackbar.Add(
-                    "The cloud link keeps its old name, the cloud could not be reached",
-                    Severity.Warning
-                );
-            }
+            await Task.Run(() => ClipLibrary.RewriteCloudPageAsync(token, path));
         }
         finally
         {

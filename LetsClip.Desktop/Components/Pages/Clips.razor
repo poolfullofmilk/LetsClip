@@ -187,6 +187,7 @@
                                       Discord="() => DiscordAsync(clip)"
                                       CanCloud="@(Controller.Settings.CloudToken is not null)"
                                       Uploads="@CloudUpload.Takes(clip, Controller.Settings)"
+                                      OverLimit="@(clip.SharesLink ? null : CloudUpload.LimitUnder(clip.Duration, Controller.Settings))"
                                       Cloud="() => ToCloudAsync(clip)"
                                       Working="@(CloudAccount.IsDownloading(clip.Path) || IsRenaming(clip.Path) || _preparing.Contains(clip.Path))"
                                       RemoveCloud="() => RemoveCloudAsync(clip)"

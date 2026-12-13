@@ -243,7 +243,7 @@ public partial class ClipEditor : IAsyncDisposable
                 var stored = ClipLibrary.MetadataOf(path);
                 _clip = clip with
                 {
-                    CloudLink = stored?.CloudLink,
+                    CloudLink = Controller.Library.ShowsCloud ? stored?.CloudLink : null,
                     IsCloudBehind = stored?.CloudBehind == true,
                 };
             }
@@ -294,8 +294,8 @@ public partial class ClipEditor : IAsyncDisposable
         var path = Path.Combine(Controller.Settings.ClipsDirectory, fileName);
         if (opening)
         {
-            // Every Visit Starts From The Clip As Saved
-            await Task.Run(() => ClipLibrary.ForgetPicks(path), CancellationToken.None);
+            // Every Visit Starts Anew, From The Clip As Saved
+            await Task.Run(() => ClipLibrary.StartPicks(path), CancellationToken.None);
         }
 
         // A Cloud Clip Streams Until A Save Fetches It
@@ -371,10 +371,12 @@ public partial class ClipEditor : IAsyncDisposable
         // Window Clips Keep Their Capture Rate, Probes Read Low
         var metadata = ClipLibrary.MetadataOf(path);
 
-        // A Cut Whose Whole Clip Waits In The Recycle Bin
-        var wholeClip = metadata is { Cut: true } or { Shrunk: true }
-            ? await Task.Run(() => ClipLibrary.WholeClipOf(path), token)
-            : null;
+        // A Cut's Whole Clip, Not Behind A Hidden Link
+        var wholeClip =
+            metadata is { Cut: true } or { Shrunk: true }
+            && (metadata.CloudLink is null || Controller.Library.ShowsCloud)
+                ? await Task.Run(() => ClipLibrary.WholeClipOf(path), token)
+                : null;
 
         var loaded = new LoadedClip(
             clip,

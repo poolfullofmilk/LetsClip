@@ -1,5 +1,6 @@
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Integration;
 using Microsoft.AspNetCore.Components;
@@ -56,6 +57,10 @@ public partial class ClipCard
     [Parameter]
     public bool Uploads { get; set; }
 
+    // The Cloud's Limit, Only When It Keeps The Clip Here
+    [Parameter]
+    public string? OverLimit { get; set; }
+
     [Parameter]
     public EventCallback Cloud { get; set; }
 
@@ -71,6 +76,9 @@ public partial class ClipCard
 
     [Inject]
     public required ISnackbar Snackbar { get; set; }
+
+    [Inject]
+    public required NavigationManager Navigation { get; set; }
 
     private object? _drawn;
 
@@ -113,6 +121,7 @@ public partial class ClipCard
             HasChannel,
             CanCloud,
             Uploads,
+            OverLimit,
             Working,
             _menuBuilt
         );
@@ -123,6 +132,11 @@ public partial class ClipCard
         {
             DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
         }
+    }
+
+    private void OpenCloudSettings()
+    {
+        Navigation.NavigateTo(Settings.SavingRoute);
     }
 
     private async Task CloseMenuAsync()

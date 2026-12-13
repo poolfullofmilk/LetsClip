@@ -1,0 +1,8 @@
+@if (CloudAccount.IsSignedOut(Controller.Settings))
+{
+    @* Signed Out Chip *@
+    <ProblemChip Text="Signed Out of Cloud"
+                 Tip="Connect Again"
+                 Placement="Placement.Bottom"
+                 OnClick="OpenSettings" />
+}

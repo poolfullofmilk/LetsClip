@@ -63,6 +63,15 @@
         <ChangedValue Was="@ClipResolutionText"
                       Value="@ExportResolutionText" />
     </SettingRow>
+    @if (OverLimit is { } limit)
+    {
+        <SettingRow Title="Cloud">
+            @* Cloud Limit Chip *@
+            <ProblemChip Text="@($"Over {limit} Limit")"
+                         Tip="Change Longest Cloud Clip"
+                         OnClick="OpenCloudSettings" />
+        </SettingRow>
+    }
     <MudStack Spacing="3"
               Class="pt-3 pb-4">
         @if (OtherExporting)

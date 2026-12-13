@@ -45,6 +45,14 @@ public static class CloudUpload
         return settings.CloudToken is not null && seconds <= settings.CloudSeconds + 0.05;
     }
 
+    public static string? LimitUnder(double seconds, UserSettings settings)
+    {
+        // Signed In, Only The Person's Own Limit Stops It
+        return settings.CloudToken is null || Fits(seconds, settings)
+            ? null
+            : Formatter.FormatDuration(settings.CloudSeconds);
+    }
+
     public static bool Takes(ClipInfo clip, UserSettings settings)
     {
         // Short Enough, And Not There As It Is Now
@@ -141,6 +149,15 @@ public static class CloudUpload
 
     // One Renewal At A Time, The Rest Share Its Key
     private static readonly SemaphoreSlim s_renewing = new(1, 1);
+
+    // Only These Mean Signing In Again, Anything Else Passes
+    private static readonly string[] s_signedOut =
+    [
+        "invalid_grant",
+        "interaction_required",
+        "login_required",
+        "consent_required",
+    ];
 
     // Many Renewals In A Row, Not A Sign Out
     private const int RequestLoop = 50196;
@@ -592,14 +609,12 @@ public static class CloudUpload
                 );
 
                 // Microsoft Stumbling Signs Nobody Out, A Refused Key Does
-                if (
-                    tokens?.Error is not ("temporarily_unavailable" or "server_error")
-                    && code != RequestLoop
-                )
+                if (!s_signedOut.Contains(tokens?.Error) || code == RequestLoop)
                 {
-                    Renewed?.Invoke(token, null);
+                    throw new HttpRequestException();
                 }
 
+                Renewed?.Invoke(token, null);
                 return null;
             }
 

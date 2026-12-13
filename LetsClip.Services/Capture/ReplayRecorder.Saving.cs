@@ -487,6 +487,7 @@ public sealed partial class ReplayRecorder
                 session.Options.GameName ?? gameInFront,
                 monitor,
                 audio.Count > 0 ? session.Options.Stems : [],
+                since is null,
                 _library
             );
         }

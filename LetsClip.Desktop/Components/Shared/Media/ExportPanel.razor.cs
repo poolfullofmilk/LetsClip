@@ -77,6 +77,9 @@ public partial class ExportPanel : IDisposable
     [Inject]
     public required IDialogService DialogService { get; set; }
 
+    [Inject]
+    public required NavigationManager Navigation { get; set; }
+
     // Mid Drag The Page's Range Or Box, Drawn Here Alone
     private TrimRange? _liveRange;
 
@@ -284,6 +287,10 @@ public partial class ExportPanel : IDisposable
     // Signed In, It Fits, And It Is Not There Yet
     private bool NeedsUpload =>
         CloudUpload.Fits(Range.Length, Controller.Settings) && KeepsVideo && !IsInCloud;
+
+    // Why The Upload Is Not Offered, Gone Once Cut Shorter
+    private string? OverLimit =>
+        KeepsVideo && !IsInCloud ? CloudUpload.LimitUnder(Range.Length, Controller.Settings) : null;
 
     // All Done, Its Link Is What Is Left To Share
     private bool IsShared => IsInCloud && (!HasChannel || IsSentToDiscord);
@@ -880,6 +887,11 @@ public partial class ExportPanel : IDisposable
         {
             Snackbar.Add(say, Severity.Warning);
         }
+    }
+
+    private void OpenCloudSettings()
+    {
+        Navigation.NavigateTo(Settings.SavingRoute);
     }
 
     private void Cancel()

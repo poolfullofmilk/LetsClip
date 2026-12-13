@@ -56,9 +56,6 @@ else
             <SectionOutlet SectionName="@ExportPanel.ShareSection" />
             @if (!_cloudOnly)
             {
-                <MudDivider Vertical
-                            FlexItem
-                            Class="header-divider" />
                 @* Duplicate Button *@
                 <HeaderAction Icon="@Icons.Material.Rounded.FileCopy"
                               Label="Duplicate"
@@ -76,9 +73,6 @@ else
                                   OnClick="RestoreOriginalAsync" />
                 }
             }
-            <MudDivider Vertical
-                        FlexItem
-                        Class="header-divider" />
             @if (_clip?.CloudLink is not null && Controller.Settings.CloudToken is not null)
             {
                 @* Remove From Cloud Button *@

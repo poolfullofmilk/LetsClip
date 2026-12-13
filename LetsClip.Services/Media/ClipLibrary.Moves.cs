@@ -44,11 +44,11 @@ public sealed partial class ClipLibrary
         {
             if (File.Exists(target))
             {
-                UpdateMetadata(target, stored => stored with { Title = title });
+                UpdateMetadata(target, stored => Named(stored, title));
             }
             else if (ReadStored(target) is { } card)
             {
-                WriteJson(MetadataPathOf(target), card with { Title = title });
+                WriteJson(MetadataPathOf(target), Named(card, title));
             }
         }
 
@@ -86,6 +86,7 @@ public sealed partial class ClipLibrary
                     Title = stored.Title is { } title ? title + mark : null,
                     CloudLink = null,
                     CloudBehind = false,
+                    CloudRenamed = false,
                     Uploaded = null,
                     Export = null,
                     WholeClip = null,

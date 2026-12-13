@@ -28,7 +28,13 @@ public partial class CloudAccount : IDisposable
     [Inject]
     public required ISnackbar Snackbar { get; set; }
 
+    [Inject]
+    public required IDialogService DialogService { get; set; }
+
     private long _disconnectedAt;
+
+    // The Question Is Being Asked, A Second Press Waits
+    private bool _asking;
 
     // As It Was Connected, For Undo
     private UserSettings? _before;
@@ -233,8 +239,42 @@ public partial class CloudAccount : IDisposable
         return true;
     }
 
+    public static bool IsSignedOut(UserSettings settings)
+    {
+        // Refused By Microsoft, Never The Person's Own Disconnect
+        return settings is { CloudToken: null, CloudUser: not null };
+    }
+
+    private async Task DisconnectAsync()
+    {
+        // Clips Nowhere Else Are Offered Back First
+        _asking = true;
+        try
+        {
+            if (await DisconnectDialog.AskAsync(DialogService, Controller))
+            {
+                Disconnect();
+            }
+        }
+        finally
+        {
+            _asking = false;
+        }
+    }
+
     private void Disconnect()
     {
+        // Unlinked, So Nothing Goes There Any More
+        foreach (
+            var upload in Controller
+                .Exports.Waiting.Append(Controller.Exports.Running)
+                .Where(request => request?.Cloud is not null)
+                .ToList()
+        )
+        {
+            Controller.Exports.Cancel(upload!.SourcePath);
+        }
+
         _disconnectedAt = Stopwatch.GetTimestamp();
         _before = Controller.Settings;
         Controller.UpdateSettings(settings =>

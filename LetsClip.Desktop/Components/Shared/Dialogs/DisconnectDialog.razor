@@ -1,0 +1,47 @@
+<MudDialog>
+
+    <TitleContent>
+        <DialogTitle Text="Disconnect Cloud"
+                     Dialog="MudDialog"
+                     Closable="false" />
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudText Typo="Typo.body2"
+                     Class="text-relaxed">
+                @Question
+            </MudText>
+            @if (_running is { } running)
+            {
+                @* Download Progress *@
+                <ProgressRow Text="@running.Title"
+                             Detail="@($"{running.Index} of {running.Count}")"
+                             Value="@((running.Index - 1) * 100.0 / running.Count)" />
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        @* Cancel Button *@
+        <MudButton Variant="Variant.Text"
+                   Color="@(_running is null ? Color.Default : Color.Error)"
+                   OnClick="() => MudDialog.Cancel()">
+            Cancel
+        </MudButton>
+        @if (_running is null)
+        {
+            @* Disconnect Button *@
+            <MudButton Variant="Variant.Text"
+                       OnClick="Close">
+                Disconnect
+            </MudButton>
+            @* Download Button *@
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Info"
+                       StartIcon="@Icons.Material.Rounded.Download"
+                       OnClick="DownloadAsync">
+                Download First
+            </MudButton>
+        }
+    </DialogActions>
+
+</MudDialog>

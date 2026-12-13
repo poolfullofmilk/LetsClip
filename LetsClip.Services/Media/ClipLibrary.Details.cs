@@ -36,12 +36,12 @@ public sealed partial class ClipLibrary
         }
     }
 
-    public static void ForgetPicks(string path)
+    public static void StartPicks(string path)
     {
-        // Written Only When Something Was Picked
-        if (DetailsOf(path) is { } details && details != details.WithoutPicks())
+        // Written Only When The Last Visit Left Others
+        if (DetailsOf(path) is { } details && details != details.AsOpened())
         {
-            UpdateMetadata(path, stored => stored.WithoutPicks());
+            UpdateMetadata(path, stored => stored.AsOpened());
         }
     }
 

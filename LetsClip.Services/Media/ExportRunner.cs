@@ -519,7 +519,7 @@ public sealed class ExportRunner
         ClipLibrary.UpdateMetadata(path, metadata =>
         {
             replaced = metadata.CloudLink;
-            return metadata with { CloudLink = link, CloudBehind = false };
+            return metadata with { CloudLink = link, CloudBehind = false, CloudRenamed = false };
         });
         if (ClipLibrary.MetadataOf(path)?.CloudLink != link)
         {
