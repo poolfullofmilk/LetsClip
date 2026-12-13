@@ -63,11 +63,6 @@
         <ChangedValue Was="@ClipResolutionText"
                       Value="@ExportResolutionText" />
     </SettingRow>
-    <SettingRow Title="Bitrate">
-        <ChangedValue Was="@ClipBitrateText"
-                      Value="@BitrateText"
-                      Prefix="About" />
-    </SettingRow>
     <MudStack Spacing="3"
               Class="pt-3 pb-4">
         @if (OtherExporting)
@@ -100,7 +95,9 @@
         }
         else
         {
-            <MudStack Spacing="1">
+            <MudStack Row
+                      AlignItems="AlignItems.Center"
+                      Spacing="1">
                 @* Next Step Button *@
                 <MudButton Variant="Variant.Filled"
                            Color="Color.Info"
@@ -114,22 +111,29 @@
                     }
                     @(_working ?? NextText)
                 </MudButton>
-                <MudStack Row
-                          Spacing="1">
-                    @foreach (var (text, press) in OtherSteps)
-                    {
-                        @* Shorter Step Button *@
-                        <MudButton @key="text"
-                                   Variant="Variant.Text"
-                                   Color="Color.Info"
-                                   Disabled="@(_working is not null || !CanNext)"
-                                   FullWidth
-                                   Class="appear"
-                                   OnClick="press">
-                            @text
-                        </MudButton>
-                    }
-                </MudStack>
+                @if (OtherSteps.Any())
+                {
+                    @* Other Steps Menu *@
+                    <Tooltip Text="More"
+                             Disabled="@OtherStepsLocked">
+                        <MudMenu @ref="_menu"
+                                 Icon="@Icons.Material.Rounded.MoreVert"
+                                 AriaLabel="More"
+                                 Size="Size.Small"
+                                 Dense
+                                 Disabled="@OtherStepsLocked"
+                                 AnchorOrigin="Origin.BottomRight"
+                                 TransformOrigin="Origin.TopRight">
+                            @foreach (var (text, icon, press) in OtherSteps)
+                            {
+                                @* Other Step *@
+                                <MudMenuItem Icon="@icon"
+                                             Label="@text"
+                                             OnClick="() => CloseMenuThenAsync(press)" />
+                            }
+                        </MudMenu>
+                    </Tooltip>
+                }
             </MudStack>
         }
     </MudStack>

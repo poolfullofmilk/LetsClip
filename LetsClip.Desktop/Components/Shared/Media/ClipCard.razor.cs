@@ -33,7 +33,7 @@ public partial class ClipCard
     public EventCallback Open { get; set; }
 
     [Parameter]
-    public EventCallback Rename { get; set; }
+    public EventCallback<string?> Rename { get; set; }
 
     [Parameter]
     public EventCallback Duplicate { get; set; }
@@ -51,6 +51,10 @@ public partial class ClipCard
     // Signed In To The Cloud
     [Parameter]
     public bool CanCloud { get; set; }
+
+    // The Cloud Takes It, Discord Then Gets Its Link
+    [Parameter]
+    public bool Uploads { get; set; }
 
     [Parameter]
     public EventCallback Cloud { get; set; }
@@ -72,6 +76,7 @@ public partial class ClipCard
 
     // Built On First Use, Most Cards Never Open Their Menu
     private MudMenu? _menu;
+    private ClipName? _title;
     private bool _menuBuilt;
     private MouseEventArgs? _opening;
 
@@ -90,13 +95,8 @@ public partial class ClipCard
             {
                 yield return ("Frame Rate", Formatter.FormatFrameRate(Clip.FrameRate));
             }
-
-            yield return ("Bitrate", Formatter.FormatBitrate(Clip.SizeBytes * 8 / Clip.Duration));
         }
     }
-
-    // The Cloud Takes It, Discord Then Gets Its Link
-    private bool Uploads => CanCloud && CloudUpload.Takes(Clip);
 
     // Screen Readers Hear The Facts
     private string Description =>
@@ -112,6 +112,7 @@ public partial class ClipCard
             MakingPicture,
             HasChannel,
             CanCloud,
+            Uploads,
             Working,
             _menuBuilt
         );
@@ -124,15 +125,25 @@ public partial class ClipCard
         }
     }
 
-    private async Task CloseMenuThenAsync(EventCallback action)
+    private async Task CloseMenuAsync()
     {
-        // Its Question Opens Over The Page, Not Over This Menu
+        // What Follows Opens Over The Page, Not Over This Menu
         if (_menu is not null)
         {
             await _menu.CloseMenuAsync();
         }
+    }
 
+    private async Task CloseMenuThenAsync(EventCallback action)
+    {
+        await CloseMenuAsync();
         await action.InvokeAsync();
+    }
+
+    private async Task RenameAsync()
+    {
+        await CloseMenuAsync();
+        _title?.Start();
     }
 
     private void BuildMenu(MouseEventArgs click)

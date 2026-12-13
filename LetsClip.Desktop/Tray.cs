@@ -65,6 +65,11 @@ public sealed class Tray
     // The Game Last Announced, Restarts Never Repeat It
     private string? _announcedGame;
 
+    private readonly VoiceTrigger _voice = new();
+
+    // Games Whose Silent Clips Were Said Already
+    private readonly HashSet<string> _saidSilent = [];
+
     public Tray(MainWindow window, CaptureController controller, DesktopShell shell)
     {
         _window = window;
@@ -116,6 +121,9 @@ public sealed class Tray
         UpdateIcon();
 
         _messages.HotkeyPressed += () => _ = SaveFromHotkeyAsync();
+
+        // Saying It Is A Press Too
+        _voice.Heard += () => _window.Dispatcher.InvokeAsync(SaveFromHotkeyAsync);
         _messages.DisplayPowerChanged += isOn =>
             _ = isOn
                 ? _controller.ReleaseAsync(CaptureHolds.DisplayOff)
@@ -220,6 +228,7 @@ public sealed class Tray
 
         _window.IsExiting = true;
         _messages.Dispose();
+        _voice.Dispose();
         _icon.Visible = false;
         _icon.Dispose();
         _controller.Dispose();
@@ -597,7 +606,7 @@ public sealed class Tray
 
     private void NotifySaved(ClipInfo clip)
     {
-        _ = WarnIfBlackAsync(clip.Path);
+        _ = WarnIfBrokenAsync(clip);
 
         // Off By Default, A Window In Front Says It Itself
         if (_controller.Settings.Notifications && !_window.IsActive)
@@ -614,30 +623,44 @@ public sealed class Tray
         Notify("Recording Stopped", $"Saved {length}");
     }
 
-    private async Task WarnIfBlackAsync(string path)
+    private async Task WarnIfBrokenAsync(ClipInfo clip)
     {
-        // A Game Hiding Its Picture Saves Black Clips, Always Said
+        // A Black Or Silent Clip Is Always Said
+        var name = Path.GetFileName(clip.Path);
         try
         {
-            if (!await Task.Run(() => MediaProbe.IsBlackAsync(path, CancellationToken.None)))
+            if (await Task.Run(() => MediaProbe.IsBlackAsync(clip.Path, CancellationToken.None)))
             {
-                return;
+                s_logger.Warn($"Saved A Black Clip: Clip={name}");
+                Notify(
+                    "Clip is Black",
+                    "The game may hide its picture, try borderless or windowed mode",
+                    isProblem: true
+                );
+            }
+            else if (
+                clip.Game is { } game
+                && !_controller.IsApp(game)
+                && _controller.Settings.SystemAudio
+                && await Task.Run(() =>
+                    MediaProbe.HasSilentGameAsync(clip.Path, CancellationToken.None)
+                )
+                && _saidSilent.Add(game)
+            )
+            {
+                // Once A Game, Somebody May Play It Muted
+                s_logger.Warn($"Saved A Silent Clip: Clip={name}");
+                Notify(
+                    "Clip Has No Game Sound",
+                    $"{game} may be muted in Windows",
+                    isProblem: true
+                );
             }
         }
         catch (Exception exception) when (exception is TimeoutException or Win32Exception)
         {
-            s_logger.Warn(
-                $"Failed To Check A Clip For Black: Clip={Path.GetFileName(path)}, Error={exception.GetType().Name}"
-            );
-            return;
+            s_logger.Warn($"Failed To Check A Clip: Clip={name}, Error={exception.GetType().Name}");
         }
-
-        s_logger.Warn($"Saved A Black Clip: Clip={Path.GetFileName(path)}");
-        Notify(
-            "Clip is Black",
-            "The game may hide its picture, try borderless or windowed mode",
-            isProblem: true
-        );
     }
 
     private void AnnounceGame()
@@ -688,6 +711,13 @@ public sealed class Tray
             : _plainIcon;
         UpdateText();
         AnnounceGame();
+
+        // Nothing Listens Unless It Could Save
+        _voice.Follow(
+            _controller is { IsRecording: true, Settings: { SaveByVoice: true } settings }
+                ? settings.MicrophoneDeviceId
+                : null
+        );
     }
 
     private void UpdateText()

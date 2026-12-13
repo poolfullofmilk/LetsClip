@@ -18,7 +18,9 @@ public static partial class ClipExporter
         // Each Export Writes Its Own Temporary File And Work Folder
         try
         {
-            return await RunAsync(request, progress, token);
+            return request.Range.HasGap
+                ? await RunWithoutGapAsync(request, progress, token)
+                : await RunAsync(request, progress, token);
         }
         catch (ExportException exception)
         {
@@ -42,6 +44,49 @@ public static partial class ClipExporter
         }
     }
 
+    private static async Task<string> RunWithoutGapAsync(
+        ExportRequest request,
+        IProgress<ExportProgress> progress,
+        CancellationToken token
+    )
+    {
+        // Cut And Cropped First, The Rest Reads That
+        var folder = Directory.CreateTempSubdirectory(AppInfo.FolderName).FullName;
+        var kept = Path.Combine(folder, Path.GetFileName(request.SourcePath));
+        try
+        {
+            var made = await ClipLibrary.ReencodeAsync(
+                request.SourcePath,
+                request.Range,
+                request.Crop,
+                kept,
+                new Progress<double>(done => progress.Report(new("Cutting", done * 0.9))),
+                token
+            );
+            if (made is null || !LengthHolds(made.Duration, request.Range.Length, video: true))
+            {
+                throw new ExportException(RejectedMessage);
+            }
+
+            var whole = request with
+            {
+                SourcePath = kept,
+                Range = TrimRange.Whole(made.Duration),
+                Crop = null,
+                CropBytes = 0,
+            };
+            var rest = new Progress<ExportProgress>(step =>
+                progress.Report(step with { Fraction = 0.9 + (step.Fraction * 0.1) })
+            );
+            return await RunAsync(whole, rest, token);
+        }
+        finally
+        {
+            await FFmpeg.DeleteOutputAsync(kept);
+            ClipLibrary.RemoveEmptyFolder(folder);
+        }
+    }
+
     private static async Task<string> RunAsync(
         ExportRequest request,
         IProgress<ExportProgress> progress,
@@ -50,7 +95,7 @@ public static partial class ClipExporter
     {
         progress.Report(new ExportProgress("Reading Clip", 0));
         var source = await MediaProbe.ProbeAsync(request.SourcePath, token)
-            ?? throw new ExportException("The clip could not be read, it may have moved");
+            ?? throw new ExportException(GoneMessage);
         if (!source.HasVideo || !request.Range.IsValidFor(source.Duration))
         {
             throw new ExportException("The selection does not fit inside the clip");

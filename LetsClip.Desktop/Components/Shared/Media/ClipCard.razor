@@ -63,11 +63,14 @@
               AlignItems="AlignItems.Center"
               Spacing="1"
               Class="mt-2 clip-title-row">
-        <MudText Typo="Typo.subtitle2"
-                 Class="two-lines">
-            <MudHighlighter Text="@Clip.Title"
-                            HighlightedText="@Query" />
-        </MudText>
+        @* Clip Name *@
+        <ClipName @ref="_title"
+                  Clip="Clip"
+                  Typo="Typo.subtitle2"
+                  Class="two-lines"
+                  Query="@Query"
+                  Disabled="@(Exporting || Working)"
+                  Renamed="Rename" />
         @if (Clip.CloudLink is not null)
         {
             @* Cloud Icon *@
@@ -157,14 +160,14 @@
                         <MudMenuItem Icon="@Icons.Material.Rounded.DriveFileRenameOutline"
                                      Label="Rename"
                                      Disabled="Exporting"
-                                     OnClick="() => CloseMenuThenAsync(Rename)" />
+                                     OnClick="RenameAsync" />
                         @if (!Clip.IsCloudOnly)
                         {
                             @* Duplicate Clip *@
                             <MudMenuItem Icon="@Icons.Material.Rounded.FileCopy"
                                          Label="Duplicate"
                                          Disabled="Exporting"
-                                         OnClick="Duplicate" />
+                                         OnClick="() => CloseMenuThenAsync(Duplicate)" />
                         }
                         @* Details Menu *@
                         <MudMenu StartIcon="@AppTheme.InfoIcon"

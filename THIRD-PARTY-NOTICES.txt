@@ -43,10 +43,21 @@ MIT License, Copyright (c) Mark Heath
 
 ----------------------------------------------------------------------
 
-MudBlazor 9.14.0
+MudBlazor 9.15.0
 https://github.com/MudBlazor/MudBlazor
 
 MIT License, Copyright (c) MudBlazor
+
+----------------------------------------------------------------------
+
+sherpa-onnx 2.0.4 and its keyword spotting model
+https://github.com/k2-fsa/sherpa-onnx
+Used to hear "clip that" when Save by Voice is on. The model is
+sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01, its files renamed.
+
+Apache License 2.0, Copyright 2019-2023 Xiaomi Corporation, full text in
+Voice\LICENSE.txt. It loads ONNX Runtime (https://onnxruntime.ai), MIT
+License, Copyright (c) Microsoft Corporation.
 
 ----------------------------------------------------------------------
 

@@ -21,17 +21,16 @@
             <MudTabs @bind-ActivePanelIndex="_tab"
                      Elevation="4"
                      TabHeaderClass="mb-6"
-                     AlwaysShowScrollButtons
-                     PrevIcon="@Icons.Material.Rounded.ChevronLeft"
-                     NextIcon="@Icons.Material.Rounded.ChevronRight"
                      Rounded>
 
                 @* Recording Tab *@
-                <MudTabPanel ToolTip="Recording"
+                <MudTabPanel Text="Recording"
                              Icon="@Icons.Material.Rounded.Videocam"
                              IconColor="Color.Tertiary">
-                    <Panel Title="Recording">
+                    <MudPaper Elevation="4"
+                              Class="rounded-panel px-6 py-2">
                         <SettingRow Title="Games and Apps Only"
+                                    Description="Records only the game or app you play, never the rest of your screen"
                                     Switch="Controller.Settings.GamesOnly"
                                     SwitchChanged="SetGamesOnly">
                             @* Edit Games Button *@
@@ -43,14 +42,15 @@
                         <SettingRow Title="Start with Windows"
                                     Switch="Controller.Settings.StartWithWindows"
                                     SwitchChanged="SetStartWithWindows" />
-                    </Panel>
+                    </MudPaper>
                 </MudTabPanel>
 
                 @* Saving Tab *@
-                <MudTabPanel ToolTip="Saving"
+                <MudTabPanel Text="Saving"
                              Icon="@Icons.Material.Rounded.Save"
                              IconColor="Color.Tertiary">
-                    <Panel Title="Saving">
+                    <MudPaper Elevation="4"
+                              Class="rounded-panel px-6 py-2">
                         <SettingRow Title="Save Hotkey">
                             @if (HotkeyChipText is { } hotkeyChip)
                             {
@@ -91,6 +91,11 @@
                             </Tooltip>
                         </SettingRow>
                         <MudDivider />
+                        <SettingRow Title="Save by Voice"
+                                    Description="@VoiceText"
+                                    Switch="Controller.Settings.SaveByVoice"
+                                    SwitchChanged="SetSaveByVoice" />
+                        <MudDivider />
                         <SettingRow Title="Save Sound">
                             @* Save Sound Volume *@
                             <VolumeButton Text="@(Controller.Settings.SaveSound ? "Mute Save Sound" : "Unmute Save Sound")"
@@ -100,6 +105,7 @@
                         </SettingRow>
                         <MudDivider />
                         <SettingRow Title="Notifications"
+                                    Description="Says when a clip is saved and which game is recorded"
                                     Switch="Controller.Settings.Notifications"
                                     SwitchChanged="SetNotifications" />
                         <MudDivider />
@@ -115,16 +121,34 @@
                                 @* Cloud Account *@
                                 <CloudAccount />
                             </SettingRow>
+                            @if (Controller.Settings.CloudUser is not null)
+                            {
+                                <MudDivider />
+                                <SettingRow Title="Longest Cloud Clip"
+                                            Description="Longer clips stay on this PC, a higher limit fills your storage faster">
+                                    @* Cloud Length Select *@
+                                    <FieldDetail Class="fixed-width"
+                                                 Detail="@(Controller.Settings.CloudSeconds == UserSettings.RecommendedCloudSeconds ? "Recommended" : null)">
+                                        <ChoiceSelect T="int"
+                                                      Value="Controller.Settings.CloudSeconds"
+                                                      ValueChanged="SetCloudSeconds"
+                                                      ToStringFunc="@(seconds => Formatter.FormatDuration(seconds))"
+                                                      aria-label="Longest Cloud Clip">
+                                            @foreach (var seconds in UserSettings.CloudChoices)
+                                            {
+                                                <MudSelectItem T="int"
+                                                               Value="seconds">
+                                                    <ItemLabel Text="@Formatter.FormatDuration(seconds)"
+                                                               Detail="@(seconds == UserSettings.RecommendedCloudSeconds ? "Recommended" : null)" />
+                                                </MudSelectItem>
+                                            }
+                                        </ChoiceSelect>
+                                    </FieldDetail>
+                                </SettingRow>
+                            }
                         }
                         <MudDivider />
                         <SettingRow Title="Clips Folder">
-                            @if (Controller.Settings.ClipsFolder is not null)
-                            {
-                                @* Default Folder Button *@
-                                <IconButton Icon="@Icons.Material.Rounded.Refresh"
-                                            Text="Use Default Folder"
-                                            OnClick="UseDefaultFolderAsync" />
-                            }
                             @* Open Folder Button *@
                             <Tooltip Text="Open Clips Folder"
                                      RootClass="d-flex path-button">
@@ -187,15 +211,17 @@
                                 }
                             </SettingRow>
                         }
-                    </Panel>
+                    </MudPaper>
                 </MudTabPanel>
 
                 @* Audio Tab *@
-                <MudTabPanel ToolTip="Audio"
+                <MudTabPanel Text="Audio"
                              Icon="@Icons.Material.Rounded.VolumeUp"
                              IconColor="Color.Tertiary">
-                    <Panel Title="Audio">
+                    <MudPaper Elevation="4"
+                              Class="rounded-panel px-6 py-2">
                         <SettingRow Title="System Audio"
+                                    Description="@SystemAudioText"
                                     Switch="Controller.Settings.SystemAudio"
                                     SwitchChanged="SetSystemAudio"
                                     SwitchDisabled="@(!Controller.Settings.SystemAudio && _playback is [])">
@@ -213,6 +239,7 @@
                         <MudDivider />
                         @* Voice Chat Volume *@
                         <VolumeRow Title="Voice Chat Volume"
+                                   Description="How loud Discord and other voice apps are in your clips"
                                    Value="Controller.Settings.VoiceVolume"
                                    ValueChanged="SetVoiceVolume"
                                    Disabled="@(!RecordsVoiceChat)" />
@@ -242,15 +269,17 @@
                         <MudDivider />
                         @* Microphone Volume *@
                         <VolumeRow Title="Microphone Volume"
+                                   Description="How loud you are in your clips"
                                    Value="Controller.Settings.MicrophoneVolume"
                                    ValueChanged="SetMicrophoneVolumeAsync"
                                    Disabled="@(!Controller.Settings.Microphone)" />
                         <MudDivider />
                         <SettingRow Title="Noise Cancellation"
+                                    Description="Takes fans, keys and hum out of your microphone and voice chat"
                                     Switch="Controller.Settings.NoiseCancellation"
                                     SwitchChanged="SetNoiseCancellationAsync"
                                     SwitchDisabled="CleansNothing" />
-                    </Panel>
+                    </MudPaper>
                 </MudTabPanel>
 
             </MudTabs>

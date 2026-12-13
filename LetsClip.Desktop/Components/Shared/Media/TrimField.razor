@@ -10,13 +10,14 @@
                   ValueChanged="CommitAsync"
                   Variant="Variant.Outlined"
                   Margin="Margin.Dense"
-                  Adornment="Adornment.End"
-                  AdornmentIcon="@Icon"
-                  AdornmentAriaLabel="@($"Set {Label} Here")"
-                  OnAdornmentClick="() => OnSet.InvokeAsync()"
-                  IconSize="Size.Small"
                   Disabled="Disabled"
                   Class="my-0" />
+    @* Set Here Button *@
+    <IconButton Icon="@Icon"
+                Text="@($"Set {Label} Here")"
+                Class="trim-set"
+                Disabled="Disabled"
+                OnClick="() => OnSet.InvokeAsync()" />
     <MudElement HtmlTag="div"
                 Class="trim-spin">
         @* Later Button *@

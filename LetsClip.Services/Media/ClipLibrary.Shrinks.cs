@@ -77,7 +77,29 @@ public sealed partial class ClipLibrary
         }
     }
 
-    private static async Task<MediaInfo?> ReencodeAsync(
+    private static (string Pictures, string Sounds) GapFilters(TrimRange range)
+    {
+        // Times Count From The Seek, Half A Millisecond Absorbs Rounding
+        // Ponytail: A Held Frame Inside The Gap Goes
+        var from = range.GapStart - range.SeekStart - 0.0005;
+        var to = range.GapEnd - range.SeekStart - 0.0005;
+        var kept = string.Create(
+            CultureInfo.InvariantCulture,
+            $"lt(t,{from:0.0000})+gte(t,{to:0.0000})"
+        );
+        var moved = string.Create(
+            CultureInfo.InvariantCulture,
+            $"PTS-gte(T,{to:0.0000})*{range.Gap:0.000000}/TB"
+        );
+
+        // Sound In Blocks Of A Millisecond, So Both Cut Alike
+        return (
+            $"select='{kept}',setpts='{moved}'",
+            $"asetnsamples=n=48:p=0,aselect='{kept}',asetpts='{moved}'"
+        );
+    }
+
+    internal static async Task<MediaInfo?> ReencodeAsync(
         string path,
         TrimRange? range,
         CropBox? crop,
@@ -86,8 +108,9 @@ public sealed partial class ClipLibrary
         CancellationToken token
     )
     {
-        // A Crop Keeps Bits Per Pixel, A Shrink Becomes HEVC
-        var media = await MediaProbe.ProbeAsync(path, token, withPackets: crop is not null)
+        // A Cut Keeps Bits Per Pixel, A Shrink Becomes HEVC
+        var shrinks = crop is null && range is not { HasGap: true };
+        var media = await MediaProbe.ProbeAsync(path, token, withPackets: !shrinks)
             ?? throw new InvalidDataException("The clip could not be read");
         var (width, height, left, top) = crop?.PixelsOf(media.Width, media.Height)
             ?? (media.Width, media.Height, 0, 0);
@@ -95,15 +118,15 @@ public sealed partial class ClipLibrary
         var sound = media.AudioTrackCount * SizeBudget.AudioBitsPerSecond / 8 * media.Duration;
         var picture = Math.Max(0, new FileInfo(path).Length - sound) * 8 / media.Duration;
         var bitrate = Math.Max(1_000_000, picture * ShrinkShare);
-        if (crop is not null)
+        if (!shrinks)
         {
-            // A Crop Aims At The Details Panel's Number, Like Exports
+            // Aims At The Details Panel's Number, Like Exports
             var selection = range ?? TrimRange.Whole(media.Duration);
             var bytes = ClipExporter.CropBytes(
                 new FileInfo(path).Length,
                 media,
                 selection,
-                crop,
+                crop ?? CropBox.Whole,
                 media.HasAudio
             );
             var shape = new ExportShape(selection.Length, width, height, rate, media.HasAudio);
@@ -112,98 +135,135 @@ public sealed partial class ClipLibrary
 
         // The Card's HEVC For HEVC, Else Its H.264, x264 Last
         var plain = VideoEncoders.Candidates().Where(encoder => !encoder.GpuFrames).ToList();
-        var hevc = crop is null || media.VideoCodec == "hevc";
+        var hevc = shrinks || media.VideoCodec == "hevc";
         IEnumerable<VideoEncoder> candidates =
         [
             .. hevc ? plain.Where(encoder => encoder.IsHardware).Select(VideoEncoders.HevcOf) : [],
-            .. crop is null ? [] : plain,
+            .. shrinks ? [] : plain,
         ];
-        VideoEncoder? encoder = null;
+        ExportException? failed = null;
         foreach (var candidate in candidates)
         {
-            if (await VideoEncoders.WorksAsync(candidate, width, height, rate, token))
+            if (!await VideoEncoders.WorksAsync(candidate, width, height, rate, token))
             {
-                encoder = candidate;
-                break;
+                continue;
+            }
+
+            try
+            {
+                await EncodeWithAsync(candidate);
+                return await MediaProbe.ProbeAsync(output, token);
+            }
+            catch (ExportException exception) when (candidate.IsHardware)
+            {
+                // A Card Can Pass Its Test And Still Hang
+                s_logger.Warn($"Failed To Reencode A Clip: Encoder={candidate.Name}");
+                failed = exception;
             }
         }
 
-        if (encoder is null)
-        {
-            throw new InvalidDataException("No graphics card can encode HEVC");
-        }
+        throw failed ?? (Exception)new InvalidDataException("No graphics card can encode HEVC");
 
-        if (crop is not null && encoder.IsHardware)
+        Task EncodeWithAsync(VideoEncoder encoder)
         {
-            bitrate *= ClipExporter.HardwareAim;
-        }
-
-        string Kilobits(double times) =>
-            string.Create(CultureInfo.InvariantCulture, $"{(int)(bitrate * times / 1000)}k");
-        string[] part = range is { } kept
-            ? ["-ss", FFmpeg.Seconds(kept.SeekStart), "-i", path, "-t", FFmpeg.Seconds(kept.Length)]
-            : ["-i", path];
-        string[] filter = crop is null
-            ? []
-            :
+            var aim = !shrinks && encoder.IsHardware ? bitrate * ClipExporter.HardwareAim : bitrate;
+            string Kilobits(double times) =>
+                string.Create(CultureInfo.InvariantCulture, $"{(int)(aim * times / 1000)}k");
+            string[] part = range is { } kept
+                ?
+                [
+                    "-ss",
+                    FFmpeg.Seconds(kept.SeekStart),
+                    "-i",
+                    path,
+                    "-t",
+                    FFmpeg.Seconds(kept.Length),
+                ]
+                : ["-i", path];
+            var (pictures, sounds) = range is { HasGap: true } gapped
+                ? GapFilters(gapped)
+                : (null, null);
+            string?[] changes =
             [
-                "-vf",
-                string.Create(CultureInfo.InvariantCulture, $"crop={width}:{height}:{left}:{top}"),
+                pictures,
+                crop is null
+                    ? null
+                    : string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"crop={width}:{height}:{left}:{top}"
+                    ),
             ];
-        string[] profile = encoder.IsHevc ? ["-profile:v", "main", "-tag:v", "hvc1"] : [];
-        await ClipExporter.RunPassAsync(
-            [
-                "-hide_banner",
-                "-nostdin",
-                "-loglevel",
-                "error",
-                "-y",
-                "-progress",
-                "pipe:2",
-                "-nostats",
-                .. part,
-                "-map",
-                "0:v:0",
-                "-map",
-                "0:a?",
-                "-map_metadata",
-                "0",
-                .. filter,
-                // Every Frame At Its Own Time, Like The Recording
-                "-fps_mode",
-                "passthrough",
-                "-c:v",
-                encoder.Codec,
-                .. ClipExporter.QualityArguments(encoder),
-                // Keyframes Each Second, No B Frames, Cut Like A Recording
-                "-bf",
-                "0",
-                "-g",
-                rate.ToString(CultureInfo.InvariantCulture),
-                "-b:v",
-                Kilobits(1),
-                "-maxrate",
-                Kilobits(1.5),
-                "-bufsize",
-                Kilobits(2),
-                .. profile,
-                .. VideoEncoders.ColourTags,
-                "-c:a",
-                "copy",
-                "-movflags",
-                "+faststart",
-                "-f",
-                "mp4",
-                output,
-            ],
-            range?.Length ?? media.Duration,
-            crop is null ? "Shrink" : "Crop",
-            $"{(crop is null ? "Shrinking" : "Cropping")} With {encoder.Name}",
-            0,
-            1,
-            new Progress<ExportProgress>(step => progress?.Report(step.Fraction)),
-            token
-        );
-        return await MediaProbe.ProbeAsync(output, token);
+            string[] filter = shrinks ? [] : ["-vf", string.Join(',', changes.OfType<string>())];
+
+            // Sound Cut Out Too Is Made Anew, Track By Track
+            string[] sound = sounds is null
+                ? ["-c:a", "copy"]
+                :
+                [
+                    "-filter:a",
+                    sounds,
+                    "-c:a",
+                    "aac",
+                    "-b:a",
+                    $"{(int)(SizeBudget.AudioBitsPerSecond / 1000)}k",
+                ];
+            var (purpose, phase) =
+                shrinks ? ("Shrink", "Shrinking")
+                : crop is null ? ("Cut", "Cutting")
+                : ("Crop", "Cropping");
+            string[] profile = encoder.IsHevc ? ["-profile:v", "main", "-tag:v", "hvc1"] : [];
+            return ClipExporter.RunPassAsync(
+                [
+                    "-hide_banner",
+                    "-nostdin",
+                    "-loglevel",
+                    "error",
+                    "-y",
+                    "-progress",
+                    "pipe:2",
+                    "-nostats",
+                    .. part,
+                    "-map",
+                    "0:v:0",
+                    "-map",
+                    "0:a?",
+                    "-map_metadata",
+                    "0",
+                    .. filter,
+                    // Every Frame At Its Own Time, Like The Recording
+                    "-fps_mode",
+                    "passthrough",
+                    "-c:v",
+                    encoder.Codec,
+                    .. ClipExporter.QualityArguments(encoder),
+                    // Keyframes Each Second, No B Frames, Cut Like A Recording
+                    "-bf",
+                    "0",
+                    "-g",
+                    rate.ToString(CultureInfo.InvariantCulture),
+                    "-b:v",
+                    Kilobits(1),
+                    "-maxrate",
+                    Kilobits(1.5),
+                    "-bufsize",
+                    Kilobits(2),
+                    .. profile,
+                    .. VideoEncoders.ColourTags,
+                    .. sound,
+                    "-movflags",
+                    "+faststart",
+                    "-f",
+                    "mp4",
+                    output,
+                ],
+                range?.Length ?? media.Duration,
+                purpose,
+                $"{phase} With {encoder.Name}",
+                0,
+                1,
+                new Progress<ExportProgress>(step => progress?.Report(step.Fraction)),
+                token
+            );
+        }
     }
 }

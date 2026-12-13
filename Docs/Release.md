@@ -70,6 +70,6 @@ Only when the updater or the install code changed; otherwise the signature verif
 
 The README shows two screenshots side by side, `Screenshots/Clips.png` and `Screenshots/Editor.png`, never a video, the owner's rule of 12 December 2026. Retake one only when the screen it shows changed.
 
-- They come from a Debug sandbox (`LETSCLIP_ROOT`) over CDP: `Emulation.setDeviceMetricsOverride` at 1600 x 845 and scale 1.6 gives 2560 x 1352.
-- The library is made new each time with LetsClip's own FFmpeg, nine clips of 18 to 60 s: `gradients` in four colours a clip (`speed=0.012`, linear or radial, a light `noise` after `format=yuv420p`), `aevalsrc` swells for a waveform, H.264 at 12 Mbps with a keyframe a second, no B frames. Named like recordings (`Rocket League 2026-12-12 11-42-08.mp4`), four today, four yesterday, one last week, so two full rows show, with `Title` and `Game` in their details files.
+- They come from a Debug sandbox (`LETSCLIP_ROOT`) over CDP: `Emulation.setDeviceMetricsOverride` at 1784 x 942 and scale 2560 / 1784 gives 2560 x 1352, on `/clips`, since `/` marks no page in the side bar.
+- The library is made new each time with LetsClip's own FFmpeg, nine clips of 18 to 60 s: `gradients` in four colours a clip (`speed=0.012`, linear or radial, a light `noise` after `format=yuv420p`), `aevalsrc` swells for a waveform, H.264 at 12 Mbps with a keyframe a second, no B frames. Named like recordings (`Rocket League 2026-12-12 11-42-08.mp4`), four today, four yesterday, one last week, so two full rows show, with `Game` in their details files and their names typed on the cards.
 - Nothing may name the owner, his games or his folders. Editor shows Ceiling Shot with Cut Start at 4 s and Cut End at 17 s.

@@ -125,7 +125,8 @@
 
     /* The Kept Part, Rounded Less, Its Spread Paints The Frame */
     .crop-frame::before,
-    .timeline-selection::before {
+    .timeline-selection::before,
+    .timeline-gap::before {
         content: "";
         position: absolute;
         border-radius: var(--radius-thumb);
@@ -372,7 +373,8 @@
     }
 
 /* Handles And Bars Form One Frame, Shadowed Out And In */
-.timeline-selection {
+.timeline-selection,
+.timeline-gap {
     position: absolute;
     top: 0;
     bottom: 0;
@@ -386,8 +388,18 @@
 }
 
     /* The Kept Part Lies Inside The Bars And Handles */
-    .timeline-selection::before {
+    .timeline-selection::before,
+    .timeline-gap::before {
         inset: var(--bar-width) var(--handle-width);
+    }
+
+/* A Part Cut Out Is Shaded And Framed In Red */
+.timeline-gap {
+    --grabber: var(--mud-palette-error);
+}
+
+    .timeline-gap::before {
+        background-color: var(--shade);
     }
 
 /* Each Handle's Inner Edge On The Frame Is The Time */
@@ -401,12 +413,13 @@
 
     /* The Frame Waits For The First Frame, Grabs Never Ring */
     .timeline.loading .timeline-selection,
+    .timeline.loading .timeline-gap,
     .timeline.loading .timeline-handle {
         visibility: hidden;
     }
 
     /* The Start Handle Sits Left Of Its Time */
-    .timeline-handle[data-handle="start"] {
+    .timeline-handle:is([data-handle="start"], [data-handle="gapStart"]) {
         margin-left: calc(-1 * var(--handle-width));
     }
 
@@ -490,13 +503,18 @@
             border-radius: var(--radius-thumb);
         }
 
-    /* The Set Here Icon Makes Room For Them */
-    .trim-field .mud-input-adornment-end {
-        margin-right: 22px;
+    /* The Set Here Icon Left Of Them */
+    .trim-set {
+        position: absolute;
+        top: 0;
+        right: 33px;
+        bottom: 0;
+        align-items: center;
     }
 
-    /* Typed Times Keep Their Digits In Place */
+    /* Typed Times Keep Their Digits In Place, Before The Icons */
     .trim-field .mud-input {
+        padding-right: 67px;
         font-variant-numeric: tabular-nums;
     }
 

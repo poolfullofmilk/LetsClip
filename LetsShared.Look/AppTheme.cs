@@ -40,10 +40,12 @@ public static class AppTheme
     private const string LineStrong = "rgba(255,255,255, 0.15)";
     private const string LineFaint = "rgba(255,255,255, 0.10)";
 
-    // Two Depths, Each A Contact Shadow Under A Wide One
-    private const string SlightShadow = "0 1px 3px rgba(0,0,0, 0.08), 0 3px 12px rgba(0,0,0, 0.12)";
-    private const string PanelShadow =
-        "0 2px 6px -2px rgba(0,0,0, 0.18), 0 12px 40px -14px rgba(0,0,0, 0.5)";
+    // One Soft Layer Each, Stacked Faint Ones Band
+    private const string SlightShadow = "0 2px 10px rgba(0,0,0, 0.2)";
+    private const string PanelShadow = "0 4px 20px rgba(0,0,0, 0.4)";
+
+    // The Panel's, Grown Past The Window's Edges
+    private const string BarShadow = "0 -16px 20px 20px rgba(0,0,0, 0.4)";
 
     public static readonly MudTheme Custom = new()
     {
@@ -123,8 +125,8 @@ public static class AppTheme
         },
         Shadows = new Shadow
         {
-            // Level One Lifts Chips And Cards, The Rest Are Panels
-            Elevation = ["none", SlightShadow, .. Enumerable.Repeat(PanelShadow, 24)],
+            // One Lifts Chips, The Last Bars, The Rest Panels
+            Elevation = ["none", SlightShadow, .. Enumerable.Repeat(PanelShadow, 23), BarShadow],
         },
         Typography = BuildTypography(),
         LayoutProperties = new LayoutProperties

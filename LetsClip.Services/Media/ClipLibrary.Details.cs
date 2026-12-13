@@ -80,9 +80,10 @@ public sealed partial class ClipLibrary
             )
             .Select(name => Path.Combine(AppInfo.ThumbnailsDirectory, name))
             .ToList();
-        // Half Made Pictures A Killed Start Left, An Hour Old
+        // Half Made Files And Streamed Copies, An Hour Old
         pictures.AddRange(
             FilesIn(AppInfo.ThumbnailsDirectory, "*.tmp*")
+                .Union(FilesIn(AppInfo.ThumbnailsDirectory, "*.mp4"))
                 .Where(file => File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddHours(-1))
         );
         foreach (var file in details.Concat(pictures))
@@ -463,7 +464,12 @@ public sealed partial class ClipLibrary
 
     private static bool IsCardOf(string path, FileInfo file)
     {
-        return ReadJson(MetadataPathOf(path)) is { } stored
+        return Describes(ReadJson(MetadataPathOf(path)), file);
+    }
+
+    private static bool Describes(ClipMetadata? stored, FileInfo file)
+    {
+        return stored is not null
             && stored.FileSize == file.Length
             && IsSameTime(stored.FileWriteTimeUtc, file.LastWriteTimeUtc);
     }

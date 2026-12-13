@@ -14,6 +14,7 @@ public sealed partial class ClipLibrary
         // Read Before The Listing, So Nothing Newer Is Undone
         var folder = Folder;
         var local = CloudClipsIn(folder);
+        var left = CloudLeftovers.Links;
         if (await CloudUpload.ListAsync(token, cancel) is not { } cloud)
         {
             return;
@@ -22,9 +23,30 @@ public sealed partial class ClipLibrary
         // The Phone Gallery Comes With Every Sync, Never Older
         await CloudUpload.KeepGalleryAsync(token, cloud, cancel);
 
+        // Failed Uploads And Replaced Copies Go, Never A Clip's Own
+        var known = local.Select(clip => clip.Link).ToHashSet(StringComparer.Ordinal);
+        foreach (var link in CloudLeftovers.Abandoned)
+        {
+            // Asked Anew, A New Upload May Have Replaced It
+            if (CloudClipsIn(folder).Any(clip => clip.Link == link))
+            {
+                CloudLeftovers.Clear(link);
+            }
+            else if (await CloudUpload.RemoveAsync(token, link) is not null)
+            {
+                break;
+            }
+        }
+
         var changed = false;
         foreach (var (path, stored, link) in local)
         {
+            // Removed Or Replaced Since, Nothing Is Written Back
+            if (ReadStored(path)?.CloudLink != link)
+            {
+                continue;
+            }
+
             if (!cloud.TryGetValue(link, out var blob))
             {
                 // Asked Itself Too, A Listing Alone Removes Nothing
@@ -63,12 +85,12 @@ public sealed partial class ClipLibrary
             }
         }
 
-        var known = local.Select(clip => clip.Link).ToHashSet(StringComparer.Ordinal);
         foreach (var (link, blob) in cloud)
         {
             if (
                 blob.Details is not { } details
                 || known.Contains(link)
+                || left.Contains(link)
                 || CardOf(details) is not { } card
             )
             {
@@ -127,17 +149,19 @@ public sealed partial class ClipLibrary
         ];
     }
 
-    private static void LeaveCloud(string path, string link)
+    public static void LeaveCloud(string path, string link)
     {
-        // Removed On Another PC, A Clip Here Loses Its Link
-        if (File.Exists(path))
+        // A Clip Still Here Only Loses Its Link
+        var here = File.Exists(path);
+        UpdateMetadata(path, metadata =>
+            metadata.CloudLink == link ? metadata with { CloudLink = null } : metadata
+        );
+
+        // A Card Joins Its Clip In The Bin
+        var details = MetadataPathOf(path);
+        if (!here && ReadJson(details) is { CloudLink: null })
         {
-            UpdateMetadata(path, metadata =>
-                metadata.CloudLink == link ? metadata with { CloudLink = null } : metadata
-            );
-        }
-        else if (ReadJson(MetadataPathOf(path))?.CloudLink == link)
-        {
+            _ = Recycle(details, "Left The Cloud");
             Forget(path);
         }
 

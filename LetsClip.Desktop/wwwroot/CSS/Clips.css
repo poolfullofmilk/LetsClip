@@ -69,6 +69,17 @@
         min-width: 0;
     }
 
+/* A Clip's Name Is Typed Where It Stands */
+.clip-name {
+    cursor: text;
+}
+
+.clip-name-field {
+    flex: 1 1 0;
+    max-width: 480px;
+    cursor: auto;
+}
+
 /* Five Across On A 2560 Wide Screen At 125% */
 .clip-grid {
     display: grid;
@@ -76,7 +87,7 @@
     gap: 12px;
 }
 
-/* The Page Scrolls Under The App Bar's Glass, Titles Included */
+/* The Page Scrolls To The App Bar, Never Behind */
 .clips-page {
     --title-gap: calc(var(--page-top) - var(--mud-appbar-height));
     --title-height: calc(var(--title-gap) + var(--field-height) + 8px);
@@ -84,27 +95,10 @@
 }
 
     .clips-page > .page-scroll {
-        margin-top: calc(-1 * var(--page-top));
+        margin-top: calc(-1 * var(--title-gap));
         padding-top: 0;
-        scroll-padding-top: calc(var(--mud-appbar-height) + var(--title-height));
+        scroll-padding-top: var(--title-height);
     }
-
-        /* Only Titles Show Under The Glass, Cards Stay Behind This */
-        .clips-page > .page-scroll::before {
-            content: "";
-            display: block;
-            position: sticky;
-            z-index: 1;
-            top: 0;
-            height: calc(var(--mud-appbar-height) + 8px);
-            margin: 0 calc(var(--scrollbar-width) - var(--page-gutter)) -8px -16px;
-            background: var(--mud-palette-background);
-        }
-
-        /* The Bar Covers The Scrollbar's Top */
-        .clips-page > .page-scroll::-webkit-scrollbar-track {
-            margin-top: var(--mud-appbar-height);
-        }
 
     /* The Tools Stay Put Over The Titles Passing Under */
     .clips-page > .header-row {
@@ -124,44 +118,112 @@
         }
 
     .clips-page .page-loading {
-        height: calc(100% - var(--mud-appbar-height) - var(--title-height));
+        height: calc(100% - var(--title-height));
     }
 
 /* Each Title Pushes The Last One Out */
+.clip-group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+    .clip-group:has(> .clip-title) {
+        grid-template-rows: var(--title-height) auto;
+    }
+
+    .clip-group > .clip-title {
+        grid-area: 1 / 1 / span 2;
+    }
+
+    .clip-group > .clip-title-room {
+        grid-area: 1 / 1;
+    }
+
+    .clip-group > :is(.clip-title-shadow, .clip-grid) {
+        grid-area: 2 / 1;
+    }
+
+.clip-title,
+.clip-title-room,
+.clip-title-shadow {
+    margin-inline: -16px calc(var(--scrollbar-width) - var(--page-gutter));
+}
+
 .clip-title {
     position: relative;
     z-index: 2;
     height: var(--title-height);
-    margin-inline: -16px calc(var(--scrollbar-width) - var(--page-gutter));
     padding: var(--title-gap) 8px 8px 24px;
-    background: var(--mud-palette-background);
 }
 
-    .clip-title.sticky {
+    .clip-title.sticky,
+    .clip-title-cover,
+    .clip-title-shadow {
         position: sticky;
-        top: var(--mud-appbar-height);
+        top: 0;
         container-type: scroll-state;
     }
 
-        /* Under Its Bottom Edge Only, The Next Title Covers It */
-        .clip-title.sticky::after {
+        /* Covers Cards Only While Stuck, Their Shadows Show Before */
+        .clip-title.sticky::before,
+        .clip-title-cover::before,
+        .clip-title-shadow::before {
             content: "";
             position: absolute;
+            z-index: -1;
             inset: 0;
-            clip-path: inset(0 0 -32px);
-            mask-image: linear-gradient(to right, transparent, #000 48px);
-            mask-clip: no-clip;
-            box-shadow: var(--mud-elevation-4);
             opacity: 0;
-            transition: opacity var(--quick);
-            pointer-events: none;
+        }
+
+        .clip-title.sticky::before,
+        .clip-title-cover::before {
+            background: var(--mud-palette-background);
+        }
+
+        /* Past The Edge, Or Rounding Shows A Line Of Cards */
+        .clip-title.sticky::before {
+            top: -2px;
         }
 
         @container scroll-state(stuck: top) {
-            .clip-title.sticky::after {
+            .clip-title.sticky::before,
+            .clip-title-cover::before,
+            .clip-title-shadow::before {
                 opacity: 1;
             }
         }
+
+/* Hides The Last Group's Shadows Once Its Title Pushes */
+.clip-title-cover {
+    z-index: 1;
+    top: var(--title-height);
+    /* One Pixel Of Room, Or It Never Counts As Stuck */
+    height: calc(100% - 1px);
+}
+
+    /* Only As Far As A Shadow Reaches */
+    .clip-title-cover::before {
+        inset: -2px 0 auto;
+        height: 26px;
+        transition: opacity var(--quick);
+    }
+
+/* Among Its Cards, Hidden Before The Next Title */
+.clip-title-shadow {
+    z-index: 1;
+    top: var(--title-height);
+    height: 24px;
+    pointer-events: none;
+}
+
+    .clip-title-shadow::before {
+        inset: -24px 0 100%;
+        clip-path: inset(0 0 -24px);
+        mask-image: linear-gradient(to right, transparent, #000 48px calc(100% - 24px), transparent);
+        mask-clip: no-clip;
+        box-shadow: var(--mud-elevation-25);
+        transition: opacity var(--quick);
+    }
 
 /* Thumbnails Keep The Clip's Shape, Portrait Ones Fit Inside */
 .clip-thumb {

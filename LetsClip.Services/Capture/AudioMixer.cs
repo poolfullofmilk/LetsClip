@@ -182,6 +182,16 @@ public sealed partial class AudioMixer : IDisposable
             gone.Dispose();
         }
 
+        // A Source That Failed To Connect Tries Again
+        foreach (
+            var silent in _sources.Where(source =>
+                source is { ProcessId: not 0, Problem: not null }
+            )
+        )
+        {
+            silent.Connect();
+        }
+
         foreach (var process in running)
         {
             if (_stopping || _sources.Any(source => source.ProcessId == process))

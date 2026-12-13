@@ -165,16 +165,6 @@ public partial class ExportPanel : IDisposable
         : Track is { } track ? [track]
         : [];
 
-    // What Plays, Never A Cut's Hidden Pre-Roll, Unlisted The File's
-    private double ClipBitsPerSecond =>
-        Media.Packets is { } packets
-            ? (
-                8
-                * SizeBudget.PictureBytes(packets, TrimRange.Whole(Media.Duration))
-                / Media.Duration
-            ) + SoundBitsOf(AllTracks)
-            : Clip.SizeBytes * 8 / Media.Duration;
-
     // A Copy's Packets, Weighed Once Per Range, Sound And Picture
     private readonly Dictionary<(string Tracks, bool Video), long> _copies = [];
     private (TrimRange Range, MediaInfo Media)? _copiedFrom;
@@ -262,6 +252,9 @@ public partial class ExportPanel : IDisposable
         );
     }
 
+    // A Crop Or Cut Out Part Encodes Anew
+    private bool Encodes => IsCropped || (Range.HasGap && KeepsVideo);
+
     // The Cloud Holds It As Shown, Its Link Is Shared
     private bool IsInCloud => Clip.SharesLink && !ChangesFile;
 
@@ -283,8 +276,6 @@ public partial class ExportPanel : IDisposable
     // One Cloud Copy Per Clip, A Changed Clip Replaces It
     private string? CloudLink => Clip.CloudLink;
 
-    private bool CloudFits => CloudUpload.Fits(Range.Length);
-
     private bool HasChannel => Controller.Settings.DiscordWebhook is not null;
 
     // A Clip Keeps Its Picture, Sound Alone Is Only Sent
@@ -292,7 +283,7 @@ public partial class ExportPanel : IDisposable
 
     // Signed In, It Fits, And It Is Not There Yet
     private bool NeedsUpload =>
-        Controller.Settings.CloudToken is not null && CloudFits && KeepsVideo && !IsInCloud;
+        CloudUpload.Fits(Range.Length, Controller.Settings) && KeepsVideo && !IsInCloud;
 
     // All Done, Its Link Is What Is Left To Share
     private bool IsShared => IsInCloud && (!HasChannel || IsSentToDiscord);
@@ -327,39 +318,42 @@ public partial class ExportPanel : IDisposable
         : Icons.Material.Rounded.Save;
 
     // For Whoever Wants To Stop Sooner Or Share Elsewhere
-    private IEnumerable<(string Text, Func<Task> Press)> OtherSteps
+    private IEnumerable<(string Text, string Icon, Func<Task> Press)> OtherSteps
     {
         get
         {
             if (HasChannel && NeedsUpload)
             {
                 var text = NeedsSave ? "Save and Upload" : "Upload to Cloud";
-                yield return (text, () => ShareAsync(text, upload: true, send: false));
+                yield return (text, Icons.Material.Rounded.CloudUpload, () =>
+                    ShareAsync(text, upload: true, send: false)
+                );
             }
 
             if (NeedsSave && (HasChannel || NeedsUpload))
             {
-                yield return ("Save Only", SaveCutAsync);
+                yield return ("Save Only", Icons.Material.Rounded.Save, SaveCutAsync);
             }
 
             if (HasChannel && IsInCloud)
             {
                 yield return IsShared
-                    ? (SendText, () => ShareAsync(SendText, upload: false, send: true))
-                    : ("Copy Link", CopyLinkAsync);
+                    ? (SendText, Icons.Material.Rounded.Send, () =>
+                        ShareAsync(SendText, upload: false, send: true)
+                    )
+                    : ("Copy Link", Icons.Material.Rounded.Link, CopyLinkAsync);
             }
         }
     }
+
+    private bool OtherStepsLocked => _working is not null || !CanNext;
+
+    private MudMenu? _menu;
 
     // The Editor Header Shows Copy
     public const string ShareSection = "EditorShare";
 
     private const string SavingText = "Saving";
-
-    // What Goes On Once A Save Shows Here
-    private Func<Task>? _afterChange;
-
-    private bool _left;
 
     // This Clip's Job Is A Send, Exported Or Waiting
     private bool IsSending =>
@@ -373,7 +367,7 @@ public partial class ExportPanel : IDisposable
 
     private double ClipFrameRate => ClipExporter.FrameRateOf(Media, planned: false);
 
-    // Null For An Exact Copy, Crops Keep Bits Per Pixel
+    // Null For An Exact Copy, Encodes Keep Bits Per Pixel
     private ExportBudget? Budget
     {
         get
@@ -383,7 +377,7 @@ public partial class ExportPanel : IDisposable
             if (key != _budgetFor)
             {
                 _budgetFor = key;
-                field = IsCropped ? SizeBudget.Keep(key.CropBytes / 1e6, key.Shape) : null;
+                field = Encodes ? SizeBudget.Keep(key.CropBytes / 1e6, key.Shape) : null;
             }
 
             return field;
@@ -391,12 +385,20 @@ public partial class ExportPanel : IDisposable
     }
 
     private long CropBytes =>
-        IsCropped ? ClipExporter.CropBytes(Clip.SizeBytes, Media, Range, Crop!, WithAudio) : 0;
+        Encodes
+            ? ClipExporter.CropBytes(
+                Clip.SizeBytes,
+                Media,
+                Range,
+                IsCropped ? Crop! : CropBox.Whole,
+                WithAudio
+            )
+            : 0;
 
-    // A Crop's Encode Size, Mixed Sound At The Usual Rate
+    // An Encode's Size, Mixed Sound At The Usual Rate
     private long ExportBytes =>
         Budget is { } budget ? CropEncodeBytes(budget) + SavedTracksBytes(budget)
-        : IsBalanced ? CopyBytesOf([]) + (long)(KeptSoundBits / 8 * Range.Length)
+        : IsBalanced ? CopyBytesOf([]) + (long)(SizeBudget.AudioBitsPerSecond / 8 * Range.Length)
         : CopyBytesOf(CopiedTracks);
 
     private long CropEncodeBytes(ExportBudget budget)
@@ -418,7 +420,7 @@ public partial class ExportPanel : IDisposable
     private long SavedTracksBytes(ExportBudget budget)
     {
         // A Crop Saved Into The Clip Copies Every Track
-        return IsAsRecorded && (IsCut || !IsCropped) && WithAudio
+        return IsAsRecorded && IsCut && WithAudio
             ? (long)((SoundBitsOf(AllTracks) - budget.AudioBitsPerSecond) / 8 * Range.Length)
             : 0;
     }
@@ -443,24 +445,6 @@ public partial class ExportPanel : IDisposable
             ? $"{percent} · {left}"
             : percent;
     }
-
-    private string ClipBitrateText => Formatter.FormatBitrate(ClipBitsPerSecond);
-
-    // Copies Show Their Selection's Rate, Crops Their Encode's
-    private string BitrateText =>
-        Formatter.FormatBitrate(
-            Budget is null ? CopyBitsPerSecond : ExportBytes * 8 / Range.Length
-        );
-
-    // Selection's Pictures Without Hidden Pre-Roll, Plus Kept Sound
-    private double CopyBitsPerSecond =>
-        !KeepsVideo ? KeptSoundBits
-        : Media.Packets is { } packets
-            ? (8 * SizeBudget.PictureBytes(packets, Range) / Range.Length) + KeptSoundBits
-        : ClipBitsPerSecond - SoundBitsOf(AllTracks) + KeptSoundBits;
-
-    private double KeptSoundBits =>
-        IsBalanced ? SizeBudget.AudioBitsPerSecond : SoundBitsOf(CopiedTracks);
 
     private double SoundBitsOf(IReadOnlyList<int> tracks)
     {
@@ -583,6 +567,17 @@ public partial class ExportPanel : IDisposable
             : SaveCutAsync();
     }
 
+    private async Task CloseMenuThenAsync(Func<Task> press)
+    {
+        // Its Work Or Question Never Waits Behind The Menu
+        if (_menu is not null)
+        {
+            await _menu.CloseMenuAsync();
+        }
+
+        await press();
+    }
+
     private async Task SaveCutAsync()
     {
         // A Streamed Clip's File Comes Back First
@@ -650,11 +645,6 @@ public partial class ExportPanel : IDisposable
         if (_marks is null || _markedPath != Clip.Path || _markedWrite != Clip.WrittenUtc)
         {
             ReadMarks();
-            if (_afterChange is { } next)
-            {
-                _afterChange = null;
-                _ = next();
-            }
         }
 
         // Packets Arrived, A Pick That Changes Nothing Goes
@@ -822,9 +812,9 @@ public partial class ExportPanel : IDisposable
             return;
         }
 
-        // Saved First, It Goes On Once It Shows Here
+        // Saved First, Then On From The File, Left Or Not
         _working = SavingText;
-        var (written, length) = (Clip.WrittenUtc, Range.Length);
+        var length = Range.Length;
         try
         {
             // Another Clip Opened Meanwhile, The Press Does Nothing
@@ -837,32 +827,17 @@ public partial class ExportPanel : IDisposable
                 return;
             }
 
-            if (_left)
-            {
-                await PassOnLeftAsync(path, length, upload, send);
-                return;
-            }
-
-            // Already Shown Here, Else Once It Arrives
-            if (Clip.WrittenUtc == written)
-            {
-                _afterChange = () => PassOnAsync(upload, send);
-                return;
-            }
-
-            await PassOnAsync(upload, send);
+            await PassOnSavedAsync(path, length, upload, send);
         }
         finally
         {
-            // Spins On Until The Upload's Bar Takes Over
-            _working = _afterChange is null ? null : SavingText;
+            _working = null;
         }
     }
 
     private async Task PassOnAsync(bool upload, bool send)
     {
         // Through The Cloud Discord Gets The Link, Else The File
-        _working = null;
         if (!upload)
         {
             await DiscordAsync();
@@ -876,9 +851,9 @@ public partial class ExportPanel : IDisposable
         }
     }
 
-    private async Task PassOnLeftAsync(string path, double length, bool upload, bool send)
+    private async Task PassOnSavedAsync(string path, double length, bool upload, bool send)
     {
-        // Left While It Saved, The Rest Still Goes
+        // Read From The File, The Editor May Be Gone
         if (upload)
         {
             Upload(path, length, send);
@@ -900,8 +875,7 @@ public partial class ExportPanel : IDisposable
     {
         var settings = Controller.Settings;
         if (
-            settings.CloudToken is { } token
-            && Exports.Cloud(path, seconds, token, send ? settings.DiscordWebhook : null) is { } say
+            Exports.Cloud(path, seconds, settings, send ? settings.DiscordWebhook : null) is { } say
         )
         {
             Snackbar.Add(say, Severity.Warning);
@@ -915,7 +889,6 @@ public partial class ExportPanel : IDisposable
 
     public void Dispose()
     {
-        _left = true;
         Exports.Changed -= OnExportsChanged;
         Exports.Progressed -= OnExportsChanged;
         Exports.Finished -= OnExportFinished;

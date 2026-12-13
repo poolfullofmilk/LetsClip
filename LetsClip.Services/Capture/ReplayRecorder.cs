@@ -269,7 +269,14 @@ public sealed partial class ReplayRecorder : IDisposable
                 return;
             }
 
-            SetStatus(CaptureStatus.Idle with { State = CaptureState.Starting });
+            // A Save Still Running Keeps Showing
+            SetStatus(
+                CaptureStatus.Idle with
+                {
+                    State = CaptureState.Starting,
+                    IsSaving = Volatile.Read(ref _saves) > 0,
+                }
+            );
             var session = await Task.Run(() => LaunchAsync(options));
             lock (_gate)
             {
@@ -288,7 +295,7 @@ public sealed partial class ReplayRecorder : IDisposable
         catch (Exception exception)
         {
             // Whatever A Start Throws Ends On Error And Retries
-            var message = exception.Message.TrimEnd('.');
+            var message = StartErrorOf(exception);
             Failed?.Invoke(
                 exception switch
                 {

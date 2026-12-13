@@ -7,6 +7,10 @@ public partial class SettingRow
     [Parameter]
     public required string Title { get; set; }
 
+    // What A Harder Setting Does, In One Short Line
+    [Parameter]
+    public string? Description { get; set; }
+
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 

@@ -23,7 +23,7 @@ document.addEventListener(
     "mousedown",
     (event) => {
         const target = event.target instanceof Element ? event.target : null;
-        const input = target?.closest(".mud-input-adornment") ? target.closest(".trim-field")?.querySelector("input") : null;
+        const input = target?.closest(".trim-set") ? target.closest(".trim-field")?.querySelector("input") : null;
         if (!input || input !== document.activeElement) return;
         input.value = input.dataset.shown;
         input.blur();

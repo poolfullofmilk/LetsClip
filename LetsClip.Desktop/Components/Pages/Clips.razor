@@ -99,6 +99,13 @@
                      Class="mud-text-secondary">
                 @CountText(shown.Count)
             </MudText>
+            @if (Controller.Library.Unreadable is [_, ..] unreadable)
+            {
+                @* Unreadable Chip *@
+                <ProblemChip Text="@($"{unreadable.Count} Unreadable")"
+                             Tip="@($"Not listed: {string.Join(", ", unreadable)}")"
+                             OnClick="OpenFolder" />
+            }
         </MudStack>
         <CaptureNotice />
         @if (s_clips is null)
@@ -138,6 +145,13 @@
                             Class="clip-group">
                     @if (cards.Key.Length > 0)
                     {
+                        @* Title Cover *@
+                        <MudElement HtmlTag="div"
+                                    Class="clip-title-room">
+                            <MudElement HtmlTag="div"
+                                        Class="clip-title-cover" />
+                        </MudElement>
+                        @* Group Title *@
                         <MudStack Row
                                   AlignItems="AlignItems.Center"
                                   Spacing="3"
@@ -149,6 +163,9 @@
                             </MudText>
                         </MudStack>
                     }
+                    @* Title Shadow *@
+                    <MudElement HtmlTag="div"
+                                Class="clip-title-shadow" />
                     @* Clip Cards *@
                     <MudElement HtmlTag="div"
                                 Class="clip-grid">
@@ -163,12 +180,13 @@
                                       Exporting="@Controller.Exports.IsExporting(clip.Path)"
                                       MakingPicture="@(clip.ThumbnailPath is null && Controller.Library.IsMakingPictures)"
                                       Open="() => Open(clip)"
-                                      Rename="() => RenameAsync(clip)"
+                                      Rename="@(title => RenameClipAsync(clip, title, Controller, Snackbar))"
                                       Duplicate="() => DuplicateAsync(clip.Path, Snackbar)"
                                       Delete="() => DeleteAsync(clip)"
                                       HasChannel="@(Controller.Settings.DiscordWebhook is not null)"
                                       Discord="() => DiscordAsync(clip)"
                                       CanCloud="@(Controller.Settings.CloudToken is not null)"
+                                      Uploads="@CloudUpload.Takes(clip, Controller.Settings)"
                                       Cloud="() => ToCloudAsync(clip)"
                                       Working="@(CloudAccount.IsDownloading(clip.Path) || IsRenaming(clip.Path) || _preparing.Contains(clip.Path))"
                                       RemoveCloud="() => RemoveCloudAsync(clip)"

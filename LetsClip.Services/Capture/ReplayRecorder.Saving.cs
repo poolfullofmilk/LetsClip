@@ -498,6 +498,7 @@ public sealed partial class ReplayRecorder
 
     // Windows Says A Write Hit A Full Disk Either Way
     private const int DiskHandleFullCode = unchecked((int)0x80070027);
+    private const string RecorderBroken = "The recorder could not start, reinstall LetsClip";
 
     private static string SaveErrorOf(Exception exception)
     {
@@ -510,8 +511,19 @@ public sealed partial class ReplayRecorder
                 "The clips drive is full, free some space",
             IOException => "The clip could not be written",
             TimeoutException => "Saving took too long, try again",
-            Win32Exception => "The recorder could not start, reinstall LetsClip",
+            Win32Exception => RecorderBroken,
             _ => exception.Message,
+        };
+    }
+
+    private static string StartErrorOf(Exception exception)
+    {
+        // Windows' Own Words Would Show A Path
+        return exception switch
+        {
+            Win32Exception => RecorderBroken,
+            IOException or UnauthorizedAccessException => "LetsClip cannot write to its own folder",
+            _ => exception.Message.TrimEnd('.'),
         };
     }
 

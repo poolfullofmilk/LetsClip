@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
-using LetsClip.Desktop.Components.Shared.Dialogs;
+using LetsClip.Desktop.Components.Shared.Common;
 using LetsClip.Desktop.Components.Shared.Media;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Integration;
@@ -32,11 +32,12 @@ public partial class ClipEditor
 
         _cutting = true;
 
-        // A Crop Encodes Anew, Its Progress Shown Meanwhile
-        _saving = crop is null ? null : new(ExportRunner.CropPhase, 0);
+        // A Crop Or Cut Out Part Encodes, Its Progress Shown
+        var phase = crop is null ? ExportRunner.SelectionPhase : ExportRunner.CropPhase;
+        _saving = crop is null && !range.HasGap ? null : new(phase, 0);
         var progress = new Progress<double>(fraction =>
         {
-            _saving = _saving is null ? null : new(ExportRunner.CropPhase, fraction);
+            _saving = _saving is null ? null : new(phase, fraction);
             StateHasChanged();
         });
         StateHasChanged();
@@ -93,17 +94,11 @@ public partial class ClipEditor
             return;
         }
 
-        _undo = Snackbar.Add(saved, Severity.Success, options =>
-        {
-            // A Button Alone Would Keep It Open Until Pressed
-            options.RequireInteraction = false;
-            options.Action = "Undo";
-            options.ActionVariant = Variant.Text;
-            options.OnClick = _ =>
-                InvokeAsync(() =>
-                    ReplaceFileAsync(() => ClipLibrary.UndoSaveAsync(path, before, savedAt))
-                );
-        });
+        _undo = Snackbar.AddUndo(saved, () =>
+            InvokeAsync(() =>
+                ReplaceFileAsync(() => ClipLibrary.UndoSaveAsync(path, before, savedAt))
+            )
+        );
     }
 
     private void ForgetUndo()
@@ -293,21 +288,17 @@ public partial class ClipEditor
                 await Task.Delay(100);
             }
 
+            // Left Meanwhile, A Pressed Save Or Send Still Runs
             if (_closed || _path != path)
             {
+                here = _closed && _path == path;
                 return;
             }
 
             // What Was Picked While Streaming Stays Picked
             var (range, crop, cropping) = (_range, _crop, _cropping);
-            var whole = range == TrimRange.Whole(_duration);
-            ClipLibrary.UpdateMetadata(path, metadata =>
-                metadata.WithBox(crop) with
-                {
-                    TrimStart = whole ? null : range.Start,
-                    TrimEnd = whole ? null : range.End,
-                }
-            );
+            var picked = range == TrimRange.Whole(_duration) ? (TrimRange?)null : range;
+            ClipLibrary.UpdateMetadata(path, metadata => metadata.WithBox(crop).WithRange(picked));
 
             if (_cloudOnly && !_swapping)
             {
@@ -344,21 +335,10 @@ public partial class ClipEditor
         }
     }
 
-    private async Task RenameAsync()
+    private async Task RenameAsync(string? title)
     {
-        // Asked Like The Card's, Empty Gives The Default Back
-        if (
-            _clip is not { } clip
-            || !CanRename
-            || await RenameDialog.AskAsync(DialogService, clip) is not { } typed
-        )
-        {
-            return;
-        }
-
-        // Left Or Busy Since It Asked, The Old Name Stays
-        var title = clip.CustomTitleFrom(typed);
-        if (_closed || !CanRename || title == clip.CustomTitle)
+        // Left Or Busy Since Typing, The Old Name Stays
+        if (_clip is not { } clip || _closed || !CanRename)
         {
             return;
         }
@@ -423,13 +403,25 @@ public partial class ClipEditor
             s_logger.Warn(
                 $"Failed To Replace A Clip: Clip={_loadedName}, Error={exception.GetType().Name}"
             );
-            Snackbar.Add("The clip could not be changed, it may be in use", Severity.Warning);
+            Snackbar.Add(
+                exception is ExportException
+                    ? exception.Message
+                    : "The clip could not be changed, it may be in use",
+                Severity.Warning
+            );
         }
 
         // Left Meanwhile, The File Is Replaced And Nothing Reloads
         if (!_closed)
         {
-            await LoadAsync(opening: false);
+            try
+            {
+                await LoadAsync(opening: false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Left While It Reloaded, What Follows The Save Still Runs
+            }
         }
 
         return replaced;

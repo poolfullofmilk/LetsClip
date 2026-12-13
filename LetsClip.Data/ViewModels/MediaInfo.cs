@@ -34,6 +34,15 @@ public sealed record MediaInfo(
             ? heard
             : Parts;
 
+    public bool IsSilent(string stem)
+    {
+        // A Part Alone, Or The One Track There Is
+        return HasSeparateTracks
+            ? TrackOf(stem) is { } track
+                && Packets?.PartBytesPerSecond?.ElementAtOrDefault(track - 1) < QuietBytesPerSecond
+            : Packets?.AudioBytesPerSecond < QuietBytesPerSecond;
+    }
+
     public int? TrackOf(string stem)
     {
         // The Mix Plays First, Each Part Follows In Its Order

@@ -172,6 +172,12 @@ public sealed class ExportRunner
             s_logger.Warn("Failed To Export: Reason=Stopped Answering");
             outcome = outcome with { Problem = "The copy stopped answering, nothing was kept" };
         }
+        catch (FileNotFoundException)
+        {
+            // Renamed Or Deleted In Explorer While It Waited
+            s_logger.Warn("Failed To Export: Reason=Clip Gone");
+            outcome = outcome with { Problem = ClipExporter.GoneMessage };
+        }
         catch (Exception exception)
         {
             // Whatever Else Ends It Clears The Chip And Says Why
@@ -220,38 +226,32 @@ public sealed class ExportRunner
             );
         }
 
-        // One Cloud Copy Per Clip, A Newer One Replaces It
-        if (outcome.Link is { } link && request.Cloud is { } uploaded)
+        // Its Link Reads Sent Until It Or The Channel Changes
+        if (outcome is { LinkSent: true, Link: { } link } && request.Cloud?.Webhook is { } channel)
         {
-            string? replaced = null;
-            ClipLibrary.UpdateMetadata(request.SourcePath, metadata =>
-            {
-                replaced = metadata.CloudLink;
-                return metadata with
+            ClipLibrary.UpdateMetadata(request.SourcePath, stored =>
+                stored with
                 {
-                    CloudLink = link,
-                    CloudBehind = false,
-                    Uploaded = outcome.LinkSent
-                        ? ClipExporter.LinkKeyOf(link, uploaded.Webhook!)
-                        : metadata.Uploaded,
-                };
-            });
-            if (replaced is not null)
-            {
-                _ = CloudUpload.RemoveAsync(uploaded.Token, replaced);
-            }
+                    Uploaded = ClipExporter.LinkKeyOf(link, channel),
+                }
+            );
         }
 
         Changed?.Invoke();
         Finished?.Invoke(outcome);
     }
 
-    public string? Cloud(string path, double seconds, string token, string? webhook = null)
+    public string? Cloud(string path, double seconds, UserSettings settings, string? webhook = null)
     {
         // Its Link Is Copied, A Webhook Gets It Too
-        if (!CloudUpload.Fits(seconds))
+        if (settings.CloudToken is not { } token)
         {
-            return CloudUpload.TooLong;
+            return null;
+        }
+
+        if (!CloudUpload.Fits(seconds, settings))
+        {
+            return $"The cloud takes clips up to {Formatter.FormatDuration(settings.CloudSeconds)}, change it in Settings";
         }
 
         // One Copy Per Clip, Only A Changed Clip Uploads Again
@@ -488,6 +488,7 @@ public sealed class ExportRunner
                         page,
                         ClipLibrary.SharedPicturesOf(path),
                         fraction => progress.Report(new(CloudPhase, fraction)),
+                        stored => KeepLink(path, stored),
                         token
                     ),
                 token
@@ -509,6 +510,29 @@ public sealed class ExportRunner
                 ClipLibrary.TryDelete(preview);
             }
         }
+    }
+
+    private static bool KeepLink(string path, string link)
+    {
+        // Before Discord Hears Of It, So A Crash Loses Nothing
+        string? replaced = null;
+        ClipLibrary.UpdateMetadata(path, metadata =>
+        {
+            replaced = metadata.CloudLink;
+            return metadata with { CloudLink = link, CloudBehind = false };
+        });
+        if (ClipLibrary.MetadataOf(path)?.CloudLink != link)
+        {
+            return false;
+        }
+
+        // One Cloud Copy Per Clip, A Sync Removes The Old
+        if (replaced is not null)
+        {
+            CloudLeftovers.Leave(replaced);
+        }
+
+        return true;
     }
 
     private static async Task<string?> PreviewAsync(

@@ -2,6 +2,8 @@
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
         <TargetFramework>net11.0-windows</TargetFramework>
+        <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+        <SelfContained>false</SelfContained>
         <GenerateSupportedOSPlatformAttribute>false</GenerateSupportedOSPlatformAttribute>
         <UseWPF>true</UseWPF>
         <UseWindowsForms>true</UseWindowsForms>
@@ -16,7 +18,7 @@
         <DebugType>embedded</DebugType>
         <Description>Saves What Just Happened on Screen as a Clip Ready to Share</Description>
         <Copyright>Copyright (c) 2026 poolfullofmilk</Copyright>
-        <Version>2.1.25</Version>
+        <Version>2.1.26</Version>
         <AssemblyTitle>LetsClip</AssemblyTitle>
         <Product>LetsClip</Product>
         <Company>poolfullofmilk</Company>
@@ -24,7 +26,6 @@
     </PropertyGroup>
     <PropertyGroup Condition="'$(Configuration)' == 'Release'">
         <AssemblyName>LetsClip_v$(Version)</AssemblyName>
-        <RuntimeIdentifier>win-x64</RuntimeIdentifier>
         <SelfContained>true</SelfContained>
         <PublishSingleFile>true</PublishSingleFile>
         <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
@@ -64,7 +65,7 @@
         </ItemGroup>
     </Target>
     <Target Name="RemoveLooseWebRoot" AfterTargets="Publish">
-        <RemoveDir Directories="$(PublishDir)wwwroot;$(PublishDir)FFmpeg" />
+        <RemoveDir Directories="$(PublishDir)wwwroot;$(PublishDir)FFmpeg;$(PublishDir)Voice" />
         <Delete Files="$(PublishDir)$(AssemblyName).staticwebassets.endpoints.json" />
     </Target>
     <ItemGroup>
@@ -74,7 +75,7 @@
     </ItemGroup>
     <ItemGroup>
         <None
-            Include="FFmpeg\*.exe;FFmpeg\*.dll;FFmpeg\LICENSE.txt"
+            Include="FFmpeg\*.exe;FFmpeg\*.dll;FFmpeg\LICENSE.txt;Voice\*"
             CopyToOutputDirectory="PreserveNewest"
             CopyToPublishDirectory="PreserveNewest"
         />

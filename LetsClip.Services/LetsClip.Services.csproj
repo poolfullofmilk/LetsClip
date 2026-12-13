@@ -10,6 +10,7 @@
     <ItemGroup>
         <PackageReference Include="NAudio.Wasapi" Version="3.3.0" />
         <PackageReference Include="NLog" Version="6.2.2" />
+        <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.4" />
         <PackageReference Include="System.Numerics.Tensors" Version="11.0.1" />
     </ItemGroup>
     <ItemGroup>

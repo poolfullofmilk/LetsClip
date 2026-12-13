@@ -78,6 +78,10 @@ body {
     backdrop-filter: var(--glass-blur);
 }
 
+    .mud-appbar-fixed-top {
+        box-shadow: var(--mud-elevation-25);
+    }
+
 /* The Centre Slot Stays Centred, Edges On The Toolbar's Gutter */
 .app-bar {
     display: grid;
@@ -277,12 +281,12 @@ body {
             position: absolute;
             /* Over Content That Sticks At 1, Like Group Titles */
             z-index: 2;
-            inset: 0 -24px;
-            clip-path: inset(0 24px -32px);
+            inset: 0;
+            clip-path: inset(0 0 -32px);
             /* Fades In At The Left, Unclipped So Its Shadow Shows */
-            mask-image: linear-gradient(to right, transparent 24px, #000 72px);
+            mask-image: linear-gradient(to right, transparent, #000 48px);
             mask-clip: no-clip;
-            box-shadow: var(--mud-elevation-4);
+            box-shadow: var(--mud-elevation-25);
             opacity: 0;
             pointer-events: none;
             transition: opacity var(--quick);
@@ -406,8 +410,10 @@ body {
         background-color: color-mix(in srgb, var(--mud-palette-black) var(--row-hover-amount), var(--mud-palette-surface));
     }
 
-/* The Navigation Panel Keeps One Width Beside The Page */
+/* One Width, Its Shadow Over The Page's Headers */
 .nav-panel {
+    position: relative;
+    z-index: 4;
     width: var(--nav-width);
     flex-shrink: 0;
 }

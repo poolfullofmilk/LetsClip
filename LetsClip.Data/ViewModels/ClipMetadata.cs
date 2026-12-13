@@ -30,7 +30,9 @@ public sealed record ClipMetadata(
     DateTimeOffset? WholeClipRecycled = null,
     bool CloudBehind = false,
     SoundMix? Sound = null,
-    bool NoVideo = false
+    bool NoVideo = false,
+    double? GapStart = null,
+    double? GapEnd = null
 )
 {
     // What A Copy Keeps, Synced Levels Kept In Range
@@ -85,16 +87,28 @@ public sealed record ClipMetadata(
         };
     }
 
+    public TrimRange RangeOf(double duration)
+    {
+        return this is { TrimStart: { } start, TrimEnd: { } end }
+            ? TrimRange.Fit(start, end, duration, GapStart ?? 0, GapEnd ?? 0)
+            : TrimRange.Whole(duration);
+    }
+
+    public ClipMetadata WithRange(TrimRange? range)
+    {
+        return this with
+        {
+            TrimStart = range?.Start,
+            TrimEnd = range?.End,
+            GapStart = range is { HasGap: true } from ? from.GapStart : null,
+            GapEnd = range is { HasGap: true } to ? to.GapEnd : null,
+        };
+    }
+
     // As Recorded, The Editor's Trim, Crop And Sound Gone
     public ClipMetadata WithoutPicks()
     {
-        return WithBox(null) with
-        {
-            TrimStart = null,
-            TrimEnd = null,
-            Sound = null,
-            NoVideo = false,
-        };
+        return WithBox(null).WithRange(null) with { Sound = null, NoVideo = false };
     }
 
     // Named Or Cut, Unsaved Picks Never Count

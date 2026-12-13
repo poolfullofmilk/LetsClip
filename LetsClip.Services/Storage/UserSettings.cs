@@ -53,7 +53,9 @@ public sealed partial record UserSettings(
     string? DiscordChannelUrl = null,
     string? CloudToken = null,
     string? CloudUser = null,
-    bool CloudOffered = false
+    bool CloudOffered = false,
+    int CloudSeconds = UserSettings.RecommendedCloudSeconds,
+    bool SaveByVoice = false
 )
 {
     // Raised When New Defaults Reach Existing Users Once
@@ -68,6 +70,10 @@ public sealed partial record UserSettings(
     public const int RecommendedReplaySeconds = 60;
     public static readonly int[] ReplayChoices = [30, 60, 120, 300, 600, 1200, 1800];
     public static readonly int[] FrameRateChoices = [30, 60, 120, 144, 165, 240];
+
+    // The Longest Clip An Upload Takes
+    public const int RecommendedCloudSeconds = 30;
+    public static readonly int[] CloudChoices = [30, 60, 120, 300];
 
     // Marks A Secret Encrypted For This Windows User
     private const string ProtectedPrefix = "dpapi:";
@@ -469,6 +475,9 @@ public sealed partial record UserSettings(
                 ?? [],
             ClipSort = Enum.IsDefined(ClipSort) ? ClipSort : defaults.ClipSort,
             CloudOffered = CloudOffered || CloudUser is not null,
+            CloudSeconds = CloudChoices.Contains(CloudSeconds)
+                ? CloudSeconds
+                : defaults.CloudSeconds,
             SystemAudioDeviceId = SystemAudioDeviceId ?? "",
             MicrophoneDeviceId = MicrophoneDeviceId ?? "",
             Hotkey = HotkeyGesture.Parse(Hotkey).ToString(),

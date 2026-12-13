@@ -270,6 +270,13 @@ public static class MediaProbe
             : null;
     }
 
+    public static async Task<bool> HasSilentGameAsync(string path, CancellationToken token)
+    {
+        // The Game's Own Track, Else The Mix
+        return await ProbeAsync(path, token, withPackets: true) is { HasAudio: true } media
+            && media.IsSilent(AudioTracks.Game);
+    }
+
     public static async Task<bool> IsBlackAsync(string path, CancellationToken token)
     {
         // Written Beside The Thumbnails, The Filter Takes A Plain Name

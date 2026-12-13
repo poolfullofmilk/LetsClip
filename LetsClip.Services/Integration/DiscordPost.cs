@@ -23,6 +23,23 @@ public static partial class DiscordPost
     // Discord Drew Every Card Tested Within 10 Seconds
     private static readonly TimeSpan s_cardWait = TimeSpan.FromSeconds(30);
 
+    // The Owner's Public Application, It Has No Secret
+    private const string ClientId = "1581473135918588007";
+
+    // Ponytail: LETSCLIP_CLOUD Points Signing In At A Test Stand In
+    private static readonly string s_api = Environment.GetEnvironmentVariable("LETSCLIP_CLOUD")
+        ?? "https://discord.com/api";
+
+    // Its Page Asks The Channel, Back Through These Ports
+    public static BrowserSignIn<(string Webhook, string? Channel)> SignIn { get; } =
+        new(
+            "Discord",
+            [47611, 47612, 47613],
+            query =>
+                $"{s_api}/oauth2/authorize?client_id={ClientId}&{query}&scope=webhook.incoming",
+            TradeAsync
+        );
+
     static DiscordPost()
     {
         Debug.Assert(SelfTestPasses());
@@ -52,18 +69,44 @@ public static partial class DiscordPost
             return null;
         }
 
-        // Discord Names No Channel, Its Link Opens It Instead
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
-        var root = json.RootElement;
-        var name = root.TryGetProperty("name", out var named) ? named.GetString() : null;
+        return NameOf(json.RootElement);
+    }
+
+    private static (string Name, string? Channel) NameOf(JsonElement webhook)
+    {
+        // Discord Names No Channel, Its Link Opens It Instead
+        var name = webhook.TryGetProperty("name", out var named) ? named.GetString() : null;
         var channel =
-            root.TryGetProperty("guild_id", out var guild)
-            && root.TryGetProperty("channel_id", out var room)
+            webhook.TryGetProperty("guild_id", out var guild)
+            && webhook.TryGetProperty("channel_id", out var room)
             && guild.GetString() is { } guildId
             && room.GetString() is { } roomId
                 ? $"https://discord.com/channels/{guildId}/{roomId}"
                 : null;
         return (name ?? "Discord", channel);
+    }
+
+    private static async Task<(string Webhook, string? Channel)?> TradeAsync(
+        KeyValuePair<string, string>[] form,
+        CancellationToken cancel
+    )
+    {
+        // The Code Becomes A Webhook In The Channel Picked There
+        using var content = new FormUrlEncodedContent([.. form, new("client_id", ClientId)]);
+        using var answer = await s_client.PostAsync($"{s_api}/oauth2/token", content, cancel);
+        using var json = JsonDocument.Parse(await answer.Content.ReadAsStringAsync(cancel));
+        if (
+            !json.RootElement.TryGetProperty("webhook", out var made)
+            || !made.TryGetProperty("url", out var url)
+            || WebhookOf(url.GetString()) is not { } webhook
+        )
+        {
+            s_logger.Warn($"Failed To Make A Discord Webhook: Status={(int)answer.StatusCode}");
+            return null;
+        }
+
+        return (webhook, NameOf(made).Channel);
     }
 
     public static async Task<(PostAnswer Answer, TimeSpan? Wait)> PostAsync(

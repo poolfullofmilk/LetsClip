@@ -73,9 +73,19 @@ public static partial class Formatter
     }
 
     [GeneratedRegex(
-        @"^(?:(?<hours>\d+)h)?(?:(?<minutes>\d+)m)?(?:(?<seconds>\d+(?:[.,]\d*)?)s?)?$"
+        @"^(?:(?:(?<hours>\d+):)?(?<minutes>\d+):|(?:(?<hours>\d+)h)?(?:(?<minutes>\d+)m)?)(?:(?<seconds>\d+(?:[.,]\d*)?)s?)?$"
     )]
     private static partial Regex DurationText();
+
+    public static bool Finds(string text, string? query)
+    {
+        // Capitals And Accents Never Hide A Match
+        return CultureInfo.CurrentCulture.CompareInfo.IndexOf(
+                text,
+                query?.Trim() ?? "",
+                CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace
+            ) >= 0;
+    }
 
     private static string FormatDay(DateTimeOffset time, DateTime? today)
     {
@@ -140,14 +150,6 @@ public static partial class Formatter
         return string.Create(CultureInfo.InvariantCulture, $"{lines}p");
     }
 
-    public static string FormatBitrate(double bitsPerSecond)
-    {
-        // Whole Kilobits Below A Megabit, Never 1000 kbps
-        return bitsPerSecond >= 999_500
-            ? (bitsPerSecond / 1e6).ToString("0.#", Shown) + " Mbps"
-            : Math.Max(1, (long)Math.Round(bitsPerSecond / 1e3)).ToString(Shown) + " kbps";
-    }
-
     private static bool SelfTestPasses()
     {
         var evening = new DateTimeOffset(new DateTime(2026, 11, 4, 22, 43, 5, DateTimeKind.Local));
@@ -186,15 +188,9 @@ public static partial class Formatter
             && FormatSize(999_700) == "1 MB"
             && FormatSize(999_949_999) == $"999{Point}9 MB"
             && FormatSize(999_960_000) == "1 GB"
-            && FormatBitrate(999_700) == "1 Mbps"
             && FormatSize(0) == "0 KB"
             && FormatSize(200) == "1 KB"
             && FormatSize(1_250_000_000) == $"1{Point}25 GB"
-            && FormatBitrate(11_570_000) == $"11{Point}6 Mbps"
-            && FormatBitrate(30_010_000) == "30 Mbps"
-            && FormatBitrate(1_000_000) == "1 Mbps"
-            && FormatBitrate(122_400) == "122 kbps"
-            && FormatBitrate(70) == "1 kbps"
             && FormatResolution(1920, 1080) == "1920 × 1080"
             && FormatFrameRate(59.94) == "60 FPS"
             && FormatDuration(0) == "0s"
@@ -211,6 +207,14 @@ public static partial class Formatter
             && ParseDuration(" 1m 30,5s") == 90.5
             && ParseDuration("1m") == 60
             && ParseDuration("1h2m5s") == 3725
+            && ParseDuration("1:30") == 90
+            && ParseDuration("0:02,5") == 2.5
+            && ParseDuration("1:02:05") == 3725
+            && ParseDuration("1:2:3:4") is null
+            && Finds("Café Überwatch", " cafe ")
+            && Finds("Überwatch", "uber")
+            && Finds("Clip", " ")
+            && !Finds("Clip", "x")
             && ParseDuration(FormatDuration(510.54)) == 510.5
             && FormatSeconds(90.54) == $"90{Point}5"
             && ParseDuration(FormatSeconds(90.54)) == 90.5

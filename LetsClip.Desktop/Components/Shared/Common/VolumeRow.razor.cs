@@ -11,6 +11,9 @@ public partial class VolumeRow : IDisposable
     public required string Title { get; set; }
 
     [Parameter]
+    public required string Description { get; set; }
+
+    [Parameter]
     public double Value { get; set; }
 
     [Parameter]

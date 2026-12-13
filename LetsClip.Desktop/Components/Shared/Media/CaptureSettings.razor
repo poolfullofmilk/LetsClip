@@ -38,7 +38,8 @@
 </SettingRow>
 <MudDivider />
 @* Replay Length Row *@
-<SettingRow Title="Replay Length">
+<SettingRow Title="Replay Length"
+            Description="How far back a saved clip goes">
     @* Replay Length Select *@
     <FieldDetail Class="fixed-width"
                  Color="@CostColors.Replay(Controller.Settings.ReplaySeconds)"
@@ -110,7 +111,8 @@
 </SettingRow>
 <MudDivider />
 @* Replay Size Row *@
-<SettingRow Title="Replay Size">
+<SettingRow Title="Replay Size"
+            Description="How big each saved clip gets">
     <MudText Typo="Typo.body2"
              Class="mud-text-secondary">
         @Controller.ReplaySizeText(Controller.Settings.ReplaySeconds)

@@ -91,6 +91,8 @@ public static partial class ClipExporter
     private const string TooSmallMessage = "Too long for Discord's limit, pick a shorter selection";
 
     private const string RejectedMessage = "The new file did not check out, nothing was kept";
+    internal const string GoneMessage = "The clip could not be read, it may have moved";
+    internal const string FullMessage = "The disk is full, free some space and try again";
 
     // Encoded Sound Lands Near Streaming Loudness, Peaks Kept Under
     private const double TargetLoudness = -14;
@@ -248,7 +250,7 @@ public static partial class ClipExporter
         var (clip, _, range, mix, video, crop, _) = choice;
         var text = string.Create(
             CultureInfo.InvariantCulture,
-            $"{range.Start:0.000}|{range.End:0.000}|{mix}|{video}|{crop}|{clip.WrittenUtc.Ticks}|{destination}"
+            $"{range.Start:0.000}|{range.End:0.000}|{mix}|{video}|{crop}|{clip.WrittenUtc.Ticks}|{destination}{(range.HasGap ? $"|{range.GapStart:0.000}|{range.GapEnd:0.000}" : "")}"
         );
         return HashOf(text);
     }

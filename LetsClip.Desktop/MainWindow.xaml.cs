@@ -88,6 +88,9 @@ public partial class MainWindow : Window
             if (!IsVisible)
             {
                 RememberPlacement();
+
+                // An Open Monitor List Never Leaves Its Outlines
+                _shell.HideMonitors();
             }
             else
             {

@@ -134,6 +134,8 @@ public partial class ClipEditor : IAsyncDisposable
 
     private string Title => _clip?.Title ?? "";
 
+    private ClipName? _name;
+
     // One Panel Per Opened Clip, Kept Through A Rename
     private string? _panelKey;
 
@@ -382,9 +384,7 @@ public partial class ClipEditor : IAsyncDisposable
             },
             path,
             strip is null ? null : DesktopShell.ThumbnailUrl(strip),
-            metadata is { TrimStart: { } start, TrimEnd: { } end }
-                ? TrimRange.Fit(start, end, media.Duration)
-                : TrimRange.Whole(media.Duration),
+            metadata?.RangeOf(media.Duration) ?? TrimRange.Whole(media.Duration),
             metadata?.Box,
             wholeClip,
             opening,
@@ -480,9 +480,7 @@ public partial class ClipEditor : IAsyncDisposable
             media,
             cloud.Path,
             strip is null ? null : DesktopShell.ThumbnailUrl(strip),
-            details is { TrimStart: { } start, TrimEnd: { } end }
-                ? TrimRange.Fit(start, end, cloud.Duration)
-                : TrimRange.Whole(cloud.Duration),
+            details?.RangeOf(cloud.Duration) ?? TrimRange.Whole(cloud.Duration),
             details?.Box,
             null,
             opening,
@@ -612,6 +610,8 @@ public partial class ClipEditor : IAsyncDisposable
             _duration,
             _range.Start,
             _range.End,
+            _range.GapStart,
+            _range.GapEnd,
             _volume,
             _muted,
             CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator,

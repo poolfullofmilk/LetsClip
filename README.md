@@ -5,10 +5,10 @@
 | ![Clips](Screenshots/Clips.png) | ![Editor](Screenshots/Editor.png) |
 
 ## Features
-- Keeps the last moments of your game, app or monitor, saved with one key
+- Keeps the last moments of your game, app or monitor, saved with one key or by saying "clip that"
 - Finds your games by itself and records just their window and sound
 - Cleans your microphone of background noise, on a track of its own
-- Trims without losing quality, crops, or fits a clip under 20 MB and uploads it straight to a Discord channel
+- Trims without losing quality, cuts out a part, crops, or fits a clip under 20 MB and uploads it straight to a Discord channel
 - Updates itself in the background
 
 ## Quick start

@@ -19,6 +19,9 @@ public partial class Settings : IDisposable
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
+    private const string VoiceText =
+        "Say \"clip that\" to save, your microphone is only heard on this PC";
+
     // A Slid Volume Plays Once Settled, Restarts Cut The Chime
     private static readonly TimeSpan s_chimeDelay = TimeSpan.FromMilliseconds(300);
 
@@ -63,6 +66,7 @@ public partial class Settings : IDisposable
     private bool _closed;
     private Timer? _chimeTimer;
     private bool _capturingKey;
+    private bool _changingFolder;
     private Hotkey? _pendingKey;
     private string? _keysHint;
     private (long Used, long Free)? _space;
@@ -169,6 +173,16 @@ public partial class Settings : IDisposable
         }
     }
 
+    private void SetSaveByVoice(bool enabled)
+    {
+        Controller.UpdateSettings(settings => settings with { SaveByVoice = enabled });
+    }
+
+    private void SetCloudSeconds(int seconds)
+    {
+        Controller.UpdateSettings(settings => settings with { CloudSeconds = seconds });
+    }
+
     private void SetNotifications(bool enabled)
     {
         Controller.UpdateSettings(settings => settings with { Notifications = enabled });
@@ -212,6 +226,11 @@ public partial class Settings : IDisposable
         Controller.UpdateSettings(settings => settings with { NoiseCancellation = enabled });
         await RestartMicrophoneTestAsync();
     }
+
+    private string SystemAudioText =>
+        RecordsVoiceChat
+            ? "Your game and voice chat, without music or other apps"
+            : "Everything this output plays";
 
     // Only A Game Window Knows Its Game And Voice Apps
     private bool RecordsVoiceChat =>
@@ -551,21 +570,34 @@ public partial class Settings : IDisposable
         await ChangeFolderAsync(full);
     }
 
-    private async Task UseDefaultFolderAsync()
-    {
-        await ChangeFolderAsync(null);
-    }
-
     private static string Plural(int count, string noun)
     {
         return $"{count} {noun}{(count == 1 ? "" : "s")}";
     }
 
-    private async Task ChangeFolderAsync(string? folder)
+    private async Task ChangeFolderAsync(string folder)
+    {
+        // A Double Click Never Starts A Second Move
+        if (_changingFolder)
+        {
+            return;
+        }
+
+        _changingFolder = true;
+        try
+        {
+            await MoveToAsync(folder);
+        }
+        finally
+        {
+            _changingFolder = false;
+        }
+    }
+
+    private async Task MoveToAsync(string to)
     {
         // Every Clip Moves Along, Waiting Deletes Finish First
         var from = Controller.Settings.ClipsDirectory;
-        var to = folder ?? AppInfo.DefaultClipsDirectory;
         if (!FilePaths.AreSame(from, to))
         {
             await FinishDeletesAsync();
@@ -626,7 +658,9 @@ public partial class Settings : IDisposable
             }
         }
 
-        Controller.UpdateSettings(settings => settings with { ClipsFolder = folder });
+        // The Usual Folder Is Kept As No Pick
+        var picked = FilePaths.AreSame(to, AppInfo.DefaultClipsDirectory) ? null : to;
+        Controller.UpdateSettings(settings => settings with { ClipsFolder = picked });
         await MeasureSpaceAsync();
     }
 

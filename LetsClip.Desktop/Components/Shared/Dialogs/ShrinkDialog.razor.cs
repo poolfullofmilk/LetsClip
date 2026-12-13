@@ -122,6 +122,11 @@ public partial class ShrinkDialog : IDisposable
     private async Task ShrinkAsync()
     {
         // One Clip At A Time, Until Done Or Cancelled
+        if (_cancel is not null)
+        {
+            return;
+        }
+
         var picked = _rows?.Where(clip => _picked.Contains(clip.Path)).ToList() ?? [];
         _cancel = new CancellationTokenSource();
         var token = _cancel.Token;

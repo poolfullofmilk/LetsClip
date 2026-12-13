@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using LetsClip.Services.Capture;
 using LetsShared.Desktop.Interop;
 using NLog;
 
@@ -50,6 +51,7 @@ public static partial class FFmpeg
             [
                 .. Directory
                     .EnumerateFiles(Folder)
+                    .Concat(Directory.EnumerateFiles(VoiceTrigger.Folder))
                     .Select(path => new FileStream(
                         path,
                         FileMode.Open,

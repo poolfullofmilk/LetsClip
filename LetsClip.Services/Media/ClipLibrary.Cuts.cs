@@ -24,9 +24,16 @@ public sealed partial class ClipLibrary
         var temporary = PartialPathIn(Path.GetDirectoryName(path) ?? "");
         try
         {
-            // Lossless, Unless A Crop Asks For The Picture Anew
-            var made = crop is null
-                ? await CopyRangeAsync(path, range, ["-map", "0"], temporary, token)
+            // Lossless, Unless The Picture Is Made Anew
+            var lossless = crop is null && !range.HasGap;
+            var made = lossless
+                ? await CopyRangeAsync(
+                    path,
+                    range,
+                    ["-map", "0:v:0", "-map", "0:a?"],
+                    temporary,
+                    token
+                )
                 : await ReencodeAsync(path, range, crop, temporary, progress, token);
             // Held To Its Selection, Like A Copy Or A Shrink
             if (
@@ -45,10 +52,8 @@ public sealed partial class ClipLibrary
                         crop is null
                             ? Remembering(stored, left)
                             : Remembering(stored, left).WithBox(null)
-                    ) with
+                    ).WithRange(null) with
                     {
-                        TrimStart = null,
-                        TrimEnd = null,
                         Cut = true,
                         Width = media.Width,
                         Height = media.Height,
@@ -56,7 +61,7 @@ public sealed partial class ClipLibrary
                 media.Duration
             );
             s_logger.Info(
-                $"Cut A Clip: Clip={Path.GetFileName(path)}, From={Formatter.FormatDuration(range.Start)}, To={Formatter.FormatDuration(range.End)}, Length={Formatter.FormatDuration(media.Duration)}, {(crop is null ? "Lossless=True" : $"Picture={media.Width} x {media.Height}")}"
+                $"Cut A Clip: Clip={Path.GetFileName(path)}, From={Formatter.FormatDuration(range.Start)}, To={Formatter.FormatDuration(range.End)}, {(range.HasGap ? $"CutOut={Formatter.FormatDuration(range.GapStart)} To {Formatter.FormatDuration(range.GapEnd)}, " : "")}Length={Formatter.FormatDuration(media.Duration)}, {(lossless ? "Lossless=True" : $"Picture={media.Width} x {media.Height}")}"
             );
         }
         finally
@@ -225,6 +230,7 @@ public sealed partial class ClipLibrary
             FFmpeg.CopyLimit(new FileInfo(source).Length),
             token
         );
+        ClipExporter.ThrowIfFull(result);
         return result.Succeeded ? await MediaProbe.ProbeAsync(output, token) : null;
     }
 
@@ -326,10 +332,8 @@ public sealed partial class ClipLibrary
             await ReplacedAsync(
                 path,
                 stored =>
-                    stored with
+                    stored.WithRange(null) with
                     {
-                        TrimStart = null,
-                        TrimEnd = null,
                         Cut = false,
                         Shrunk = false,
                         WholeClip = null,
@@ -414,6 +418,16 @@ public sealed partial class ClipLibrary
                 throw;
             }
         });
+
+        // Stamped At Once, A Listing Meanwhile Keeps Name And Link
+        lock (s_metadataGate)
+        {
+            if (ReadStored(path) is { } stored)
+            {
+                WriteMetadata(path, stored);
+            }
+        }
+
         (string, DateTimeOffset)? left = Recycle(aside, "Whole Clip")
             ? (aside, DateTimeOffset.Now)
             : null;
@@ -444,7 +458,7 @@ public sealed partial class ClipLibrary
         RemoveEmptyFolder(Path.Combine(folder, OriginalsFolder));
     }
 
-    private static void RemoveEmptyFolder(string folder)
+    internal static void RemoveEmptyFolder(string folder)
     {
         try
         {

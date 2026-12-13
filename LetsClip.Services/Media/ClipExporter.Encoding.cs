@@ -475,11 +475,19 @@ public static partial class ClipExporter
         {
             // The Exit Code Tells A Crash From A Refusal
             s_logger.Warn($"Failed An Encoding Pass: Code=0x{result.ExitCode:X8}");
-            throw new ExportException(
-                result.LastError.Contains("No space", StringComparison.OrdinalIgnoreCase)
-                    ? "The disk is full, free some space and try again"
-                    : "Could not make the copy, try again"
-            );
+            ThrowIfFull(result);
+            throw new ExportException("The new file could not be made, try again");
+        }
+    }
+
+    internal static void ThrowIfFull(ProcessResult result)
+    {
+        if (
+            !result.Succeeded
+            && result.LastError.Contains("No space", StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            throw new ExportException(FullMessage);
         }
     }
 

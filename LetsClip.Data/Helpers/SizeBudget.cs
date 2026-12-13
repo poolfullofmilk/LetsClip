@@ -164,13 +164,16 @@ public static class SizeBudget
     private static IEnumerable<int> ShownFrames(PacketMap packets, TrimRange range)
     {
         // The Frames The Selection Shows, A Held One Included
-        var (times, stop) = (packets.Times, range.SeekStart + range.Length);
+        var (times, stop) = (packets.Times, range.SeekEnd);
         for (var index = 0; index < times.Length && times[index] < stop; index++)
         {
             if (
-                times[index] >= range.SeekStart
-                || index + 1 == times.Length
-                || times[index + 1] > range.Start
+                range.Shows(times[index])
+                && (
+                    times[index] >= range.SeekStart
+                    || index + 1 == times.Length
+                    || times[index + 1] > range.Start
+                )
             )
             {
                 yield return index;
@@ -337,6 +340,7 @@ public static class SizeBudget
             && PictureBytes(packets, new TrimRange(0.92, 0.98)) == 100
             && EncodedPictureBytes(packets, new TrimRange(0, 1)) == 1000
             && EncodedPictureBytes(packets, new TrimRange(0.6, 0.8)) == 200
+            && PictureBytes(packets, new TrimRange(0, 1, 0.3, 0.7)) == 600
             && EncodedPictureBytes(keyed, new TrimRange(0, 1)) == 800;
 
         // 20 MB Over A Minute Leaves About 2.4 Mbps

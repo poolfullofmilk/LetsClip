@@ -5,16 +5,16 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Web;
 using System.Xml;
 using System.Xml.Linq;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Services.Capture;
 using LetsClip.Services.Media;
+using LetsClip.Services.Storage;
 using NLog;
 
 namespace LetsClip.Services.Integration;
@@ -32,10 +32,6 @@ public sealed record CloudBlob(string? Details, int Version);
 
 public static class CloudUpload
 {
-    public const double LongestSeconds = 30;
-
-    public const string TooLong = "Cloud takes clips up to 30s";
-
     public const string CopiedText = "Link copied, paste it anywhere with Ctrl+V";
 
     public const string AlreadyThere = "This clip is in the cloud already, Copy Link shares it";
@@ -43,16 +39,16 @@ public static class CloudUpload
     public const string ReplacesText =
         "The cloud copy is replaced, links already shared stop working";
 
-    public static bool Fits(double seconds)
+    public static bool Fits(double seconds, UserSettings settings)
     {
-        // A Frame Over Still Counts As 30 Seconds
-        return seconds <= LongestSeconds + 0.05;
+        // Signed In, A Frame Over The Limit Still Counts
+        return settings.CloudToken is not null && seconds <= settings.CloudSeconds + 0.05;
     }
 
-    public static bool Takes(ClipInfo clip)
+    public static bool Takes(ClipInfo clip, UserSettings settings)
     {
         // Short Enough, And Not There As It Is Now
-        return !clip.SharesLink && Fits(clip.Duration);
+        return !clip.SharesLink && Fits(clip.Duration, settings);
     }
 
     // Discord Draws No Card For A Slow, Big Video
@@ -63,6 +59,9 @@ public static class CloudUpload
     private const string SignInAgain = "Sign in to the cloud again in Settings";
 
     private const string Unreachable = "The cloud could not be reached, try again";
+
+    // Tries A Request Gets While The Line Stumbles
+    private const int RequestAttempts = 3;
 
     // Connections A Download Runs At Once
     private const int DownloadParts = 16;
@@ -110,29 +109,22 @@ public static class CloudUpload
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
     };
 
-    // The One Sign In Waiting, And The Page It Opened
-    public static Task<(string Token, string Name)?>? SigningIn
-    {
-        get => field is { IsCompleted: false } running ? running : null;
-        private set;
-    }
-
-    private static string? s_signInPage;
-
-    public static bool IsSigningIn => SigningIn is not null;
+    // Microsoft's Own Page, Back Through Any Free Port
+    public static BrowserSignIn<(string Token, string Name)> SignIn { get; } =
+        new(
+            "Microsoft",
+            [0],
+            query =>
+                $"{s_login}/{Tenant}/oauth2/v2.0/authorize?client_id={ClientId}&{query}"
+                + $"&scope={Uri.EscapeDataString(Scope)}&prompt=select_account",
+            TradeAsync
+        );
 
     // A Used Key Returns Renewed, Or Null Once Refused
     public static event Action<string, string?>? Renewed;
 
     // Small Requests And Headers, Clips Stream Outside This Limit
     private static readonly HttpClient s_client = new() { Timeout = TimeSpan.FromSeconds(30) };
-
-    private static readonly TimeSpan s_signInTime = TimeSpan.FromMinutes(5);
-
-    private static readonly TimeSpan s_requestTime = TimeSpan.FromSeconds(2);
-
-    // How Long The Port Still Answers Once Signing In Ended
-    private static readonly TimeSpan s_linger = TimeSpan.FromMinutes(5);
 
     private sealed record Tokens(
         string? AccessToken,
@@ -172,168 +164,15 @@ public static class CloudUpload
 
     private static string TokenUrl => $"{s_login}/{Tenant}/oauth2/v2.0/token";
 
-    public static Task<(string Token, string Name)?> SignInAsync(Action<string> open)
-    {
-        // Every Tab Of This Sign In Reaches One Port
-        var signIn = SignInOnceAsync(open);
-        SigningIn = signIn;
-        return signIn;
-    }
-
-    public static void OpenSignInAgain(Action<string> open)
-    {
-        if (IsSigningIn && s_signInPage is { } page)
-        {
-            open(page);
-        }
-    }
-
-    private static async Task<(string Token, string Name)?> SignInOnceAsync(Action<string> open)
-    {
-        // Microsoft Signs In, Then Hands This Port A Code
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var redirect = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}";
-        var state = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
-        var verifier = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
-        var challenge = Base64Url.EncodeToString(
-            SHA256.HashData(Encoding.ASCII.GetBytes(verifier))
-        );
-        var microsoft =
-            $"{s_login}/{Tenant}/oauth2/v2.0/authorize?client_id={ClientId}&response_type=code"
-            + $"&redirect_uri={Uri.EscapeDataString(redirect)}&scope={Uri.EscapeDataString(Scope)}"
-            + $"&state={state}&code_challenge={challenge}&code_challenge_method=S256"
-            + "&prompt=select_account";
-
-        // Explorer Cuts Links At 260 Characters, This Port Forwards
-        s_signInPage = $"{redirect}/";
-        open(s_signInPage);
-        using var waiting = new CancellationTokenSource(s_signInTime);
-        string? ended = null;
-        try
-        {
-            while (true)
-            {
-                using var client = await listener.AcceptTcpClientAsync(waiting.Token);
-                await using var stream = client.GetStream();
-                if (await RequestLineAsync(stream, waiting.Token) is not { } line)
-                {
-                    continue;
-                }
-
-                if (line.StartsWith("GET / ", StringComparison.Ordinal))
-                {
-                    await AnswerAsync(stream, "Opening Microsoft", waiting.Token, microsoft);
-                    continue;
-                }
-
-                var query = QueryOf(line);
-                if (query?["state"] != state)
-                {
-                    await AnswerAsync(stream, "Nothing to do here", waiting.Token);
-                    continue;
-                }
-
-                if (query["error"] is { } error)
-                {
-                    // Microsoft Refused, Said At Once Rather Than In 5 Minutes
-                    var reason = query["error_description"]?.Split('\n')[0].Trim() ?? error;
-                    ended = $"Signing in failed: {reason}";
-                    await AnswerAsync(stream, ended, waiting.Token);
-                    s_logger.Warn($"Failed To Sign In To The Cloud: Reason={error}");
-                    return null;
-                }
-
-                var signedIn = query["code"] is { Length: > 0 } code
-                    ? await TradeAsync(code, redirect, verifier, waiting.Token)
-                    : null;
-                ended = signedIn is null
-                    ? "Signing in did not finish, try again in LetsClip"
-                    : "LetsClip is signed in, you can close this tab";
-                await AnswerAsync(stream, ended, waiting.Token);
-                s_logger.Info(
-                    signedIn is null
-                        ? "Failed To Sign In To The Cloud: Reason=No Key"
-                        : "Signed In To The Cloud"
-                );
-                return signedIn;
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            s_logger.Info("Failed To Sign In To The Cloud: Reason=Nobody Finished In 5 Minutes");
-            return null;
-        }
-        finally
-        {
-            // A Retry Or Reload Of The Tab Reads The Same
-            if (ended is null)
-            {
-                listener.Dispose();
-            }
-            else
-            {
-                _ = AnswerLateAsync(listener, ended);
-            }
-        }
-    }
-
-    private static async Task AnswerLateAsync(TcpListener listener, string text)
-    {
-        // Edge Resends On A Spare Socket After The Answer
-        using var lingering = new CancellationTokenSource(s_linger);
-        try
-        {
-            while (true)
-            {
-                using var client = await listener.AcceptTcpClientAsync(lingering.Token);
-                await using var stream = client.GetStream();
-                if (await RequestLineAsync(stream, lingering.Token) is not null)
-                {
-                    await AnswerAsync(stream, text, lingering.Token);
-                }
-            }
-        }
-        catch (Exception exception)
-            when (exception is OperationCanceledException or IOException or SocketException)
-        {
-            // Long Enough For A Retry Or Reload, Then Closed
-        }
-        finally
-        {
-            listener.Dispose();
-        }
-    }
-
     private static async Task<(string Token, string Name)?> TradeAsync(
-        string code,
-        string redirect,
-        string verifier,
+        KeyValuePair<string, string>[] form,
         CancellationToken cancel
     )
     {
         // The Code Becomes A Lasting Key And The Account's Name
-        try
-        {
-            var tokens = await TokensAsync(
-                [
-                    new("grant_type", "authorization_code"),
-                    new("code", code),
-                    new("redirect_uri", redirect),
-                    new("code_verifier", verifier),
-                ],
-                cancel
-            );
-            return tokens is { RefreshToken: { } key } ? (key, NameOf(tokens.IdToken)) : null;
-        }
-        catch (Exception exception)
-            when (exception is HttpRequestException or JsonException
-                || (exception is TaskCanceledException && !cancel.IsCancellationRequested)
-            )
-        {
-            s_logger.Warn($"Failed To Sign In To The Cloud: Error={exception.GetType().Name}");
-            return null;
-        }
+        return await TokensAsync(form, cancel) is { RefreshToken: { } key } tokens
+            ? (key, NameOf(tokens.IdToken))
+            : null;
     }
 
     private static async Task<Tokens?> TokensAsync(
@@ -357,6 +196,7 @@ public static class CloudUpload
         CloudPage page,
         IReadOnlyList<(string Suffix, string File)> pictures,
         Action<double> sent,
+        Func<string, bool> keep,
         CancellationToken cancel
     )
     {
@@ -373,27 +213,25 @@ public static class CloudUpload
             var link =
                 $"{Storage}/clips/{Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(12))}";
             var poster = page.Poster is null ? null : $"{link}.jpg";
+
+            // Left Over Until Its Page Lands
+            stranded = link;
+            CloudLeftovers.Begin(link);
             var status = await PutAsync(
                 access,
                 $"{link}.mp4",
-                new DiscordPost.Upload(file, sent),
+                () => new DiscordPost.Upload(file, sent),
                 "video/mp4",
                 Lasting,
                 cancel
             );
-
-            // Stored From Here, Removed Again Unless Its Page Lands
-            if (status is null)
-            {
-                stranded = link;
-            }
 
             if (page.Preview is { } preview)
             {
                 status ??= await PutAsync(
                     access,
                     link + PreviewSuffix,
-                    new DiscordPost.Upload(preview, _ => { }),
+                    () => new DiscordPost.Upload(preview, _ => { }),
                     "video/mp4",
                     Lasting,
                     cancel
@@ -405,7 +243,7 @@ public static class CloudUpload
                 status ??= await PutAsync(
                     access,
                     $"{link}.jpg",
-                    new StreamContent(File.OpenRead(still)),
+                    () => new StreamContent(File.OpenRead(still)),
                     "image/jpeg",
                     Lasting,
                     cancel
@@ -420,7 +258,7 @@ public static class CloudUpload
             status ??= await PutAsync(
                 access,
                 $"{link}.json",
-                new StringContent(Card()),
+                () => new StringContent(Card()),
                 "application/json; charset=utf-8",
                 Changing,
                 cancel
@@ -428,7 +266,7 @@ public static class CloudUpload
             status ??= await PutAsync(
                 access,
                 link,
-                new StringContent(PageOf(page, link, poster, page.Preview is not null)),
+                () => new StringContent(PageOf(page, link, poster, page.Preview is not null)),
                 "text/html; charset=utf-8",
                 Changing,
                 cancel,
@@ -446,6 +284,12 @@ public static class CloudUpload
             s_logger.Info(
                 $"Uploaded A Clip To The Cloud: Clip={Path.GetFileName(file)}, Size={size}"
             );
+            if (!keep(link))
+            {
+                return (null, "The clip's details could not be saved, try again");
+            }
+
+            CloudLeftovers.Clear(link);
             stranded = null;
             return (link, null);
         }
@@ -461,10 +305,10 @@ public static class CloudUpload
         }
         finally
         {
-            // Refused, Failed Or Cancelled After The Clip Was Stored
+            // A Piece May Still Land, So A Sync Removes All
             if (stranded is not null)
             {
-                _ = RemoveAsync(token, stranded);
+                CloudLeftovers.Leave(stranded);
             }
         }
     }
@@ -477,6 +321,8 @@ public static class CloudUpload
             return null;
         }
 
+        var begun = false;
+        string problem;
         try
         {
             if (await AccessAsync(token, CancellationToken.None) is not { } access)
@@ -484,41 +330,107 @@ public static class CloudUpload
                 return SignInAgain;
             }
 
-            // A Page Takes Clip, Pictures And Card, Old Links Alone
+            // The Video First, Its Page Last, Old Links Alone
             string[] parts = IsPage(link)
                 ?
                 [
-                    link,
                     $"{link}.mp4",
                     link + PreviewSuffix,
                     $"{link}.jpg",
                     $"{link}.json",
                     .. ClipLibrary.SharedSuffixes.Select(suffix => link + suffix),
+                    link,
                 ]
                 : [link];
+            HttpStatusCode? refused = null;
             foreach (var part in parts)
             {
-                using var delete = Request(HttpMethod.Delete, part, access);
-                using var answer = await s_client.SendAsync(delete);
-                if (!answer.IsSuccessStatusCode && answer.StatusCode != HttpStatusCode.NotFound)
+                refused = await SteadyAsync(
+                    () => DeleteAsync(access, part),
+                    CancellationToken.None
+                );
+                if (refused is not null)
                 {
-                    s_logger.Warn(
-                        $"Failed To Remove A Clip From The Cloud: Status={(int)answer.StatusCode}"
-                    );
-                    return ProblemOf(answer.StatusCode);
+                    break;
+                }
+
+                // No Way Back From Here, Cut Short It Ends Later
+                if (!begun)
+                {
+                    begun = true;
+                    CloudLeftovers.Leave(link);
                 }
             }
 
-            s_logger.Info("Removed A Clip From The Cloud");
-            return null;
+            if (refused is not { } status)
+            {
+                CloudLeftovers.Clear(link);
+                s_logger.Info("Removed A Clip From The Cloud");
+                return null;
+            }
+
+            s_logger.Warn(
+                $"Failed To Remove A Clip From The Cloud: Status={(int)status}, Begun={begun}"
+            );
+            problem = ProblemOf(status);
         }
         catch (Exception exception)
             when (exception is HttpRequestException or JsonException or TaskCanceledException)
         {
             s_logger.Warn(
-                $"Failed To Remove A Clip From The Cloud: Error={exception.GetType().Name}"
+                $"Failed To Remove A Clip From The Cloud: Error={exception.GetType().Name}, Begun={begun}"
             );
-            return Unreachable;
+            problem = Unreachable;
+        }
+
+        // Its Video Is Gone, A Sync Removes The Rest
+        return begun ? null : problem;
+    }
+
+    private static async Task<HttpStatusCode?> DeleteAsync(string access, string part)
+    {
+        // Null Once Gone, However It Went
+        using var delete = Request(HttpMethod.Delete, part, access);
+        using var answer = await s_client.SendAsync(delete);
+        return answer.IsSuccessStatusCode || answer.StatusCode == HttpStatusCode.NotFound
+            ? null
+            : answer.StatusCode;
+    }
+
+    private static async Task<HttpStatusCode?> SteadyAsync(
+        Func<Task<HttpStatusCode?>> ask,
+        CancellationToken cancel
+    )
+    {
+        // Passing Trouble Is Asked Again, A Refusal Stands
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                var answer = await ask();
+                if (
+                    attempt == RequestAttempts
+                    || answer
+                        is not (
+                            >= HttpStatusCode.InternalServerError
+                            or HttpStatusCode.TooManyRequests
+                            or HttpStatusCode.RequestTimeout
+                        )
+                )
+                {
+                    return answer;
+                }
+            }
+            catch (Exception exception)
+                when (attempt < RequestAttempts
+                    && !cancel.IsCancellationRequested
+                    && exception is HttpRequestException or IOException or TaskCanceledException
+                )
+            {
+                // A Dropped Line, Asked Again Below
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(attempt), cancel);
         }
     }
 
@@ -604,7 +516,9 @@ public static class CloudUpload
             s_logger.Warn(
                 $"Failed To Download A Clip From The Cloud: Clip={Path.GetFileName(target)}, Error={exception.GetType().Name}"
             );
-            return Unreachable;
+            return exception.HResult == ClipSaver.DiskFullCode
+                ? ClipExporter.FullMessage
+                : Unreachable;
         }
         finally
         {
@@ -846,7 +760,7 @@ public static class CloudUpload
             var refused = await PutAsync(
                 access,
                 GalleryUrl,
-                new StringContent(GalleryPage()),
+                () => new StringContent(GalleryPage()),
                 "text/html; charset=utf-8",
                 Changing,
                 cancel,
@@ -949,24 +863,39 @@ public static class CloudUpload
             var poster = still.IsSuccessStatusCode ? $"{link}.jpg" : null;
 
             // The Videos Are Untouched, What Describes Them Stays
-            var previewed = false;
             using var old = await s_client.GetAsync(link, cancel);
-            if (old.IsSuccessStatusCode)
+            if (old.StatusCode == HttpStatusCode.NotFound)
             {
-                var html = await old.Content.ReadAsStringAsync(cancel);
-                previewed = html.Contains(link + PreviewSuffix, StringComparison.Ordinal);
-                if (
-                    SizeOf(html, "width") is > 0 and var width
-                    && SizeOf(html, "height") is > 0 and var height
-                )
-                {
-                    page = page with { Width = width, Height = height };
-                }
+                // Removed Meanwhile, Never Written Back
+                return true;
             }
+
+            if (
+                !old.IsSuccessStatusCode
+                || (poster is null && still.StatusCode != HttpStatusCode.NotFound)
+            )
+            {
+                // Storage Hiccuped, A Guess Would Lose Its Card
+                s_logger.Warn(
+                    $"Failed To Read A Cloud Page: Status={(int)old.StatusCode}, Still={(int)still.StatusCode}"
+                );
+                return false;
+            }
+
+            var html = await old.Content.ReadAsStringAsync(cancel);
+            var previewed = html.Contains(link + PreviewSuffix, StringComparison.Ordinal);
+            if (
+                SizeOf(html, "width") is > 0 and var width
+                && SizeOf(html, "height") is > 0 and var height
+            )
+            {
+                page = page with { Width = width, Height = height };
+            }
+
             var status = await PutAsync(
                 access,
                 $"{link}.json",
-                new StringContent(Card()),
+                () => new StringContent(Card()),
                 "application/json; charset=utf-8",
                 Changing,
                 cancel
@@ -974,7 +903,7 @@ public static class CloudUpload
             status ??= await PutAsync(
                 access,
                 link,
-                new StringContent(PageOf(page, link, poster, previewed)),
+                () => new StringContent(PageOf(page, link, poster, previewed)),
                 "text/html; charset=utf-8",
                 Changing,
                 cancel,
@@ -1179,7 +1108,7 @@ public static class CloudUpload
         return PutAsync(
             access,
             link + suffix,
-            new StreamContent(File.OpenRead(picture)),
+            () => new StreamContent(File.OpenRead(picture)),
             suffix.EndsWith(".jpg", StringComparison.Ordinal)
                 ? "image/jpeg"
                 : "text/plain; charset=utf-8",
@@ -1191,7 +1120,7 @@ public static class CloudUpload
     private static async Task<HttpStatusCode?> PutAsync(
         string access,
         string link,
-        HttpContent content,
+        Func<HttpContent> content,
         string type,
         string cache,
         CancellationToken cancel,
@@ -1199,23 +1128,30 @@ public static class CloudUpload
     )
     {
         // One Blob, Null Once Stored, Else Storage's Answer
-        using var put = Request(HttpMethod.Put, link, access);
-        put.Content = content;
-        put.Headers.Add("x-ms-blob-type", "BlockBlob");
-        put.Headers.Add("x-ms-blob-cache-control", cache);
-        if (version is { } number)
-        {
-            put.Headers.Add(
-                $"x-ms-meta-{VersionName}",
-                number.ToString(CultureInfo.InvariantCulture)
-            );
-        }
+        return await SteadyAsync(
+            async () =>
+            {
+                using var put = Request(HttpMethod.Put, link, access);
+                using var body = content();
+                put.Content = body;
+                put.Headers.Add("x-ms-blob-type", "BlockBlob");
+                put.Headers.Add("x-ms-blob-cache-control", cache);
+                if (version is { } number)
+                {
+                    put.Headers.Add(
+                        $"x-ms-meta-{VersionName}",
+                        number.ToString(CultureInfo.InvariantCulture)
+                    );
+                }
 
-        put.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(type);
-        using var stored = content is DiscordPost.Upload upload
-            ? await DiscordPost.SendAsync(put, upload, cancel)
-            : await s_client.SendAsync(put, cancel);
-        return stored.IsSuccessStatusCode ? null : stored.StatusCode;
+                body.Headers.ContentType = MediaTypeHeaderValue.Parse(type);
+                using var stored = body is DiscordPost.Upload upload
+                    ? await DiscordPost.SendAsync(put, upload, cancel)
+                    : await s_client.SendAsync(put, cancel);
+                return stored.IsSuccessStatusCode ? null : stored.StatusCode;
+            },
+            cancel
+        );
     }
 
     private static string PageOf(CloudPage page, string link, string? poster, bool previewed)
@@ -1286,86 +1222,12 @@ public static class CloudUpload
         );
     }
 
-    private static async Task<string?> RequestLineAsync(Stream stream, CancellationToken token)
-    {
-        // A Browser's Spare Connection Says Nothing, Dropped Soon
-        using var reading = CancellationTokenSource.CreateLinkedTokenSource(token);
-        reading.CancelAfter(s_requestTime);
-
-        // The Whole Head, Since Unread Headers Reset The Socket
-        var head = new StringBuilder();
-        var buffer = new byte[1];
-        try
-        {
-            while (head.Length < 16384 && await stream.ReadAsync(buffer, reading.Token) == 1)
-            {
-                head.Append((char)buffer[0]);
-                if (head.Length >= 4 && head.ToString(head.Length - 4, 4) == "\r\n\r\n")
-                {
-                    break;
-                }
-            }
-        }
-        catch (Exception exception)
-            when (exception is IOException
-                || (exception is OperationCanceledException && !token.IsCancellationRequested)
-            )
-        {
-            return null;
-        }
-
-        var text = head.ToString();
-        var end = text.IndexOf('\n');
-        return (end < 0 ? text : text[..end]).TrimEnd('\r');
-    }
-
-    private static System.Collections.Specialized.NameValueCollection? QueryOf(string line)
-    {
-        // GET /?code=..&state=.. HTTP/1.1
-        var parts = line.Split(' ');
-        return parts is ["GET", var target, ..] && target.IndexOf('?') is var mark and >= 0
-            ? HttpUtility.ParseQueryString(target[(mark + 1)..])
-            : null;
-    }
-
-    private static async Task AnswerAsync(
-        Stream stream,
-        string text,
-        CancellationToken token,
-        string? moveTo = null
-    )
-    {
-        var page =
-            $"<!doctype html><meta charset=utf-8><title>LetsClip</title><body style=\"background:#202020;color:#e0e0e0;font:16px 'Segoe UI',sans-serif;display:grid;place-items:center;height:100vh;margin:0\">{WebUtility.HtmlEncode(text)}</body>";
-        var body = Encoding.UTF8.GetBytes(page);
-        var head = Encoding.ASCII.GetBytes(
-            $"HTTP/1.1 {(moveTo is null ? "200 OK" : $"302 Found\r\nLocation: {moveTo}")}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"
-        );
-        try
-        {
-            await stream.WriteAsync(head, token);
-            await stream.WriteAsync(body, token);
-            if (stream is NetworkStream network)
-            {
-                network.Socket.Shutdown(SocketShutdown.Send);
-            }
-        }
-        catch (Exception exception) when (exception is IOException or SocketException)
-        {
-            // The Tab Closed First, What It Brought Still Counts
-        }
-    }
-
     private static bool SelfTestPasses()
     {
         // {"name":"Pool"} In An ID Token's Middle
         Dictionary<string, CloudBlob> listed = [];
         var recorded = new DateTimeOffset(new DateTime(2026, 12, 10, 14, 5, 0, DateTimeKind.Local));
-        return QueryOf("GET /?state=AB&code=x%2By HTTP/1.1") is { } query
-            && query["state"] == "AB"
-            && query["code"] == "x+y"
-            && QueryOf("GET /favicon.ico HTTP/1.1") is null
-            && NameOf("e30.eyJuYW1lIjoiUG9vbCJ9.c2ln") == "Pool"
+        return NameOf("e30.eyJuYW1lIjoiUG9vbCJ9.c2ln") == "Pool"
             && NameOf("broken") == "Signed In"
             && NameOf(null) == "Signed In"
             && IsPage("https://a.net/clips/Ab-_9")

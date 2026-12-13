@@ -382,7 +382,8 @@ public sealed partial class GameWatcher : IDisposable
     {
         try
         {
-            return process.MainModule?.FileName;
+            // An App Updated While Open Runs From A Renamed File
+            return process.MainModule?.FileName is { } path && File.Exists(path) ? path : null;
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
         {

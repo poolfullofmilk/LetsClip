@@ -3,10 +3,17 @@
           AlignItems="AlignItems.Center"
           Spacing="4"
           Class="setting-row">
-    <MudText Typo="Typo.subtitle2"
-             Class="flex-shrink-0">
-        @Title
-    </MudText>
+    <MudStack Spacing="0"
+              Class="@(Description is null ? "flex-shrink-0" : null)">
+        <MudText Typo="Typo.subtitle2">@Title</MudText>
+        @if (Description is not null)
+        {
+            <MudText Typo="Typo.caption"
+                     Class="mud-text-secondary">
+                @Description
+            </MudText>
+        }
+    </MudStack>
     @ChildContent
     @if (Switch is { } on)
     {

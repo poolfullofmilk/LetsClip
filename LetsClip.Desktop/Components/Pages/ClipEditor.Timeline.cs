@@ -24,21 +24,21 @@ public partial class ClipEditor
     }
 
     [JSInvokable]
-    public void OnRange(double start, double end)
+    public void OnRange(double start, double end, double gapStart, double gapEnd)
     {
         // The Page Script Dragged The Handles, Here The Range Settles
         _dragging = false;
-        SetRange(TrimRange.Fit(start, end, _duration));
+        SetRange(TrimRange.Fit(start, end, _duration, gapStart, gapEnd));
         StateHasChanged();
         _panel?.ShowLive(null, null);
     }
 
     [JSInvokable]
-    public void OnRanging(double start, double end)
+    public void OnRanging(double start, double end, double gapStart, double gapEnd)
     {
         // Mid Drag The Export's Numbers Follow, Nothing Is Saved
         _dragging = true;
-        _panel?.ShowLive(TrimRange.Fit(start, end, _duration), null);
+        _panel?.ShowLive(TrimRange.Fit(start, end, _duration, gapStart, gapEnd), null);
     }
 
     [JSInvokable]
@@ -123,6 +123,22 @@ public partial class ClipEditor
         ScheduleTrimSave();
     }
 
+    // A Part Of The Clip, With Something Kept Either Side
+    private bool CanCutOut => _range.End - _range.Start >= 10 * TrimRange.Step;
+
+    private async Task ToggleGapAsync()
+    {
+        // The Page Script Puts It Where The Playhead Stands
+        if (!_range.HasGap)
+        {
+            await JavaScript.CallAsync("letsClip.cutOut");
+            return;
+        }
+
+        SetRange(_range.WithoutGap());
+        _panel?.ShowLive(null, null);
+    }
+
     private async Task MarkAsync(string edge)
     {
         // The Page Script Knows The Frame On Screen
@@ -150,13 +166,7 @@ public partial class ClipEditor
 
         var range = _range == TrimRange.Whole(_duration) ? (TrimRange?)null : _range;
         Volatile.Write(ref _pendingTrim, () =>
-            ClipLibrary.UpdateMetadata(path, metadata =>
-                metadata with
-                {
-                    TrimStart = range?.Start,
-                    TrimEnd = range?.End,
-                }
-            )
+            ClipLibrary.UpdateMetadata(path, metadata => metadata.WithRange(range))
         );
         SaveSoon();
     }

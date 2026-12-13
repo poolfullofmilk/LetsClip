@@ -3,6 +3,7 @@ using System.ComponentModel;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Desktop.Components.Shared.Common;
 using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Components.Shared.Media;
 using LetsClip.Desktop.Interop;
@@ -93,6 +94,12 @@ public partial class Clips : IDisposable
 
     // Renamed Clips Waiting On Their Cloud Link
     private static readonly HashSet<string> s_renaming = [with(StringComparer.OrdinalIgnoreCase)];
+
+    // Clips Being Copied, A Double Click Makes One Copy
+    private static readonly HashSet<string> s_duplicating =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
+    ];
 
     private HashSet<string> _draft = [];
     private bool _draftUnedited;
@@ -410,15 +417,11 @@ public partial class Clips : IDisposable
     private static bool Matches(ClipInfo clip)
     {
         // The Name, File, Game, Header Or Date
-        var query = s_query?.Trim();
-        return string.IsNullOrEmpty(query)
-            || clip.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-            || clip.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-            || clip.Source.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-            || GroupOf(clip).Contains(query, StringComparison.CurrentCultureIgnoreCase)
-            || Formatter
-                .FormatDateTime(clip.RecordedAt)
-                .Contains(query, StringComparison.CurrentCultureIgnoreCase);
+        return Formatter.Finds(clip.Title, s_query)
+            || Formatter.Finds(clip.Name, s_query)
+            || Formatter.Finds(clip.Source, s_query)
+            || Formatter.Finds(GroupOf(clip), s_query)
+            || Formatter.Finds(Formatter.FormatDateTime(clip.RecordedAt), s_query);
     }
 
     private Task SearchAsync(string? query)
@@ -498,7 +501,7 @@ public partial class Clips : IDisposable
     private async Task DiscordAsync(ClipInfo clip)
     {
         // Uploaded First Where The Cloud Takes It, Like The Editor
-        if (Controller.Settings.CloudToken is not null && CloudUpload.Takes(clip))
+        if (CloudUpload.Takes(clip, Controller.Settings))
         {
             await ToCloudAsync(clip, Controller.Settings.DiscordWebhook);
             return;
@@ -550,8 +553,8 @@ public partial class Clips : IDisposable
         }
 
         if (
-            Controller.Settings.CloudToken is { } token
-            && Controller.Exports.Cloud(clip.Path, clip.Duration, token, webhook) is { } say
+            Controller.Exports.Cloud(clip.Path, clip.Duration, Controller.Settings, webhook) is
+            { } say
         )
         {
             Snackbar.Add(say, Severity.Warning);
@@ -663,20 +666,6 @@ public partial class Clips : IDisposable
         NavigationManager.NavigateTo(EditorOf(clip.Path));
     }
 
-    private async Task RenameAsync(ClipInfo clip)
-    {
-        // The File Takes The Name, The Watcher Redraws Its Card
-        if (
-            await RenameDialog.AskAsync(DialogService, clip) is not { } name
-            || clip.CustomTitleFrom(name) is var title && title == clip.CustomTitle
-        )
-        {
-            return;
-        }
-
-        await RenameClipAsync(clip, title, Controller, Snackbar);
-    }
-
     public static async Task<string?> RenameClipAsync(
         ClipInfo clip,
         string? title,
@@ -735,6 +724,11 @@ public partial class Clips : IDisposable
     public static async Task<bool> DuplicateAsync(string path, ISnackbar snackbar)
     {
         // A Copy Beside It, The Watcher Draws Its Card
+        if (!s_duplicating.Add(path))
+        {
+            return false;
+        }
+
         try
         {
             await Task.Run(() => ClipLibrary.Duplicate(path));
@@ -747,6 +741,10 @@ public partial class Clips : IDisposable
                 Severity.Warning
             );
             return false;
+        }
+        finally
+        {
+            s_duplicating.Remove(path);
         }
     }
 
@@ -762,35 +760,31 @@ public partial class Clips : IDisposable
     public static void DeleteLater(string path, ISnackbar snackbar, string? said = null)
     {
         // Hidden At Once, Recycled After Undo, Cloud Copies Stay
-        s_deleting.Add(path);
+        if (!s_deleting.Add(path))
+        {
+            return;
+        }
+
         s_logger.Info($"Deleted A Clip: Clip={Path.GetFileName(path)}");
         ClipsChanged?.Invoke();
         var undone = false;
-        var shown = snackbar.Add(
+        var shown = snackbar.AddUndo(
             said
                 ?? (
                     ClipLibrary.MetadataOf(path)?.CloudLink is null
                         ? "Deleted the clip"
                         : "Removed from this PC, the cloud keeps it"
                 ),
-            Severity.Success,
-            options =>
+            () =>
             {
-                // A Button Alone Would Keep It Open Until Pressed
-                options.RequireInteraction = false;
-                options.Action = "Undo";
-                options.ActionVariant = Variant.Text;
-                options.OnClick = _ =>
+                undone = true;
+                if (StopDeleting(path))
                 {
-                    undone = true;
-                    if (StopDeleting(path))
-                    {
-                        s_logger.Info($"Undid A Delete: Clip={Path.GetFileName(path)}");
-                        ClipsChanged?.Invoke();
-                    }
+                    s_logger.Info($"Undid A Delete: Clip={Path.GetFileName(path)}");
+                    ClipsChanged?.Invoke();
+                }
 
-                    return Task.CompletedTask;
-                };
+                return Task.CompletedTask;
             },
             path
         );

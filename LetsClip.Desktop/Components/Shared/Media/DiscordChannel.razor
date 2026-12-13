@@ -16,15 +16,13 @@
     }
     else
     {
-        @* Connect Box *@
+        @* Webhook Box *@
         <MudElement HtmlTag="div">
-            @* Connect Button *@
-            <MudButton Variant="Variant.Filled"
-                       Color="Color.Info"
+            @* Webhook Button *@
+            <MudButton Variant="Variant.Text"
                        Size="Size.Small"
-                       StartIcon="@Icons.Material.Rounded.Link"
                        OnClick="Open">
-                Connect
+                Use a Link
             </MudButton>
             @* Connect Popover *@
             <FormPopover Open="_open"
@@ -63,5 +61,13 @@
                 </Footer>
             </FormPopover>
         </MudElement>
+        @* Connect Button *@
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Info"
+                   Size="Size.Small"
+                   StartIcon="@Icons.Material.Rounded.Link"
+                   OnClick="SignInAsync">
+            @(DiscordPost.SignIn.Running is not null ? "Waiting for the Browser" : "Connect")
+        </MudButton>
     }
 </MudElement>

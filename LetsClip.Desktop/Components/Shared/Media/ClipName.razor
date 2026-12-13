@@ -1,0 +1,33 @@
+@if (_editing)
+{
+    @* Clip Name Field *@
+    <MudElement HtmlTag="div"
+                Class="clip-name-field"
+                ClickPropagation="false">
+        <MudTextField @ref="_field"
+                      T="string"
+                      @bind-Value="_name"
+                      Immediate
+                      Placeholder="@Clip.DefaultTitle"
+                      Variant="Variant.Outlined"
+                      Margin="Margin.Dense"
+                      OnKeyDown="KeyAsync"
+                      OnBlur="SaveAsync"
+                      aria-label="Clip Name"
+                      Class="my-0" />
+    </MudElement>
+}
+else
+{
+    <MudText Typo="Typo"
+             Class="@Class">
+        @* Clip Name *@
+        <MudElement HtmlTag="span"
+                    Class="@(Disabled ? null : "clip-name")"
+                    ClickPropagation="@Disabled"
+                    @onclick="Start">
+            <MudHighlighter Text="@Clip.Title"
+                            HighlightedText="@Query" />
+        </MudElement>
+    </MudText>
+}

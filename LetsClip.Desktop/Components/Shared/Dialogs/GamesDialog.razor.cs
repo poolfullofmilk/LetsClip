@@ -1,3 +1,4 @@
+using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
@@ -46,8 +47,7 @@ public partial class GamesDialog : IDisposable
 
     private bool Matches(AddedGame row)
     {
-        return string.IsNullOrWhiteSpace(_search)
-            || row.Name.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase);
+        return Formatter.Finds(row.Name, _search);
     }
 
     private void ShowMatches()

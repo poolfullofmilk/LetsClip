@@ -80,11 +80,12 @@ public sealed partial class ClipLibrary
         {
             if (
                 original.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
+                && !Path.GetFileName(original).StartsWith(PartialPrefix, StringComparison.Ordinal)
                 && FilePaths.AreSame(Path.GetDirectoryName(original), folder)
             )
             {
-                var details = Nearest(recycled, MetadataPathOf(original), deletedAt) is { } kept
-                    ? ReadJson(RecycledPathOf(kept.Info))
+                var details = DetailsWith(recycled, info, original, deletedAt) is { } kept
+                    ? ReadJson(RecycledPathOf(kept))
                     : null;
                 clips.Add(
                     new DeletedClip(
@@ -104,13 +105,14 @@ public sealed partial class ClipLibrary
     public static string Restore(DeletedClip clip)
     {
         // Back Where It Was, A Taken Name Gets A Number
+        var recycled = RecycledFrom(Path.GetDirectoryName(clip.OriginalPath)!, "$I*.json");
+        var details = DetailsWith(recycled, clip.InfoPath, clip.OriginalPath, clip.DeletedAt);
         var target = Unrecycle(clip.InfoPath, clip.OriginalPath);
 
         // Its Details Return With It
-        var recycled = RecycledFrom(Path.GetDirectoryName(clip.OriginalPath)!, "$I*.json");
-        if (Nearest(recycled, MetadataPathOf(clip.OriginalPath), clip.DeletedAt) is { } details)
+        if (details is not null)
         {
-            Unrecycle(details.Info, MetadataPathOf(target));
+            Unrecycle(details, MetadataPathOf(target));
         }
 
         // Explorer's Bin And Its Icon Show The Change
@@ -233,6 +235,27 @@ public sealed partial class ClipLibrary
     {
         // $IABC123.mp4 Holds The Record, $RABC123.mp4 The File
         return Path.Combine(Path.GetDirectoryName(info)!, "$R" + Path.GetFileName(info)[2..]);
+    }
+
+    private static string? DetailsWith(
+        List<(string Info, string Original, DateTimeOffset DeletedAt)> recycled,
+        string info,
+        string original,
+        DateTimeOffset deletedAt
+    )
+    {
+        // Left With Its Clip, Or Later With Its Cloud Copy
+        var details = MetadataPathOf(original);
+        if (Nearest(recycled, details, deletedAt) is { } companion)
+        {
+            return companion.Info;
+        }
+
+        var clip = new FileInfo(RecycledPathOf(info));
+        return recycled
+            .Where(file => FilePaths.AreSame(file.Original, details))
+            .Select(file => file.Info)
+            .FirstOrDefault(file => Describes(ReadJson(RecycledPathOf(file)), clip));
     }
 
     private static (string Info, string Original, DateTimeOffset DeletedAt)? Nearest(

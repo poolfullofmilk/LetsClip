@@ -24,6 +24,8 @@ Object.assign(
                 video.pause();
                 video.currentTime = Math.max(0, state.stopAt - inside);
             }
+            const gap = readRange();
+            if (!video.paused && inGap(gap, video.currentTime)) video.currentTime = gap.gapEnd + inside;
             const time = video.currentTime;
             playhead.style.left = percent(time);
             const now = performance.now();
@@ -47,7 +49,7 @@ Object.assign(
         const boundsOf = (frames, length) => [...new Set(frames.map((time) => Math.max(0, time)).filter((time) => time < length)), length].sort((first, second) => first - second);
 
         // Opening A Clip Plays It, A Cut Or Restore Waits
-        const attach = (video, source, playhead, timeline, dotnet, length, start, end, volume, muted, separator, frames, autoPlay) => {
+        const attach = (video, source, playhead, timeline, dotnet, length, start, end, gapStart, gapEnd, volume, muted, separator, frames, autoPlay) => {
             detach();
             // Detach Removed The Source Behind Blazor's Back
             if (video.getAttribute("src") !== source) video.setAttribute("src", source);
@@ -57,11 +59,10 @@ Object.assign(
             const { signal } = listening;
             state = { video, playhead, timeline, dotnet, separator, bounds, listening, duration: length, reported: 0, sent: -1, paused: true, stopAt: null, frame: 0, drag: null, timelineBox: null, live: { busy: false, next: null } };
             // Points Saved Before Snapping Move Onto Their Frames
-            const range = { start, end };
-            setEdge(range, "start", start);
-            setEdge(range, "end", end);
+            const saved = { start, end, gapStart, gapEnd };
+            const range = snapped(saved);
             paint(range);
-            if (range.start !== start || range.end !== end) commit(range);
+            if (edges.some((edge) => range[edge] !== saved[edge])) commit(range);
             // Read Before The Seek, Which Hides Data Already There
             const hadData = video.readyState >= 2;
             video.currentTime = range.start + inside;
@@ -164,7 +165,11 @@ Object.assign(
 
         // The Kept Range Lives In The Handles, Millisecond Exact
         const handleOf = (edge) => state.timeline.querySelector(`[data-handle="${edge}"]`);
-        const readRange = () => ({ start: parseFloat(handleOf("start").dataset.time), end: parseFloat(handleOf("end").dataset.time) });
+        const edges = ["start", "end", "gapStart", "gapEnd"];
+        // A Part Cut Out Has Handles Too, Zeros Mean None
+        const readRange = () => Object.fromEntries(edges.map((edge) => [edge, parseFloat(handleOf(edge)?.dataset.time ?? 0)]));
+        const hasGap = ({ gapStart, gapEnd }) => gapEnd > gapStart;
+        const inGap = (range, time) => hasGap(range) && time >= range.gapStart && time < range.gapEnd;
 
         // The Last Frame Edge At Or Before A Time
         const floorIndex = (time) => {
@@ -193,17 +198,29 @@ Object.assign(
         const setEdge = (range, edge, time) => {
             // Too Short To Trim, The Whole Clip Stays
             if (duration() <= step) return;
-            if (edge === "start") range.start = fit(time, 0, range.end - step);
-            else range.end = fit(time, range.start + step, duration());
+            const gapped = hasGap(range);
+            if (edge === "start") range.start = fit(time, 0, (gapped ? range.gapStart : range.end) - step);
+            else if (edge === "end") range.end = fit(time, (gapped ? range.gapEnd : range.start) + step, duration());
+            else if (edge === "gapStart") range.gapStart = fit(time, range.start + step, range.gapEnd - step);
+            else range.gapEnd = fit(time, range.gapStart + step, range.end - step);
         };
 
-        // Start Shows Its First Frame, End The Last One Kept
+        // Every Point Moved Onto Its Frame
+        const snapped = (range) => {
+            const moved = { ...range };
+            for (const edge of hasGap(range) ? edges : ["start", "end"]) setEdge(moved, edge, range[edge]);
+            return moved;
+        };
+
+        // A Kept Part's First Frame, Or The Last One Kept
         const showEdge = (range, edge) => {
-            state.video.currentTime = edge === "start" ? range.start + inside : Math.max(range.start, range.end - inside);
+            const first = edge === "start" || edge === "gapEnd";
+            state.video.currentTime = first ? range[edge] + inside : Math.max(range.start, range[edge] - inside);
         };
 
         // A Drag Paints The Handles, Blazor Hears Once It Settles
-        const paint = ({ start, end }) => {
+        const paint = (range) => {
+            const { start, end } = range;
             const [before, after] = state.timeline.querySelectorAll(".timeline-shade");
             const selection = state.timeline.querySelector(".timeline-selection");
             before.style.width = percent(start);
@@ -214,11 +231,18 @@ Object.assign(
             const half = duration() / (state.timelineBox?.width ?? state.timeline.clientWidth) / devicePixelRatio / 2;
             state.timeline.toggleAttribute("data-at-start", start < half);
             state.timeline.toggleAttribute("data-at-end", duration() - end < half);
-            handleOf("start").style.left = percent(start);
-            handleOf("end").style.left = percent(end);
             // The Handles Stay The One Truth Between Inputs
-            handleOf("start").dataset.time = start;
-            handleOf("end").dataset.time = end;
+            for (const edge of edges) {
+                const handle = handleOf(edge);
+                if (!handle) continue;
+                handle.style.left = percent(range[edge]);
+                handle.dataset.time = range[edge];
+            }
+            const gap = state.timeline.querySelector(".timeline-gap");
+            if (gap) {
+                gap.style.left = percent(range.gapStart);
+                gap.style.width = `calc(${percent(range.gapEnd)} - ${percent(range.gapStart)})`;
+            }
             // Playing On Stops At The End Point As It Stands
             if (state.stopAt !== null) state.stopAt = end;
             showTimes({ start, end });
@@ -274,7 +298,8 @@ Object.assign(
             state.dotnet.invokeMethodAsync(method, ...values).catch(() => {});
         };
 
-        const commit = (range) => settle("OnRange", range.start, range.end);
+        const valuesOf = (range) => edges.map((edge) => range[edge]);
+        const commit = (range) => settle("OnRange", ...valuesOf(range));
 
         // Unclamped, So A Handle Grabbed Anywhere Reaches Both Ends
         const timeAt = (event) => {
@@ -315,7 +340,7 @@ Object.assign(
             if (!state?.drag) return;
             state.moved = true;
             apply(timeAt(event) - state.grip);
-            if (state.drag !== "seek") tell("OnRanging", state.range.start, state.range.end);
+            if (state.drag !== "seek") tell("OnRanging", ...valuesOf(state.range));
         };
 
         const up = (event) => {
@@ -455,6 +480,17 @@ Object.assign(
             if (input) input.value = formatTime(range[edge]);
         };
 
+        // A Fifth From The Playhead, Both Sides Kept
+        const cutOut = () => {
+            if (!state) return;
+            const { start, end } = readRange();
+            const length = Math.max(step, (end - start) / 5);
+            const from = Math.min(end - step - length, Math.max(start + step, state.video.currentTime));
+            const range = snapped({ start, end, gapStart: from, gapEnd: from + length });
+            pause();
+            commit(range);
+        };
+
         // A Field's Arrows Step Its Point A Frame
         const stepEdge = (edge, direction) => state && place(edge, readRange()[edge] + direction * step);
 
@@ -473,10 +509,8 @@ Object.assign(
             state.bounds = boundsOf(frames, duration());
             if (state.drag) return;
             const kept = readRange();
-            const range = { ...kept };
-            setEdge(range, "start", kept.start);
-            setEdge(range, "end", kept.end);
-            if (range.start === kept.start && range.end === kept.end) return;
+            const range = snapped(kept);
+            if (edges.every((edge) => range[edge] === kept[edge])) return;
             paint(range);
             commit(range);
         };
@@ -606,6 +640,6 @@ Object.assign(
             frame.addEventListener("pointercancel", done, { signal: dragged.signal, once: true });
         };
 
-        return { attach, detach, play, pause, place, stepEdge, mark, setFrames, showStrip, showWave, setVolume, fullScreen, placeCrop };
+        return { attach, detach, play, pause, place, cutOut, stepEdge, mark, setFrames, showStrip, showWave, setVolume, fullScreen, placeCrop };
     })()
 );

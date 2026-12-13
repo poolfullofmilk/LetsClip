@@ -73,6 +73,18 @@
     text-underline-offset: 2px;
 }
 
+/* Named Tabs Read Like Buttons, The Picked One Bright */
+.mud-tab {
+    color: var(--mud-palette-text-secondary);
+    font-size: var(--mud-typography-body2-size);
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+    .mud-tab.mud-tab-active {
+        color: var(--mud-palette-text-primary);
+    }
+
 /* Filled Buttons Lift Slightly, Like The Chips */
 .mud-button-root.mud-button-filled:not(.mud-icon-button, :disabled) {
     box-shadow: var(--mud-elevation-1);

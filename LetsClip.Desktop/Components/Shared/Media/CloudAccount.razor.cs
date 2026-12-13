@@ -1,12 +1,15 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Pages;
+using LetsClip.Desktop.Components.Shared.Common;
 using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
+using LetsClip.Services.Storage;
 using LetsShared.Desktop.Interop;
 using LetsShared.Look.Components;
 using Microsoft.AspNetCore.Components;
@@ -14,7 +17,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class CloudAccount
+public partial class CloudAccount : IDisposable
 {
     // Disconnect Double Clicked Lands Its Second Click On Connect
     private static readonly TimeSpan s_doubleClick = TimeSpan.FromMilliseconds(600);
@@ -26,6 +29,9 @@ public partial class CloudAccount
     public required ISnackbar Snackbar { get; set; }
 
     private long _disconnectedAt;
+
+    // As It Was Connected, For Undo
+    private UserSettings? _before;
 
     // Clips Coming Back From The Cloud, How Far Each Is
     private static readonly Dictionary<string, Task<bool>> s_downloads =
@@ -41,8 +47,11 @@ public partial class CloudAccount
 
     protected override async Task OnInitializedAsync()
     {
+        // A Sign Out Or Undo From Elsewhere Shows Here
+        Controller.Changed += OnChanged;
+
         // Back While The Browser Signs In, Shown Once Done
-        if (CloudUpload.SigningIn is { } running)
+        if (CloudUpload.SignIn.Running is { } running)
         {
             await running;
         }
@@ -55,18 +64,16 @@ public partial class CloudAccount
             return;
         }
 
-        // One Sign In At A Time, Pressed Again It Reopens
-        if (CloudUpload.SigningIn is { } running)
+        // Pressed Again It Reopens, The First Says The Rest
+        var again = CloudUpload.SignIn.Running is not null;
+        var signIn = CloudUpload.SignIn.StartAsync(Explorer.Open);
+        var signedIn = await signIn;
+        if (again)
         {
-            CloudUpload.OpenSignInAgain(Explorer.Open);
-            await running;
             return;
         }
 
-        // Microsoft's Own Sign In, In The Browser
-        var signIn = CloudUpload.SignInAsync(Explorer.Open);
-        StateHasChanged();
-        if (await signIn is not var (token, name))
+        if (signedIn is not var (token, name))
         {
             Snackbar.Add("Signing in did not finish, try again", Severity.Warning);
             return;
@@ -80,7 +87,10 @@ public partial class CloudAccount
                 CloudOffered = true,
             }
         );
-        Snackbar.Add("Connected, clips up to 30s can be uploaded", Severity.Success);
+        Snackbar.Add(
+            $"Connected, clips up to {Formatter.FormatDuration(Controller.Settings.CloudSeconds)} can be uploaded",
+            Severity.Success
+        );
 
         // The Clips Already There List At Once
         _ = Controller.SyncCloudAsync();
@@ -213,21 +223,20 @@ public partial class CloudAccount
             return false;
         }
 
-        if (clip.IsCloudOnly)
-        {
-            ClipLibrary.Forget(clip.Path);
-            snackbar.Add("Removed from the cloud", Severity.Success);
-            return true;
-        }
-
-        ClipLibrary.UpdateMetadata(clip.Path, metadata => metadata with { CloudLink = null });
-        snackbar.Add("Removed from the cloud, the clip stays here", Severity.Success);
+        await Task.Run(() => ClipLibrary.LeaveCloud(clip.Path, link));
+        snackbar.Add(
+            clip.IsCloudOnly
+                ? "Removed from the cloud"
+                : "Removed from the cloud, the clip stays here",
+            Severity.Success
+        );
         return true;
     }
 
     private void Disconnect()
     {
         _disconnectedAt = Stopwatch.GetTimestamp();
+        _before = Controller.Settings;
         Controller.UpdateSettings(settings =>
             settings with
             {
@@ -235,5 +244,36 @@ public partial class CloudAccount
                 CloudUser = null,
             }
         );
+        Snackbar.AddUndo("Disconnected from the cloud, your clips stay there", Reconnect);
+    }
+
+    private Task Reconnect()
+    {
+        // Another Sign In Meanwhile Stays
+        if (_before is { } before)
+        {
+            Controller.UpdateSettings(settings =>
+                settings.CloudToken is not null
+                    ? settings
+                    : settings with
+                    {
+                        CloudToken = before.CloudToken,
+                        CloudUser = before.CloudUser,
+                    }
+            );
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void OnChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Controller.Changed -= OnChanged;
+        GC.SuppressFinalize(this);
     }
 }

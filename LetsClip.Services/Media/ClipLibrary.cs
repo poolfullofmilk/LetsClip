@@ -55,6 +55,9 @@ public sealed partial class ClipLibrary : IDisposable
         "Clips"
     );
     private static readonly TimeSpan s_debounce = TimeSpan.FromMilliseconds(600);
+
+    // A File Written This Recently May Still Be Copied In
+    private static readonly TimeSpan s_arriving = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan s_timeTolerance = TimeSpan.FromSeconds(2);
 
     // A Lost Watcher Or Missing Drive Is Tried Again
@@ -125,6 +128,9 @@ public sealed partial class ClipLibrary : IDisposable
         }
     }
 
+    // Videos No Probe Could Read, By Name
+    public IReadOnlyList<string> Unreadable { get; private set; } = [];
+
     // Missing Or Unreadable, Never The Same As Empty
     public bool IsUnavailable { get; private set; }
 
@@ -178,6 +184,16 @@ public sealed partial class ClipLibrary : IDisposable
         var clips = await Task.WhenAll(
             files.Select(file => GetAsync(file, token, orphans, present))
         );
+        var arriving = DateTime.UtcNow - s_arriving;
+        Unreadable =
+        [
+            .. files
+                .Where(
+                    (file, index) =>
+                        clips[index] is null && file.Exists && file.LastWriteTimeUtc < arriving
+                )
+                .Select(file => file.Name),
+        ];
         var listed = clips
             .OfType<ClipInfo>()
             .Concat(
