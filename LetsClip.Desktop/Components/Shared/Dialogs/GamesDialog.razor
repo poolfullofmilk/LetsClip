@@ -63,7 +63,20 @@
                             </MudText>
                         </MudTd>
                         <MudTd Class="game-settings">
-                            <GameSettingsButton Game="context" />
+                            <MudStack Row
+                                      Spacing="0"
+                                      Justify="Justify.FlexEnd"
+                                      AlignItems="AlignItems.Center">
+                                @if (IsAddedByHand(context))
+                                {
+                                    @* Remove Button *@
+                                    <IconButton Icon="@Icons.Material.Rounded.Delete"
+                                                Text="@($"Remove {context.Name}")"
+                                                Color="Color.Error"
+                                                OnClick="() => Remove(context)" />
+                                }
+                                <GameSettingsButton Game="context" />
+                            </MudStack>
                         </MudTd>
                         <MudTd Class="game-switch">
                             @* Record Switch *@

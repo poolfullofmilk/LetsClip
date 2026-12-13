@@ -26,7 +26,7 @@ public sealed partial class OverlayNotice : Window
     private const double EdgeGap = 12;
     private const double IconSize = 18;
     private static readonly TimeSpan s_plainTime = TimeSpan.FromSeconds(2.5);
-    private static readonly TimeSpan s_problemTime = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan s_longTime = TimeSpan.FromSeconds(5);
     private static readonly Duration s_fade = new(TimeSpan.FromMilliseconds(150));
     private static readonly CubicEase s_easing = new() { EasingMode = EasingMode.EaseOut };
 
@@ -83,17 +83,23 @@ public sealed partial class OverlayNotice : Window
         string title,
         string? detail,
         bool isProblem,
+        bool isLong,
         bool hideFromCapture
     )
     {
-        s_showing?.CloseNow();
-        var notice = new OverlayNotice(monitor, title, detail, isProblem, hideFromCapture);
+        // Takes Over At The Last One's Opacity, Without A Blink
+        var last = s_showing;
+        var notice = new OverlayNotice(monitor, title, detail, isProblem, hideFromCapture)
+        {
+            Opacity = last?.Opacity ?? 0,
+        };
         s_showing = notice;
         notice.Show();
         notice.FadeTo(Shown);
+        last?.CloseNow();
 
         // On Top Again Each Quarter Second, Then It Fades
-        var shownFor = isProblem ? s_problemTime : s_plainTime;
+        var shownFor = isLong ? s_longTime : s_plainTime;
         var raised = 0;
         notice._raiser.Tick += (_, _) =>
         {

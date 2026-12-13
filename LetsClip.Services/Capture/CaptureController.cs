@@ -490,55 +490,42 @@ public sealed class CaptureController : IDisposable
             .Select(game => game.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var keys = games.Select(game => game.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var installed = _installedGames;
-
-        // One Line For Each App Joining Or Leaving
-        foreach (var app in recorded ? games.Where(game => !listed.Contains(game.Key)) : [])
+        List<AddedGame> joining =
+        [
+            .. recorded ? games.Where(game => !listed.Contains(game.Key)) : [],
+        ];
+        foreach (var app in joining)
         {
             s_logger.Info($"Added An App: App={app.Name}, Reason=Picked");
         }
 
-        foreach (
-            var app in recorded
-                ? []
-                : (Settings.AddedGames ?? []).Where(game =>
-                    keys.Contains(game.Key) && installed?.ContainsKey(game.Key) == false
-                )
-        )
-        {
-            s_logger.Info($"Removed An App: App={app.Name}");
-        }
-
         UpdateSettings(settings =>
-        {
-            // Apps Are Added Entries No Library Holds, None Before Scanning
-            var removed = (settings.RemovedGames ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var apps = (settings.AddedGames ?? [])
-                .Where(game => installed?.ContainsKey(game.Key) == false)
-                .Select(game => game.Key)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            bool IsOff(string key) => keys.Contains(key) ? !recorded : removed.Contains(key);
-            return settings with
+            settings with
             {
-                // An App Switched Off Leaves, Old Versions Kept Both
-                AddedGames =
-                [
-                    .. (settings.AddedGames ?? []).Where(game =>
-                        !apps.Contains(game.Key) || !IsOff(game.Key)
-                    ),
-                    .. recorded ? games.Where(game => !listed.Contains(game.Key)) : [],
-                ],
+                AddedGames = [.. settings.AddedGames ?? [], .. joining],
 
-                // Only Library Games Are Kept Switched Off
+                // Switched Off Stays Listed, Only Remove Forgets An App
                 RemovedGames =
                 [
-                    .. removed.Where(key => !keys.Contains(key) && !apps.Contains(key)),
-                    .. recorded
-                        ? []
-                        : keys.Where(key => listed.Contains(key) && !apps.Contains(key)),
+                    .. (settings.RemovedGames ?? []).Where(key => !keys.Contains(key)),
+                    .. recorded ? [] : keys.Where(listed.Contains),
                 ],
-            };
-        });
+            }
+        );
+    }
+
+    public void RemoveApp(AddedGame app)
+    {
+        // Its Own Recording Settings Stay For A Return
+        s_logger.Info($"Removed An App: App={app.Name}");
+        bool IsOther(string key) => !key.Equals(app.Key, StringComparison.OrdinalIgnoreCase);
+        UpdateSettings(settings =>
+            settings with
+            {
+                AddedGames = [.. (settings.AddedGames ?? []).Where(game => IsOther(game.Key))],
+                RemovedGames = [.. (settings.RemovedGames ?? []).Where(IsOther)],
+            }
+        );
     }
     #endregion
 

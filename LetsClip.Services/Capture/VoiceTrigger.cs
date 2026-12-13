@@ -8,16 +8,17 @@ namespace LetsClip.Services.Capture;
 
 public sealed class VoiceTrigger : IDisposable
 {
-    // The Phrase And Its Sound-Alikes, In Model Pieces
+    // The Phrase, As Accents Say It, And Its Sound-Alikes
     private const string Keywords = "keywords.txt";
     private const string Phrase = "CLIP_THAT";
 
     // What The Keyword Model Was Trained On
     private const int SampleRate = 16000;
 
-    // Measured, Boosting Or A Higher Bar Only Missed More
-    private const float Boost = 1;
+    // Measured, A Higher Bar Only Missed More
+    private const float Boost = 2;
     private const float Threshold = 0.1f;
+    private const int Paths = 8;
 
     internal static string Folder { get; } = Path.Combine(AppContext.BaseDirectory, "Voice");
 
@@ -108,6 +109,7 @@ public sealed class VoiceTrigger : IDisposable
             KeywordsFile = Keywords,
             KeywordsScore = Boost,
             KeywordsThreshold = Threshold,
+            MaxActivePaths = Paths,
         };
         config.FeatConfig.SampleRate = SampleRate;
         config.ModelConfig.Transducer.Encoder = "encoder.onnx";

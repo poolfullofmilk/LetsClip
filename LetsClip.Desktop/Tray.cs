@@ -103,7 +103,11 @@ public sealed class Tray
         controller.Recorder.StatusChanged += () => _window.Dispatcher.InvokeAsync(UpdateIcon);
 
         // A Chime At The Press, A Falling One On Failure
-        controller.Recorder.SaveStarted += () => Chime(failed: false);
+        controller.Recorder.SaveStarted += () =>
+        {
+            Chime(failed: false);
+            _window.Dispatcher.InvokeAsync(NotifySaving);
+        };
         controller.SaveFailed += () => Chime(failed: true);
         controller.Recorder.RecordingNotSaved += error =>
         {
@@ -114,6 +118,9 @@ public sealed class Tray
             _window.Dispatcher.InvokeAsync(() => NotifyRecordingEnded(clip));
         controller.Recorder.ClipSaved += clip =>
             _window.Dispatcher.InvokeAsync(() => NotifySaved(clip));
+
+        controller.Games.PassedOver += (recorded, waiting) =>
+            _window.Dispatcher.InvokeAsync(() => NotifyPassedOver(recorded, waiting));
 
         // A Game Found Or Lost Changes The Tray's Words
         controller.Changed += () => _window.Dispatcher.InvokeAsync(UpdateIcon);
@@ -577,7 +584,7 @@ public sealed class Tray
         return MonitorCatalog.FilledBy(_controller.Monitors, GameWatcher.ForegroundWindow());
     }
 
-    private void Notify(string title, string? detail, bool isProblem = false)
+    private void Notify(string title, string? detail, bool isProblem = false, bool isLong = false)
     {
         // One Pill For Every Notice, On The Monitor In Use
         var monitors = _controller.Monitors;
@@ -600,18 +607,42 @@ public sealed class Tray
             title,
             detail,
             isProblem,
+            isLong || isProblem,
             hideFromCapture: _controller.Recorder.Options is { GameWindow: 0 }
         );
+    }
+
+    // Off By Default, A Window In Front Says It Itself
+    private bool SaysSaves => _controller.Settings.Notifications && !_window.IsActive;
+
+    private void NotifySaving()
+    {
+        // At The Press, It Stays Until The Clip Is Saved
+        if (SaysSaves)
+        {
+            Notify("Saving Clip", _controller.Games.GameName, isLong: true);
+        }
     }
 
     private void NotifySaved(ClipInfo clip)
     {
         _ = WarnIfBrokenAsync(clip);
-
-        // Off By Default, A Window In Front Says It Itself
-        if (_controller.Settings.Notifications && !_window.IsActive)
+        if (SaysSaves)
         {
-            Notify("Clip Saved", Formatter.FormatDuration(clip.Duration));
+            Notify("Clip Saved", $"{clip.Source}, {Formatter.FormatDuration(clip.Duration)}");
+        }
+    }
+
+    private void NotifyPassedOver(string recorded, string waiting)
+    {
+        // Two Listed Apps Are Open, Only One Is Recorded
+        if (_controller.Settings.Notifications && _controller.IsRecording)
+        {
+            Notify(
+                $"Recording {recorded}, Not {waiting}",
+                $"{waiting} is recorded once {recorded} closes",
+                isProblem: true
+            );
         }
     }
 

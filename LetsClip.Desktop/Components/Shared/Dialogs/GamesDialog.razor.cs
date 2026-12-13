@@ -1,5 +1,6 @@
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Desktop.Components.Shared.Common;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Games;
@@ -17,9 +18,15 @@ public partial class GamesDialog : IDisposable
     [Inject]
     public required CaptureController Controller { get; set; }
 
-    // Rows Keep Their Order, A Switch Never Moves One
+    [Inject]
+    public required ISnackbar Snackbar { get; set; }
+
+    // By Name Alone, A Switch Never Moves One
     private List<AddedGame> _rows = [];
-    private IReadOnlyList<AddedGame>? _apps;
+    private List<AddedGame>? _apps;
+
+    // On The Start Menu, Listed Without Being Added
+    private HashSet<string> _installed = [];
     private Dictionary<string, GameEntry> _listed = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly Dictionary<string, string> _icons = [with(StringComparer.OrdinalIgnoreCase)];
     private string? _search;
@@ -64,7 +71,7 @@ public partial class GamesDialog : IDisposable
         // A Game Installed Since Launch Joins The List When Found
         Controller.Changed += OnChanged;
         _ = Controller.ScanGamesAsync();
-        _apps = await Task.Run(GameWatcher.FindApps);
+        (_apps, _installed) = await Task.Run(GameWatcher.FindApps);
         await RefreshAsync();
     }
 
@@ -93,7 +100,7 @@ public partial class GamesDialog : IDisposable
             .ToDictionary(app => app.Key, app => app.Path, StringComparer.OrdinalIgnoreCase);
         var shown = _rows.Select(row => row.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        // New Rows Go On Top, Recorded First, Then By Name
+        // New Rows Join The Others By Name
         var fresh = _listed
             .Values.Select(game => new AddedGame(
                 game.Key,
@@ -102,10 +109,13 @@ public partial class GamesDialog : IDisposable
             ))
             .Concat(apps.Where(app => !_listed.ContainsKey(app.Key)))
             .Where(row => !shown.Contains(row.Key))
-            .OrderBy(row => !IsRecorded(row))
-            .ThenBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-        _rows = [.. fresh, .. _rows];
+        _rows =
+        [
+            .. _rows
+                .Concat(fresh)
+                .OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase),
+        ];
         if (fresh.Count == 0)
         {
             return;
@@ -129,6 +139,37 @@ public partial class GamesDialog : IDisposable
     private bool IsInstalledGame(AddedGame row)
     {
         return _listed.TryGetValue(row.Key, out var game) && game.IsInstalledGame;
+    }
+
+    private bool IsAddedByHand(AddedGame row)
+    {
+        // Never A Library Game Or One On The Start Menu
+        return _listed.TryGetValue(row.Key, out var game)
+            && !game.IsInstalledGame
+            && !_installed.Contains(row.Key);
+    }
+
+    private void Remove(AddedGame row)
+    {
+        var wasRecorded = IsRecorded(row);
+        bool IsRow(AddedGame other) =>
+            other.Key.Equals(row.Key, StringComparison.OrdinalIgnoreCase);
+
+        // Open Right Now, It Would Come Straight Back
+        _apps?.RemoveAll(IsRow);
+        _rows.RemoveAll(IsRow);
+        Controller.RemoveApp(row);
+        Snackbar.AddUndo($"Removed {row.Name}", () =>
+        {
+            // Back As It Was, Switched Off Included
+            Controller.SetRecorded([row], true);
+            if (!wasRecorded)
+            {
+                Controller.SetRecorded([row], false);
+            }
+
+            return Task.CompletedTask;
+        });
     }
 
     private void SetRecorded(AddedGame row, bool on)
@@ -159,9 +200,9 @@ public partial class GamesDialog : IDisposable
             return;
         }
 
-        // The Added Exe Shows Where It Lands
+        // Searched For, The Added Exe Shows Among Many
         var game = GameWatcher.GameOf(path);
-        (_showApps, _search) = (!IsInstalledGame(game), null);
+        (_showApps, _search) = (!IsInstalledGame(game), game.Name);
         Controller.SetRecorded([game], true);
     }
 

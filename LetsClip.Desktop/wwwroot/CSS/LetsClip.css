@@ -85,6 +85,11 @@
         color: var(--mud-palette-text-primary);
     }
 
+/* An End Tab's Fill Follows The Bar's Corners */
+.mud-tabs-rounded .mud-tabs-tabbar-content {
+    border-radius: var(--mud-default-borderradius);
+}
+
 /* Filled Buttons Lift Slightly, Like The Chips */
 .mud-button-root.mud-button-filled:not(.mud-icon-button, :disabled) {
     box-shadow: var(--mud-elevation-1);

@@ -92,6 +92,9 @@ public sealed partial class GameWatcher : IDisposable
 
     // A Library Game, Never An Added App
     private bool _isGame;
+
+    // Apps Already Said To Wait For The Game Recorded
+    private readonly HashSet<string> _passedOver = [];
     private volatile IReadOnlyDictionary<string, GameEntry> _games =
         new Dictionary<string, GameEntry>();
 
@@ -101,6 +104,9 @@ public sealed partial class GameWatcher : IDisposable
     }
 
     public event Action<string?>? GameChanged;
+
+    // The Game Recorded, Then The Listed App Waiting In Front
+    public event Action<string, string>? PassedOver;
 
     // The Same Game Rebuilt Or Brought Back Its Window
     public event Action? WindowChanged;
@@ -280,17 +286,19 @@ public sealed partial class GameWatcher : IDisposable
         );
     }
 
-    public static IReadOnlyList<AddedGame> FindApps()
+    public static (List<AddedGame> Apps, HashSet<string> Installed) FindApps()
     {
         // Start Menu Names First, Open Apps Add Portable Ones
-        return
-        [
-            .. GameScanner
-                .ScanStartMenu()
-                .Concat(RunningApps())
-                .Where(app => !app.Key.StartsWith("letsclip", StringComparison.Ordinal))
-                .DistinctBy(app => app.Key, StringComparer.OrdinalIgnoreCase),
-        ];
+        var installed = GameScanner.ScanStartMenu();
+        return (
+            [
+                .. installed
+                    .Concat(RunningApps())
+                    .Where(app => !app.Key.StartsWith("letsclip", StringComparison.Ordinal))
+                    .DistinctBy(app => app.Key, StringComparer.OrdinalIgnoreCase),
+            ],
+            installed.Select(app => app.Key).ToHashSet(StringComparer.OrdinalIgnoreCase)
+        );
     }
 
     private static List<AddedGame> RunningApps()
@@ -552,17 +560,21 @@ public sealed partial class GameWatcher : IDisposable
             _ = GetWindowThreadProcessId(window, out var front);
 
             // Twice In A Row, Never During Record Or Save
-            var stayed = front == _lastFront;
+            var mayPass =
+                running is not null
+                && front == _lastFront
+                && MayTakeOver()
+                && front != GameProcessId;
             _lastFront = front;
             var takesOver =
-                running is not null
-                && _isGame
-                && stayed
-                && MayTakeOver()
-                && front != GameProcessId
-                && MonitorCatalog.FilledBy(Monitors, window) is not null;
+                mayPass && _isGame && MonitorCatalog.FilledBy(Monitors, window) is not null;
             if (running is not null && _isGame && !takesOver)
             {
+                if (mayPass)
+                {
+                    SayPassedOver(front, running);
+                }
+
                 return;
             }
 
@@ -603,6 +615,7 @@ public sealed partial class GameWatcher : IDisposable
                     _game = found.Process;
                     _window = 0;
                     _refused.Clear();
+                    _passedOver.Clear();
                     _isGame = next.IsInstalledGame;
                     GameName = next.Name;
                     GameKey = next.Key;
@@ -616,6 +629,12 @@ public sealed partial class GameWatcher : IDisposable
                 );
                 GameChanged?.Invoke(next.Name);
                 return;
+            }
+
+            // An App Filling A Monitor Never Takes Over Either
+            if (mayPass)
+            {
+                SayPassedOver(front, running!);
             }
 
             _failing = false;
@@ -642,6 +661,31 @@ public sealed partial class GameWatcher : IDisposable
                 _timer.Change(s_interval, Timeout.InfiniteTimeSpan);
             }
         }
+    }
+
+    private void SayPassedOver(uint front, string running)
+    {
+        // Once An App, Until Another Game Is Recorded
+        using var process = Process.GetProcessById((int)front);
+        if (
+            _games.GetValueOrDefault(KeyOf(process)) is not { } waiting
+            || waiting.Key == GameKey
+            || !IsSameProgram(process, waiting)
+        )
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (!_passedOver.Add(waiting.Key))
+            {
+                return;
+            }
+        }
+
+        s_logger.Info($"Passed Over An App In Front: App={waiting.Name}, Recording={running}");
+        PassedOver?.Invoke(running, waiting.Name);
     }
 
     private static bool IsSameProgram(Process process, GameEntry game)
@@ -704,6 +748,7 @@ public sealed partial class GameWatcher : IDisposable
             _game = null;
             _window = 0;
             _refused.Clear();
+            _passedOver.Clear();
             GameName = null;
             GameKey = null;
         }
