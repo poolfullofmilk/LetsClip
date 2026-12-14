@@ -14,7 +14,7 @@
         <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
         <Description>Saves What Just Happened on Screen as a Clip Ready to Share</Description>
         <Copyright>Copyright (c) 2026 poolfullofmilk</Copyright>
-        <Version>2.1.30</Version>
+        <Version>2.1.31</Version>
         <AssemblyTitle>LetsClip</AssemblyTitle>
         <Product>LetsClip</Product>
         <Company>poolfullofmilk</Company>
@@ -45,6 +45,10 @@
         <Error
             Condition="!Exists('FFmpeg\ffmpeg.exe') Or !Exists('FFmpeg\ffprobe.exe')"
             Text="FFmpeg is missing. Run FFmpeg\Get-FFmpeg.ps1 to fetch the pinned build first."
+        />
+        <VerifyFileHash
+            File="FFmpeg\avfilter-12.dll"
+            Hash="CF43C1FD6A4CBCF4F59790DBA11D7E759A4C0E80145E52D0998D39AC9B6D1902"
         />
     </Target>
     <Target

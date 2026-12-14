@@ -5,7 +5,7 @@
             Class="d-flex align-center justify-end gap-2">
     @if (Controller.Settings.DiscordChannel is { } channel)
     {
-        @* Channel Chip, Kept While Its Link Stopped Working *@
+        @* Channel Chip *@
         <AccountChip Icon="@Icons.Material.Rounded.Tag"
                      Text="@channel"
                      Link="@Controller.Settings.DiscordChannelUrl"

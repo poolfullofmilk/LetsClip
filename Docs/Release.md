@@ -9,7 +9,7 @@ Only once the owner said publish. The release commit is the tested tree plus the
 1. `git pull`.
 2. Raise the patch of `<Version>` in `LetsClip.Desktop.csproj`. LetsClip's versions keep three parts (`2.1.21`) and read like the tag (`v2.1.21`, `AppInfo.VersionText`); never reuse a tag, since installs take only a higher version. Fix the README only where a fact is now wrong, and take a new screenshot only when a screen it shows changed.
 3. Commit and push, then publish from that commit: `dotnet publish LetsClip.Desktop -c Release -p:BaseOutputPath=<scratch>\`.
-4. The lone exe test: copy the exe alone into an empty folder, start it with `LETSCLIP_ROOT` on a scratch folder, see it reach Recording or Waiting, then exit it through its signal.
+4. The lone exe test: copy the exe alone into an empty folder, start it with `LETSCLIP_ROOT` on a scratch folder, see it record a stand-in window added as an app, then exit it through its signal. Waiting or a monitor proves nothing here: only a window needs the patched FFmpeg.
 5. Sign in Git Bash and create the release, the exe its only asset and the signature its whole body:
 
    ```

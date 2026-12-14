@@ -15,7 +15,7 @@ Licence: MIT (`LICENSE.txt`). The FFmpeg build stays GPL v2 or later as a separa
 
 ## Build, Run And Publish
 
-The FFmpeg binaries are not in git, and a build without them stops (`RequireFFmpeg`). After cloning, once:
+The FFmpeg binaries are not in git, and a build without them, or with ones older than the pin, stops (`RequireFFmpeg`). After cloning, and whenever the pin moves:
 
 ```
 powershell -ExecutionPolicy Bypass -File LetsClip.Desktop/FFmpeg/Get-FFmpeg.ps1
