@@ -285,23 +285,8 @@ public static class CloudUpload
                 status ??= await PutPictureAsync(access, link, suffix, picture, cancel);
             }
 
-            status ??= await PutAsync(
-                access,
-                $"{link}.json",
-                () => new StringContent(Card),
-                "application/json; charset=utf-8",
-                Changing,
-                cancel
-            );
-            status ??= await PutAsync(
-                access,
-                link,
-                () => new StringContent(PageOf(page, link, poster, page.Preview is not null)),
-                "text/html; charset=utf-8",
-                Changing,
-                cancel,
-                PageVersion
-            );
+            var html = PageOf(page, link, poster, page.Preview is not null);
+            status ??= await PutPageAsync(access, link, html, cancel);
 
             if (status is { } refused)
             {
@@ -869,6 +854,32 @@ public static class CloudUpload
         }
     }
 
+    private static async Task<HttpStatusCode?> PutPageAsync(
+        string access,
+        string link,
+        string page,
+        CancellationToken cancel
+    )
+    {
+        return await PutAsync(
+            access,
+            $"{link}.json",
+            () => new StringContent(Card),
+            "application/json; charset=utf-8",
+            Changing,
+            cancel
+        )
+            ?? await PutAsync(
+                access,
+                link,
+                () => new StringContent(page),
+                "text/html; charset=utf-8",
+                Changing,
+                cancel,
+                PageVersion
+            );
+    }
+
     public static async Task<bool> RewritePageAsync(
         string token,
         string link,
@@ -929,23 +940,8 @@ public static class CloudUpload
                 page = page with { Width = width, Height = height };
             }
 
-            var status = await PutAsync(
-                access,
-                $"{link}.json",
-                () => new StringContent(Card),
-                "application/json; charset=utf-8",
-                Changing,
-                cancel
-            );
-            status ??= await PutAsync(
-                access,
-                link,
-                () => new StringContent(PageOf(page, link, poster, previewed)),
-                "text/html; charset=utf-8",
-                Changing,
-                cancel,
-                PageVersion
-            );
+            var written = PageOf(page, link, poster, previewed);
+            var status = await PutPageAsync(access, link, written, cancel);
             if (status is { } refused)
             {
                 s_logger.Warn($"Failed To Write A Cloud Page: Status={(int)refused}");

@@ -17,9 +17,9 @@
     --clip-room: calc(100cqh - 48px - 32px - var(--field-height) - var(--timeline-height));
 }
 
-    /* Scrolls Like A Page Beside It, Content 300 To 480 Px Wide */
+    /* Takes All The Clip Leaves, So Its Margins Stay Equal */
     .split.editor > .side-panel {
-        --side-content: clamp(300px, calc(100cqw - var(--split-gap) - 48px - max(var(--clip-room) * var(--clip-aspect), var(--controls-min-width))), 480px);
+        --side-content: clamp(300px, calc(100cqw - var(--split-gap) - 48px - max(var(--clip-room) * var(--clip-aspect), var(--controls-min-width))), 50cqw);
         flex-shrink: 0;
         width: calc(var(--side-content) + 16px + var(--page-gutter));
         align-self: stretch;
@@ -27,6 +27,38 @@
         padding: 8px calc(var(--page-gutter) - var(--scrollbar-width)) var(--page-bottom) 16px;
         overflow-y: auto;
         scrollbar-gutter: stable;
+    }
+
+/* A Main Column Takes The Room Left, Never Wider */
+.main-panel {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+/* Soft Light From The Clip's Own Still, Behind Everything */
+.player-panel {
+    position: relative;
+}
+
+    .player-panel > :not(.player-glow) {
+        position: relative;
+    }
+
+.player-glow {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    opacity: 0.28;
+    pointer-events: none;
+}
+
+    .player-glow img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        filter: blur(60px) saturate(1.2);
     }
 
 /* As Tall As Its Clip, Up To The Room Left */

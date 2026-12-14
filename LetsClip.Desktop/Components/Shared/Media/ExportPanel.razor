@@ -70,7 +70,7 @@
             @* Cloud Limit Chip *@
             <ProblemChip Text="@($"Over {limit} Limit")"
                          Tip="Change Longest Cloud Clip"
-                         OnClick="OpenCloudSettings" />
+                         OnClick="@(() => Navigation.NavigateTo(Settings.SharingRoute))" />
         </SettingRow>
     }
     <MudStack Spacing="3"

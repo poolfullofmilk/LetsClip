@@ -612,14 +612,21 @@ public sealed class CaptureController : IDisposable
     {
         // Browsed For, Switched On As The Game Or App Picked
         LogAdded(app, "Browsed");
-        bool IsOther(string key) => !key.Equals(app.Key, StringComparison.OrdinalIgnoreCase);
         UpdateSettings(settings =>
-            settings with
-            {
-                AddedGames = [.. (settings.AddedGames ?? []).Where(game => IsOther(game.Key)), app],
-                RemovedGames = [.. (settings.RemovedGames ?? []).Where(IsOther)],
-            }
-        );
+        {
+            var others = Without(settings, app);
+            return others with { AddedGames = [.. others.AddedGames!, app] };
+        });
+    }
+
+    private static UserSettings Without(UserSettings settings, AddedGame app)
+    {
+        bool IsOther(string key) => !key.Equals(app.Key, StringComparison.OrdinalIgnoreCase);
+        return settings with
+        {
+            AddedGames = [.. (settings.AddedGames ?? []).Where(game => IsOther(game.Key))],
+            RemovedGames = [.. (settings.RemovedGames ?? []).Where(IsOther)],
+        };
     }
 
     private static void LogAdded(AddedGame app, string reason)
@@ -637,14 +644,7 @@ public sealed class CaptureController : IDisposable
         s_logger.Info(
             app.IsGame ? $"Removed A Game: Game={app.Name}" : $"Removed An App: App={app.Name}"
         );
-        bool IsOther(string key) => !key.Equals(app.Key, StringComparison.OrdinalIgnoreCase);
-        UpdateSettings(settings =>
-            settings with
-            {
-                AddedGames = [.. (settings.AddedGames ?? []).Where(game => IsOther(game.Key))],
-                RemovedGames = [.. (settings.RemovedGames ?? []).Where(IsOther)],
-            }
-        );
+        UpdateSettings(settings => Without(settings, app));
     }
     #endregion
 

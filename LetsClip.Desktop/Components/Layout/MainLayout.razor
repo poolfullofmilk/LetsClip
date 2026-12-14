@@ -1,5 +1,4 @@
 @inherits LayoutComponentBase
-@using LetsClip.Desktop.Components.Pages
 
 <AppShell Name="@AppInfo.DisplayName"
           Home="@Clips.Route"
@@ -14,8 +13,14 @@
                   UpdateFound="OfferByHandAsync" />
     </BarStart>
     <BarCenter>
-        @* Export Chip *@
-        <ExportChip />
+        <MudStack Row
+                  Spacing="2"
+                  Class="bar-center">
+            @* Capture Problem Chip *@
+            <CaptureNotice />
+            @* Export Chip *@
+            <ExportChip />
+        </MudStack>
     </BarCenter>
     <BarEnd>
         @* Disk, Cloud And Hotkey Chips *@

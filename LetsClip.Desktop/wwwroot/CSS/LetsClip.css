@@ -7,6 +7,8 @@
     --edge-filter: drop-shadow(0 0 1px rgb(0 0 0 / 45%)) drop-shadow(0 0 5px rgb(0 0 0 / 20%));
     /* The Trim Frame Is The Line Step Above The Surface */
     --grabber: color-mix(in srgb, var(--mud-palette-white) 15%, var(--mud-palette-surface));
+    /* What Crosses The Page, A Picture Or A New Clip */
+    --travel-time: 240ms;
 }
 
 /* Looks Only LetsClip Uses, First So Its Overrides Still Win */
@@ -52,6 +54,30 @@
     animation-duration: var(--fade-time);
     animation-timing-function: ease-out;
 }
+
+/* A Picture Flying Between Its Card And The Player */
+.flying-picture {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    height: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-inner);
+    background: none;
+    box-shadow: var(--mud-elevation-4);
+    object-fit: cover;
+    overflow: hidden;
+    pointer-events: none;
+    transform-origin: 0 0;
+    translate: -50% -50%;
+    transition: opacity var(--fade);
+}
+
+    .flying-picture.landed {
+        opacity: 0;
+    }
 
 /* A Fixed Option Heads The Filter's Rows */
 .filter-option {
@@ -134,7 +160,7 @@
 
 /* An End Tab's Fill Follows The Bar's Corners */
 .mud-tabs-rounded .mud-tabs-tabbar-content {
-    border-radius: var(--mud-default-borderradius);
+    border-radius: inherit;
 }
 
 /* Filled Buttons Lift Slightly Like The Chips, Save And Its Arrow As One */
@@ -148,6 +174,19 @@
         min-width: 0;
         padding-inline: 0;
         border-left: 1px solid rgb(0 0 0 / 20%);
+    }
+
+/* A Long Problem In The App Bar Ends In Dots */
+.bar-center,
+.notice-chip {
+    min-width: 0;
+}
+
+    .notice-chip .mud-chip-content {
+        display: block;
+        align-content: center;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
 /* Game Switches End Flush Like Setting Rows */
@@ -215,11 +254,6 @@
         font-variant-numeric: tabular-nums;
         text-align: end;
     }
-
-/* Every Card's Title Row Holds Two Lines, Content Centred */
-.clip-title-row {
-    min-height: calc(2 * var(--mud-typography-subtitle2-size) * var(--mud-typography-subtitle2-lineheight));
-}
 
 /* What Records Now, Above The Status Chip's Words */
 .status-still {

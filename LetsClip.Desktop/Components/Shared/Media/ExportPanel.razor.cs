@@ -878,11 +878,6 @@ public partial class ExportPanel : IDisposable
         }
     }
 
-    private void OpenCloudSettings()
-    {
-        Navigation.NavigateTo(Settings.SharingRoute);
-    }
-
     private async Task CancelAsync()
     {
         // A Save Into The Clip Stops In The Editor, A Copy In Its Runner

@@ -113,12 +113,7 @@ public sealed partial class ReplayRecorder
         {
             session?.Unpin(pinned);
             kept?.Session.Unpin(0);
-            lock (_gate)
-            {
-                _saves--;
-            }
-
-            RefreshSaving();
+            EndSave();
         }
     }
 
@@ -188,14 +183,19 @@ public sealed partial class ReplayRecorder
         finally
         {
             manual.Session.Unpin(manual.From);
-            lock (_gate)
-            {
-                _saves--;
-            }
-
-            RefreshSaving();
+            EndSave();
             StatusChanged?.Invoke();
         }
+    }
+
+    private void EndSave()
+    {
+        lock (_gate)
+        {
+            _saves--;
+        }
+
+        RefreshSaving();
     }
 
     private async Task<SaveOutcome> SaveSafelyAsync(

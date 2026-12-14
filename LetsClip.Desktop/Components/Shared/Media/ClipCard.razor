@@ -1,24 +1,24 @@
 @* Clip Card *@
 <MudPaper Elevation="4"
-          Class="rounded-panel pa-4 hover-card"
+          Class="@(Arriving ? "rounded-panel clip-card hover-card arriving" : "rounded-panel clip-card hover-card")"
           role="button"
           tabindex="0"
           data-keyclick
           aria-label="@($"Open {Clip.Title}")"
           aria-description="@Description"
           draggable="true"
-          data-file="@(Clip.IsCloudOnly ? null : Clip.Path)"
+          data-file="@Clip.Path"
           data-link="@(Clip.IsCloudOnly ? Clip.CloudLink : null)"
-          Style="@CardStyle"
+          Style="@($"--picture:url({DesktopShell.ThumbnailUrl(Clip.ThumbnailPath)});{CardStyle}")"
           @onclick="Open"
           @oncontextmenu="OpenMenuAsync">
     <MudElement HtmlTag="div"
-                Class="clip-thumb rounded-inner">
+                Class="@(FillsCard ? "clip-thumb filled rounded-inner" : "clip-thumb rounded-inner")">
         @if (Clip.ThumbnailPath is not null)
         {
             <MudImage Src="@DesktopShell.ThumbnailUrl(Clip.ThumbnailPath)"
                       Alt="@Clip.Title"
-                      ObjectFit="ObjectFit.Contain"
+                      ObjectFit="@(FillsCard ? ObjectFit.Cover : ObjectFit.Contain)"
                       Class="fade-in"
                       loading="lazy"
                       decoding="async"
@@ -46,32 +46,36 @@
             <SourceChip Clip="Clip"
                         OnPicture />
         </MudElement>
-        @* Picture Chips *@
+        @* Length Chip *@
         <MudElement HtmlTag="div"
                     Class="clip-chips picture-chips">
-            @foreach (var text in (string[])[Formatter.FormatDuration(Clip.Duration), Time])
-            {
-                <MudChip T="string"
-                         Size="Size.Small"
-                         Variant="Variant.Filled"
-                         Color="Color.Dark">
-                    @text
-                </MudChip>
-            }
+            <MudChip T="string"
+                     Size="Size.Small"
+                     Variant="Variant.Filled"
+                     Color="Color.Dark">
+                @Formatter.FormatDuration(Clip.Duration)
+            </MudChip>
         </MudElement>
     </MudElement>
     <MudStack Row
               AlignItems="AlignItems.Center"
               Spacing="1"
-              Class="mt-2 clip-title-row">
-        @* Clip Name *@
-        <ClipName @ref="_title"
-                  Clip="Clip"
-                  Typo="Typo.subtitle2"
-                  Class="two-lines"
-                  Query="@Query"
-                  Disabled="@(Exporting || Working)"
-                  Renamed="Rename" />
+              Class="clip-title-row">
+        <MudElement HtmlTag="div"
+                    Class="clip-text">
+            @* Clip Name *@
+            <ClipName @ref="_title"
+                      Clip="Clip"
+                      Typo="Typo.subtitle2"
+                      Class="ellipsis"
+                      Query="@Query"
+                      Disabled="@(Exporting || Working)"
+                      Renamed="Rename" />
+            <MudText Typo="Typo.caption"
+                     Class="clip-time ellipsis mud-text-secondary">
+                @Time
+            </MudText>
+        </MudElement>
         @if (Clip.CloudLink is not null)
         {
             @* Cloud Icon *@
@@ -145,7 +149,7 @@
                             <MudMenuItem Icon="@Icons.Material.Rounded.Warning"
                                          IconColor="Color.Warning"
                                          Label="@($"Over {limit} Cloud Limit")"
-                                         OnClick="OpenCloudSettings" />
+                                         OnClick="@(() => Navigation.NavigateTo(Settings.SharingRoute))" />
                         }
                         @if (!Clip.IsCloudOnly)
                         {

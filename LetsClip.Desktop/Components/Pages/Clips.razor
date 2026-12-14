@@ -110,13 +110,6 @@
                              OnClick="OpenFolder" />
             }
         </MudStack>
-        <CaptureNotice />
-        @if (Controller.Library.IsFallback)
-        {
-            @* Fallback Folder Notice *@
-            <Notice Text="@($"The clips folder is not available, the clips shown are in {FilePaths.ShownPath(Controller.Library.ShownFolder)}")"
-                    Class="mb-6" />
-        }
         @if (s_clips is null)
         {
             <Loading Class="page-loading" />
@@ -184,8 +177,8 @@
                             <ClipCard @key="clip.Path"
                                       Clip="clip"
                                       Query="@s_query"
-                                      Time="@TimeOf(clip)"
                                       CardStyle="@CardStyle(clip)"
+                                      Arriving="@IsArriving(clip)"
                                       Exporting="@Controller.Exports.IsExporting(clip.Path)"
                                       MakingPicture="@(clip.ThumbnailPath is null && Controller.Library.IsMakingPictures)"
                                       Open="() => Open(clip)"

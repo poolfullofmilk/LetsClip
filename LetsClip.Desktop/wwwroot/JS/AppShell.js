@@ -29,6 +29,59 @@ window.letsClip = (() => {
         if (scroller) scroller.scrollTop = scrolled;
     };
 
+    // The Picture Leaving With Its Page
+    let lifted = null;
+    const thumbOf = (path) => [...document.querySelectorAll(".clip-card")].find((card) => card.dataset.file === path)?.querySelector(".clip-thumb");
+    const lift = (path) => {
+        lifted = null;
+        const thumb = thumbOf(path);
+        const source = thumb ? thumb.querySelector("img") : document.querySelector(".player video");
+        const width = source?.naturalWidth || source?.videoWidth;
+        if (!width || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const height = source.naturalHeight || source.videoHeight;
+        const box = source.getBoundingClientRect();
+        // A Card May Show Its Picture Whole, Between Bars
+        const scale = thumb?.matches(".filled") ? 0 : Math.min(box.width / width, box.height / height);
+        const from = scale ? new DOMRect(box.x + (box.width - width * scale) / 2, box.y + (box.height - height * scale) / 2, width * scale, height * scale) : box;
+        const picture = document.createElement("canvas");
+        picture.className = "flying-picture";
+        picture.width = Math.min(width, Math.ceil(from.width * devicePixelRatio));
+        picture.height = Math.round((picture.width * height) / width);
+        picture.style.aspectRatio = `${width} / ${height}`;
+        picture.getContext("2d").drawImage(source, 0, 0, picture.width, picture.height);
+        lifted = { path, picture, from, at: performance.now() };
+    };
+
+    // It Grows Into The Player Or Shrinks Into Its Card
+    const land = async () => {
+        const { path, picture, from, at } = lifted ?? {};
+        lifted = null;
+        if (!picture || performance.now() - at > 1000) return;
+        const video = document.querySelector(".player video");
+        const place = video ? video.parentElement : thumbOf(path)?.querySelector(".clip-preview");
+        if (!place) return;
+        // First, So The Spinner And The Video Lie Over It
+        place.prepend(picture);
+        const to = picture.getBoundingClientRect();
+        if (to.bottom < 0 || to.top > innerHeight) return picture.remove();
+        // The Top Layer, No Panel Clips Or Fades It
+        picture.popover = "manual";
+        picture.showPopover();
+        Object.assign(picture.style, { inset: `${to.y}px auto auto ${to.x}px`, width: `${to.width}px`, height: `${to.height}px`, translate: "none" });
+        const duration = parseFloat(getComputedStyle(picture).getPropertyValue("--travel-time"));
+        const start = `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.width / to.width}, ${from.height / to.height})`;
+        await picture.animate({ transform: [start, "none"] }, { duration, easing: "cubic-bezier(0.2, 0, 0, 1)" }).finished;
+        // A Clip Still Loading Keeps Its Picture Underneath
+        if (video && video.readyState < 2 && !video.error) {
+            picture.popover = null;
+            picture.removeAttribute("style");
+            for (const name of ["loadeddata", "error"]) video.addEventListener(name, () => setTimeout(() => picture.remove(), 500), { once: true });
+            return;
+        }
+        picture.classList.add("landed");
+        setTimeout(() => picture.remove(), 200);
+    };
+
     // A Dragged Card Hands Its File To Windows
     let dragger = null;
     const dragClips = (dotnet) => (dragger = dotnet);
@@ -86,5 +139,5 @@ window.letsClip = (() => {
         };
     };
 
-    return { transition, dragClips, watchEnd, stopEnd, restoreScroll, watchKeys, stopKeys: () => stopKeys() };
+    return { transition, dragClips, watchEnd, stopEnd, restoreScroll, lift, land, watchKeys, stopKeys: () => stopKeys() };
 })();

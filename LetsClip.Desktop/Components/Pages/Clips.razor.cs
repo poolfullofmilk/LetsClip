@@ -58,6 +58,9 @@ public partial class Clips : IDisposable
     private readonly ConcurrentDictionary<string, string> _madePictures = new();
     private int _swapQueued;
 
+    // The Newest Before This List, A Later Clip Glows Once
+    private DateTimeOffset? _newestBefore;
+
     // Cards Read For Discord Show Working Meanwhile
     private readonly HashSet<string> _preparing = [];
 
@@ -312,7 +315,12 @@ public partial class Clips : IDisposable
             return;
         }
 
-        await ChangeAsync(() => s_clips = WithEarlyPictures(clips));
+        await ChangeAsync(() =>
+        {
+            // Only A Newer Recording Arrives, Never A Copy
+            _newestBefore = s_clips?.Max(clip => (DateTimeOffset?)clip.RecordedAt);
+            s_clips = WithEarlyPictures(clips);
+        });
     }
 
     private async Task ChangeAsync(Action change, bool fromTop = false)
@@ -322,7 +330,7 @@ public partial class Clips : IDisposable
         if (fromTop)
         {
             // A New Order Or Filter Starts At Its First Batch
-            _nextChange += () => s_cards = BatchSize;
+            _nextChange += () => (s_cards, _newestBefore) = (BatchSize, null);
         }
 
         await JavaScript.CallAsync(
@@ -352,6 +360,12 @@ public partial class Clips : IDisposable
         if (firstRender && s_clips is not null && !s_fromTop)
         {
             await JavaScript.CallAsync("letsClip.restoreScroll");
+        }
+
+        // The Player's Picture Shrinks Back Into Its Card
+        if (firstRender)
+        {
+            _ = JavaScript.CallAsync("letsClip.land");
         }
 
         s_fromTop = false;
@@ -431,6 +445,11 @@ public partial class Clips : IDisposable
             : $"view-transition-name:clip-{(uint)clip.Path.GetHashCode(StringComparison.OrdinalIgnoreCase)}";
     }
 
+    private bool IsArriving(ClipInfo clip)
+    {
+        return clip.RecordedAt > _newestBefore;
+    }
+
     private static string GroupOf(ClipInfo clip)
     {
         return Formatter.FormatGroup(clip.RecordedAt, DateTime.Today);
@@ -446,14 +465,6 @@ public partial class Clips : IDisposable
     {
         // Each Header Counts Its Shown Clips, Drawn Or Not
         return IsGrouped ? shown.CountBy(GroupOf).ToDictionary() : [];
-    }
-
-    private string TimeOf(ClipInfo clip)
-    {
-        // Today Or Yesterday Shows The Time, Elsewhere The Date Too
-        return IsGrouped && clip.RecordedAt.LocalDateTime.Date >= DateTime.Today.AddDays(-1)
-            ? $"at {Formatter.FormatTime(clip.RecordedAt)}"
-            : Formatter.FormatDateTime(clip.RecordedAt);
     }
 
     public static async Task<ExportChoice?> ChoiceOfAsync(
@@ -652,11 +663,17 @@ public partial class Clips : IDisposable
         return $"{Route}/{Uri.EscapeDataString(Path.GetFileName(path))}";
     }
 
+    public static ClipInfo? ListedAs(string? fileName)
+    {
+        return s_clips?.FirstOrDefault(clip => Path.GetFileName(clip.Path) == fileName);
+    }
+
     private void Open(ClipInfo clip)
     {
         // Coming Back Draws To This Clip And One Batch More
         var index = _shown.ToList().FindIndex(shown => shown.Path == clip.Path);
         s_cards = Math.Min(s_cards, ((Math.Max(index, 0) / BatchSize) + 2) * BatchSize);
+        _ = JavaScript.CallAsync("letsClip.lift", clip.Path);
         NavigationManager.NavigateTo(EditorOf(clip.Path));
     }
 

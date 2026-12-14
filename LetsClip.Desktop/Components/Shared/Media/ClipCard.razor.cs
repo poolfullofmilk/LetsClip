@@ -20,12 +20,12 @@ public partial class ClipCard
     [Parameter]
     public string? Query { get; set; }
 
-    // Today And Yesterday Read At A Time, Else The Date
-    [Parameter]
-    public required string Time { get; set; }
-
     [Parameter]
     public string? CardStyle { get; set; }
+
+    // Just Recorded, It Slides In And Glows Once
+    [Parameter]
+    public bool Arriving { get; set; }
 
     [Parameter]
     public bool Exporting { get; set; }
@@ -86,6 +86,12 @@ public partial class ClipCard
     [Inject]
     public required NavigationManager Navigation { get; set; }
 
+    private string Time => Formatter.FormatDateTime(Clip.RecordedAt);
+
+    // Near 16 By 9 Fills The Card, Others Show Whole
+    private bool FillsCard =>
+        Clip.Height > 0 && Math.Abs((Clip.Width * 9.0 / (Clip.Height * 16)) - 1) < 0.12;
+
     private object? _drawn;
 
     // Built On First Use, Most Cards Never Open Their Menu
@@ -125,6 +131,7 @@ public partial class ClipCard
             Query,
             Time,
             CardStyle,
+            Arriving,
             Exporting,
             MakingPicture,
             HasChannel,
@@ -147,11 +154,6 @@ public partial class ClipCard
         {
             DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
         }
-    }
-
-    private void OpenCloudSettings()
-    {
-        Navigation.NavigateTo(Settings.SharingRoute);
     }
 
     private Task CloseMenuAsync()

@@ -46,7 +46,7 @@ public partial class DeletedClips
         await Clips.FinishDeletesAsync();
 
         // The Bin Is Read Off The Window's Thread, Then Shown
-        var folder = Controller.Settings.ClipsDirectory;
+        var folder = Controller.Library.ShownFolder;
         _deleted = await Task.Run(() => ClipLibrary.DeletedFrom(folder));
         (_listing, _open) = (false, true);
     }

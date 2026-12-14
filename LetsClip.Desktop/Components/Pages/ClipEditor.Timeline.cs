@@ -127,12 +127,6 @@ public partial class ClipEditor
             await LoadAsync(opening: false, play: play);
         }
     }
-
-    private async Task TryAgainAsync()
-    {
-        // Pressed After The Retry Failed, Opened Once More
-        await LoadAsync(opening: false, play: true);
-    }
     #endregion
 
     #region Trim
@@ -168,23 +162,6 @@ public partial class ClipEditor
         _fadingGap = _range;
         SetRange(_range.WithoutGap());
         _panel?.ShowLive(null, null);
-    }
-
-    private async Task MarkAsync(string edge)
-    {
-        // The Page Script Knows The Frame On Screen
-        await JavaScript.CallAsync("letsClip.mark", edge);
-    }
-
-    private async Task PlaceAsync(string edge, double seconds)
-    {
-        // A Typed Point Snaps To Its Frame Like A Drag
-        await JavaScript.CallAsync("letsClip.place", edge, seconds);
-    }
-
-    private async Task StepAsync(string edge, int direction)
-    {
-        await JavaScript.CallAsync("letsClip.stepEdge", edge, direction);
     }
 
     private void ScheduleTrimSave()

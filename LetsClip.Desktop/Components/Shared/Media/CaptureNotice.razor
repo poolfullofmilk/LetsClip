@@ -2,7 +2,13 @@
 
 @if (Alert is { } alert)
 {
-    <Notice Text="@alert.Text"
-            Severity="@alert.Severity"
-            Class="mb-6" />
+    @* Capture Problem Chip *@
+    <MudChip T="string"
+             Icon="@(alert.Severity is Severity.Error ? Icons.Material.Rounded.Error : Icons.Material.Rounded.Warning)"
+             Color="@(alert.Severity is Severity.Error ? Color.Error : Color.Warning)"
+             Size="Size.Small"
+             Variant="Variant.Text"
+             Class="notice-chip">
+        @alert.Text
+    </MudChip>
 }

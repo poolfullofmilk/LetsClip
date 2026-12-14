@@ -189,14 +189,9 @@ public static partial class AudioDevices
             && friendlyName.EndsWith(suffix, StringComparison.Ordinal)
                 ? friendlyName[..^suffix.Length]
                 : friendlyName;
-        var name = Clean(endpoint) ?? friendlyName;
-        var adapter = Clean(adapterName);
+        var name = Formatter.CleanName(endpoint) ?? friendlyName;
+        var adapter = Formatter.CleanName(adapterName);
         return (name, adapter == name ? null : adapter);
-    }
-
-    private static string? Clean(string? text)
-    {
-        return Formatter.CleanName(text);
     }
 
     private sealed class DeviceWatch(

@@ -3,7 +3,7 @@
                   IsDarkMode
                   DefaultScrollbar />
 
-@* The Bar, Dialogs And Menus Heal Like A Page *@
+@* Bar, Dialogs And Menus *@
 <SelfHealingBoundary Home="@Home"
                      HomeText="@HomeText">
     <MudPopoverProvider />
@@ -19,10 +19,19 @@
                           AlignItems="AlignItems.Center"
                           Spacing="2">
                     <MudText Typo="Typo.h6"
-                             Class="mud-typography-nowrap mr-2">
+                             Class="mud-typography-nowrap mx-2">
                         @Name
                     </MudText>
                     @BarStart
+                    @if (ShowsNavigation)
+                    {
+                        @* Navigation *@
+                        <MudNavMenu Color="Color.Info"
+                                    Rounded
+                                    Class="bar-navigation fade-in">
+                            @Navigation
+                        </MudNavMenu>
+                    }
                 </MudStack>
                 @BarCenter
                 <MudStack Row
@@ -35,31 +44,14 @@
 
         @* Main Content *@
         <MudMainContent Class="page-gutter">
-            <MudStack Row
-                      AlignItems="AlignItems.Start"
-                      Spacing="6">
-                @* Navigation Panel *@
-                @if (ShowsNavigation)
-                {
-                    <MudPaper Elevation="4"
-                              Class="rounded-panel pa-2 nav-panel fade-in">
-                        <MudNavMenu Color="Color.Info"
-                                    Rounded
-                                    Margin="Margin.Dense">
-                            @Navigation
-                        </MudNavMenu>
-                    </MudPaper>
-                }
-
-                @* Page *@
-                <MudElement HtmlTag="section"
-                            Class="main-panel page">
-                    <SelfHealingBoundary Home="@Home"
-                                         HomeText="@HomeText">
-                        @ChildContent
-                    </SelfHealingBoundary>
-                </MudElement>
-            </MudStack>
+            @* Page *@
+            <MudElement HtmlTag="section"
+                        Class="page">
+                <SelfHealingBoundary Home="@Home"
+                                     HomeText="@HomeText">
+                    @ChildContent
+                </SelfHealingBoundary>
+            </MudElement>
         </MudMainContent>
     </MudLayout>
 </SelfHealingBoundary>

@@ -36,6 +36,7 @@ public partial class ProblemChips
         Shell.HotkeyChanged += Redraw;
         Controller.Recorder.ClipSaved += OnClipSaved;
         Controller.Changed += Measure;
+        Controller.Library.Changed += Redraw;
         s_remeasure += Measure;
 
         // Space Freed While Hidden Shows Once The Window Does
@@ -85,6 +86,7 @@ public partial class ProblemChips
         Shell.HotkeyChanged -= Redraw;
         Controller.Recorder.ClipSaved -= OnClipSaved;
         Controller.Changed -= Measure;
+        Controller.Library.Changed -= Redraw;
         s_remeasure -= Measure;
         if (System.Windows.Application.Current.MainWindow is { } window)
         {

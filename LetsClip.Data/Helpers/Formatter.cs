@@ -138,14 +138,9 @@ public static partial class Formatter
             : MonthOf(day, today);
     }
 
-    public static string FormatTime(DateTimeOffset time)
-    {
-        return time.ToLocalTime().ToString("H:mm", s_invariant);
-    }
-
     public static string FormatDateTime(DateTimeOffset time, DateTime? today = null)
     {
-        return $"{FormatDay(time, today)} at {FormatTime(time)}";
+        return $"{FormatDay(time, today)} at {time.ToLocalTime().ToString("H:mm", s_invariant)}";
     }
 
     public static string FormatResolution(int width, int height)

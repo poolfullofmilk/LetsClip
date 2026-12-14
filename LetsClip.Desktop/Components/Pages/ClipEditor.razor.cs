@@ -8,6 +8,7 @@ using LetsClip.Services.Capture;
 using LetsClip.Services.Media;
 using LetsShared.Look.Components;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.JSInterop;
 using MudBlazor;
 using NLog;
@@ -125,6 +126,8 @@ public partial class ClipEditor : IAsyncDisposable
     // Corners Size Freely, Sides Move One Edge
     private static readonly string[] s_cropGrips = ["nw", "ne", "sw", "se", "n", "e", "s", "w"];
 
+    private IDisposable? _leaving;
+
     // Mid Drag Only Its Numbers Follow
     private ExportPanel? _panel;
 
@@ -179,7 +182,10 @@ public partial class ClipEditor : IAsyncDisposable
 
     // The Side Panel Gives The Player Just The Clip's Width
     private double ClipAspect =>
-        _media is { Width: > 0, Height: > 0 } media ? media.Width / (double)media.Height : 16 / 9.0;
+        _media is { Width: > 0, Height: > 0 } media ? media.Width / (double)media.Height
+        : Clips.ListedAs(FileName) is { Width: > 0, Height: > 0 } listed
+            ? listed.Width / (double)listed.Height
+        : 16 / 9.0;
 
     // Its Export Reads The File, Nothing May Replace It
     private bool Exporting => Controller.Exports.IsExporting(_path);
@@ -214,6 +220,18 @@ public partial class ClipEditor : IAsyncDisposable
         Clips.ClipsChanged += OnClipsChanged;
         Shell.WindowClosed += OnWindowClosed;
         DialogService.DialogInstanceAddedAsync += OnDialogShown;
+        _leaving = NavigationManager.RegisterLocationChangingHandler(LiftPicture);
+    }
+
+    private ValueTask LiftPicture(LocationChangingContext context)
+    {
+        // Not Awaited, A Resting Page Would Hold The Way Back
+        if (_path is { } path && context.TargetLocation.Split('/')[^1] == Clips.Route)
+        {
+            _ = JavaScript.CallAsync("letsClip.lift", path);
+        }
+
+        return ValueTask.CompletedTask;
     }
 
     private Task OnDialogShown(IDialogReference dialog)
@@ -598,6 +616,12 @@ public partial class ClipEditor : IAsyncDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // The Pressed Card's Picture Grows Into The Player
+        if (firstRender)
+        {
+            _ = JavaScript.CallAsync("letsClip.land");
+        }
+
         // Draws A New Strip, Never Touches A Gone One
         if (_stripUrl != _drawnStrip && (_stripUrl is null || !string.IsNullOrEmpty(_strip.Id)))
         {
@@ -713,14 +737,7 @@ public partial class ClipEditor : IAsyncDisposable
 
     private async Task TogglePlayAsync()
     {
-        if (_paused)
-        {
-            await JavaScript.CallAsync("letsClip.play");
-        }
-        else
-        {
-            await JavaScript.CallAsync("letsClip.pause");
-        }
+        await JavaScript.CallAsync(_paused ? "letsClip.play" : "letsClip.pause");
     }
 
     private async Task ToggleMuteAsync()
@@ -752,11 +769,6 @@ public partial class ClipEditor : IAsyncDisposable
             )
         );
         SaveSoon();
-    }
-
-    private async Task FullScreenAsync()
-    {
-        await JavaScript.CallAsync("letsClip.fullScreen");
     }
 
     private async Task DeleteAsync()
@@ -807,6 +819,7 @@ public partial class ClipEditor : IAsyncDisposable
     {
         // Writes A Pending Trim, Then Lets Go Of The File
         _closed = true;
+        _leaving?.Dispose();
         ForgetUndo();
         Controller.Changed -= OnChanged;
         Controller.Exports.Changed -= OnChanged;

@@ -507,14 +507,11 @@ public sealed partial class ClipLibrary
     {
         try
         {
-            if (!Directory.EnumerateFileSystemEntries(folder).Any())
-            {
-                Directory.Delete(folder);
-            }
+            Directory.Delete(folder);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // An Empty Hidden Folder Harms Nothing
+            // Windows Keeps One Still Holding Files, As It Should
         }
     }
 

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -68,8 +69,10 @@ public sealed partial class AudioMixer
 
         public string? Problem { get; private set; }
 
-        // Three New Starts Changed Nothing
-        public bool IsDeaf => _deafLooks > DeafLooks * 3;
+        // New Starts Changed Nothing
+        public bool IsDeaf => !IsVoice && _deafLooks > DeafLooks * 3;
+
+        private bool IsVoice => kind == VoiceKind;
 
         public string Kind => kind;
 
@@ -272,7 +275,7 @@ public sealed partial class AudioMixer
             {
                 if (_deafLooks >= DeafLooks)
                 {
-                    s_logger.Info($"Heard A Playing Process Again: Kind={kind}, From={_from}");
+                    s_logger.Debug($"Heard A Playing Process Again: Kind={kind}, From={_from}");
                 }
 
                 (_heard, _deafLooks) = (false, 0);
@@ -285,11 +288,15 @@ public sealed partial class AudioMixer
                 return;
             }
 
-            if (_deafLooks == DeafLooks)
+            // Ever Rarer, A Shared Game Meters As Discord's Own Sound
+            if (!BitOperations.IsPow2(_deafLooks / DeafLooks))
             {
-                s_logger.Warn($"Got No Sound From A Playing Process: Kind={kind}, From={_from}");
+                return;
             }
 
+            s_logger.Debug(
+                $"Got No Sound From A Playing Process: Kind={kind}, From={_from}, Looks={_deafLooks}"
+            );
             Connect();
         }
 

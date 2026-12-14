@@ -107,24 +107,25 @@ else
             <MudElement HtmlTag="div"
                         Class="main-panel">
                 <MudPaper Elevation="4"
-                          Class="rounded-panel pa-6">
+                          Class="rounded-panel player-panel pa-6">
+                    @if (_clip?.ThumbnailPath is { } still)
+                    {
+                        @* Glow *@
+                        <MudElement HtmlTag="div"
+                                    Class="player-glow"
+                                    aria-hidden="true">
+                            <MudImage Src="@DesktopShell.ThumbnailUrl(still)"
+                                      Class="fade-in" />
+                        </MudElement>
+                    }
                     <MudStack Spacing="4">
                         @* Player *@
                         <MudElement HtmlTag="div"
                                     Class="player">
-                            @if (!_ready && !_playError)
-                            {
-                                <MudProgressCircular Color="Color.Info"
-                                                     Size="Size.Large"
-                                                     Indeterminate />
-                            }
-                            else
-                            {
-                                <MudProgressCircular Color="Color.Info"
-                                                     Size="Size.Large"
-                                                     Indeterminate
-                                                     Class="centred-spinner waiting-spinner" />
-                            }
+                            <MudProgressCircular Color="Color.Info"
+                                                 Size="Size.Large"
+                                                 Indeterminate
+                                                 Class="@(_ready || _playError ? "centred-spinner waiting-spinner" : "centred-spinner")" />
                             <MudElement @bind-Ref="_video"
                                         HtmlTag="video"
                                         Class="@(_ready ? "fade-in" : "d-none")"
@@ -187,7 +188,7 @@ else
                                            Size="Size.Small"
                                            StartIcon="@Icons.Material.Rounded.Refresh"
                                            Disabled="_swapping"
-                                           OnClick="TryAgainAsync">
+                                           OnClick="@(() => LoadAsync(opening: false, play: true))">
                                     Try Again
                                 </MudButton>
                             </MudStack>
@@ -202,17 +203,17 @@ else
                                            Icon="@Icons.Material.Rounded.FirstPage"
                                            Value="_range.Start"
                                            Disabled="@(!Changeable)"
-                                           OnCommit="@(start => PlaceAsync("start", start))"
-                                           OnSet="@(() => MarkAsync("start"))"
-                                           OnStep="@(direction => StepAsync("start", direction))"
+                                           OnCommit="@(start => JavaScript.CallAsync("letsClip.place", "start", start))"
+                                           OnSet="@(() => JavaScript.CallAsync("letsClip.mark", "start"))"
+                                           OnStep="@(direction => JavaScript.CallAsync("letsClip.stepEdge", "start", direction))"
                                            CanEarlier="@(_range.Start > 0)" />
                                 <TrimField Edge="End"
                                            Icon="@Icons.Material.Rounded.LastPage"
                                            Value="_range.End"
                                            Disabled="@(!Changeable)"
-                                           OnCommit="@(end => PlaceAsync("end", end))"
-                                           OnSet="@(() => MarkAsync("end"))"
-                                           OnStep="@(direction => StepAsync("end", direction))"
+                                           OnCommit="@(end => JavaScript.CallAsync("letsClip.place", "end", end))"
+                                           OnSet="@(() => JavaScript.CallAsync("letsClip.mark", "end"))"
+                                           OnStep="@(direction => JavaScript.CallAsync("letsClip.stepEdge", "end", direction))"
                                            CanLater="@(_range.End < Duration)" />
                                 @* Cut Out Button *@
                                 <IconButton Icon="@Icons.Material.Rounded.ContentCut"
@@ -248,7 +249,7 @@ else
                                 <IconButton Icon="@Icons.Material.Rounded.Fullscreen"
                                             Text="Full Screen"
                                             Disabled="@(!Editable)"
-                                            OnClick="FullScreenAsync" />
+                                            OnClick="@(() => JavaScript.CallAsync("letsClip.fullScreen"))" />
                             </MudElement>
                         </MudElement>
 

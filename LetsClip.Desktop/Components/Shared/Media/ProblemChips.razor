@@ -1,11 +1,18 @@
 @inherits LiveComponent
-@using LetsClip.Desktop.Components.Pages
 
 @if (_isAlmostFull)
 {
     @* Disk Problem Chip *@
     <ProblemChip Text="Disk Almost Full"
                  Tip="Free Up Space"
+                 Placement="Placement.Bottom"
+                 OnClick="@(() => Navigation.NavigateTo(Settings.SavingRoute))" />
+}
+@if (Controller.Library.IsFallback)
+{
+    @* Folder Problem Chip *@
+    <ProblemChip Text="Clips Folder Not Available"
+                 Tip="@($"Using {FilePaths.ShownPath(Controller.Library.ShownFolder)} Meanwhile")"
                  Placement="Placement.Bottom"
                  OnClick="@(() => Navigation.NavigateTo(Settings.SavingRoute))" />
 }

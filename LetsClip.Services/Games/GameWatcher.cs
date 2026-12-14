@@ -84,7 +84,6 @@ public sealed partial class GameWatcher : IDisposable
     // The Window Given Out, And Those Windows Refused To Record
     private nint _window;
     private readonly HashSet<nint> _refused = [];
-    private static readonly HashSet<nint> s_noRefusals = [];
 
     // A Standing Window Is Tried Again After This
     private static readonly TimeSpan s_refusalLife = TimeSpan.FromSeconds(30);
@@ -500,7 +499,7 @@ public sealed partial class GameWatcher : IDisposable
                     && (running is null || game.IsGame)
                     && (!takesOver || game.Key != GameKey)
                     && candidate.Process.Id != Environment.ProcessId
-                    && BestWindowOf(candidate.Process.Id, s_noRefusals) is not 0 and var best
+                    && BestWindowOf(candidate.Process.Id, []) is not 0 and var best
                     && !IsIconic(best)
                     && IsSameProgram(candidate.Process, game)
                 )

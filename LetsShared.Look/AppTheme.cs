@@ -149,7 +149,8 @@ public static class AppTheme
         var typography = new Typography
         {
             Default = new DefaultTypography { FontSize = "1rem", LineHeight = "1.5" },
-            Button = new ButtonTypography { TextTransform = "none" },
+            // Whole Pixels, Small Buttons 32 High And The Rest 36
+            Button = new ButtonTypography { LineHeight = "24px", TextTransform = "none" },
         };
         BaseTypography[] headings =
         [

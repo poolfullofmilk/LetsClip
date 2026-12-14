@@ -1,6 +1,7 @@
 /* Game Rows Lead With Their Icon, End On Their Switch */
-.games-table .game-icon {
+.games-table td.mud-table-cell.game-icon {
     width: 40px;
+    padding-inline-end: 0;
     line-height: 0;
 }
 
@@ -97,6 +98,8 @@
     .clips-page > .page-scroll {
         margin-top: calc(-1 * var(--title-gap));
         padding-top: 0;
+        /* A Hovered Card's Tint Reaches Past The Edge */
+        overflow-x: hidden;
         scroll-padding-top: var(--title-height);
     }
 
@@ -105,8 +108,8 @@
         position: absolute;
         z-index: 3;
         inset: 0 0 auto;
-        margin-inline: -16px calc(-1 * var(--page-gutter));
-        padding: 0 var(--page-gutter) 8px 16px;
+        margin-inline: calc(-1 * var(--page-gutter));
+        padding: 0 var(--page-gutter) 8px;
         pointer-events: none;
     }
 
@@ -143,14 +146,14 @@
 .clip-title,
 .clip-title-room,
 .clip-title-shadow {
-    margin-inline: -16px calc(var(--scrollbar-width) - var(--page-gutter));
+    margin-inline: calc(-1 * var(--page-gutter)) calc(var(--scrollbar-width) - var(--page-gutter));
 }
 
 .clip-title {
     position: relative;
     z-index: 2;
     height: var(--title-height);
-    padding: var(--title-gap) 8px 8px 24px;
+    padding: var(--title-gap) 8px 8px calc(var(--page-gutter) + 8px);
 }
 
     .clip-title.sticky,
@@ -216,10 +219,99 @@
     .clip-title-shadow::before {
         inset: -24px 0 100%;
         clip-path: inset(0 0 -24px);
-        mask-image: linear-gradient(to right, transparent, #000 48px calc(100% - 24px), transparent);
-        mask-clip: no-clip;
         box-shadow: var(--mud-elevation-25);
         transition: opacity var(--fade);
+    }
+
+/* This Much Round The Picture Keeps Both Corners Concentric */
+.clip-card {
+    position: relative;
+    padding: calc(var(--radius-panel) - var(--radius-inner));
+}
+
+    .clip-card > * {
+        position: relative;
+    }
+
+    /* Hovered, Its Own Picture Tints It Like The Editor's Glow */
+    .clip-card::before {
+        content: "";
+        position: absolute;
+        inset: -40px;
+        display: none;
+        background: var(--picture) center / cover;
+        clip-path: inset(40px round var(--radius-panel));
+        filter: blur(40px) saturate(1.2);
+        opacity: 0;
+        transition: opacity var(--quick), display var(--quick) allow-discrete;
+    }
+
+    .clip-card:hover::before {
+        display: block;
+        opacity: 0.28;
+    }
+
+    @starting-style {
+        .clip-card:hover::before {
+            opacity: 0;
+        }
+    }
+
+    /* A Clip Just Recorded Glows Once */
+    .clip-card.arriving {
+        view-transition-class: arriving;
+    }
+
+        .clip-card.arriving::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            box-shadow: 0 0 24px 4px var(--mud-palette-info);
+            opacity: 0;
+            pointer-events: none;
+            animation: arrive-glow 1.6s var(--travel-time) ease-out;
+        }
+
+@keyframes arrive-glow {
+    25% {
+        opacity: 0.6;
+    }
+}
+
+/* And Slides In From The Left */
+::view-transition-new(.arriving):only-child {
+    animation: arrive var(--travel-time) ease-out;
+}
+
+@keyframes arrive {
+    from {
+        opacity: 0;
+        translate: -48px 0;
+    }
+}
+
+/* The Name Starts Under The Chips' Own Inset */
+.clip-title-row {
+    padding: 8px 0 0 8px;
+}
+
+/* The Name Over Its Time, Typing Takes Both Lines */
+.clip-text {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    height: calc(2 * var(--mud-typography-subtitle2-size) * var(--mud-typography-subtitle2-lineheight));
+}
+
+    .clip-text:has(> .clip-name-field) > .clip-time {
+        display: none;
+    }
+
+    .clip-text > .clip-name-field {
+        flex: none;
     }
 
 /* Thumbnails Keep The Clip's Shape, Portrait Ones Fit Inside */
@@ -251,18 +343,16 @@
 
     /* A Spinner The Size Of The More Button's Icon */
     .hover-card .working-spinner {
-        width: 20px;
-        height: 20px;
+        width: var(--icon-size);
+        height: var(--icon-size);
         margin: 3px;
     }
 
-    /* Length And Time, Bottom Right */
+    /* The Length, Bottom Right */
     .clip-thumb .clip-chips {
         position: absolute;
         right: 8px;
         bottom: 8px;
-        display: flex;
-        gap: 8px;
     }
 
     /* The Source Along The Top, Right */
@@ -317,6 +407,10 @@
         object-fit: contain;
         opacity: 0;
         transition: opacity var(--fade);
+    }
+
+    .clip-thumb.filled video {
+        object-fit: cover;
     }
 
     .clip-preview[data-playing] video,

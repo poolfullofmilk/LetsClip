@@ -49,12 +49,6 @@ public partial class NoClips
         Shell.HotkeyChanged += Redraw;
     }
 
-    private void OpenSettings()
-    {
-        // The Hotkey Row Sits In Saving
-        Navigation.NavigateTo(Settings.SavingRoute);
-    }
-
     protected override void OnDispose()
     {
         Shell.HotkeyChanged -= Redraw;

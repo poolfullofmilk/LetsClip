@@ -29,7 +29,8 @@
     --page-bottom: 28px;
     /* Every Field, Compact Row And The Player's Controls Line */
     --field-height: 40px;
-    --nav-width: 240px;
+    /* Icons In Buttons, Menus, Tabs And Fields */
+    --icon-size: 20px;
     --glass-opacity: 66%;
     --glass-blur: blur(12px);
     --row-hover-amount: 12%;
@@ -78,13 +79,17 @@ body {
         box-shadow: var(--mud-elevation-25);
     }
 
-/* The Centre Slot Stays Centred, Edges On The Toolbar's Gutter */
+/* The Bar's Edges Line Up With The Page Below */
+.mud-toolbar-gutters:has(> .app-bar) {
+    padding-inline: var(--page-gutter);
+}
+
+/* The Centre Slot Stays Centred */
 .app-bar {
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    grid-template-columns: 1fr minmax(0, auto) 1fr;
     align-items: center;
     column-gap: 16px;
-    padding-inline: 8px;
 }
 
     /* With No Centre, Each End Still Keeps Its Side */
@@ -100,7 +105,6 @@ body {
 /* Scaled 1080p Screens Get A Slimmer Frame */
 @media (max-width: 1440px) {
     :root {
-        --nav-width: 200px;
         --page-gutter: 20px;
     }
 }
@@ -255,8 +259,8 @@ body {
     /* Below A Header, It Takes The Room Left */
     flex: 1 1 0;
     min-height: 0;
-    margin: -8px calc(-1 * var(--page-gutter)) calc(-1 * var(--page-bottom)) -16px;
-    padding: 8px calc(var(--page-gutter) - var(--scrollbar-width)) var(--page-bottom) 16px;
+    margin: -8px calc(-1 * var(--page-gutter)) calc(-1 * var(--page-bottom));
+    padding: 8px calc(var(--page-gutter) - var(--scrollbar-width)) var(--page-bottom) var(--page-gutter);
     overflow-y: auto;
     scrollbar-gutter: stable;
 }
@@ -264,8 +268,8 @@ body {
 /* Into Both Gutters, With Room Under Its Buttons */
     .scroll-header > .header-row {
         position: relative;
-        margin-inline: -16px calc(-1 * var(--page-gutter));
-        padding: 0 var(--page-gutter) 8px 16px;
+        margin-inline: calc(-1 * var(--page-gutter));
+        padding: 0 var(--page-gutter) 8px;
     }
 
         /* The App Bar's Drop, Under The Bottom Edge Only */
@@ -276,9 +280,6 @@ body {
             z-index: 2;
             inset: 0;
             clip-path: inset(0 0 -32px);
-            /* Fades In At The Left, Unclipped So Its Shadow Shows */
-            mask-image: linear-gradient(to right, transparent, #000 48px);
-            mask-clip: no-clip;
             box-shadow: var(--mud-elevation-25);
             opacity: 0;
             pointer-events: none;
@@ -349,12 +350,6 @@ body {
         margin-inline: -9px;
     }
 
-/* A Main Column Takes The Room Left, Never Wider */
-.main-panel {
-    flex: 1 1 0;
-    min-width: 0;
-}
-
 /* An Icon Over Its Word, Reaching Into The Gaps */
 .header-action {
     min-width: 56px;
@@ -381,13 +376,28 @@ body {
         background-color: color-mix(in srgb, var(--mud-palette-black) var(--row-hover-amount), var(--mud-palette-surface));
     }
 
-/* One Width, Its Shadow Over The Page's Headers */
-.nav-panel {
-    position: relative;
-    z-index: 4;
-    width: var(--nav-width);
-    flex-shrink: 0;
+/* Page Links In The App Bar, Tall As Its Buttons */
+.bar-navigation {
+    display: flex;
+    gap: 8px;
+    margin-inline-start: 8px;
 }
+
+    .bar-navigation .mud-nav-link {
+        align-items: center;
+        gap: 8px;
+        height: 32px;
+        padding: 0 12px;
+        font-size: var(--mud-typography-button-size);
+    }
+
+        .bar-navigation .mud-nav-link .mud-nav-link-text {
+            margin: 0;
+        }
+
+        .bar-navigation .mud-nav-link .mud-nav-link-icon {
+            min-width: 0;
+        }
 
 /* Badges Lift Off Their Surface Like Chips, Fading In As They Come */
 .mud-badge {
@@ -422,6 +432,12 @@ body {
 /* A Thumb's Ring Comes In The Hover's Time */
 .mud-slider .mud-slider-input::-webkit-slider-thumb {
     transition: box-shadow var(--quick);
+}
+
+/* Tall As A Field, So Every Title Sits Alike */
+.header-row {
+    box-sizing: content-box;
+    min-height: var(--field-height);
 }
 
 /* Header Actions Keep One Line, Only The Title Gives Way */
@@ -717,6 +733,17 @@ body {
     transition: background-color var(--quick), color var(--quick), opacity var(--quick);
 }
 
+/* One Icon Size, Chips Smaller And Header Actions Larger */
+:is(.mud-button-icon-size-small, .mud-button-icon-size-medium) > *:first-child,
+:is(.mud-menu-item, .mud-tab, .mud-nav-link, .mud-input-adornment) .mud-icon-root {
+    font-size: var(--icon-size);
+}
+
+/* Items Without An Icon Still Line Up With The Rest */
+.mud-menu-list:has(.mud-menu-item-icon) .mud-menu-item:not(:has(.mud-menu-item-icon)) .mud-menu-item-text {
+    margin-inline-start: calc(var(--icon-size) + 12px);
+}
+
 /* Small Buttons Keep Their Padding, Not Their Smaller Text */
 :is(.mud-button-text-size-small, .mud-button-filled-size-small) {
     font-size: var(--mud-typography-button-size);
@@ -944,8 +971,8 @@ body {
     }
 
         .mud-alert .mud-alert-icon svg {
-            width: 20px;
-            height: 20px;
+            width: var(--icon-size);
+            height: var(--icon-size);
         }
 
 /* Fields Sit Inset At Row Size, Blue Edge On Focus */
@@ -1011,20 +1038,19 @@ body {
     min-width: initial !important;
 }
 
+/* A Tab Bar Is A Panel */
+.mud-tabs-tabbar.mud-tabs-rounded {
+    border-radius: var(--radius-panel);
+}
+
 /* A Spinner Replaces A Button's Icon, As Specific As MudBlazor */
 .mud-progress-circular.button-spinner {
     /* A Block, Or Its Text Line Grows The Button */
     display: block;
-    width: 20px;
-    height: 20px;
+    width: var(--icon-size);
+    height: var(--icon-size);
     color: inherit;
 }
-
-    /* Small Buttons Hold 18 Px Icons */
-    .mud-button-icon-size-small .button-spinner {
-        width: 18px;
-        height: 18px;
-    }
 
 /* Search Spinners Show At Once, In The Clear Button's Place */
 .mud-autocomplete--with-progress:has(.progress-indicator-circular) .mud-input-clear-button {

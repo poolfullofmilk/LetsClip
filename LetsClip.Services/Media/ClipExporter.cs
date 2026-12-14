@@ -83,9 +83,6 @@ public static partial class ClipExporter
     // A Copy As It Is, Never Shrunk For A Limit
     private const double UnlimitedMegabytes = 1_000_000;
 
-    // Past This No Server Takes A File, However Boosted
-    private const double MostTrialMegabytes = 100;
-
     private const string BlurryWarning = "This is long for Discord, it will look very blurry";
 
     private const string TooSmallMessage = "Too long for Discord's limit, pick a shorter selection";
@@ -368,7 +365,7 @@ public static partial class ClipExporter
         var trial =
             asIs is not null
             && asIs.Megabytes > limit
-            && asIs.Megabytes <= MostTrialMegabytes
+            && asIs.Megabytes <= SizeBudget.ServerLimits[^1]
             && !(asIs.Megabytes >= refused);
         List<(DiscordCopy Copy, bool Trial)> tries = [];
         if (asIs is not null && (asIs.Megabytes <= limit || trial))
