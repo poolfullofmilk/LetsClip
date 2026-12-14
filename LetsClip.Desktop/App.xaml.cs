@@ -3,6 +3,7 @@ using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
+using LetsShared.Desktop;
 using LetsShared.Desktop.Interop;
 using LetsShared.Desktop.Updates;
 using LetsShared.Look;
@@ -28,7 +29,6 @@ public partial class App : Application
 
     private EventWaitHandle? _showSignal;
     private EventWaitHandle? _exitSignal;
-    private MainWindow? _window;
 
     public Tray? Tray { get; private set; }
 
@@ -64,7 +64,7 @@ public partial class App : Application
         var previousVersion = Updater.WaitForPreviousVersion(eventArgs.Args);
         if (Updater.MoveToInstallFolder(eventArgs.Args))
         {
-            if (!eventArgs.Args.Contains("--tray"))
+            if (!eventArgs.Args.Contains(Updater.TrayArgument))
             {
                 ShowInstalling();
             }
@@ -73,7 +73,6 @@ public partial class App : Application
             return;
         }
 
-        MoveOldLogs();
         LogManager
             .Setup()
             .LoadConfiguration(configuration =>
@@ -114,7 +113,7 @@ public partial class App : Application
         try
         {
             Start(
-                eventArgs.Args.Contains("--tray"),
+                eventArgs.Args.Contains(Updater.TrayArgument),
                 previousVersion,
                 Updater.DownloadOf(eventArgs.Args)
             );
@@ -127,10 +126,10 @@ public partial class App : Application
             // A Failed Update Hands Back To The Version It Replaced
             if (
                 File.Exists(previousVersion)
-                && !FilePaths.AreSame(previousVersion, Environment.ProcessPath)
+                && !Paths.AreSame(previousVersion, Environment.ProcessPath)
             )
             {
-                Updater.Launch(previousVersion, eventArgs.Args.Contains("--tray"));
+                Updater.Launch(previousVersion, eventArgs.Args.Contains(Updater.TrayArgument));
                 Shutdown(1);
                 return;
             }
@@ -201,27 +200,6 @@ public partial class App : Application
         };
         timer.Start();
         window.ShowDialog();
-    }
-
-    private static void MoveOldLogs()
-    {
-        try
-        {
-            // Logs Sat In Documents Before, Moved Here Once
-            if (
-                Directory.Exists(AppInfo.OldLogsDirectory)
-                && !Directory.Exists(AppInfo.LogsDirectory)
-            )
-            {
-                Directory.CreateDirectory(AppInfo.LocalDirectory);
-                Directory.Move(AppInfo.OldLogsDirectory, AppInfo.LogsDirectory);
-                Directory.Delete(Path.GetDirectoryName(AppInfo.OldLogsDirectory)!);
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // Another Drive Or A Held Folder, Old Logs Stay
-        }
     }
 
     private void Start(bool startsInTray, string? previousVersion, string? download)
@@ -302,14 +280,14 @@ public partial class App : Application
         services.AddSingleton(controller);
         services.AddSingleton(shell);
 
-        _window = new MainWindow(services.BuildServiceProvider(), controller, shell);
-        MainWindow = _window;
-        Tray = new Tray(_window, controller, shell);
+        var window = new MainWindow(services.BuildServiceProvider(), controller, shell);
+        MainWindow = window;
+        Tray = new Tray(window, controller, shell);
         WatchSystem(controller);
         SessionEnding += (_, ending) => ending.Cancel = Tray.EndSession();
         ThreadPool.RegisterWaitForSingleObject(
             _showSignal!,
-            (_, _) => Dispatcher.InvokeAsync(_window.ShowFromTray),
+            (_, _) => Dispatcher.InvokeAsync(window.ShowFromTray),
             null,
             Timeout.Infinite,
             executeOnlyOnce: false
@@ -333,8 +311,8 @@ public partial class App : Application
         if (!startsInTray)
         {
             // A Sandboxed Test Run Never Takes Focus From A Game
-            _window.ShowActivated = AppInfo.SandboxRoot is null;
-            _window.Show();
+            window.ShowActivated = AppInfo.SandboxRoot is null;
+            window.Show();
         }
 
         _ = controller.StartAutomaticallyAsync();
@@ -393,7 +371,7 @@ public partial class App : Application
         var clips = Services.Storage.UserSettings.Load().ClipsDirectory;
 
         // A Copy Still Running Keeps Every File And Entry
-        if (!Updater.Uninstall([AppInfo.LocalDirectory, AppInfo.OldLogsDirectory], clips))
+        if (!Updater.Uninstall([AppInfo.LocalDirectory], clips))
         {
             MessageBox.Show(
                 $"Close {AppInfo.DisplayName} first, then uninstall it",
@@ -403,21 +381,6 @@ public partial class App : Application
             );
             Shutdown(1);
             return;
-        }
-
-        // The Old Documents Folder Goes Only Once Empty
-        var oldFolder = Path.GetDirectoryName(AppInfo.OldLogsDirectory)!;
-        if (!FilePaths.IsInside(clips, oldFolder))
-        {
-            try
-            {
-                Directory.Delete(oldFolder);
-            }
-            catch (Exception exception)
-                when (exception is IOException or UnauthorizedAccessException)
-            {
-                // Missing, Holding Files Or Locked, It Stays
-            }
         }
 
         MessageBox.Show(

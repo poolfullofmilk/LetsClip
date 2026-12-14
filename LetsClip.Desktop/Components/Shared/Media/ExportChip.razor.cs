@@ -55,18 +55,25 @@ public partial class ExportChip : IDisposable
         var unsaid = outcome.Link is null && (outcome.File is null || sending);
         if (outcome.Problem is { } problem && unsaid)
         {
+            // Said As What Did Not Happen, Like Clip Not Saved
             Snackbar.Add(problem, Severity.Warning);
-            Shell.Announce(sending ? "Upload Failed" : "Copy Failed", problem, true);
+            Shell.Announce(
+                request.Cloud is not null ? "Not Uploaded to Cloud"
+                    : request.Send is not null ? "Not Sent to Discord"
+                    : "Copy Not Made",
+                problem,
+                true
+            );
             return;
         }
 
-        // Uploaded, Whichever Page Shows
+        // Uploaded, Whichever Page Shows, Named Like Its Card
         if (outcome.SentLimit is not null)
         {
             Snackbar.Add("Sent to Discord", Severity.Success);
             Shell.Announce(
                 "Sent to Discord",
-                Path.GetFileNameWithoutExtension(request.SourcePath),
+                ClipLibrary.TitleOf(request.SourcePath, ClipLibrary.DetailsOf(request.SourcePath)),
                 false
             );
             return;
@@ -96,7 +103,12 @@ public partial class ExportChip : IDisposable
 
         if (outcome.File is not { } file)
         {
-            Snackbar.Add(sending ? "Upload cancelled" : "Copy cancelled", Severity.Info);
+            Snackbar.Add(
+                request.Cloud is not null ? "Upload cancelled"
+                    : request.Send is not null ? "Sending cancelled"
+                    : "Copy cancelled",
+                Severity.Info
+            );
             return;
         }
 

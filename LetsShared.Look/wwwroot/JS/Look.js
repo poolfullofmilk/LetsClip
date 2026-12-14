@@ -1,11 +1,3 @@
-// Rows And Cards Marked For It Answer Enter And Space
-document.addEventListener("keydown", (event) => {
-    if ((event.key === "Enter" || event.key === " ") && event.target instanceof HTMLElement && event.target.hasAttribute("data-keyclick")) {
-        event.preventDefault();
-        event.target.click();
-    }
-});
-
 // Pointer Or Keys, So A Picked Select Keeps No Ring
 for (const [type, input] of [["pointerdown", "pointer"], ["keydown", "keys"]]) {
     document.addEventListener(type, () => (document.documentElement.dataset.input = input), true);
@@ -20,7 +12,13 @@ window.addEventListener(
         const activator = document.querySelector('.mud-menu button[aria-expanded="true"]');
         // An Open Select Inside A Form Popover Closes First
         const overlay = document.querySelector(".mud-popover-open:not(.form-popover)") ? null : document.querySelector(".form-popover-overlay");
-        if (!activator && !overlay) return;
+        if (!activator && !overlay) {
+            // MudBlazor Closes It, Its Button Takes Focus Back
+            // A Closed Submenu Hands Focus To Its Parent Itself
+            const content = document.querySelector('.mud-menu div[role="button"][aria-expanded="true"]');
+            if (content && document.querySelectorAll(".mud-popover-open .mud-menu-list").length === 1) setTimeout(() => (content.querySelector("button") ?? content).focus());
+            return;
+        }
         event.preventDefault();
         event.stopImmediatePropagation();
         (activator ?? overlay).click();

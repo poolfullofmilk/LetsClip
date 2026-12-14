@@ -1,11 +1,10 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.AspNetCore.Components.Web;
 using NLog;
 
 namespace LetsShared.Desktop.Components;
 
-public sealed class SelfHealingBoundary : ErrorBoundary
+public sealed partial class SelfHealingBoundary
 {
     // A Page Failing Again This Soon Shows Its Panel
     private static readonly TimeSpan s_quietGap = TimeSpan.FromSeconds(10);
@@ -19,6 +18,12 @@ public sealed class SelfHealingBoundary : ErrorBoundary
     // The Home Page, Relative To The Base
     [Parameter]
     public string Home { get; set; } = "";
+
+    // The Panel's Way Back, Try Again On The Home Page Itself
+    [Parameter]
+    public required string HomeText { get; set; }
+
+    private bool IsHome => NavigationManager.ToBaseRelativePath(NavigationManager.Uri) == Home;
 
     protected override Task OnErrorAsync(Exception exception)
     {
@@ -38,9 +43,9 @@ public sealed class SelfHealingBoundary : ErrorBoundary
         return Task.CompletedTask;
     }
 
-    public void BackHome()
+    private void BackHome()
     {
-        if (NavigationManager.ToBaseRelativePath(NavigationManager.Uri) == Home)
+        if (IsHome)
         {
             Recover();
             return;

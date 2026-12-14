@@ -37,7 +37,6 @@ public static partial class ClipExporter
         ExportRequest request,
         int track,
         bool balanced,
-        IProgress<ExportProgress> progress,
         CancellationToken token
     )
     {
@@ -53,29 +52,25 @@ public static partial class ClipExporter
         }
 
         // Only A Real Measure Is Kept, A Failed One Retries
-        if (await MeasureGainAsync(request, track, balanced, progress, token) is not { } gain)
+        if (await MeasureGainAsync(request, track, balanced, token) is not { } gain)
         {
             return 0;
         }
 
-        s_lastGain = new Measured(key, gain);
+        s_lastGain = (key, gain);
         return gain;
     }
 
-    private sealed record Measured(string Key, double Gain);
-
-    private static Measured? s_lastGain;
+    private static (string Key, double Gain)? s_lastGain;
 
     private static async Task<double?> MeasureGainAsync(
         ExportRequest request,
         int track,
         bool balanced,
-        IProgress<ExportProgress> progress,
         CancellationToken token
     )
     {
         // EBU R128 Over The Selection, Silence Left Alone
-        progress.Report(new ExportProgress("Measuring Sound", 0));
         var range = request.Range;
         double? loudness = null;
         double? peak = null;
@@ -175,167 +170,6 @@ public static partial class ClipExporter
         return Math.Round(gain, 1);
     }
 
-    private sealed record EncodeJob(
-        ExportRequest Request,
-        string Output,
-        string WorkFolder,
-        int Width,
-        int Height,
-        double FrameRate,
-        int? AudioTrack,
-        string Crop,
-        double AudioBitsPerSecond,
-        bool Video,
-        double Gain,
-        bool Balanced,
-        double SourceRate
-    );
-
-    private static async Task EncodeAsync(
-        EncodeJob job,
-        VideoEncoder encoder,
-        double bitrate,
-        IProgress<ExportProgress> progress,
-        CancellationToken token
-    )
-    {
-        // Cuts At Any Frame Re-Encode From The Original Clip
-        var range = job.Request.Range;
-        var rate = job.FrameRate.ToString(CultureInfo.InvariantCulture);
-        // Frames Dropped First, So Fewer Are Scaled For Nothing
-        var thinned = job.FrameRate < job.SourceRate - 0.5 ? $"fps={rate}:round=up," : "";
-        var filter = string.Create(
-            CultureInfo.InvariantCulture,
-            $"{thinned}{job.Crop}scale={job.Width}:{job.Height}:force_original_aspect_ratio=decrease:flags=lanczos,pad={job.Width}:{job.Height}:-1:-1:color=black,setsar=1,format=yuv420p"
-        );
-
-        // A Hair Early, So The Start Frame Itself Is Kept
-        List<string> input =
-        [
-            "-hide_banner",
-            "-nostdin",
-            "-loglevel",
-            "error",
-            "-y",
-            "-progress",
-            "pipe:2",
-            "-nostats",
-            "-ss",
-            FFmpeg.Seconds(range.SeekStart),
-            "-i",
-            job.Request.SourcePath,
-            "-t",
-            FFmpeg.Seconds(range.Length),
-        ];
-        List<string> picture =
-        [
-            "-map",
-            "0:v:0",
-            "-vf",
-            filter,
-            "-r",
-            rate,
-            "-fps_mode",
-            "cfr",
-            .. VideoArguments(encoder, bitrate, job.FrameRate),
-            .. VideoEncoders.ColourTags,
-        ];
-        List<string> output = [];
-        if (job.AudioTrack is { } track)
-        {
-            // Sound Alone Retries Its Own Bitrate, Else The Budget's
-            var sound = job.Video ? job.AudioBitsPerSecond : bitrate;
-            IReadOnlyList<string> codec = job.Video
-                ? ["-c:a", "aac"]
-                : ["-c:a", "libopus", "-vbr", "constrained", "-application", "audio"];
-            output.AddRange([
-                "-filter_complex",
-                SoundGraph(job.Request, track, job.Balanced, job.Gain),
-                "-map",
-                "[sound]",
-                .. codec,
-                "-b:a",
-                string.Create(CultureInfo.InvariantCulture, $"{(int)(sound / 1000)}k"),
-                "-ac",
-                sound < SizeBudget.StereoBitsPerSecond ? "1" : "2",
-                "-ar",
-                "48000",
-            ]);
-        }
-
-        // Sound Alone Goes In Ogg, Discord's Own Voice Message Format
-        output.AddRange(
-            job.Video
-                ? ["-movflags", "+faststart", "-f", "mp4", job.Output]
-                : ["-f", "ogg", job.Output]
-        );
-        if (!job.Video)
-        {
-            // AAC Lands Its Bitrate In One Pass
-            await RunPassAsync(
-                [.. input, .. output],
-                range.Length,
-                "Export",
-                "Encoding",
-                0,
-                1,
-                progress,
-                token
-            );
-            return;
-        }
-
-        if (encoder.IsHardware)
-        {
-            await RunPassAsync(
-                [.. input, .. picture, .. output],
-                range.Length,
-                "Export",
-                "Encoding",
-                0,
-                1,
-                progress,
-                token,
-                s_hardwareStart
-            );
-            return;
-        }
-
-        // Two Passes Of x264 Land A Bitrate Accurately
-        var passLog = Path.Combine(job.WorkFolder, "export-pass");
-        await RunPassAsync(
-            [
-                .. input,
-                .. picture,
-                "-passlogfile",
-                passLog,
-                "-pass",
-                "1",
-                "-an",
-                "-f",
-                "null",
-                "NUL",
-            ],
-            range.Length,
-            "Export",
-            "Encoding",
-            0,
-            0.5,
-            progress,
-            token
-        );
-        await RunPassAsync(
-            [.. input, .. picture, "-passlogfile", passLog, "-pass", "2", .. output],
-            range.Length,
-            "Export",
-            "Encoding",
-            0.5,
-            0.5,
-            progress,
-            token
-        );
-    }
-
     private static List<string> VideoArguments(
         VideoEncoder encoder,
         double bitrate,
@@ -408,10 +242,9 @@ public static partial class ClipExporter
         IReadOnlyList<string> arguments,
         double duration,
         string purpose,
-        string phase,
         double offset,
         double share,
-        IProgress<ExportProgress> progress,
+        IProgress<double>? progress,
         CancellationToken token,
         TimeSpan? firstProgress = null
     )
@@ -427,7 +260,7 @@ public static partial class ClipExporter
             result = await FFmpeg.RunAsync(
                 FFmpeg.FFmpegPath,
                 purpose,
-                arguments,
+                [.. FFmpeg.Quiet, "-progress", "pipe:2", "-nostats", .. arguments],
                 Timeout.InfiniteTimeSpan,
                 stall.Token,
                 line =>
@@ -454,7 +287,7 @@ public static partial class ClipExporter
                     if (percent != lastPercent)
                     {
                         lastPercent = percent;
-                        progress.Report(new ExportProgress(phase, offset + (fraction * share)));
+                        progress?.Report(offset + (fraction * share));
                     }
                 },
                 // Timed Once FFmpeg Runs, A Slow Start Is No Hang
@@ -463,12 +296,12 @@ public static partial class ClipExporter
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
-            // A Hung Driver Hands Over Like A Failed Encode
+            // A Hung Driver Hands Over, Its Caller Words The Stall
             var waited = lastMicroseconds < 0 ? firstProgress ?? s_stall : s_stall;
             s_logger.Warn(
                 $"Stopped An Encoding Pass: Reason=No Progress, Waited={waited.TotalSeconds:0} s"
             );
-            throw new ExportException("The encoder stopped responding, try again");
+            throw new TimeoutException("The Encoder Stopped Answering");
         }
 
         if (!result.Succeeded)

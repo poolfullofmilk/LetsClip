@@ -50,9 +50,7 @@ public static unsafe partial class MonitorCatalog
                         monitors.Add(
                             new MonitorInfo(
                                 detail?.DevicePath ?? gdiName,
-                                string.IsNullOrWhiteSpace(detail?.FriendlyName)
-                                    ? $"Display {monitors.Count + 1}"
-                                    : detail.FriendlyName,
+                                detail?.FriendlyName?.Trim() ?? "",
                                 description.Left,
                                 description.Top,
                                 width,
@@ -73,7 +71,24 @@ public static unsafe partial class MonitorCatalog
                 }
             }
         );
-        return [.. monitors.OrderBy(monitor => monitor.Left).ThenBy(monitor => monitor.Top)];
+
+        // Numbered Like Their Clips, Left To Right, The Model Before It
+        return
+        [
+            .. monitors
+                .OrderBy(monitor => monitor.Left)
+                .ThenBy(monitor => monitor.Top)
+                .Select(
+                    (monitor, index) =>
+                        monitor with
+                        {
+                            FriendlyName =
+                                monitor.FriendlyName.Length > 0
+                                    ? $"{monitor.FriendlyName} (Monitor {index + 1})"
+                                    : $"Monitor {index + 1}",
+                        }
+                ),
+        ];
     }
 
     public static MonitorInfo? Find(IEnumerable<MonitorInfo> monitors, string? devicePath)

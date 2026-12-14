@@ -12,6 +12,11 @@
                    Style="@Style"
                    Href="@Href"
                    Target="@Target"
-                   ChildContent="@(Busy ? s_spinner : null)"
-                   OnClick="PressAsync" />
+                   OnClick="PressAsync">
+        @if (Busy)
+        {
+            <MudProgressCircular Indeterminate
+                                 Class="button-spinner" />
+        }
+    </MudIconButton>
 </Tooltip>

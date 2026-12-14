@@ -38,16 +38,16 @@ public sealed partial class ClipLibrary
 
     public static void StartPicks(string path)
     {
-        // Written Only When The Last Visit Left Others
-        if (DetailsOf(path) is { } details && details != details.AsOpened())
+        // Opened As If For The First Time, Written Only When Picks Were Left
+        if (DetailsOf(path) is { } details && details != details.WithoutPicks())
         {
-            UpdateMetadata(path, stored => stored.AsOpened());
+            UpdateMetadata(path, stored => stored.WithoutPicks());
         }
     }
 
-    public static void Forget(string path)
+    private static void Forget(string path, string reason)
     {
-        // A Deleted Clip Takes Its Pictures And Metadata With It
+        // A Clip Gone Takes Its Pictures, Its Details Wait In The Bin
         if (Directory.Exists(AppInfo.ThumbnailsDirectory))
         {
             foreach (var picture in PicturesOf(FilePaths.KeyOf(path)))
@@ -56,7 +56,11 @@ public sealed partial class ClipLibrary
             }
         }
 
-        DeleteDetails(path);
+        // So A Restore Brings Them Back With The Clip
+        if (MetadataPathOf(path) is var details && File.Exists(details))
+        {
+            _ = Recycle(details, reason);
+        }
     }
 
     private static void SweepLeftovers(string folder, string[] paths)
@@ -86,12 +90,17 @@ public sealed partial class ClipLibrary
                 .Union(FilesIn(AppInfo.ThumbnailsDirectory, "*.mp4"))
                 .Where(file => File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddHours(-1))
         );
-        foreach (var file in details.Concat(pictures))
+        // Details To The Bin, Where A Restore Of Their Clip Finds Them
+        foreach (var file in details)
+        {
+            _ = Recycle(file, "Clip Gone");
+        }
+
+        foreach (var file in pictures)
         {
             TryDelete(file);
         }
 
-        RemoveEmptyFolder(s_legacyDetailsDirectory);
         RecycleSetAside(folder);
         var exports = SweepExports(folder, clips);
         if (details.Count + pictures.Count + exports > 0)
@@ -135,7 +144,7 @@ public sealed partial class ClipLibrary
             && !(numbered > 0 && stems.Contains(stem[..numbered]));
     }
 
-    private static bool HasRecycleBin(string folder)
+    public static bool HasRecycleBin(string folder)
     {
         try
         {
@@ -200,7 +209,7 @@ public sealed partial class ClipLibrary
 
     private static List<string> LeftDetails(string folder, HashSet<string> kept)
     {
-        // Unlisted, Not On Disk, Here Or In The Older Folder
+        // Unlisted, Not On Disk, Never A Cloud Card
         return
         [
             .. DetailsIn(folder)
@@ -209,11 +218,7 @@ public sealed partial class ClipLibrary
                     && !File.Exists(clip.Path)
                     && ReadJson(clip.File)?.CloudLink is null
                 )
-                .Select(clip => clip.File)
-                .Concat(
-                    FilesIn(s_legacyDetailsDirectory, "*.json")
-                        .Where(file => !kept.Contains(Path.GetFileNameWithoutExtension(file)))
-                ),
+                .Select(clip => clip.File),
         ];
     }
 
@@ -235,11 +240,12 @@ public sealed partial class ClipLibrary
             return null;
         }
 
-        // A Name Typed In Explorer Shows On Its Card
+        // A Name Typed In Explorer Shows On Its Card And Its Cloud Page
         var stem = Path.GetFileNameWithoutExtension(file.Name);
-        if (stored.Title is null && ClipNames.DateOf(stem) is null)
+        var title = ClipNames.DateOf(stem) is null ? stem : null;
+        if (title != stored.Title)
         {
-            stored = stored with { Title = stem };
+            stored = Named(stored, title);
         }
 
         WriteMetadata(file.FullName, stored);
@@ -256,9 +262,11 @@ public sealed partial class ClipLibrary
             return null;
         }
 
-        // Generated Names Know Their Recording Time, Copies Do Not
+        // Generated Names Know Their Time And Source, Copies Do Not
+        var stem = Path.GetFileNameWithoutExtension(file.Name);
+        var (game, monitor) = ClipNames.SourceFrom(stem);
         var metadata = new ClipMetadata(
-            ClipNames.DateOf(Path.GetFileNameWithoutExtension(file.Name))
+            ClipNames.DateOf(stem)
                 ?? new DateTimeOffset(
                     file.CreationTimeUtc < file.LastWriteTimeUtc
                         ? file.CreationTimeUtc
@@ -271,8 +279,10 @@ public sealed partial class ClipLibrary
             file.Length,
             file.LastWriteTimeUtc,
             (int)Math.Round(media.FrameRate),
+            Game: game,
             Width: media.Width,
-            Height: media.Height
+            Height: media.Height,
+            Monitor: monitor
         );
 
         // A Cut Or Restore Stamped Meanwhile Keeps Its Details
@@ -287,28 +297,6 @@ public sealed partial class ClipLibrary
         }
 
         return metadata;
-    }
-
-    private async Task<ClipMetadata> AddSizeAsync(
-        FileInfo file,
-        ClipMetadata metadata,
-        CancellationToken token
-    )
-    {
-        // Metadata From Before Sizes Were Kept Gets Them Once
-        if (await ProbeOnceAsync(file, token) is not { } media)
-        {
-            return metadata;
-        }
-
-        UpdateMetadata(file.FullName, current =>
-            current with
-            {
-                Width = media.Width,
-                Height = media.Height,
-            }
-        );
-        return metadata with { Width = media.Width, Height = media.Height };
     }
 
     private async Task<MediaInfo?> ProbeOnceAsync(FileInfo file, CancellationToken token)
@@ -336,8 +324,7 @@ public sealed partial class ClipLibrary
         // Another File Under The Same Name Is Probed Again
         if (
             ReadStored(file.FullName) is not { Duration: > 0 } metadata
-            || metadata.FileSize != file.Length
-            || !IsSameTime(metadata.FileWriteTimeUtc, file.LastWriteTimeUtc)
+            || !Describes(metadata, file)
         )
         {
             return null;
@@ -366,29 +353,12 @@ public sealed partial class ClipLibrary
 
     private static ClipMetadata? ReadStored(string path)
     {
-        // Beside The Clip, Else Moved There From The Older Folder
-        if (ReadJson(MetadataPathOf(path)) is { } stored)
-        {
-            return stored;
-        }
-
-        var legacy = LegacyPathOf(path);
-        if (ReadJson(legacy) is not { } older)
-        {
-            return null;
-        }
-
-        if (WriteJson(MetadataPathOf(path), older))
-        {
-            TryDelete(legacy);
-        }
-
-        return older;
+        return ReadJson(MetadataPathOf(path));
     }
 
     private static ClipMetadata? ReadJson(string file)
     {
-        // Most Clips Have No Older Details, Never A Thrown Miss
+        // A New Clip Has No Details Yet, Never A Thrown Miss
         if (!File.Exists(file))
         {
             return null;
@@ -423,12 +393,9 @@ public sealed partial class ClipLibrary
                 FileWriteTimeUtc = file.LastWriteTimeUtc,
             };
 
-            // A Folder Refusing Them Keeps Them In The Older Folder
-            if (
-                !WriteJson(MetadataPathOf(path), stamped) && !WriteJson(LegacyPathOf(path), stamped)
-            )
+            if (!WriteJson(MetadataPathOf(path), stamped))
             {
-                // Metadata Only Remembers The Trim, The Clip Itself Is Safe
+                // The Clip Itself Is Safe, A Later Write Tries Again
                 s_logger.Warn($"Failed To Save Clip Details: Clip={file.Name}");
             }
         }
@@ -445,7 +412,13 @@ public sealed partial class ClipLibrary
                 folder.Attributes |= FileAttributes.Hidden;
             }
 
-            File.WriteAllText(temporary, JsonSerializer.Serialize(metadata));
+            // Flushed Before The Rename, So A Power Cut Keeps The Last
+            using (var stream = File.Create(temporary))
+            {
+                JsonSerializer.Serialize(stream, metadata);
+                stream.Flush(flushToDisk: true);
+            }
+
             File.Move(temporary, target, overwrite: true);
             return true;
         }
@@ -462,11 +435,6 @@ public sealed partial class ClipLibrary
         return File.Exists(path) || File.Exists(MetadataPathOf(path));
     }
 
-    private static bool IsCardOf(string path, FileInfo file)
-    {
-        return Describes(ReadJson(MetadataPathOf(path)), file);
-    }
-
     private static bool Describes(ClipMetadata? stored, FileInfo file)
     {
         return stored is not null
@@ -481,17 +449,6 @@ public sealed partial class ClipLibrary
             DetailsFolder,
             Path.GetFileName(path) + ".json"
         );
-    }
-
-    private static string LegacyPathOf(string path)
-    {
-        return Path.Combine(s_legacyDetailsDirectory, FilePaths.KeyOf(path) + ".json");
-    }
-
-    private static void DeleteDetails(string path)
-    {
-        TryDelete(MetadataPathOf(path));
-        TryDelete(LegacyPathOf(path));
     }
 
     public static void TryDelete(string path)

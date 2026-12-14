@@ -19,9 +19,19 @@ public sealed record ProcessResult(int ExitCode, string Output, string? LastErro
 public static partial class FFmpeg
 {
     // Bundled With The App, Never Taken From PATH
-    public static readonly string Folder = Path.Combine(AppContext.BaseDirectory, "FFmpeg");
+    private static readonly string Folder = Path.Combine(AppContext.BaseDirectory, "FFmpeg");
     public static readonly string FFmpegPath = Path.Combine(Folder, "ffmpeg.exe");
     public static readonly string FFprobePath = Path.Combine(Folder, "ffprobe.exe");
+
+    // Errors Only, Written Over Without Asking
+    public static readonly string[] Quiet =
+    [
+        "-hide_banner",
+        "-nostdin",
+        "-loglevel",
+        "error",
+        "-y",
+    ];
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
@@ -134,12 +144,11 @@ public static partial class FFmpeg
         TimeSpan timeout,
         CancellationToken token,
         Action<string>? errorLine = null,
-        string? workingDirectory = null,
         Action<string>? outputLine = null,
         Action? started = null
     )
     {
-        var process = Start(executable, purpose, arguments, false, workingDirectory);
+        var process = Start(executable, purpose, arguments);
         started?.Invoke();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(timeout);

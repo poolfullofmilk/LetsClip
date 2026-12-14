@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsShared.Desktop;
 using NLog;
 
 namespace LetsClip.Services.Media;
@@ -49,11 +50,6 @@ public sealed partial class ClipLibrary : IDisposable
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    // Where Details Lived Before They Moved Beside The Clips
-    private static readonly string s_legacyDetailsDirectory = Path.Combine(
-        AppInfo.DataDirectory,
-        "Clips"
-    );
     private static readonly TimeSpan s_debounce = TimeSpan.FromMilliseconds(600);
 
     // A File Written This Recently May Still Be Copied In
@@ -91,6 +87,7 @@ public sealed partial class ClipLibrary : IDisposable
     public ClipLibrary(string folder)
     {
         Folder = folder;
+        ShownFolder = folder;
         _changeTimer = new Timer(
             _ => Guard(Settle),
             null,
@@ -115,6 +112,11 @@ public sealed partial class ClipLibrary : IDisposable
     public event Action<string, string>? PictureMade;
 
     public string Folder { get; private set; }
+
+    // What The Listing Shows, Videos While The Picked Folder Is Gone
+    public string ShownFolder { get; private set; }
+
+    public bool IsFallback => !Paths.AreSame(ShownFolder, Folder);
 
     // True While A Picture Pass Runs
     public bool IsMakingPictures
@@ -150,25 +152,37 @@ public sealed partial class ClipLibrary : IDisposable
 
     public void SetFolder(string folder)
     {
-        if (FilePaths.AreSame(folder, Folder))
+        if (Paths.AreSame(folder, Folder))
         {
             return;
         }
 
         Folder = folder;
+        ShownFolder = folder;
         Watch();
         Changed?.Invoke();
     }
 
     public async Task<IReadOnlyList<ClipInfo>> ListAsync(CancellationToken token)
     {
-        var folder = Folder;
+        // A Gone Folder Shows Where Saves Land Meanwhile, Nothing Moved
+        IsUnavailable = !Directory.Exists(Folder);
+        var folder =
+            IsUnavailable && Directory.Exists(AppInfo.DefaultClipsDirectory)
+                ? AppInfo.DefaultClipsDirectory
+                : Folder;
+        if (!Paths.AreSame(folder, ShownFolder))
+        {
+            // The Window Maps The Shown Folder, So Its Clips Play
+            ShownFolder = folder;
+            Changed?.Invoke();
+        }
+
         FileInfo[] files;
         try
         {
             // Each Listed File Carries Its Size And Time Already
-            IsUnavailable = !Directory.Exists(folder);
-            files = IsUnavailable
+            files = !Directory.Exists(folder)
                 ? []
                 :
                 [
@@ -218,11 +232,7 @@ public sealed partial class ClipLibrary : IDisposable
             )
             .OrderByDescending(clip => clip.RecordedAt)
             .ToList();
-        FillThumbnails([
-            .. listed.Where(clip =>
-                clip.ThumbnailPath?.EndsWith(ThumbnailSuffix, StringComparison.Ordinal) != true
-            ),
-        ]);
+        FillThumbnails([.. listed.Where(clip => clip.ThumbnailPath is null)]);
         if (!IsUnavailable && Interlocked.Exchange(ref _sweptLeftovers, 1) == 0)
         {
             _ = Task.Run(() => Guard(() => SweepLeftovers(folder, paths)), CancellationToken.None);
@@ -332,25 +342,15 @@ public sealed partial class ClipLibrary : IDisposable
 
         var path = file.FullName;
 
-        var metadata = ReadMetadata(file) is { } known
-            ? known.Width > 0
-                ? known
-                : await AddSizeAsync(file, known, token)
-            : Adopt(file, orphans) ?? await ProbeMetadataAsync(file, token);
+        var metadata = ReadMetadata(file)
+            ?? Adopt(file, orphans)
+            ?? await ProbeMetadataAsync(file, token);
         if (metadata is null)
         {
             return null;
         }
 
-        // Details Without A Source Take It From The Saved Name
         var name = Path.GetFileNameWithoutExtension(file.Name);
-        var (game, monitor) = ClipNames.SourceFrom(name);
-        if (metadata is { Game: null, Monitor: null } && (game is not null || monitor is not null))
-        {
-            metadata = metadata with { Game = game, Monitor = monitor };
-            UpdateMetadata(path, stored => stored with { Game = game, Monitor = monitor });
-        }
-
         var thumbnail = PicturePathOf(file, ThumbnailSuffix);
         return new ClipInfo(
             path,
@@ -409,18 +409,6 @@ public sealed partial class ClipLibrary : IDisposable
             stored.CloudLink,
             IsCloudOnly: true
         );
-    }
-
-    private static string? ExportPathOf(string clip, string? export)
-    {
-        // A Clip's One Export, Its Name Alone, Never Elsewhere
-        return export is null
-            ? null
-            : Path.Combine(
-                Path.GetDirectoryName(clip) ?? "",
-                ExportsFolder,
-                Path.GetFileName(export)
-            );
     }
 
     private void Watch()
@@ -483,7 +471,7 @@ public sealed partial class ClipLibrary : IDisposable
             _gone.TryRemove(path, out _);
             if (!File.Exists(path) && ReadStored(path)?.CloudLink is null)
             {
-                Forget(path);
+                Forget(path, "Clip Gone");
             }
         }
 

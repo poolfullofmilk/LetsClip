@@ -85,49 +85,17 @@ public sealed partial class ClipLibrary
         }
     }
 
-    public static async Task<string?> PosterAsync(string path, double duration)
+    public static Task<string?> PosterAsync(string path, double duration)
     {
         // The Card's Moment, A Cloud Link's Preview Under WhatsApp's Limit
-        var poster = Path.Combine(
-            AppInfo.ThumbnailsDirectory,
-            $"poster-{Guid.NewGuid():N}.tmp.jpg"
+        // A Running Render's Name, Left Alone By Picture Cleanups
+        return RenderAsync(
+            "Poster",
+            Path.Combine(AppInfo.ThumbnailsDirectory, $"poster-{Guid.NewGuid():N}.tmp.jpg"),
+            [.. StillOf(path, duration), "-vf", "scale='min(1280,iw)':-2", "-q:v", "3"],
+            TimeSpan.FromSeconds(30),
+            CancellationToken.None
         );
-        try
-        {
-            Directory.CreateDirectory(AppInfo.ThumbnailsDirectory);
-            var result = await FFmpeg.RunAsync(
-                FFmpeg.FFmpegPath,
-                "Poster",
-                [
-                    "-hide_banner",
-                    "-nostdin",
-                    "-loglevel",
-                    "error",
-                    "-y",
-                    .. StillOf(path, duration),
-                    "-vf",
-                    "scale='min(1280,iw)':-2",
-                    "-q:v",
-                    "3",
-                    poster,
-                ],
-                TimeSpan.FromSeconds(30),
-                CancellationToken.None
-            );
-            return result.Succeeded && File.Exists(poster) ? poster : null;
-        }
-        catch (Exception exception)
-            when (exception
-                    is IOException
-                        or UnauthorizedAccessException
-                        or TimeoutException
-                        or Win32Exception
-            )
-        {
-            // A Link Without A Still Still Plays
-            s_logger.Warn($"Failed To Make A Poster: Error={exception.GetType().Name}");
-            return null;
-        }
     }
 
     private static string[] StillOf(string path, double duration)
@@ -214,7 +182,7 @@ public sealed partial class ClipLibrary
             var result = await FFmpeg.RunAsync(
                 FFmpeg.FFmpegPath,
                 purpose,
-                ["-hide_banner", "-nostdin", "-loglevel", "error", "-y", .. arguments, temporary],
+                [.. FFmpeg.Quiet, .. arguments, temporary],
                 timeout,
                 token
             );
@@ -273,11 +241,7 @@ public sealed partial class ClipLibrary
                 FFmpeg.FFmpegPath,
                 "Wave",
                 [
-                    "-hide_banner",
-                    "-nostdin",
-                    "-loglevel",
-                    "error",
-                    "-y",
+                    .. FFmpeg.Quiet,
                     "-i",
                     path,
                     "-map",

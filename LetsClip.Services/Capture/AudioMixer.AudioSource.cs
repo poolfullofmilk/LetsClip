@@ -40,6 +40,7 @@ public sealed partial class AudioMixer
         private readonly Lock _connection = new();
         private readonly ManualResetEventSlim _tookOver = new();
         private WasapiRecorder? _recorder;
+        private MMDevice? _endpoint;
         private WasapiRecorder? _pending;
         private bool _pendingStopped;
         private string? _deviceId;
@@ -94,10 +95,11 @@ public sealed partial class AudioMixer
 
                 var starting = Stopwatch.GetTimestamp();
                 WasapiRecorder? recorder = null;
+                MMDevice? endpoint = null;
                 try
                 {
                     // The Device Already Recorded Is Kept, A Restart Would Gap
-                    var endpoint = Target();
+                    endpoint = Target();
                     if (
                         endpoint is not null
                         && Problem is null
@@ -146,8 +148,10 @@ public sealed partial class AudioMixer
                         }
                     }
 
+                    // The Device Stays With Its Recorder, The Replaced One Goes
                     Release(previous);
                     (_deviceId, _from, _offDefault) = (endpoint?.ID, from, false);
+                    (_endpoint, endpoint) = (endpoint, _endpoint);
                     Problem = null;
                     s_logger.Info(
                         $"Started Recording Sound: Kind={kind}, From={from}{(took >= 100 ? $", Took={took:0} ms" : "")}"
@@ -197,6 +201,11 @@ public sealed partial class AudioMixer
                         FollowsDefault && exception.HResult == NoDevice
                             ? null
                             : $"{kind} Unavailable";
+                }
+                finally
+                {
+                    // Any Device No Recorder Kept Is Let Go
+                    endpoint?.Dispose();
                 }
             }
         }
@@ -257,7 +266,8 @@ public sealed partial class AudioMixer
             }
 
             Release(recorder);
-            _deviceId = null;
+            _endpoint?.Dispose();
+            (_endpoint, _deviceId) = (null, null);
         }
 
         private static void Release(WasapiRecorder? recorder)

@@ -34,12 +34,12 @@ public sealed record DiscordSend(
     string Webhook,
     string? Message,
     double Limit,
-    ExportRequest? Smaller = null,
-    bool Itself = false,
-    bool Trial = false
+    ExportRequest? Smaller,
+    bool Itself,
+    bool Trial
 );
 
-public sealed record CloudSend(string Token, string? Webhook = null);
+public sealed record CloudSend(string Token, string? Webhook);
 
 public sealed record ExportChoice(
     ClipInfo Clip,
@@ -81,7 +81,7 @@ public static partial class ClipExporter
     private static readonly TimeSpan s_hardwareStart = TimeSpan.FromSeconds(10);
 
     // A Copy As It Is, Never Shrunk For A Limit
-    internal const double UnlimitedMegabytes = 1_000_000;
+    private const double UnlimitedMegabytes = 1_000_000;
 
     // Past This No Server Takes A File, However Boosted
     private const double MostTrialMegabytes = 100;
@@ -90,7 +90,7 @@ public static partial class ClipExporter
 
     private const string TooSmallMessage = "Too long for Discord's limit, pick a shorter selection";
 
-    private const string RejectedMessage = "The new file did not check out, nothing was kept";
+    internal const string RejectedMessage = "The new file did not check out, nothing was kept";
     internal const string GoneMessage = "The clip could not be read, it may have moved";
     internal const string FullMessage = "The disk is full, free some space and try again";
 
@@ -222,7 +222,7 @@ public static partial class ClipExporter
         MediaInfo media,
         TrimRange range,
         IReadOnlyList<int> tracks,
-        bool video = true
+        bool video
     )
     {
         // The Whole Clip Is The File, A Part Never More
@@ -244,7 +244,7 @@ public static partial class ClipExporter
         );
     }
 
-    public static string KeyOf(ExportChoice choice, string? destination = null)
+    public static string KeyOf(ExportChoice choice, string? destination)
     {
         // The Selection As Chosen, Any Edit Or Cut Gives Another
         var (clip, _, range, mix, video, crop, _) = choice;

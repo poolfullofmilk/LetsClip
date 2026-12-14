@@ -44,7 +44,7 @@ public static class AppInfo
         ? Path.GetFullPath(root)
         : null;
 
-    // Settings, Clip Metadata And The Browser Profile
+    // Settings, The Browser Profile And Cloud Links To Remove
     public static readonly string DataDirectory = Path.Combine(
         BaseOf(Environment.SpecialFolder.ApplicationData, "AppData"),
         FolderName
@@ -61,13 +61,6 @@ public static class AppInfo
     public static readonly string ThumbnailsDirectory = Path.Combine(LocalDirectory, "Thumbnails");
 
     public static readonly string LogsDirectory = Path.Combine(LocalDirectory, "Logs");
-
-    // Where Logs Sat Before, Documents Often Syncs To OneDrive
-    public static readonly string OldLogsDirectory = Path.Combine(
-        BaseOf(Environment.SpecialFolder.MyDocuments, "Documents"),
-        FolderName,
-        "Logs"
-    );
 
     // Saved Clips Default To The Videos Known Folder
     public static readonly string DefaultClipsDirectory = Path.Combine(

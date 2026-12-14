@@ -1,17 +1,12 @@
-/* Rows Under The Player Keep Fixed Heights For The Sizing */
-.editor {
-    /* One Line Of Fields And Buttons */
-    --controls-height: var(--field-height);
-    --timeline-height: 72px;
-    /* Cut Start And End Fit 1m59,9s, Icon And Arrows */
-    --trim-field-width: 150px;
-    /* Both Fields, The Clock And Four Icon Buttons */
-    --controls-min-width: calc(2 * var(--trim-field-width) + 288px);
-}
-
 /* The Side Panel Takes What The Clip Or Controls Leave */
 .split.editor {
     container-type: size;
+    /* Rows Under The Player Keep Fixed Heights For The Sizing */
+    --timeline-height: 72px;
+    /* Cut Start And End Fit 1m59,9s, Icon And Arrows */
+    --trim-field-width: 150px;
+    /* Both Fields, The Clock And Five Icon Buttons, 26 Px And A Gap Each */
+    --controls-min-width: calc(2 * var(--trim-field-width) + 322px);
     /* The Selection Lines And The Crop Frame Share One Width */
     --bar-width: round(5px, var(--device-pixel));
     /* Grips Of The Trim Handles And The Crop Frame */
@@ -19,14 +14,19 @@
     --grip-width: round(3px, var(--device-pixel));
     --grip-height: round(22px, calc(2 * var(--device-pixel)));
     /* The Height Left For The Clip In A Full Panel */
-    --clip-room: calc(100cqh - 48px - 32px - var(--controls-height) - var(--timeline-height));
+    --clip-room: calc(100cqh - 48px - 32px - var(--field-height) - var(--timeline-height));
 }
 
-    /* Scrolls Like A Page, Content 300 To 480 Px Wide */
+    /* Scrolls Like A Page Beside It, Content 300 To 480 Px Wide */
     .split.editor > .side-panel {
         --side-content: clamp(300px, calc(100cqw - var(--split-gap) - 48px - max(var(--clip-room) * var(--clip-aspect), var(--controls-min-width))), 480px);
+        flex-shrink: 0;
         width: calc(var(--side-content) + 16px + var(--page-gutter));
         align-self: stretch;
+        margin: -8px calc(-1 * var(--page-gutter)) calc(-1 * var(--page-bottom)) -16px;
+        padding: 8px calc(var(--page-gutter) - var(--scrollbar-width)) var(--page-bottom) 16px;
+        overflow-y: auto;
+        scrollbar-gutter: stable;
     }
 
 /* As Tall As Its Clip, Up To The Room Left */
@@ -42,7 +42,7 @@
     max-height: var(--clip-room);
 }
 
-/* A Volume Change Shows Its Level, Then Fades */
+/* A Volume Change Shows Its Level, Then Leaves Like Everything */
 .player-overlay {
     position: absolute;
     top: 50%;
@@ -56,17 +56,14 @@
     font-variant-numeric: tabular-nums;
     pointer-events: none;
     translate: -50% -50%;
-    animation: overlay-fade 1.2s ease-in forwards;
+    animation: leave var(--fade) 1050ms forwards;
 }
 
-@keyframes overlay-fade {
-    0%, 70% {
-        opacity: 1;
-    }
-
-    100% {
-        opacity: 0;
-    }
+/* The Volume Overlay And Slider Frost Like A Menu */
+.player-overlay,
+.volume-paper {
+    background-color: color-mix(in srgb, var(--mud-palette-surface) var(--popover-opacity), transparent);
+    backdrop-filter: var(--glass-blur);
 }
 
 /* The Clip Lifts On The Theme Shadow, Edge To Edge */
@@ -78,7 +75,6 @@
     box-shadow: var(--mud-elevation-4);
     cursor: pointer;
     object-fit: cover;
-    animation: fade-in var(--fade);
 }
 
     /* Full Screen Keeps Play And Seeking, Not Volume */
@@ -96,12 +92,6 @@
     transition: opacity var(--fade), visibility var(--fade);
 }
 
-    /* Turned Off It Fades, No Grip Can Be Caught Meanwhile */
-    .crop-box[data-hidden] {
-        visibility: hidden;
-        opacity: 0;
-    }
-
 /* Any Part Of The Picture, Shade Spread Round It */
 .crop-frame {
     position: absolute;
@@ -118,6 +108,11 @@
     touch-action: none;
 }
 
+    /* Held While Moved, Not While A Grip Sizes It */
+    .crop-frame:active:not([data-whole], :has(.crop-grip:active)) {
+        cursor: grabbing;
+    }
+
     /* Over The Whole Picture Nothing Moves, A Click Plays */
     .crop-frame[data-whole] {
         cursor: pointer;
@@ -132,6 +127,7 @@
         border-radius: var(--radius-thumb);
         box-shadow: 0 0 0 100px var(--grabber), var(--edge-shadow-inset);
         pointer-events: none;
+        transition: box-shadow var(--fade);
     }
 
     .crop-frame::before {
@@ -158,6 +154,7 @@
         height: var(--arm);
         border-radius: var(--radius-pill);
         background-color: var(--grip);
+        transition: background-color var(--fade);
     }
 
     .crop-grip::before {
@@ -172,24 +169,12 @@
         cursor: nwse-resize;
     }
 
-        .crop-grip[data-grip="nw"]::before,
-        .crop-grip[data-grip="nw"]::after {
-            top: var(--inset);
-            left: var(--inset);
-        }
-
     .crop-grip[data-grip="ne"] {
         top: 0;
         right: 0;
         padding: var(--inset) var(--inset) 0 0;
         cursor: nesw-resize;
     }
-
-        .crop-grip[data-grip="ne"]::before,
-        .crop-grip[data-grip="ne"]::after {
-            top: var(--inset);
-            right: var(--inset);
-        }
 
     .crop-grip[data-grip="sw"] {
         bottom: 0;
@@ -198,24 +183,12 @@
         cursor: nesw-resize;
     }
 
-        .crop-grip[data-grip="sw"]::before,
-        .crop-grip[data-grip="sw"]::after {
-            bottom: var(--inset);
-            left: var(--inset);
-        }
-
     .crop-grip[data-grip="se"] {
         right: 0;
         bottom: 0;
         padding: 0 var(--inset) var(--inset) 0;
         cursor: nwse-resize;
     }
-
-        .crop-grip[data-grip="se"]::before,
-        .crop-grip[data-grip="se"]::after {
-            right: var(--inset);
-            bottom: var(--inset);
-        }
 
     /* A Pill Mid Each Side Moves That Side Alone */
     .crop-grip:is([data-grip="n"], [data-grip="e"], [data-grip="s"], [data-grip="w"]) {
@@ -258,36 +231,41 @@
         padding: var(--inset) var(--grip-gap) var(--reach);
     }
 
-        .crop-grip[data-grip="n"]::after {
-            top: var(--inset);
-        }
-
     .crop-grip[data-grip="s"] {
         bottom: 0;
         padding: var(--reach) var(--grip-gap) var(--inset);
     }
-
-        .crop-grip[data-grip="s"]::after {
-            bottom: var(--inset);
-        }
 
     .crop-grip[data-grip="w"] {
         left: 0;
         padding: var(--grip-gap) var(--reach) var(--grip-gap) var(--inset);
     }
 
-        .crop-grip[data-grip="w"]::after {
-            left: var(--inset);
-        }
-
     .crop-grip[data-grip="e"] {
         right: 0;
         padding: var(--grip-gap) var(--inset) var(--grip-gap) var(--reach);
     }
 
-        .crop-grip[data-grip="e"]::after {
-            right: var(--inset);
-        }
+    /* Each Compass Letter Sets Its Pills On That Edge */
+    .crop-grip[data-grip^="n"]::before,
+    .crop-grip[data-grip^="n"]::after {
+        top: var(--inset);
+    }
+
+    .crop-grip[data-grip^="s"]::before,
+    .crop-grip[data-grip^="s"]::after {
+        bottom: var(--inset);
+    }
+
+    .crop-grip[data-grip$="w"]::before,
+    .crop-grip[data-grip$="w"]::after {
+        left: var(--inset);
+    }
+
+    .crop-grip[data-grip$="e"]::before,
+    .crop-grip[data-grip$="e"]::after {
+        right: var(--inset);
+    }
 
 /* A Held Frame Covers A File Change, Then Fades */
 .player-frozen {
@@ -353,6 +331,7 @@
     bottom: 0;
     background-color: var(--shade);
     pointer-events: none;
+    transition: background-color var(--fade);
 }
 
     /* Shades Stretch Under The Handles Like The Strip */
@@ -385,6 +364,7 @@
     box-shadow: var(--edge-shadow);
     overflow: hidden;
     pointer-events: none;
+    transition: opacity var(--fade), visibility var(--fade);
 }
 
     /* The Kept Part Lies Inside The Bars And Handles */
@@ -398,6 +378,13 @@
     --grabber: var(--mud-palette-error);
 }
 
+    /* A Crop Or A Cut Out Part Turned Off Fades, Never Caught Meanwhile */
+    :is(.crop-box, .timeline-gap, .timeline-handle)[data-hidden] {
+        visibility: hidden;
+        opacity: 0;
+        pointer-events: none;
+    }
+
     .timeline-gap::before {
         background-color: var(--shade);
     }
@@ -409,13 +396,15 @@
     bottom: 0;
     width: var(--handle-width);
     cursor: ew-resize;
+    transition: opacity var(--fade), visibility var(--fade);
 }
 
-    /* The Frame Waits For The First Frame, Grabs Never Ring */
+    /* The Frame Waits For The First Frame, Then Fades In */
     .timeline.loading .timeline-selection,
     .timeline.loading .timeline-gap,
     .timeline.loading .timeline-handle {
         visibility: hidden;
+        opacity: 0;
     }
 
     /* The Start Handle Sits Left Of Its Time */
@@ -434,13 +423,27 @@
         border-radius: var(--radius-pill);
         background-color: var(--grip);
         box-shadow: var(--edge-shadow);
+        transition: background-color var(--fade);
     }
 
-/* Locked During An Export, A Press Only Seeks Or Plays */
-.timeline-track[data-locked] .timeline-handle,
-.crop-box[data-locked] .crop-frame {
-    pointer-events: none;
+/* Locked During An Export, Filled Like A Disabled Button Beside */
+.timeline-track[data-locked],
+.timeline-track[data-locked] .timeline-gap,
+.crop-box[data-locked] {
+    --grabber: color-mix(in srgb, var(--mud-palette-white) 12%, var(--mud-palette-background));
 }
+
+    /* Its Pills Faint Like A Disabled Icon */
+    .timeline-track[data-locked] .timeline-handle,
+    .crop-box[data-locked] {
+        --grip: var(--mud-palette-action-disabled);
+    }
+
+    /* A Press Only Seeks Or Plays, A Fading Crop Is Never Caught */
+    .timeline-track[data-locked] .timeline-handle,
+    .crop-box:is([data-locked], [data-hidden]) .crop-frame {
+        pointer-events: none;
+    }
 
 /* The Playhead Draws Over The Handles */
 .timeline-playhead {
@@ -452,18 +455,18 @@
     margin-left: calc(var(--grip-width) / -2);
     border-radius: var(--radius-pill);
     background-color: var(--grip);
-    box-shadow: var(--mud-elevation-1);
+    box-shadow: var(--edge-shadow);
     pointer-events: none;
 }
 
-/* Start And End Left, Transport Centred, Sound Right */
+/* Trim, Cut And Crop Left, Clock, Play, Volume And Full Screen Right */
 .player-controls {
     display: flex;
     flex-shrink: 0;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    height: var(--controls-height);
+    height: var(--field-height);
 }
 
     /* Every Group Is A Centred 40 Px Line */
@@ -471,7 +474,7 @@
         display: flex;
         align-items: center;
         gap: 8px;
-        height: var(--controls-height);
+        height: var(--field-height);
     }
 
 .player-time {
@@ -518,27 +521,31 @@
         font-variant-numeric: tabular-nums;
     }
 
-/* The Volume Slider Opens Above Its Button */
+/* The Volume Slider Opens Above Its Button, Below Without Room */
 .volume {
-    position: relative;
     display: flex;
+    anchor-name: --volume;
+    anchor-scope: --volume;
 }
 
-/* Its Padding Bridges The Gap, Hover Stays */
+/* Fixed, So No Scroll Area Cuts It, Never Behind The App Bar */
 .volume-pop {
-    position: absolute;
-    bottom: 100%;
-    left: 50%;
+    position: fixed;
+    position-anchor: --volume;
+    position-area: top;
+    position-try-fallbacks: flip-block;
+    top: var(--mud-appbar-height);
+    /* Beside Its Button, The Inset Only Keeps It Below The App Bar */
+    align-self: end;
     z-index: 10;
-    padding-bottom: 8px;
+    /* Its Padding Keeps The Hover On The Way */
+    padding-block: 8px;
     visibility: hidden;
-    opacity: 0;
-    translate: -50% 0;
-    transition: opacity var(--fade), visibility var(--fade);
+    transition: visibility var(--fade);
 }
 
     /* Keyboard Focus Too, A Click Must Not Keep It Open */
-    .volume:is(:hover, :has(:focus-visible)) .volume-pop {
+    .volume:is(:hover, :has(:focus-visible)) :is(.volume-pop, .volume-paper) {
         visibility: visible;
         opacity: 1;
     }
@@ -550,6 +557,9 @@
     justify-content: center;
     width: 36px;
     height: 120px;
+    /* It Fades Itself, Or Its Frost Shows Only Once Faded In */
+    opacity: 0;
+    transition: opacity var(--fade);
 }
 
     /* Turns About Its Centre, Only The Track May Be Tall */
@@ -558,3 +568,10 @@
         width: 100px;
         height: auto;
     }
+
+/* With Windows' Animations Off The Level Leaves At Once */
+@media (prefers-reduced-motion: reduce) {
+    .player-overlay {
+        animation-duration: 1ms;
+    }
+}

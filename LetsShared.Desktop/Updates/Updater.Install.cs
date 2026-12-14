@@ -37,7 +37,7 @@ public static partial class Updater
     {
         // Every Release Runs From The One Install Path
         var running = Environment.ProcessPath!;
-        if (!CanInstall || AreSame(running, App.InstallPath))
+        if (!CanInstall || Paths.AreSame(running, App.InstallPath))
         {
             return false;
         }
@@ -126,7 +126,7 @@ public static partial class Updater
                 if (
                     found is null
                     && process.Id != Environment.ProcessId
-                    && AreSame(process.MainModule?.FileName, App.InstallPath)
+                    && Paths.AreSame(process.MainModule?.FileName, App.InstallPath)
                 )
                 {
                     found = process;
@@ -208,7 +208,7 @@ public static partial class Updater
         // Only A Versioned Exe, Never The One Running
         if (
             !IsVersioned(download, App.ExecutablePrefix)
-            || AreSame(download, Environment.ProcessPath)
+            || Paths.AreSame(download, Environment.ProcessPath)
         )
         {
             return;
@@ -258,7 +258,10 @@ public static partial class Updater
         var previous = Environment.ProcessPath!;
         var target = executablePath;
         var swapped = false;
-        if (AreSame(previous, App.InstallPath) && !AreSame(executablePath, App.InstallPath))
+        if (
+            Paths.AreSame(previous, App.InstallPath)
+            && !Paths.AreSame(executablePath, App.InstallPath)
+        )
         {
             var aside = AsidePath(App.Version);
             try
@@ -357,7 +360,7 @@ public static partial class Updater
     public static void DeleteOtherVersions()
     {
         // The Installed Exe Started Well, So Older Ones Go
-        if (!IsReleaseRun || !AreSame(Environment.ProcessPath, App.InstallPath))
+        if (!IsReleaseRun || !Paths.AreSame(Environment.ProcessPath, App.InstallPath))
         {
             return;
         }
@@ -405,7 +408,7 @@ public static partial class Updater
         var unpackedFolders = root.EnumerateDirectories()
             .Where(folder => IsUnpackedName(folder.Name))
             .SelectMany(folder => folder.EnumerateDirectories())
-            .Where(unpacked => !AreSame(unpacked.FullName, current.FullName))
+            .Where(unpacked => !Paths.AreSame(unpacked.FullName, current.FullName))
             .ToList();
         foreach (var unpacked in unpackedFolders)
         {
@@ -454,44 +457,5 @@ public static partial class Updater
         var name = Path.GetFileName(path) ?? "";
         return name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
             && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool AreSame(string? first, string? second)
-    {
-        // Windows Paths Ignore Case, A Trailing Slash And Dots
-        return NormalPath(first) is { } one
-            && NormalPath(second) is { } other
-            && string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsInside(string? path, string? folder)
-    {
-        // The Folder Or Anything Below, Never A Similar Sibling
-        if (NormalPath(path) is not { } full || NormalPath(folder) is not { } root)
-        {
-            return false;
-        }
-
-        var prefix = Path.EndsInDirectorySeparator(root)
-            ? root
-            : root + Path.DirectorySeparatorChar;
-        return string.Equals(full, root, StringComparison.OrdinalIgnoreCase)
-            || full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string? NormalPath(string? path)
-    {
-        try
-        {
-            return string.IsNullOrWhiteSpace(path)
-                ? null
-                : Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-        }
-        catch (Exception exception)
-            when (exception is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            // A Path Windows Cannot Read Matches Nothing
-            return null;
-        }
     }
 }

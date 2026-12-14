@@ -4,16 +4,17 @@
     line-height: 0;
 }
 
-/* Square Exe Icons Get The Thumb Radius */
-.games-table .game-icon img {
-    border-radius: var(--radius-thumb);
-}
-
 /* A Game's Settings Sit As Close As In Setting Rows */
 .games-table td.mud-table-cell.game-settings {
     width: 1%;
     padding-inline-end: 0;
     white-space: nowrap;
+}
+
+/* Remove Sits Between A Game's Settings And Its Switch */
+.games-table td.mud-table-cell.game-remove {
+    width: 1%;
+    padding-inline: 0;
 }
 
 .games-table td.mud-table-cell.game-switch {
@@ -32,13 +33,8 @@
     .shrink-picture .shrink-thumb {
         width: 72px;
         aspect-ratio: 16 / 9;
-        object-fit: cover;
         border-radius: var(--radius-thumb);
         background: var(--inset-fill);
-    }
-
-    .shrink-picture img.shrink-thumb {
-        box-shadow: var(--mud-elevation-1);
     }
 
 /* A Table's Title Takes The Room Left, Then Dots */
@@ -53,13 +49,7 @@
     width: 240px;
 }
 
-/* Deleted Clips Scroll Like The Filter, Each Row Two Lines */
-.deleted-list {
-    max-height: 280px;
-    padding: 8px 12px;
-    overflow-y: auto;
-}
-
+/* Each Deleted Clip's Row Holds Two Lines */
 .deleted-row {
     min-height: 48px;
 }
@@ -79,6 +69,16 @@
     max-width: 480px;
     cursor: auto;
 }
+
+    /* The Editor's Name, Always A Field As Wide As The Name */
+    .clip-name-field.title-field {
+        flex: 0 1 auto;
+    }
+
+        .clip-name-field.title-field input {
+            field-sizing: content;
+            text-overflow: ellipsis;
+        }
 
 /* Five Across On A 2560 Wide Screen At 125% */
 .clip-grid {
@@ -100,21 +100,18 @@
         scroll-padding-top: var(--title-height);
     }
 
-    /* The Tools Stay Put Over The Titles Passing Under */
+    /* The Tools Stay Put Over The Titles, Which Cast The Shadow */
     .clips-page > .header-row {
         position: absolute;
         z-index: 3;
         inset: 0 0 auto;
+        margin-inline: -16px calc(-1 * var(--page-gutter));
+        padding: 0 var(--page-gutter) 8px 16px;
         pointer-events: none;
     }
 
         .clips-page > .header-row > * {
             pointer-events: auto;
-        }
-
-        /* The Stuck Title Casts The Shadow Instead */
-        .clips-page > .header-row::after {
-            content: none;
         }
 
     .clips-page .page-loading {
@@ -205,7 +202,7 @@
     .clip-title-cover::before {
         inset: -2px 0 auto;
         height: 26px;
-        transition: opacity var(--quick);
+        transition: opacity var(--fade);
     }
 
 /* Among Its Cards, Hidden Before The Next Title */
@@ -222,7 +219,7 @@
         mask-image: linear-gradient(to right, transparent, #000 48px calc(100% - 24px), transparent);
         mask-clip: no-clip;
         box-shadow: var(--mud-elevation-25);
-        transition: opacity var(--quick);
+        transition: opacity var(--fade);
     }
 
 /* Thumbnails Keep The Clip's Shape, Portrait Ones Fit Inside */
@@ -232,12 +229,11 @@
     background-color: var(--inset-fill);
 }
 
-    /* A Picture Made Later Fades In Like Everything Else */
+    /* Filling The Box, The Picture Fades In Through Its Class */
     .clip-thumb img {
         width: 100%;
         height: 100%;
         display: block;
-        animation: fade-in var(--fade);
     }
 
         /* Hidden Under Its Preview, Or Its Corners Rim The Video */
@@ -248,7 +244,7 @@
 
     /* Where It Lives, Beside The More Button, Nothing To Press */
     .hover-card .clip-place {
-        margin: 5px;
+        margin: 3px;
         color: var(--mud-palette-info);
         cursor: default;
     }
@@ -269,31 +265,24 @@
         gap: 8px;
     }
 
-    /* New Left, The Source Right, Along The Top */
+    /* The Source Along The Top, Right */
     .clip-thumb .clip-top-chips {
         position: absolute;
         top: 8px;
         left: 8px;
         right: 8px;
         display: flex;
-        justify-content: flex-end;
-        gap: 8px;
     }
-
-        /* MudBlazor Wraps Each Chip, The Chips Themselves Line Up */
-        .clip-thumb .clip-top-chips > .mud-chip-container {
-            display: contents;
-        }
 
     .clip-thumb .source-chip {
         min-width: 0;
         margin-left: auto;
     }
 
-        /* Chips On A Picture: Wider, The Icon's Shadow */
+        /* Chips On A Picture: Wider, A Closer Shadow */
         .clip-thumb .mud-chip {
-            padding-inline: var(--picture-chip-padding);
-            box-shadow: var(--icon-shadow);
+            --picture-chip-shadow: 0 2px 8px rgb(0 0 0 / 60%);
+            padding-inline: 12px;
         }
 
     /* A Playing Preview Has The Picture To Itself */
@@ -341,10 +330,10 @@
     right: 0;
     bottom: 0;
     left: 0;
-    height: var(--preview-bar-height);
+    height: 6px;
     overflow: hidden;
     background-color: var(--shade);
-    box-shadow: var(--picture-shadow);
+    box-shadow: 0 2px 12px 1px rgb(0 0 0 / 80%);
     opacity: 0;
     transition: opacity var(--fade);
 }

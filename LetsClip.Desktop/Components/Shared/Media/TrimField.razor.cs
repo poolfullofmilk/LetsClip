@@ -32,6 +32,13 @@ public partial class TrimField
     [Parameter]
     public EventCallback<int> OnStep { get; set; }
 
+    // At The Clip's Edge An Arrow Would Move Nothing
+    [Parameter]
+    public bool CanEarlier { get; set; } = true;
+
+    [Parameter]
+    public bool CanLater { get; set; } = true;
+
     private async Task CommitAsync(string text)
     {
         // Placed On Enter Or Leaving, A Typo Restores The Time

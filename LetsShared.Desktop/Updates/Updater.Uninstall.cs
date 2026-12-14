@@ -22,7 +22,7 @@ public static partial class Updater
         Unregister();
 
         // Rebuilt By Any Start, Never A Folder Holding What Stays
-        foreach (var folder in folders.Where(folder => !IsInside(keptFolder, folder)))
+        foreach (var folder in folders.Where(folder => !Paths.IsInside(keptFolder, folder)))
         {
             DeleteFolder(folder);
         }
@@ -53,7 +53,7 @@ public static partial class Updater
         }
 
         // Never A Folder Holding What Stays
-        removed.RemoveAll(folder => IsInside(keptFolder, folder));
+        removed.RemoveAll(folder => Paths.IsInside(keptFolder, folder));
         var removals = string.Join(" & ", removed.Select(folder => $"rmdir /s /q \"{folder}\""));
 
         // Cmd Reads Its Line Raw, Ping Resolves In System32

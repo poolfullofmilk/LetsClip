@@ -104,7 +104,7 @@ public sealed partial class WindowMessages : Forms.NativeWindow, IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool ShutdownBlockReasonCreate(nint window, string reason);
 
-    [LibraryImport("user32.dll", SetLastError = true)]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool RegisterHotKey(nint window, int id, uint modifiers, uint key);
 

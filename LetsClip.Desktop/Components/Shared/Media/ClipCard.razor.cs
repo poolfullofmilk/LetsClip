@@ -1,8 +1,11 @@
+using System.ComponentModel;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Interop;
+using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
+using LetsClip.Services.Media;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
@@ -75,6 +78,9 @@ public partial class ClipCard
     public bool Working { get; set; }
 
     [Inject]
+    public required CaptureController Controller { get; set; }
+
+    [Inject]
     public required ISnackbar Snackbar { get; set; }
 
     [Inject]
@@ -87,6 +93,9 @@ public partial class ClipCard
     private ClipName? _title;
     private bool _menuBuilt;
     private MouseEventArgs? _opening;
+
+    // Sent As The Card Sends It, Read As The Menu Opens
+    private bool _sent;
 
     private IEnumerable<(string Label, string Value)> Facts
     {
@@ -123,8 +132,14 @@ public partial class ClipCard
             Uploads,
             OverLimit,
             Working,
-            _menuBuilt
+            _menuBuilt,
+            _sent
         );
+
+    private string DiscordText =>
+        Uploads ? "Upload and Send"
+        : _sent ? "Send to Discord Again"
+        : "Send to Discord";
 
     private void CopyLink()
     {
@@ -136,15 +151,60 @@ public partial class ClipCard
 
     private void OpenCloudSettings()
     {
-        Navigation.NavigateTo(Settings.SavingRoute);
+        Navigation.NavigateTo(Settings.SharingRoute);
     }
 
-    private async Task CloseMenuAsync()
+    private Task CloseMenuAsync()
     {
         // What Follows Opens Over The Page, Not Over This Menu
-        if (_menu is not null)
+        return _menu?.CloseMenuAsync() ?? Task.CompletedTask;
+    }
+
+    private async Task ReadSentAsync(bool open)
+    {
+        // Never While Drawing, The Details Are On Disk
+        if (open && HasChannel && !Uploads)
         {
-            await _menu.CloseMenuAsync();
+            _sent = await Task.Run(IsSentAsync);
+        }
+    }
+
+    private async Task<bool> IsSentAsync()
+    {
+        // The Whole Clip As A Card Sends It, Its Link Or Its File
+        if (
+            Controller.Settings.DiscordWebhook is not { } webhook
+            || ClipLibrary.DetailsOf(Clip.Path)?.Uploaded is not { } uploaded
+        )
+        {
+            return false;
+        }
+
+        if (Clip.SharesLink && Clip.CloudLink is { } link)
+        {
+            return uploaded == ClipExporter.LinkKeyOf(link, webhook);
+        }
+
+        try
+        {
+            return await MediaProbe.ProbeAsync(Clip.Path, CancellationToken.None) is { } media
+                && uploaded
+                    == ClipExporter.KeyOf(
+                        new ExportChoice(
+                            Clip,
+                            media,
+                            TrimRange.Whole(media.Duration),
+                            new(),
+                            true,
+                            null,
+                            ""
+                        ),
+                        webhook
+                    );
+        }
+        catch (Exception exception) when (exception is TimeoutException or Win32Exception)
+        {
+            return false;
         }
     }
 

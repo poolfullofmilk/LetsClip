@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using LetsClip.Data.ViewModels;
 using LetsShared.Look;
 using MudBlazor.Utilities;
@@ -22,10 +23,17 @@ public sealed partial class MonitorOverlay : Window
     // Seen On The Monitor, Never In A Capture
     private const uint ExcludeFromCapture = 0x11;
 
-    // The Edge Traces The Screen, The Name Sits Top Centre
+    // The Edge Traces The Screen, Its Name Without Size Top Centre
     private const double EdgeThickness = 8;
     private const double NameSize = 22;
     private static readonly FontFamily s_font = new("Segoe UI Variable Display, Segoe UI");
+
+    // The Badge's Rounding, The Edge's Inside Corners Match It
+    private const double Rounding = 15;
+
+    // The App's 150 Ms Ease Out, Every Window Outside The Page
+    private static readonly Duration s_fade = new(TimeSpan.FromMilliseconds(150));
+    private static readonly CubicEase s_easing = new() { EasingMode = EasingMode.EaseOut };
 
     private readonly MonitorInfo _monitor;
 
@@ -40,8 +48,21 @@ public sealed partial class MonitorOverlay : Window
         ShowActivated = false;
         Topmost = true;
         IsHitTestVisible = false;
+
+        // Unseen Until It Fades In
+        Opacity = 0;
         Content = Frame(monitor, isChosen);
         SourceInitialized += (_, _) => Place();
+    }
+
+    public void FadeIn()
+    {
+        FadeTo(this, 1);
+    }
+
+    public void FadeOut()
+    {
+        FadeTo(this, 0, Close);
     }
 
     private void Place()
@@ -69,21 +90,38 @@ public sealed partial class MonitorOverlay : Window
         var palette = AppTheme.Custom.PaletteDark;
         var name = new TextBlock
         {
-            Text = monitor.Label,
+            Text = monitor.FriendlyName,
             Foreground = BrushOf(isChosen ? palette.Black : palette.TextPrimary),
             FontFamily = s_font,
             FontSize = NameSize,
             FontWeight = FontWeights.SemiBold,
         };
-        var edge = new Border
+        var edge = new System.Windows.Shapes.Path
         {
-            BorderBrush = BrushOf(isChosen ? palette.Info : palette.TextDisabled),
-            BorderThickness = new Thickness(EdgeThickness),
+            Fill = BrushOf(isChosen ? palette.Info : palette.TextDisabled),
         };
-        return new Grid
+        var frame = new Grid
         {
             Children = { edge, Badge(name, isChosen ? palette.Info : palette.AppbarBackground) },
         };
+
+        // Square Where The Screen Ends, Rounded Inside Like The Badge
+        frame.SizeChanged += (_, sized) =>
+            edge.Data = new CombinedGeometry(
+                GeometryCombineMode.Exclude,
+                new RectangleGeometry(new Rect(sized.NewSize)),
+                new RectangleGeometry(
+                    new Rect(
+                        EdgeThickness,
+                        EdgeThickness,
+                        Math.Max(0, sized.NewSize.Width - (2 * EdgeThickness)),
+                        Math.Max(0, sized.NewSize.Height - (2 * EdgeThickness))
+                    ),
+                    Rounding,
+                    Rounding
+                )
+            );
+        return frame;
     }
 
     private static Border Badge(TextBlock words, MudColor background)
@@ -92,7 +130,7 @@ public sealed partial class MonitorOverlay : Window
         {
             Child = words,
             Background = BrushOf(background),
-            CornerRadius = new CornerRadius(15),
+            CornerRadius = new CornerRadius(Rounding),
             Padding = new Thickness(20, 10, 20, 10),
             Margin = new Thickness(0, 40, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -114,6 +152,26 @@ public sealed partial class MonitorOverlay : Window
         {
             _ = SetWindowDisplayAffinity(handle, ExcludeFromCapture);
         }
+    }
+
+    internal static void FadeTo(Window window, double opacity, Action? done = null)
+    {
+        // None Without Windows' Animations, Done Either Way
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            window.BeginAnimation(OpacityProperty, null);
+            window.Opacity = opacity;
+            done?.Invoke();
+            return;
+        }
+
+        var fade = new DoubleAnimation(opacity, s_fade) { EasingFunction = s_easing };
+        if (done is not null)
+        {
+            fade.Completed += (_, _) => done();
+        }
+
+        window.BeginAnimation(OpacityProperty, fade);
     }
 
     internal static SolidColorBrush BrushOf(MudColor color)

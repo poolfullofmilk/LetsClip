@@ -1,16 +1,18 @@
-@if (_editing)
+@if (_editing || AsField)
 {
     @* Clip Name Field *@
     <MudElement HtmlTag="div"
-                Class="clip-name-field"
+                Class="@(AsField ? $"clip-name-field title-field {Class}" : "clip-name-field fade-in")"
                 ClickPropagation="false">
         <MudTextField @ref="_field"
                       T="string"
-                      @bind-Value="_name"
+                      Value="_name"
+                      ValueChanged="Type"
                       Immediate
                       Placeholder="@Clip.DefaultTitle"
                       Variant="Variant.Outlined"
                       Margin="Margin.Dense"
+                      Disabled="@(AsField && Disabled)"
                       OnKeyDown="KeyAsync"
                       OnBlur="SaveAsync"
                       aria-label="Clip Name"

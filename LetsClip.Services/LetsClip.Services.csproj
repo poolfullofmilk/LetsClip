@@ -2,10 +2,7 @@
     <PropertyGroup>
         <TargetFramework>net11.0-windows</TargetFramework>
         <GenerateSupportedOSPlatformAttribute>false</GenerateSupportedOSPlatformAttribute>
-        <ImplicitUsings>enable</ImplicitUsings>
-        <Nullable>enable</Nullable>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <DebugType>embedded</DebugType>
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="NAudio.Wasapi" Version="3.3.0" />

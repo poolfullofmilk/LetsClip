@@ -32,6 +32,9 @@ public sealed class CaptureController : IDisposable
     // Settings Changed In A Burst Restart Capture Once
     private static readonly TimeSpan s_settle = TimeSpan.FromSeconds(2);
 
+    // Settings Changed In A Burst Reach The Disk Once
+    private static readonly TimeSpan s_writeSettle = TimeSpan.FromMilliseconds(300);
+
     // A Session Lost To A Display Change Restarts Soon
     private static readonly TimeSpan s_displayGrace = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan s_displayRetry = TimeSpan.FromSeconds(0.5);
@@ -44,6 +47,11 @@ public sealed class CaptureController : IDisposable
 
     private readonly Lock _gate = new();
     private readonly Lock _registering = new();
+
+    // Written In Turn, Always The Newest, Off The Window's Thread
+    private readonly Lock _writing = new();
+    private UserSettings? _unwritten;
+    private int _writes;
 
     // Starts And Stops Run One At A Time, Whoever Asks
     private readonly SemaphoreSlim _steps = new(1, 1);
@@ -59,6 +67,13 @@ public sealed class CaptureController : IDisposable
 
     // The Window Last Asked For, Skipped When Windows Refuses It
     private nint _wantedWindow;
+
+    // A Game Windows Refused, Twice In A Row Is A Lasting Problem
+    private string? _refusedGame;
+    private volatile int _refusals;
+
+    // Presses From The Press To Their Save's End, Waits Included
+    private int _presses;
     private CaptureHolds _holds;
     private string? _lastGame;
     private IReadOnlyDictionary<string, AddedGame>? _installedGames;
@@ -69,6 +84,7 @@ public sealed class CaptureController : IDisposable
     private long _lastFailure;
     private int _retry;
     private int _settings;
+    private int _settled;
     private volatile bool _quietRetry;
     private readonly Lazy<bool> _hasHardwareEncoder = new(() =>
         VideoEncoders.Candidates().Any(encoder => encoder.IsHardware)
@@ -84,7 +100,7 @@ public sealed class CaptureController : IDisposable
         Recorder = new ReplayRecorder(Library);
         Recorder.Failed += failure => _ = RetryAsync(failure);
         Games.GameChanged += name => _ = OnGameChangedAsync(name);
-        Games.MayTakeOver = () => Recorder.RecordingSince is null && !Recorder.Status.IsSaving;
+        Games.MayTakeOver = () => Recorder.RecordingSince is null && !IsSaving;
         Games.WindowChanged += () => _ = StepAsync(null);
         RefreshMonitors();
         _ = ScanGamesAsync();
@@ -212,10 +228,7 @@ public sealed class CaptureController : IDisposable
 
     // A Graphics Card Records 1080p60 Lightly, The CPU 720p30
     public int RecommendedResolution =>
-        ResolutionChoices
-            .Where(lines => lines <= (HasHardwareEncoder ? 1080 : 720))
-            .DefaultIfEmpty(ResolutionChoices[0])
-            .Max();
+        ResolutionChoices.Where(lines => lines <= (HasHardwareEncoder ? 1080 : 720)).Max();
 
     public bool HasHardwareEncoder => _hasHardwareEncoder.Value;
 
@@ -229,27 +242,36 @@ public sealed class CaptureController : IDisposable
     public bool IsRecording =>
         Recorder.Status.State is CaptureState.Recording or CaptureState.Starting
         || (Recorder.Status.State == CaptureState.Stopping && _holds == CaptureHolds.None)
-        || (Recorder.Status.State == CaptureState.Error && _quietRetry);
+        || RetriesQuietly;
+
+    // A Quick Retry Reads As Recording, Never For A Refused Game
+    private bool RetriesQuietly =>
+        _quietRetry && !WasRefused && Recorder.Status.State == CaptureState.Error;
+
+    // From The Press, A Wait For A Start Included, Until It Is Saved
+    public bool IsSaving => Volatile.Read(ref _presses) > 0 || Recorder.Status.IsSaving;
 
     // Recording Names The Game It Records
     public string StatusText =>
-        Recorder.Status switch
-        {
-            { IsSaving: true } => "Saving Clip",
-            _ when ShowsError => "Recording Error",
-            _ when IsRecording => Settings.GamesOnly && Games.GameName is { } game
-                ? $"Recording {game}"
-                : "Recording",
-            _ when Settings.GamesOnly => "Waiting for a Game or App",
-            _ => "Not Recording",
-        };
+        IsSaving ? "Saving Clip"
+        : ShowsError ? "Recording Error"
+        : IsRecording
+            ? Settings.GamesOnly && Games.GameName is { } game ? $"Recording {game}"
+                : "Recording"
+        : Settings.GamesOnly ? "Waiting for a Game or App"
+        : "Not Recording";
 
     // Still Filling, A Press Gives Less Than The Replay Length
     public bool IsFilling => IsRecording && Recorder.HeldSeconds < (Recorder.Options?.Seconds ?? 0);
 
-    // The Longest Clip A Press Gives Now
-    public string SaveText =>
-        $"Save Last {Formatter.FormatDuration(Math.Max(IsRecording ? Math.Max(1, Math.Floor(Recorder.HeldSeconds)) : 0, Math.Ceiling(Recorder.KeptSeconds)))}";
+    // The Longest Clip A Press Gives Now, An Ended Session's Included
+    public double SaveSeconds =>
+        Math.Max(
+            IsRecording ? Math.Max(1, Math.Floor(Recorder.HeldSeconds)) : 0,
+            Math.Ceiling(Recorder.KeptSeconds)
+        );
+
+    public string SaveText => $"Save Last {Formatter.FormatDuration(SaveSeconds)}";
 
     public string ReplaySizeText(int seconds, GameCapture? game = null)
     {
@@ -287,7 +309,7 @@ public sealed class CaptureController : IDisposable
         UserSettings updated;
         lock (_gate)
         {
-            // Written In Turn, Quick Changes Land On Disk In Order
+            // Applied At Once, Numbers Follow Live, The Disk Waits
             before = Settings;
             updated = change(Settings);
             if (updated == before)
@@ -296,9 +318,10 @@ public sealed class CaptureController : IDisposable
             }
 
             Settings = updated;
-            updated.Save();
+            _unwritten = updated;
         }
 
+        _ = WriteWhenSettledAsync();
         foreach (var changed in updated.ChangesFrom(before))
         {
             s_logger.Info($"Changed A Setting: {changed}");
@@ -312,7 +335,61 @@ public sealed class CaptureController : IDisposable
         }
 
         Changed?.Invoke();
-        _ = StepWhenSettledAsync();
+
+        // A Sort, A Window Or A Volume Never Restarts Or Holds A Press
+        if (!Equals(CaptureReads(before), CaptureReads(updated)))
+        {
+            _ = StepWhenSettledAsync();
+        }
+    }
+
+    private static object CaptureReads(UserSettings settings)
+    {
+        // Every Setting A Step Reads, Lists Compared As The Same List
+        return (
+            settings.MonitorDevicePath,
+            settings.ReplaySeconds,
+            settings.FrameRate,
+            settings.Resolution,
+            settings.GamesOnly,
+            settings.RemovedGames,
+            settings.AddedGames,
+            settings.GameSettings,
+            settings.SystemAudio,
+            settings.SystemAudioDeviceId,
+            settings.OnlyGameAndDiscord,
+            settings.VoiceVolume,
+            settings.Microphone,
+            settings.MicrophoneDeviceId,
+            settings.MicrophoneVolume,
+            settings.NoiseCancellation
+        );
+    }
+
+    private async Task WriteWhenSettledAsync()
+    {
+        // A Later Change Takes Over The Wait, Then Off The Window's Thread
+        var write = Interlocked.Increment(ref _writes);
+        await Task.Delay(s_writeSettle).ConfigureAwait(false);
+        if (write == Volatile.Read(ref _writes))
+        {
+            FlushSettings();
+        }
+    }
+
+    public void FlushSettings()
+    {
+        // In Turn And Always The Newest, Exit And Updates Wait For It
+        lock (_writing)
+        {
+            UserSettings? unwritten;
+            lock (_gate)
+            {
+                (unwritten, _unwritten) = (_unwritten, null);
+            }
+
+            unwritten?.Save();
+        }
     }
 
     private async Task StepWhenSettledAsync()
@@ -331,7 +408,15 @@ public sealed class CaptureController : IDisposable
 
         if (settings == Volatile.Read(ref _settings))
         {
-            await StepAsync(null);
+            try
+            {
+                await StepAsync(null);
+            }
+            finally
+            {
+                // A Waiting Record Press Goes On Once Applied
+                Volatile.Write(ref _settled, settings);
+            }
         }
     }
 
@@ -407,7 +492,7 @@ public sealed class CaptureController : IDisposable
 
     public bool IsApp(string name)
     {
-        // Ponytail: Today's Apps Decide, One Switched Off Reads As Game
+        // Ponytail: Today's List Decides, A Removed App Reads As A Game
         if (_installedGames is not { } installed)
         {
             return false;
@@ -424,7 +509,7 @@ public sealed class CaptureController : IDisposable
                 settings,
                 installed,
                 GameList()
-                    .Where(game => !game.IsInstalledGame)
+                    .Where(game => !game.IsGame)
                     .Select(game => game.Name)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase)
             );
@@ -453,13 +538,18 @@ public sealed class CaptureController : IDisposable
         );
         return
         [
-            .. games.Values.Select(game => new GameEntry(
-                game.Key,
-                game.Name,
-                game.Path,
-                removed.Contains(game.Key),
-                _installedGames?.ContainsKey(game.Key) == true
-            )),
+            .. games.Values.Select(game =>
+            {
+                var installed = _installedGames?.ContainsKey(game.Key) == true;
+                return new GameEntry(
+                    game.Key,
+                    game.Name,
+                    game.Path,
+                    removed.Contains(game.Key),
+                    installed,
+                    installed || game.IsGame
+                );
+            }),
         ];
     }
 
@@ -500,7 +590,7 @@ public sealed class CaptureController : IDisposable
         ];
         foreach (var app in joining)
         {
-            s_logger.Info($"Added An App: App={app.Name}, Reason=Picked");
+            LogAdded(app, "Picked");
         }
 
         UpdateSettings(settings =>
@@ -518,10 +608,35 @@ public sealed class CaptureController : IDisposable
         );
     }
 
+    public void AddApp(AddedGame app)
+    {
+        // Browsed For, Switched On As The Game Or App Picked
+        LogAdded(app, "Browsed");
+        bool IsOther(string key) => !key.Equals(app.Key, StringComparison.OrdinalIgnoreCase);
+        UpdateSettings(settings =>
+            settings with
+            {
+                AddedGames = [.. (settings.AddedGames ?? []).Where(game => IsOther(game.Key)), app],
+                RemovedGames = [.. (settings.RemovedGames ?? []).Where(IsOther)],
+            }
+        );
+    }
+
+    private static void LogAdded(AddedGame app, string reason)
+    {
+        s_logger.Info(
+            app.IsGame
+                ? $"Added A Game: Game={app.Name}, Reason={reason}"
+                : $"Added An App: App={app.Name}, Reason={reason}"
+        );
+    }
+
     public void RemoveApp(AddedGame app)
     {
         // Its Own Recording Settings Stay For A Return
-        s_logger.Info($"Removed An App: App={app.Name}");
+        s_logger.Info(
+            app.IsGame ? $"Removed A Game: Game={app.Name}" : $"Removed An App: App={app.Name}"
+        );
         bool IsOther(string key) => !key.Equals(app.Key, StringComparison.OrdinalIgnoreCase);
         UpdateSettings(settings =>
             settings with
@@ -597,21 +712,21 @@ public sealed class CaptureController : IDisposable
                     ?.Name
                 : null;
 
-        // A Press During A Restart Saves What Follows It
-        var waited = Stopwatch.StartNew();
-        while (
-            (
-                _steps.CurrentCount == 0
-                || Recorder.Status.State is CaptureState.Starting or CaptureState.Stopping
-                || (_quietRetry && Recorder.Status.State == CaptureState.Error)
-            )
-            && waited.Elapsed.TotalSeconds < ReplayRecorder.PressWaitSeconds
-        )
+        // Saving From The Press, A Start Still Under Way Waited Out
+        SaveOutcome outcome;
+        Interlocked.Increment(ref _presses);
+        Changed?.Invoke();
+        try
         {
-            await Task.Delay(100);
+            await WaitForStartAsync();
+            outcome = await Recorder.SaveAsync(MonitorNumberOf, front);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _presses);
+            Changed?.Invoke();
         }
 
-        var outcome = await Recorder.SaveAsync(MonitorNumberOf, front);
         if (outcome.Error is not null)
         {
             SaveFailed?.Invoke();
@@ -626,9 +741,29 @@ public sealed class CaptureController : IDisposable
     // Set While A Recording Runs Until Stopped
     public DateTimeOffset? RecordingSince => Recorder.RecordingSince;
 
-    public bool StartRecording()
+    public async Task<bool> StartRecordingAsync()
     {
+        // A Restart Just Asked For Would Stop It, So It Comes First
+        await WaitForStartAsync(settled: true);
         return Recorder.StartRecording(MonitorNumberOf(Recorder.Options));
+    }
+
+    private async Task WaitForStartAsync(bool settled = false)
+    {
+        // A Press During A Start Or Restart Takes What Follows It
+        var waited = Stopwatch.StartNew();
+        while (
+            (
+                (settled && Volatile.Read(ref _settled) != Volatile.Read(ref _settings))
+                || _steps.CurrentCount == 0
+                || Recorder.Status.State is CaptureState.Starting or CaptureState.Stopping
+                || RetriesQuietly
+            )
+            && waited.Elapsed.TotalSeconds < ReplayRecorder.PressWaitSeconds
+        )
+        {
+            await Task.Delay(100);
+        }
     }
 
     public async Task<SaveOutcome> StopRecordingAsync()
@@ -699,11 +834,17 @@ public sealed class CaptureController : IDisposable
 
     private Task OnGameChangedAsync(string? game)
     {
-        // The Game Closing Ends The Recording It Started
+        // The Game Closing Ends The Recording It Started, Refusals Too
         return game is null
-            ? StepAsync(null, $"Stopped because {_lastGame ?? "the app"} closed")
-            : StepAsync(() => _lastGame = game);
+            ? StepAsync(() => _refusals = 0, $"Stopped because {_lastGame ?? "the app"} closed")
+            : StepAsync(() => (_lastGame, _refusals) = (game, 0));
     }
+
+    // Refused Before, Tried Again Out Of Sight, Twice In A Row It Lasts
+    private bool WasRefused =>
+        _refusals > 0 && _refusedGame is not null && _refusedGame == Games.GameKey;
+
+    private bool RefusalLasts => _refusals >= 2 && WasRefused;
 
     private async Task RetryAsync(CaptureFailure failure)
     {
@@ -711,6 +852,9 @@ public sealed class CaptureController : IDisposable
         if (failure == CaptureFailure.WindowRefused)
         {
             Games.Refuse(_wantedWindow);
+            var game = Games.GameKey;
+            _refusals = game is not null && game == _refusedGame ? _refusals + 1 : 1;
+            _refusedGame = game;
         }
 
         // Every Failure Starts Over By Itself, Set Once And Forget
@@ -725,7 +869,8 @@ public sealed class CaptureController : IDisposable
         _failures = failures;
         _lastFailure = Stopwatch.GetTimestamp();
         var retry = Interlocked.Increment(ref _retry);
-        _quietRetry = failure != CaptureFailure.Blocked && failures <= QuietFailures;
+        _quietRetry =
+            failure != CaptureFailure.Blocked && !RefusalLasts && failures <= QuietFailures;
         Changed?.Invoke();
 
         // A Display Change Broke It, Nothing To Wait Out
@@ -743,7 +888,7 @@ public sealed class CaptureController : IDisposable
                 CaptureFailure.WindowClosed =>
                     $"Scheduled A New Start: Wait={wait.TotalSeconds:0.#} s, Reason=Window Closed",
                 CaptureFailure.WindowRefused =>
-                    $"Scheduled Another Window: Wait={wait.TotalSeconds:0.#} s",
+                    $"Scheduled Another Window: Wait={wait.TotalSeconds:0.#} s, Refusals={_refusals}",
                 _ =>
                     $"Scheduled A Retry: Wait={wait.TotalSeconds:0.#} s, Failures={failures}, Kind={failure}, Quiet={_quietRetry}",
             }
@@ -793,7 +938,8 @@ public sealed class CaptureController : IDisposable
 
             // Nothing To Do Unless Options Differ Or An Error Clears
             var running = Recorder.Options;
-            var clearsError = wanted is null && Recorder.Status.State == CaptureState.Error;
+            var clearsError =
+                wanted is null && Recorder.Status.State == CaptureState.Error && !RefusalLasts;
             if (running == wanted && (stopReason is null || wanted is not null) && !clearsError)
             {
                 return;
@@ -821,6 +967,11 @@ public sealed class CaptureController : IDisposable
             s_logger.Debug(
                 $"Compared Capture: Wanted=[{Describe(wanted)}], Running=[{Describe(running)}], Holds={_holds}, State={Recorder.Status.State}"
             );
+
+            // A Restart Reads As Recording Throughout, No Stopped Between
+            // A Window Refused Before Is Tried Without Saying Recording
+            var quietly = wanted is { GameWindow: not 0 } && WasRefused;
+            var restarts = false;
             if (running is not null || stopReason is not null || clearsError)
             {
                 // Named For The Log, The Line Above Compares Both
@@ -834,18 +985,30 @@ public sealed class CaptureController : IDisposable
 
                 // A Running Save Gets Its Last Segments First
                 await Recorder.WaitForSavesAsync(TimeSpan.FromSeconds(5));
-                await Recorder.StopAsync(stopReason, why, keepReplay: _holds == CaptureHolds.None);
+                restarts = wanted is not null && !quietly;
+                await Recorder.StopAsync(
+                    stopReason,
+                    why,
+                    keepReplay: _holds == CaptureHolds.None,
+                    restarts
+                );
             }
 
-            if (wanted is not null && Recorder.Status.CanStart)
+            if (wanted is not null && (restarts || Recorder.Status.CanStart))
             {
                 _wantedWindow = wanted.GameWindow;
-                await Recorder.StartAsync(wanted);
-
-                // The Recorder Names The Monitor, This Names The Game
-                if (wanted.GameWindow != 0 && Recorder.Status.State == CaptureState.Recording)
+                await Recorder.StartAsync(wanted, quietly);
+                if (Recorder.Status.State == CaptureState.Recording)
                 {
-                    s_logger.Info($"Found The Game Recorded: Name={Games.GameName ?? "Unknown"}");
+                    _refusals = 0;
+
+                    // The Recorder Names The Monitor, This Names The Game
+                    if (wanted.GameWindow != 0)
+                    {
+                        s_logger.Info(
+                            $"Found The Game Recorded: Name={Games.GameName ?? "Unknown"}"
+                        );
+                    }
                 }
             }
         }
@@ -877,11 +1040,12 @@ public sealed class CaptureController : IDisposable
             return null;
         }
 
-        // Moved Or No Longer Primary, The Same Picture Keeps Recording
+        // Moved, Renumbered Or No Longer Primary, The Same Picture Records
         if (
             Recorder.Options?.Monitor is { } running
             && running with
             {
+                FriendlyName = shown.FriendlyName,
                 Left = shown.Left,
                 Top = shown.Top,
                 IsPrimary = shown.IsPrimary,
@@ -925,6 +1089,8 @@ public sealed class CaptureController : IDisposable
 
     public void Dispose()
     {
+        // No Change Made Before An Exit Is Lost
+        FlushSettings();
         _closing.Cancel();
         _cloudSync.Dispose();
         Games.Dispose();

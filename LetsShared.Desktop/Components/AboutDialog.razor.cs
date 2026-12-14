@@ -1,5 +1,4 @@
 using LetsShared.Desktop.Interop;
-using LetsShared.Desktop.Updates;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 

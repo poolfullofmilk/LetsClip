@@ -1,0 +1,20 @@
+@inherits ErrorBoundary
+
+@if (CurrentException is null)
+{
+    @ChildContent
+}
+else
+{
+    <EmptyState Icon="@Icons.Material.Rounded.Error"
+                Color="Color.Error"
+                Text="Something went wrong on this page">
+        @* Recover Button *@
+        <MudButton Color="Color.Info"
+                   Size="Size.Small"
+                   StartIcon="@(IsHome ? Icons.Material.Rounded.Refresh : Icons.Material.Rounded.ArrowBack)"
+                   OnClick="BackHome">
+            @(IsHome ? "Try Again" : HomeText)
+        </MudButton>
+    </EmptyState>
+}

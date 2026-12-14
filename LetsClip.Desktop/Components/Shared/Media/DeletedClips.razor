@@ -14,14 +14,14 @@
             {
                 <MudText Typo="Typo.body2"
                          Align="Align.Center"
-                         Class="mud-text-secondary pa-6">
+                         Class="mud-text-secondary pa-6 fade-in">
                     No Deleted Clips
                 </MudText>
             }
             else if (_deleted is { } deleted)
             {
                 <MudElement HtmlTag="div"
-                            Class="deleted-list">
+                            Class="filter-list pt-2">
                     @foreach (var clip in deleted)
                     {
                         <MudStack @key="clip.InfoPath"

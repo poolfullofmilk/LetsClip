@@ -5,25 +5,20 @@ using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Components.Shared.Common;
 using LetsClip.Desktop.Components.Shared.Dialogs;
-using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
 using LetsClip.Services.Storage;
-using LetsShared.Desktop.Interop;
 using LetsShared.Look.Components;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class CloudAccount : IDisposable
+public partial class CloudAccount
 {
     // Disconnect Double Clicked Lands Its Second Click On Connect
     private static readonly TimeSpan s_doubleClick = TimeSpan.FromMilliseconds(600);
-
-    [Inject]
-    public required CaptureController Controller { get; set; }
 
     [Inject]
     public required ISnackbar Snackbar { get; set; }
@@ -39,13 +34,19 @@ public partial class CloudAccount : IDisposable
     // As It Was Connected, For Undo
     private UserSettings? _before;
 
-    // Clips Coming Back From The Cloud, How Far Each Is
+    // Clips Coming Back From The Cloud, A Second Ask Joins The First
     private static readonly Dictionary<string, Task<bool>> s_downloads =
     [
         with(StringComparer.OrdinalIgnoreCase),
     ];
 
-    private static readonly ConcurrentDictionary<string, bool> s_received = new(
+    // Coming Back From The Cloud, Its Card Spins Meanwhile
+    private static readonly ConcurrentDictionary<string, bool> s_downloading = new(
+        StringComparer.OrdinalIgnoreCase
+    );
+
+    // Leaving The Cloud, Its Card And Remove From Cloud Spin Meanwhile
+    private static readonly ConcurrentDictionary<string, bool> s_removing = new(
         StringComparer.OrdinalIgnoreCase
     );
 
@@ -53,9 +54,6 @@ public partial class CloudAccount : IDisposable
 
     protected override async Task OnInitializedAsync()
     {
-        // A Sign Out Or Undo From Elsewhere Shows Here
-        Controller.Changed += OnChanged;
-
         // Back While The Browser Signs In, Shown Once Done
         if (CloudUpload.SignIn.Running is { } running)
         {
@@ -72,7 +70,7 @@ public partial class CloudAccount : IDisposable
 
         // Pressed Again It Reopens, The First Says The Rest
         var again = CloudUpload.SignIn.Running is not null;
-        var signIn = CloudUpload.SignIn.StartAsync(Explorer.Open);
+        var signIn = CloudUpload.SignIn.StartAsync();
         var signedIn = await signIn;
         if (again)
         {
@@ -81,7 +79,7 @@ public partial class CloudAccount : IDisposable
 
         if (signedIn is not var (token, name))
         {
-            Snackbar.Add("Signing in did not finish, try again", Severity.Warning);
+            Snackbar.Add("Connecting did not finish, try again", Severity.Warning);
             return;
         }
 
@@ -104,7 +102,12 @@ public partial class CloudAccount : IDisposable
 
     public static bool IsDownloading(string path)
     {
-        return s_received.ContainsKey(path);
+        return s_downloading.ContainsKey(path);
+    }
+
+    public static bool IsRemoving(string path)
+    {
+        return s_removing.ContainsKey(path);
     }
 
     public static Task<bool> DownloadAsync(ISnackbar snackbar, ClipInfo clip, bool quiet = false)
@@ -140,7 +143,7 @@ public partial class CloudAccount : IDisposable
         }
 
         var path = clip.Path;
-        Receive(path);
+        Mark(s_downloading, path);
         try
         {
             var problem = await Task.Run(() =>
@@ -166,14 +169,14 @@ public partial class CloudAccount : IDisposable
                 s_downloads.Remove(path);
             }
 
-            s_received.TryRemove(path, out _);
+            s_downloading.TryRemove(path, out _);
             DownloadsChanged?.Invoke();
         }
     }
 
-    private static void Receive(string path)
+    private static void Mark(ConcurrentDictionary<string, bool> marks, string path)
     {
-        s_received[path] = true;
+        marks[path] = true;
         DownloadsChanged?.Invoke();
     }
 
@@ -212,14 +215,14 @@ public partial class CloudAccount : IDisposable
 
         // Its Card And The Editor Show It Working Meanwhile
         string? problem;
-        Receive(clip.Path);
+        Mark(s_removing, clip.Path);
         try
         {
             problem = await CloudUpload.RemoveAsync(token, link);
         }
         finally
         {
-            s_received.TryRemove(clip.Path, out _);
+            s_removing.TryRemove(clip.Path, out _);
             DownloadsChanged?.Invoke();
         }
 
@@ -304,16 +307,5 @@ public partial class CloudAccount : IDisposable
         }
 
         return Task.CompletedTask;
-    }
-
-    private void OnChanged()
-    {
-        _ = InvokeAsync(StateHasChanged);
-    }
-
-    public void Dispose()
-    {
-        Controller.Changed -= OnChanged;
-        GC.SuppressFinalize(this);
     }
 }

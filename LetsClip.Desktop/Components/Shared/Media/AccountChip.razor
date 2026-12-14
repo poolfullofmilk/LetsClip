@@ -1,23 +1,12 @@
 @* Account Chip *@
-@if (Link is { } link)
-{
-    <Tooltip Text="@Tip">
-        <MudChip T="string"
-                 Icon="@Icon"
-                 Size="Size.Small"
-                 Variant="Variant.Text"
-                 Class="action-chip"
-                 OnClick="() => Explorer.Open(link)">
-            @Text
-        </MudChip>
-    </Tooltip>
-}
-else
-{
+<Tooltip Text="@Tip"
+         Disabled="@(Link is null)">
     <MudChip T="string"
              Icon="@Icon"
              Size="Size.Small"
-             Variant="Variant.Text">
+             Variant="Variant.Text"
+             Class="@(Link is null ? null : "action-chip")"
+             OnClick="OpenLink">
         @Text
     </MudChip>
-}
+</Tooltip>

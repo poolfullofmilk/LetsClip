@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
@@ -13,9 +14,9 @@ public static partial class Updater
     public const string ShowSignal = "Show";
     public const string ExitSignal = "Exit";
     public const string UninstallArgument = "--uninstall";
+    public const string TrayArgument = "--tray";
     private const string AfterUpdateArgument = "--after-update";
     private const string InstalledFromArgument = "--installed-from";
-    private const string TrayArgument = "--tray";
 
     // The Downloaded Copy Needs A Moment To Exit
     private const int DownloadDeleteAttempts = 10;
@@ -37,6 +38,9 @@ public static partial class Updater
         Timeout = TimeSpan.FromMinutes(5),
     };
     private static readonly TimeSpan s_stallTimeout = TimeSpan.FromMinutes(1);
+
+    // A Release That Failed Its Checks Fails Them Again
+    private static readonly ConcurrentDictionary<string, bool> s_refusedTags = new();
 
     static Updater()
     {
@@ -181,6 +185,12 @@ public static partial class Updater
             throw new InvalidDataException($"Not An Update: {release.Tag}");
         }
 
+        // Refused Once, Never Downloaded Again Until The Next Start
+        if (s_refusedTags.ContainsKey(release.Tag))
+        {
+            throw new InvalidDataException($"Refused Before: {release.Tag}");
+        }
+
         // Named Here From The Checked Version, Never Taken From GitHub
         var started = Stopwatch.StartNew();
         var asset = $"{App.ExecutablePrefix}{release.Version}.exe";
@@ -253,12 +263,20 @@ public static partial class Updater
             // Only A Complete Download Gets The Real Name
             File.Move(partialPath, targetPath, overwrite: true);
             s_logger.Info(
-                $"Downloaded An Update: Version={release.Tag}, Took={started.Elapsed.TotalSeconds:0.0} s, File={asset}"
+                FormattableString.Invariant(
+                    $"Downloaded An Update: Version={release.Tag}, Took={started.Elapsed.TotalSeconds:0.0} s, File={asset}"
+                )
             );
             return targetPath;
         }
-        catch
+        catch (Exception exception)
         {
+            // Only Its Checks Refuse A Release, Passing Trouble Never
+            if (exception is InvalidDataException)
+            {
+                s_refusedTags.TryAdd(release.Tag, true);
+            }
+
             // The Real Failure Is Thrown, Never A Locked Leftover's
             TryDelete(partialPath);
             throw;
@@ -448,11 +466,6 @@ public static partial class Updater
             && !IsRepository("owner/App/releases")
             && IsVersioned(@"C:\Downloads\App_v2.1.exe", "App_v")
             && !IsVersioned(@"C:\Programs\App\App.exe", "App_v")
-            && !IsVersioned(@"C:\Programs\App\App_v2.1.exe.download", "App_v")
-            && AreSame(@"C:\Programs\App\", @"c:\programs\APP")
-            && !AreSame(@"C:\Programs\App", null)
-            && IsInside(@"D:\Clips", @"D:\")
-            && IsInside(@"C:\App\Clips", @"C:\App")
-            && !IsInside(@"C:\App Debug", @"C:\App");
+            && !IsVersioned(@"C:\Programs\App\App_v2.1.exe.download", "App_v");
     }
 }

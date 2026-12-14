@@ -1,3 +1,5 @@
+@inherits LiveComponent
+
 @* No Clips Panel *@
 <EmptyState Icon="@Icons.Material.Rounded.VideoLibrary"
             Text="No Clips Yet">
@@ -8,7 +10,7 @@
         {
             <MudText Typo="Typo.body2"
                      Align="Align.Center"
-                     Class="mud-text-secondary">
+                     Class="mud-text-secondary fade-in">
                 @recording
             </MudText>
         }
@@ -16,7 +18,7 @@
         {
             <MudText Typo="Typo.body2"
                      Align="Align.Center"
-                     Class="mud-text-secondary">
+                     Class="mud-text-secondary fade-in">
                 @($"Press {Shell.HotkeyText} to save what just happened")
             </MudText>
         }

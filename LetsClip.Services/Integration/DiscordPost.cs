@@ -14,7 +14,7 @@ public static partial class DiscordPost
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    // Reading A Webhook's Name, A Small Answer
+    // Names, Sign In, Links And Cards, All Small Answers
     private static readonly HttpClient s_client = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     // An Upload Has No Fixed Limit, A Stall Ends It
@@ -40,8 +40,14 @@ public static partial class DiscordPost
             TradeAsync
         );
 
+    // A Link Discord No Longer Knows, Nothing More Goes There
+    public static event Action<string>? Gone;
+
     static DiscordPost()
     {
+        // Every Request Names Its App, As Discord Asks
+        s_client.DefaultRequestHeaders.UserAgent.ParseAdd(AppInfo.DisplayName);
+        s_uploads.DefaultRequestHeaders.UserAgent.ParseAdd(AppInfo.DisplayName);
         Debug.Assert(SelfTestPasses());
     }
 
@@ -57,15 +63,20 @@ public static partial class DiscordPost
         CancellationToken token
     )
     {
-        // The Webhook's Own Name, Null When Discord Refuses It
-        using var request = new HttpRequestMessage(HttpMethod.Get, webhook);
-        request.Headers.UserAgent.ParseAdd(AppInfo.DisplayName);
-        using var response = await s_client.SendAsync(request, token);
+        // The Webhook's Own Name, Null When Discord Refuses The Link
+        using var response = await s_client.GetAsync(webhook, token);
         if (!response.IsSuccessStatusCode)
         {
             s_logger.Warn(
                 $"Failed To Connect A Discord Webhook: Status={(int)response.StatusCode}"
             );
+
+            // Passing Trouble Throws, Said As Not Reached
+            if (response.StatusCode is not (HttpStatusCode.NotFound or HttpStatusCode.Unauthorized))
+            {
+                throw new HttpRequestException(null, null, response.StatusCode);
+            }
+
             return null;
         }
 
@@ -124,21 +135,7 @@ public static partial class DiscordPost
             using var content = new MultipartFormDataContent();
             if (message is not null)
             {
-                // A Name Typed With @everyone Never Pings Anyone
-                content.Add(
-                    new StringContent(
-                        JsonSerializer.Serialize(
-                            new
-                            {
-                                content = message,
-                                allowed_mentions = new { parse = Array.Empty<string>() },
-                            }
-                        ),
-                        Encoding.UTF8,
-                        "application/json"
-                    ),
-                    "payload_json"
-                );
+                content.Add(Payload(message), "payload_json");
             }
 
             var attached = new Upload(file, sent);
@@ -148,7 +145,6 @@ public static partial class DiscordPost
             {
                 Content = content,
             };
-            request.Headers.UserAgent.ParseAdd(AppInfo.DisplayName);
             using var response = await SendAsync(request, attached, token);
             if (response.IsSuccessStatusCode)
             {
@@ -172,7 +168,7 @@ public static partial class DiscordPost
                 );
             }
 
-            return AnswerOf(response);
+            return AnswerOf(response, webhook);
         }
         catch (Exception exception)
             when (exception is HttpRequestException or IOException
@@ -199,19 +195,8 @@ public static partial class DiscordPost
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{webhook}?wait=true")
             {
-                Content = new StringContent(
-                    JsonSerializer.Serialize(
-                        new
-                        {
-                            content = link,
-                            allowed_mentions = new { parse = Array.Empty<string>() },
-                        }
-                    ),
-                    Encoding.UTF8,
-                    "application/json"
-                ),
+                Content = Payload(link),
             };
-            request.Headers.UserAgent.ParseAdd(AppInfo.DisplayName);
             using var response = await s_client.SendAsync(request, token);
             if (response.IsSuccessStatusCode)
             {
@@ -225,7 +210,7 @@ public static partial class DiscordPost
             s_logger.Warn(
                 $"Failed To Send A Cloud Link To Discord: Clip={clip}, Status={(int)response.StatusCode}"
             );
-            return AnswerOf(response);
+            return AnswerOf(response, webhook);
         }
         catch (Exception exception)
             when (exception is HttpRequestException or IOException
@@ -265,10 +250,25 @@ public static partial class DiscordPost
         }
     }
 
-    private static (PostAnswer Answer, TimeSpan? Wait) AnswerOf(HttpResponseMessage response)
+    private static StringContent Payload(string content)
+    {
+        // A Name Typed With @everyone Never Pings Anyone
+        return new StringContent(
+            JsonSerializer.Serialize(
+                new { content, allowed_mentions = new { parse = Array.Empty<string>() } }
+            ),
+            Encoding.UTF8,
+            "application/json"
+        );
+    }
+
+    private static (PostAnswer Answer, TimeSpan? Wait) AnswerOf(
+        HttpResponseMessage response,
+        string webhook
+    )
     {
         // Too Big, Dead Link, Passing Trouble Or Plain No
-        return response.StatusCode switch
+        (PostAnswer Answer, TimeSpan? Wait) answer = response.StatusCode switch
         {
             HttpStatusCode.RequestEntityTooLarge => (PostAnswer.TooBig, null),
             HttpStatusCode.NotFound or HttpStatusCode.Unauthorized => (PostAnswer.Gone, null),
@@ -276,6 +276,12 @@ public static partial class DiscordPost
             >= HttpStatusCode.InternalServerError => (PostAnswer.Busy, null),
             _ => (PostAnswer.Refused, null),
         };
+        if (answer.Answer == PostAnswer.Gone)
+        {
+            Gone?.Invoke(webhook);
+        }
+
+        return answer;
     }
 
     internal static async Task<HttpResponseMessage> SendAsync(

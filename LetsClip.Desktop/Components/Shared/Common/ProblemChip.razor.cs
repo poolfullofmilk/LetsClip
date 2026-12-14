@@ -19,7 +19,10 @@ public partial class ProblemChip
     [Parameter]
     public Placement Placement { get; set; } = Placement.Top;
 
-    // Underlined Only While A Click Opens The Fix
+    // Off While A Click Would Open Nothing, Say While Keys Are Picked
     [Parameter]
     public bool Clickable { get; set; } = true;
+
+    // Underlined And Pressed Only While A Click Opens The Fix
+    private bool IsClickable => Clickable && OnClick.HasDelegate;
 }

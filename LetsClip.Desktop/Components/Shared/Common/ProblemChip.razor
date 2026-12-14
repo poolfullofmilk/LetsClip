@@ -6,8 +6,8 @@
              Color="Color.Warning"
              Size="Size.Small"
              Variant="Variant.Text"
-             Class="@(Clickable ? "action-chip" : null)"
-             OnClick="OnClick">
+             Class="@(IsClickable ? "action-chip" : null)"
+             OnClick="@(IsClickable ? OnClick : default)">
         @Text
     </MudChip>
 </Tooltip>

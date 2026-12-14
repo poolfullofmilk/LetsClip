@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Threading;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
-using LetsClip.Services.Integration;
 using LetsShared.Desktop.Updates;
 using Microsoft.Win32;
 using MudBlazor;
@@ -24,7 +23,7 @@ public sealed class DesktopShell
     public const string FileCopied = "Copied, paste it anywhere with Ctrl+V";
 
     // What A Copy Says When It Could Not Happen
-    private const string Moved = "The file was moved or deleted";
+    private const string Moved = "The clip could not be copied, it may have moved";
     private const string Busy = "The clipboard is busy, try again";
 
     // A Picked Monitor Stays Outlined This Long
@@ -33,7 +32,6 @@ public sealed class DesktopShell
     private readonly List<MonitorOverlay> _overlays = [];
     private MonitorOverlay? _flash;
     private DispatcherTimer? _flashTimer;
-    private WindowMessages? _messages;
     private bool _updateOffered;
 
     public event Action? HotkeyChanged;
@@ -53,13 +51,11 @@ public sealed class DesktopShell
     // Newest Release Found, Its Red Dot Stays Until Restart
     public ReleaseInfo? AvailableUpdate { get; private set; }
 
+    // Its Own Plain Window For The Hotkey, A Tray Start Builds None
+    public WindowMessages Messages { get; } = new();
+
     // What The Last Update Brought, Shown Once The Window Opens
     private IReadOnlyList<string>? _changes;
-
-    public void Attach(WindowMessages messages)
-    {
-        _messages = messages;
-    }
 
     #region Updates
     public void ReportUpdate(ReleaseInfo release, bool offered = false)
@@ -113,7 +109,7 @@ public sealed class DesktopShell
     public bool ApplyHotkey(Hotkey hotkey)
     {
         HotkeyText = hotkey.ToString();
-        var registered = _messages?.RegisterHotkey(hotkey) ?? false;
+        var registered = Messages.RegisterHotkey(hotkey);
 
         // Another App Holding The Keys Is Said Plainly
         HotkeyProblem = registered
@@ -131,7 +127,7 @@ public sealed class DesktopShell
     public void PauseHotkey()
     {
         // New Keys Pressed In Settings Must Reach The Page
-        _messages?.UnregisterHotkey();
+        Messages.UnregisterHotkey();
     }
     #endregion
 
@@ -144,10 +140,7 @@ public sealed class DesktopShell
         foreach (var monitor in monitors)
         {
             // Drawn Unseen, So No Monitor Lights Up Before Another
-            var overlay = new MonitorOverlay(monitor, monitor.DevicePath == chosen?.DevicePath)
-            {
-                Opacity = 0,
-            };
+            var overlay = new MonitorOverlay(monitor, monitor.DevicePath == chosen?.DevicePath);
             overlay.Show();
             _overlays.Add(overlay);
         }
@@ -157,7 +150,7 @@ public sealed class DesktopShell
         {
             foreach (var overlay in drawn.Where(_overlays.Contains))
             {
-                overlay.Opacity = 1;
+                overlay.FadeIn();
             }
         });
     }
@@ -166,7 +159,7 @@ public sealed class DesktopShell
     {
         foreach (var overlay in _overlays)
         {
-            overlay.Close();
+            overlay.FadeOut();
         }
 
         _overlays.Clear();
@@ -179,6 +172,7 @@ public sealed class DesktopShell
         CloseFlash();
         _flash = new MonitorOverlay(monitor, true);
         _flash.Show();
+        _flash.FadeIn();
         if (_flashTimer is null)
         {
             _flashTimer = new DispatcherTimer { Interval = s_flashTime };
@@ -191,7 +185,7 @@ public sealed class DesktopShell
     private void CloseFlash()
     {
         _flashTimer?.Stop();
-        _flash?.Close();
+        _flash?.FadeOut();
         _flash = null;
     }
     #endregion
@@ -201,7 +195,7 @@ public sealed class DesktopShell
     {
         // Stamped Against Cache, A Cloud Card Streams From There
         return clip is { IsCloudOnly: true, CloudLink: { } link }
-            ? CloudUpload.VideoOf(link)
+            ? $"{link}.mp4"
             : $"{UrlOf(ClipsHost, clip.Path)}?v={clip.WrittenUtc.Ticks}";
     }
 
@@ -287,7 +281,7 @@ public sealed class DesktopShell
 
     public static string Copy(object data, string copied, ISnackbar snackbar)
     {
-        // Says What Happened, The Tray Repeats It While Hidden
+        // Said In A Snackbar, Its Words Returned For A Pill
         if (TryCopy(data))
         {
             snackbar.Add(copied, Severity.Success);
@@ -346,11 +340,11 @@ public sealed class DesktopShell
         return dialog.ShowDialog(Application.Current.MainWindow) == true ? dialog.FolderName : null;
     }
 
-    public static string? PickGame()
+    public static string? PickGame(bool asGame)
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Choose a Game or App to Record",
+            Title = asGame ? "Choose a Game to Record" : "Choose an App to Record",
             Filter = "Apps|*.exe",
         };
         return dialog.ShowDialog(Application.Current.MainWindow) == true ? dialog.FileName : null;

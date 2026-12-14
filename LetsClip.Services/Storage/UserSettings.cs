@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -15,7 +15,7 @@ using HotkeyGesture = LetsClip.Data.Helpers.Hotkey;
 
 namespace LetsClip.Services.Storage;
 
-public sealed partial record UserSettings(
+public sealed record UserSettings(
     string? MonitorDevicePath = null,
     int ReplaySeconds = UserSettings.RecommendedReplaySeconds,
     int FrameRate = 60,
@@ -77,7 +77,6 @@ public sealed partial record UserSettings(
 
     // Marks A Secret Encrypted For This Windows User
     private const string ProtectedPrefix = "dpapi:";
-    private const int NoPrompt = 1;
 
     // What The Log Shows For A Secret Held
     private const string MaskedSecret = "Set";
@@ -95,6 +94,9 @@ public sealed partial record UserSettings(
         WriteIndented = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
+
+    // A File Still Held At Load Is Never Written Over
+    private static volatile bool s_unreadable;
 
     [JsonIgnore]
     public string ClipsDirectory =>
@@ -128,12 +130,14 @@ public sealed partial record UserSettings(
                 Thread.Sleep(500);
             }
             catch (Exception exception)
-                when (exception is IOException or UnauthorizedAccessException or JsonException)
+                when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Still Held Or Refused, The File Is Never Written Over
+                return Unsaved(exception);
+            }
+            catch (JsonException exception)
             {
                 // A Damaged File Is Kept Aside Before Defaults Replace It
-                s_logger.Warn(
-                    $"Failed To Read Settings: Error={exception.GetType().Name}, Kept=A Copy"
-                );
                 try
                 {
                     File.Copy(s_filePath, s_filePath + ".damaged", overwrite: true);
@@ -141,80 +145,45 @@ public sealed partial record UserSettings(
                 catch (Exception copyFailure)
                     when (copyFailure is IOException or UnauthorizedAccessException)
                 {
-                    // Unreadable For The Copy Too, Defaults Still Start
+                    return Unsaved(exception);
                 }
 
+                s_logger.Warn(
+                    $"Failed To Read Settings: Error={exception.GetType().Name}, Kept=A Copy"
+                );
                 return new UserSettings(DefaultsVersion: CurrentDefaults);
             }
         }
     }
 
+    private static UserSettings Unsaved(Exception exception)
+    {
+        // Defaults Run, Saving Waits For A Start That Reads The File
+        s_logger.Warn(
+            $"Failed To Read Settings: Error={exception.GetType().Name}, Kept=The File, Saving=Off"
+        );
+        s_unreadable = true;
+        return new UserSettings(DefaultsVersion: CurrentDefaults);
+    }
+
     private static UserSettings Read()
     {
-        var json = File.ReadAllText(s_filePath);
-        var settings = JsonSerializer.Deserialize<UserSettings>(json)
+        var settings = JsonSerializer.Deserialize<UserSettings>(File.ReadAllText(s_filePath))
             ?? new UserSettings(DefaultsVersion: CurrentDefaults);
 
         // Another PC's Or User's Secrets Read As Signed Out
-        settings = settings with
-        {
-            DiscordWebhook = Unprotect(settings.DiscordWebhook),
-            CloudToken = Unprotect(settings.CloudToken),
-        };
-
-        if (settings.DefaultsVersion >= CurrentDefaults)
-        {
-            return settings.Normalized();
-        }
-
-        // Version 1 Gives Everyone F10 And Automatic Audio, Once
-        var defaults = new UserSettings();
-        if (settings.DefaultsVersion < 1)
-        {
-            settings = settings with
-            {
-                Hotkey = defaults.Hotkey,
-                SystemAudioDeviceId = defaults.SystemAudioDeviceId,
-                MicrophoneDeviceId = defaults.MicrophoneDeviceId,
-            };
-        }
-
-        // Version 3 Gives Everyone The Owner's Settings Of 13 November
-        if (settings.DefaultsVersion < 3)
-        {
-            settings = settings with
-            {
-                ReplaySeconds = defaults.ReplaySeconds,
-                FrameRate = defaults.FrameRate,
-                Resolution = defaults.Resolution,
-                GamesOnly = defaults.GamesOnly,
-                StartWithWindows = defaults.StartWithWindows,
-                SaveSound = defaults.SaveSound,
-                SystemAudio = defaults.SystemAudio,
-                OnlyGameAndDiscord = defaults.OnlyGameAndDiscord,
-                Microphone = defaults.Microphone,
-                MicrophoneVolume = defaults.MicrophoneVolume,
-                NoiseCancellation = defaults.NoiseCancellation,
-            };
-        }
-
-        // Version 4 Corrects The Length, Save Sound And Game Audio
-        var updated = (
+        return (
             settings with
             {
-                ReplaySeconds = defaults.ReplaySeconds,
-                SaveSound = defaults.SaveSound,
-                OnlyGameAndDiscord = defaults.OnlyGameAndDiscord,
-                DefaultsVersion = CurrentDefaults,
+                DiscordWebhook = Unprotect(settings.DiscordWebhook),
+                CloudToken = Unprotect(settings.CloudToken),
             }
         ).Normalized();
-        updated.Save();
-        return updated;
     }
 
     public UserSettings WithDefaults()
     {
-        // The Settings Page's Values, Its Clips Folder And Games Stay
+        // Defaults, But The Clips Folder, Games, Discord And Cloud Stay
         return new UserSettings() with
         {
             ClipsFolder = ClipsFolder,
@@ -311,6 +280,11 @@ public sealed partial record UserSettings(
 
     public void Save()
     {
+        if (s_unreadable)
+        {
+            return;
+        }
+
         try
         {
             // A Rename Replaces The Old File Whole, Never Half Written
@@ -364,7 +338,17 @@ public sealed partial record UserSettings(
             && Changes(fresh, fresh with { DiscordWebhook = "old" })
                 is ["Setting=DiscordWebhook, Change=Removed"]
             && Changes(fresh with { FrameRate = 30 }, fresh)
-                is ["Setting=FrameRate, From=60, To=30"];
+                is ["Setting=FrameRate, From=60, To=30"]
+            // Zero Mutes The Microphone And Voice Chat Only
+            && (
+                fresh with
+                {
+                    MicrophoneVolume = 0,
+                    VoiceVolume = 0.04,
+                    PlayerVolume = 0,
+                }
+            ).Normalized()
+                is { MicrophoneVolume: 0, VoiceVolume: 0.1, PlayerVolume: 0.1 };
     }
 
     private static string? Protect(string? secret)
@@ -374,64 +358,54 @@ public sealed partial record UserSettings(
             return null;
         }
 
-        var plain = Encoding.UTF8.GetBytes(secret);
-        var handle = GCHandle.Alloc(plain, GCHandleType.Pinned);
         try
         {
-            var input = new DataBlob(plain.Length, handle.AddrOfPinnedObject());
-
-            // Windows Refusing Keeps The Value Plain, Never Loses It
-            return CryptProtectData(in input, 0, 0, 0, 0, NoPrompt, out var output)
-                ? ProtectedPrefix + Convert.ToBase64String(Taken(output))
-                : secret;
+            return ProtectedPrefix
+                + Convert.ToBase64String(
+                    ProtectedData.Protect(
+                        Encoding.UTF8.GetBytes(secret),
+                        null,
+                        DataProtectionScope.CurrentUser
+                    )
+                );
         }
-        finally
+        catch (CryptographicException)
         {
-            handle.Free();
+            // Windows Refusing Keeps The Value Plain, Never Loses It
+            return secret;
         }
     }
 
     private static string? Unprotect(string? stored)
     {
-        // Older Files Hold It Plain, Encrypted At The Next Save
+        // Plain Only Where Windows Refused To Encrypt It
         if (stored?.StartsWith(ProtectedPrefix, StringComparison.Ordinal) != true)
         {
             return stored;
         }
 
-        var sealedBytes = new byte[stored.Length];
-        if (
-            !Convert.TryFromBase64String(
-                stored[ProtectedPrefix.Length..],
-                sealedBytes,
-                out var length
-            )
-        )
+        try
+        {
+            return Encoding.UTF8.GetString(
+                ProtectedData.Unprotect(
+                    Convert.FromBase64String(stored[ProtectedPrefix.Length..]),
+                    null,
+                    DataProtectionScope.CurrentUser
+                )
+            );
+        }
+        catch (Exception exception) when (exception is CryptographicException or FormatException)
         {
             return null;
         }
-
-        var handle = GCHandle.Alloc(sealedBytes, GCHandleType.Pinned);
-        try
-        {
-            var input = new DataBlob(length, handle.AddrOfPinnedObject());
-            return CryptUnprotectData(in input, 0, 0, 0, 0, NoPrompt, out var output)
-                ? Encoding.UTF8.GetString(Taken(output))
-                : null;
-        }
-        finally
-        {
-            handle.Free();
-        }
     }
 
-    private static byte[] Taken(DataBlob blob)
+    private static double LevelOf(double level, double most, double fallback, bool mutes = false)
     {
-        // Windows Allocated It, Copied Out And Freed
-        var bytes = new byte[blob.Size];
-        Marshal.Copy(blob.Data, bytes, 0, blob.Size);
-        Marshal.FreeHGlobal(blob.Data);
-        return bytes;
+        // A Tenth Up To The Most, Zero Only Where A Press Mutes
+        return mutes && level == 0 ? 0
+            : double.IsFinite(level) ? Math.Clamp(Math.Round(level, 1), 0.1, most)
+            : fallback;
     }
 
     private UserSettings Normalized()
@@ -472,7 +446,6 @@ public sealed partial record UserSettings(
                 .ToArray()
                 ?? [],
             ClipSort = Enum.IsDefined(ClipSort) ? ClipSort : defaults.ClipSort,
-            CloudOffered = CloudOffered || CloudUser is not null,
             CloudSeconds = CloudChoices.Contains(CloudSeconds)
                 ? CloudSeconds
                 : defaults.CloudSeconds,
@@ -480,20 +453,16 @@ public sealed partial record UserSettings(
             MicrophoneDeviceId = MicrophoneDeviceId ?? "",
             Hotkey = HotkeyGesture.Parse(Hotkey).ToString(),
             ClipsFolder = Path.IsPathFullyQualified(ClipsFolder ?? "") ? ClipsFolder : null,
-            SaveSoundVolume = double.IsFinite(SaveSoundVolume)
-                ? Math.Clamp(Math.Round(SaveSoundVolume, 1), 0.1, 1)
-                : defaults.SaveSoundVolume,
-            MicrophoneVolume = double.IsFinite(MicrophoneVolume)
-                ? Math.Clamp(Math.Round(MicrophoneVolume, 1), 0.1, MaximumVolume)
-                : defaults.MicrophoneVolume,
-            VoiceVolume = double.IsFinite(VoiceVolume)
-                ? Math.Clamp(Math.Round(VoiceVolume, 1), 0.1, MaximumVolume)
-                : defaults.VoiceVolume,
+            SaveSoundVolume = LevelOf(SaveSoundVolume, 1, defaults.SaveSoundVolume),
+            MicrophoneVolume = LevelOf(
+                MicrophoneVolume,
+                MaximumVolume,
+                defaults.MicrophoneVolume,
+                mutes: true
+            ),
+            VoiceVolume = LevelOf(VoiceVolume, MaximumVolume, defaults.VoiceVolume, mutes: true),
             OfferedApps = OfferedApps?.Where(key => !string.IsNullOrWhiteSpace(key)).ToArray(),
             DiscordWebhook = DiscordPost.WebhookOf(DiscordWebhook),
-            DiscordChannel = DiscordPost.WebhookOf(DiscordWebhook) is null
-                ? null
-                : DiscordChannel ?? "Discord",
             DiscordLimit =
                 double.IsFinite(DiscordLimit) && DiscordLimit >= SizeBudget.ServerLimit
                     ? DiscordLimit
@@ -502,36 +471,7 @@ public sealed partial record UserSettings(
                 DiscordRefused is { } refused && double.IsFinite(refused) && refused >= DiscordLimit
                     ? refused
                     : null,
-            PlayerVolume = double.IsFinite(PlayerVolume)
-                ? Math.Clamp(Math.Round(PlayerVolume, 1), 0.1, 1)
-                : defaults.PlayerVolume,
+            PlayerVolume = LevelOf(PlayerVolume, 1, defaults.PlayerVolume),
         };
     }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct DataBlob(int Size, nint Data);
-
-    [LibraryImport("crypt32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool CryptProtectData(
-        in DataBlob input,
-        nint description,
-        nint entropy,
-        nint reserved,
-        nint prompt,
-        int flags,
-        out DataBlob output
-    );
-
-    [LibraryImport("crypt32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool CryptUnprotectData(
-        in DataBlob input,
-        nint description,
-        nint entropy,
-        nint reserved,
-        nint prompt,
-        int flags,
-        out DataBlob output
-    );
 }

@@ -2,8 +2,6 @@ using System.Globalization;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Desktop.Components.Shared.Dialogs;
-using LetsClip.Desktop.Interop;
-using LetsClip.Services.Capture;
 using LetsShared.Desktop.Interop;
 using LetsShared.Desktop.Updates;
 using Microsoft.AspNetCore.Components;
@@ -12,12 +10,9 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class CaptureChip : IDisposable
+public partial class CaptureChip
 {
     private static readonly TimeSpan s_tick = TimeSpan.FromSeconds(1);
-
-    [Inject]
-    public required CaptureController Controller { get; set; }
 
     [Inject]
     public required IDialogService DialogService { get; set; }
@@ -33,10 +28,10 @@ public partial class CaptureChip : IDisposable
     // Ticks Each Second Only While The Replay Fills
     private Timer? _filling;
 
-    // How Much A Save Gives Right Now
+    // How Much A Save Gives Right Now, The Same As Save Says
     private string? HeldText =>
-        IsRecordingFine && Controller.Recorder.HeldSeconds is >= 1 and var held
-            ? $"Holds the Last {Formatter.FormatDuration(Math.Floor(held))}"
+        IsRecordingFine && Controller.SaveSeconds is >= 1 and var held
+            ? $"Holds the Last {Formatter.FormatDuration(held)}"
             : null;
 
     private string? TipText => Fix?.Text ?? HeldText;
@@ -69,24 +64,30 @@ public partial class CaptureChip : IDisposable
     private Color ChipColor => IsError ? Color.Error : Color.Default;
 
     // Waiting Or Blocked, A Click Opens What Fixes It
-    private (string Text, Func<Task> Open)? Fix =>
+    private (string Text, Action Open)? Fix =>
         IsError
             ? Controller.Recorder.Status.Fix switch
             {
-                CaptureFix.Display => ("Open Display Settings", () => Open("ms-settings:display")),
-                CaptureFix.Storage => ("Open Storage Settings", () =>
-                    Open("ms-settings:storagesense")
+                CaptureFix.Display => ("Open Display Settings", () =>
+                    Explorer.Open("ms-settings:display")
                 ),
-                CaptureFix.Monitor => ("Pick Another Monitor", OpenSettings),
+                CaptureFix.Storage => ("Open Storage Settings", () =>
+                    Explorer.Open("ms-settings:storagesense")
+                ),
+
+                // The Monitor Pick Sits At The Top Of Recording
+                CaptureFix.Monitor => ("Pick Another Monitor", () =>
+                    Navigation.NavigateTo("settings")
+                ),
                 CaptureFix.Reinstall => ("Download LetsClip Again", () =>
-                    Open(Updater.App.ReleasePage)
+                    Explorer.Open(Updater.App.ReleasePage)
                 ),
                 _ => null,
             }
         : Controller.Settings.GamesOnly
         && !Controller.IsRecording
         && !Controller.Recorder.Status.IsSaving
-            ? ("Edit Games and Apps", () => GamesDialog.ShowAsync(DialogService))
+            ? ("Edit Games and Apps", () => _ = GamesDialog.ShowAsync(DialogService))
         : null;
 
     // Only A Fix Makes The Chip Clickable And Underlined
@@ -98,30 +99,6 @@ public partial class CaptureChip : IDisposable
         : IsRecordingFine ? "recording"
         : null;
 
-    private static Task Open(string target)
-    {
-        Explorer.Open(target);
-        return Task.CompletedTask;
-    }
-
-    private Task OpenSettings()
-    {
-        // The Monitor Pick Sits At The Top Of Recording
-        Navigation.NavigateTo("settings");
-        return Task.CompletedTask;
-    }
-
-    protected override void OnInitialized()
-    {
-        Controller.Recorder.StatusChanged += OnStatusChanged;
-        Controller.Changed += OnStatusChanged;
-    }
-
-    private void OnStatusChanged()
-    {
-        _ = InvokeAsync(StateHasChanged);
-    }
-
     protected override void OnAfterRender(bool firstRender)
     {
         // Full, The Tooltip Stays Until The Next Start
@@ -132,7 +109,7 @@ public partial class CaptureChip : IDisposable
         }
 
         _filling?.Dispose();
-        _filling = filling ? new Timer(_ => OnStatusChanged(), null, s_tick, s_tick) : null;
+        _filling = filling ? new Timer(_ => Redraw(), null, s_tick, s_tick) : null;
     }
 
     private async Task ShowTipAsync(bool open)
@@ -167,9 +144,7 @@ public partial class CaptureChip : IDisposable
         try
         {
             Directory.CreateDirectory(AppInfo.ThumbnailsDirectory);
-            if (
-                await Task.Run(() => Controller.Recorder.StillAsync(target, CancellationToken.None))
-            )
+            if (await Task.Run(() => Controller.Recorder.StillAsync(target)))
             {
                 var shown = _still;
                 _still = target;
@@ -203,13 +178,11 @@ public partial class CaptureChip : IDisposable
         }
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
-        Controller.Recorder.StatusChanged -= OnStatusChanged;
-        Controller.Changed -= OnStatusChanged;
         _filling?.Dispose();
         _stillTimer?.Dispose();
         Forget(_still);
-        GC.SuppressFinalize(this);
+        base.Dispose();
     }
 }

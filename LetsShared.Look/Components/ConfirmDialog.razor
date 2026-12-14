@@ -2,21 +2,15 @@
 
     <DialogContent>
         @* Question *@
-        <MudStack Spacing="3">
-            @foreach (var parts in Paragraphs)
+        <MudText Typo="Typo.body2"
+                 Class="text-relaxed">
+            @Parts[0]
+            @foreach (var part in Parts.Skip(1))
             {
-                <MudText Typo="Typo.body2"
-                         Class="text-relaxed">
-                    @parts[0]
-                    @foreach (var part in parts.Skip(1))
-                    {
-                        <MudElement HtmlTag="b">@Name</MudElement>
-                        @part
-                    }
-                </MudText>
+                <MudElement HtmlTag="b">@Name</MudElement>
+                @part
             }
-            @ChildContent
-        </MudStack>
+        </MudText>
     </DialogContent>
     <DialogActions>
         @* No Button *@

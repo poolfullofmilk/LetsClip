@@ -1,13 +1,13 @@
 # Builds LetsClip's Slim FFmpeg From Source And Zips It
-param(
-    [string]$Work = (Join-Path $env:LOCALAPPDATA 'LetsClip-FFmpeg-Build')
-)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
+$Work = Join-Path $env:LOCALAPPDATA 'LetsClip-FFmpeg-Build'
+# The One Place The Version Is Written, Its Tarball's Hash Beside It
+$version = '9.0.2'
 $msysUrl = 'https://github.com/msys2/msys2-installer/releases/download/2026-09-27/msys2-base-x86_64-20260927.sfx.exe'
 $msysHash = 'AD336CCCFDA47758B5E15CDA993FBBA421115CB0B126697DAEF1EE4DFE37209F'
-$sourceUrl = 'https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz'
+$sourceUrl = "https://ffmpeg.org/releases/ffmpeg-$version.tar.xz"
 $sourceHash = '8C3850283EB25FA026482078A04051E0BE17347B09EF81A0849BEC15A96E002E'
 # One Name For Every Build, Its Asset Replaced In Place
 $name = 'ffmpeg'
@@ -26,7 +26,7 @@ if (-not (Test-Path (Join-Path $msys 'usr\bin\bash.exe'))) {
     & $installer -y "-o$Work" | Out-Null
 }
 
-$source = Join-Path $Work 'ffmpeg-9.0.2.tar.xz'
+$source = Join-Path $Work "ffmpeg-$version.tar.xz"
 Get-Pinned $sourceUrl $source $sourceHash
 # Only The Repository's Patches Apply, Dropped Ones Go
 Remove-Item (Join-Path $Work '*.patch') -ErrorAction SilentlyContinue
@@ -45,9 +45,9 @@ for try in 1 2 3; do pacman -Sy --noconfirm --needed make diffutils patch nasm m
 # x264 Pulls In MSYS2's FFmpeg, Whose Static Libraries Would Link
 pacman -Rdd --noconfirm mingw-w64-x86_64-ffmpeg mingw-w64-x86_64-ffms2 > /dev/null 2>&1 || true
 cd "`$(cygpath -u '$Work')"
-rm -rf ffmpeg-9.0.2 stage '$name'
-tar xf ffmpeg-9.0.2.tar.xz
-cd ffmpeg-9.0.2
+rm -rf 'ffmpeg-$version' stage '$name'
+tar xf 'ffmpeg-$version.tar.xz'
+cd 'ffmpeg-$version'
 for patch in ../*.patch; do sed 's/\r$//' "`$patch" | patch -p1; done
 ./configure --prefix=/ --arch=x86_64 --target-os=mingw32 \
   --pkg-config-flags=--static --ld=g++ --extra-ldflags='-static -static-libgcc -static-libstdc++' \
@@ -67,7 +67,7 @@ make install DESTDIR=../stage
 cd ..
 mkdir -p '$name/bin'
 cp stage/bin/*.dll stage/bin/ffmpeg.exe stage/bin/ffprobe.exe '$name/bin/'
-cp ffmpeg-9.0.2/COPYING.GPLv2 '$name/LICENSE.txt'
+cp 'ffmpeg-$version/COPYING.GPLv2' '$name/LICENSE.txt'
 for file in '$name'/bin/*; do objdump -p "`$file" | grep 'DLL Name' | sed "s|^|`$(basename "`$file"): |"; done
 "@
 $scriptPath = Join-Path $Work 'build.sh'

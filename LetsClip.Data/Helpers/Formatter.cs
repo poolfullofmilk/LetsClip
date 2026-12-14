@@ -87,6 +87,19 @@ public static partial class Formatter
             ) >= 0;
     }
 
+    public static string? CleanName(string? name)
+    {
+        // Trademark Marks Go, Their Spaces With Them
+        var cleaned = Spaces().Replace(Trademarks().Replace(name ?? "", ""), " ").Trim();
+        return cleaned.Length > 0 ? cleaned : null;
+    }
+
+    [GeneratedRegex(@"\((R|TM)\)|®|™", RegexOptions.IgnoreCase)]
+    private static partial Regex Trademarks();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Spaces();
+
     private static string FormatDay(DateTimeOffset time, DateTime? today)
     {
         // Today, Yesterday, Else The Day And Month, Other Years Named
@@ -220,6 +233,11 @@ public static partial class Formatter
             && ParseDuration(FormatSeconds(90.54)) == 90.5
             && ParseDuration("") is null
             && ParseDuration("abc") is null
-            && ParseDuration("-3") is null;
+            && ParseDuration("-3") is null
+            && CleanName("Microsoft® Windows® Operating System")
+                == "Microsoft Windows Operating System"
+            && CleanName(" Battlefield™ 2042 ") == "Battlefield 2042"
+            && CleanName("Realtek(R) Audio") == "Realtek Audio"
+            && CleanName("(TM)") is null;
     }
 }

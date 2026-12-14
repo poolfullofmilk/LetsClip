@@ -26,12 +26,8 @@ public sealed partial class ReplayRecorder
         {
             var wait = s_upgradeWaits[Math.Min(attempt, s_upgradeWaits.Length - 1)];
 
-            // The Wait Ends With The Session, No Timer Left Behind
-            using (var waited = new CancellationTokenSource())
-            {
-                await Task.WhenAny(Task.Delay(wait, waited.Token), current.Ended);
-                waited.Cancel();
-            }
+            // The Wait Ends With The Session
+            await CaptureSession.WaitAtMostAsync(current.Ended, wait);
 
             // A Stopped Or Dead Session Tries Nothing More
             foreach (var encoder in better)
@@ -68,16 +64,10 @@ public sealed partial class ReplayRecorder
             async standby =>
             {
                 // A Whole Replay Beside It, The Change Costs No History
-                using var waited = new CancellationTokenSource();
-                await Task.WhenAny(
-                    Task.Delay(
-                        TimeSpan.FromSeconds(options.Seconds + CaptureSession.SegmentSeconds),
-                        waited.Token
-                    ),
-                    standby.Ended,
-                    current.Ended
+                await CaptureSession.WaitAtMostAsync(
+                    Task.WhenAny(standby.Ended, current.Ended),
+                    TimeSpan.FromSeconds(options.Seconds + CaptureSession.SegmentSeconds)
                 );
-                waited.Cancel();
 
                 // Only Recent Video Beside A Living Session Takes Over
                 return !standby.HasEnded
@@ -124,7 +114,7 @@ public sealed partial class ReplayRecorder
     private async Task<bool> SwapAsync(
         CaptureSession current,
         CaptureSession standby,
-        bool isUpgrade = false
+        bool isUpgrade
     )
     {
         // Whole Replay Ready, So The Change Costs No History
@@ -155,7 +145,7 @@ public sealed partial class ReplayRecorder
             }
 
             _ = WatchEndAsync(standby);
-            _ = UpgradeAsync(standby);
+            _ = Task.Run(() => UpgradeAsync(standby));
             UpdateStatus(standby, null);
             FinishRecordingOf(current);
 
@@ -193,15 +183,10 @@ public sealed partial class ReplayRecorder
                 encoder,
                 async standby =>
                 {
-                    using (var waited = new CancellationTokenSource())
-                    {
-                        await Task.WhenAny(
-                            standby.Video!.FirstSegment,
-                            Task.Delay(s_windowProbe, waited.Token),
-                            current.Ended
-                        );
-                        waited.Cancel();
-                    }
+                    await CaptureSession.WaitAtMostAsync(
+                        Task.WhenAny(standby.Video!.FirstSegment, current.Ended),
+                        s_windowProbe
+                    );
 
                     // A Window That Just Moved Reaches The Old One Too
                     await Task.Delay(s_windowWait);

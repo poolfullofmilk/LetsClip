@@ -1,3 +1,5 @@
+@inherits LiveComponent
+
 @* Monitor Row *@
 <SettingRow Title="Monitor">
     @* Monitor Select *@
@@ -38,76 +40,42 @@
 </SettingRow>
 <MudDivider />
 @* Replay Length Row *@
-<SettingRow Title="Replay Length"
-            Description="How far back a saved clip goes">
+<SettingRow Title="Replay Length">
     @* Replay Length Select *@
-    <FieldDetail Class="fixed-width"
-                 Color="@CostColors.Replay(Controller.Settings.ReplaySeconds)"
-                 Detail="@RecommendedText(Controller.Settings.ReplaySeconds == UserSettings.RecommendedReplaySeconds)">
-        <ChoiceSelect T="int"
-                      Value="Controller.Settings.ReplaySeconds"
-                      ValueChanged="SetReplay"
-                      ToStringFunc="ReplayLabel"
-                      aria-label="Replay Length">
-            @foreach (var seconds in UserSettings.ReplayChoices)
-            {
-                <MudSelectItem T="int"
-                               Value="seconds">
-                    <ItemLabel Text="@ReplayLabel(seconds)"
-                               Color="@CostColors.Replay(seconds)"
-                               Detail="@RecommendedText(seconds == UserSettings.RecommendedReplaySeconds)" />
-                </MudSelectItem>
-            }
-        </ChoiceSelect>
-    </FieldDetail>
+    <CostSelect T="int"
+                Label="Replay Length"
+                Value="Controller.Settings.ReplaySeconds"
+                ValueChanged="SetReplay"
+                Choices="UserSettings.ReplayChoices"
+                Format="@(seconds => Formatter.FormatDuration(seconds))"
+                ColorOf="CostColors.Replay"
+                Recommended="UserSettings.RecommendedReplaySeconds" />
 </SettingRow>
 <MudDivider />
 @* Resolution Row *@
 <SettingRow Title="Resolution">
     @* Resolution Select *@
-    <FieldDetail Class="fixed-width"
-                 Color="@CostColors.Resolution(Controller.Resolution)"
-                 Detail="@RecommendedText(Controller.Resolution == Controller.RecommendedResolution)">
-        <ChoiceSelect T="int"
-                      Value="Controller.Resolution"
-                      ValueChanged="SetResolution"
-                      ToStringFunc="ResolutionLabel"
-                      aria-label="Resolution">
-            @foreach (var lines in Controller.ResolutionChoices)
-            {
-                <MudSelectItem T="int"
-                               Value="lines">
-                    <ItemLabel Text="@ResolutionLabel(lines)"
-                               Color="@CostColors.Resolution(lines)"
-                               Detail="@RecommendedText(lines == Controller.RecommendedResolution)" />
-                </MudSelectItem>
-            }
-        </ChoiceSelect>
-    </FieldDetail>
+    <CostSelect T="int"
+                Label="Resolution"
+                Value="Controller.Resolution"
+                ValueChanged="SetResolution"
+                Choices="Controller.ResolutionChoices"
+                Format="Formatter.FormatLines"
+                ColorOf="CostColors.Resolution"
+                Recommended="Controller.RecommendedResolution" />
 </SettingRow>
 <MudDivider />
 @* Frame Rate Row *@
 <SettingRow Title="Frame Rate">
     @* Frame Rate Select *@
-    <FieldDetail Class="fixed-width"
-                 Color="@CostColors.FrameRate(Controller.FrameRate)"
-                 Detail="@RecommendedText(Controller.FrameRate == Controller.RecommendedFrameRate)">
-        <ChoiceSelect T="int"
-                      Value="Controller.FrameRate"
-                      ValueChanged="SetFrameRate"
-                      ToStringFunc="FrameRateLabel"
-                      aria-label="Frame Rate">
-            @foreach (var rate in Controller.FrameRateChoices)
-            {
-                <MudSelectItem T="int"
-                               Value="rate">
-                    <ItemLabel Text="@FrameRateLabel(rate)"
-                               Color="@CostColors.FrameRate(rate)"
-                               Detail="@RecommendedText(rate == Controller.RecommendedFrameRate)" />
-                </MudSelectItem>
-            }
-        </ChoiceSelect>
-    </FieldDetail>
+    <CostSelect T="int"
+                Label="Frame Rate"
+                Value="Controller.FrameRate"
+                ValueChanged="SetFrameRate"
+                Choices="Controller.FrameRateChoices"
+                Format="@(rate => Formatter.FormatFrameRate(rate))"
+                ColorOf="CostColors.FrameRate"
+                Recommended="Controller.RecommendedFrameRate" />
 </SettingRow>
 <MudDivider />
 @* Replay Size Row *@

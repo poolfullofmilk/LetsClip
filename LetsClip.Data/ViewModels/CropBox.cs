@@ -14,27 +14,6 @@ public sealed record CropBox(double Left, double Top, double Width, double Heigh
         Debug.Assert(SelfTestPasses());
     }
 
-    public static CropBox OfShape(
-        double aspect,
-        double x,
-        double y,
-        double size,
-        int width,
-        int height
-    )
-    {
-        // Older Clips Kept A Vertical Or Square Part, Placed
-        var fullHeight = aspect <= width / (double)height;
-        var cropWidth = (fullHeight ? height * aspect : width) * size;
-        var cropHeight = (fullHeight ? height : width / aspect) * size;
-        return new CropBox(
-            (width - cropWidth) * x / width,
-            (height - cropHeight) * y / height,
-            cropWidth / width,
-            cropHeight / height
-        ).Clamped();
-    }
-
     public CropBox Clamped()
     {
         // Inside The Frame, Never Smaller Than The Grips Allow
@@ -74,11 +53,6 @@ public sealed record CropBox(double Left, double Top, double Width, double Heigh
             && new CropBox(0.25, 0.5, 0.5, 0.5).PixelsOf(1920, 1080) == (960, 540, 480, 540)
             && new CropBox(0.25, 0, 0.5, 1).Changes(1920, 1080)
             && new CropBox(0.9, 0.9, 0.5, 0.01).Clamped() == new CropBox(0.5, 0.9, 0.5, 0.1)
-            && OfShape(9 / 16.0, 0.5, 0.5, 1, 1920, 1080).PixelsOf(1920, 1080)
-                == (606, 1080, 656, 0)
-            && OfShape(1, 0.5, 1, 1, 1080, 1920).PixelsOf(1080, 1920) == (1080, 1080, 0, 840)
-            && OfShape(9 / 16.0, 1, 1, 0.5, 1920, 1080).PixelsOf(1920, 1080)
-                == (302, 540, 1618, 540)
             && new CropBox(0.25, 0.25, 0.75, 0.74999).PixelsOf(1920, 1080) == (1440, 810, 480, 270)
             && new CropBox(0.3, 0.2, 0.5, 0.5).PixelsOf(1920, 1080).Width
                 == new CropBox(0.31, 0.21, 0.5, 0.5).PixelsOf(1920, 1080).Width;

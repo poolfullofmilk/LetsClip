@@ -282,10 +282,6 @@ main {
     animation: spin 1s linear infinite, fade-in var(--fade) 300ms backwards;
 }
 
-[hidden] {
-    display: none !important;
-}
-
 @keyframes fade-in {
     from {
         opacity: 0;
@@ -335,7 +331,6 @@ const container = here.slice(0, here.lastIndexOf("/"));
 const kept = "letsclip-gallery";
 const main = document.querySelector("main");
 const signOut = document.querySelector("#sign-out");
-const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 // Text Only, Never Markup
 const element = (tag, className, text) => {
@@ -376,11 +371,15 @@ const signIn = async () => {
     location.assign(`${login}/${tenant}/oauth2/v2.0/authorize?${query}`);
 };
 
+// Only These Mean Signing In Again, As In The App
+const signInAgain = ["invalid_grant", "interaction_required", "login_required", "consent_required"];
+const requestLoop = 50196;
+
 const tokens = async (form) => {
-    // A Refusal From Microsoft, Unlike A Dropped Network, Signs Out
+    // A Refused Key Signs Out, Microsoft Stumbling Is Tried Again
     const answer = await fetch(`${login}/${tenant}/oauth2/v2.0/token`, { method: "POST", body: new URLSearchParams({ client_id: client, scope, ...form }) });
     const read = await answer.json();
-    if (!read.access_token) throw Object.assign(new Error("Refused"), { refused: true });
+    if (!read.access_token) throw Object.assign(new Error("Refused"), { refused: true, signsOut: signInAgain.includes(read.error) && read.error_codes?.[0] !== requestLoop });
     const stored = { access: read.access_token, refresh: read.refresh_token, until: Date.now() + (read.expires_in - 300) * 1000 };
     localStorage.setItem(kept, JSON.stringify(stored));
     return stored.access;
@@ -408,7 +407,7 @@ const access = async () => {
     try {
         return await tokens({ grant_type: "refresh_token", refresh_token: stored.refresh });
     } catch (error) {
-        if (!error.refused) throw error;
+        if (!error.signsOut) throw error;
         localStorage.removeItem(kept);
         await signIn();
         return undefined;
@@ -426,8 +425,7 @@ const list = async (key) => {
     let marker = "";
     do {
         const answer = await fetch(`${container}?restype=container&comp=list&include=metadata&marker=${encodeURIComponent(marker)}`, { headers: { Authorization: `Bearer ${key}`, "x-ms-version": "2021-08-06" }, cache: "no-store" });
-        if (answer.status === 401) expire();
-        if (!answer.ok) throw new Error("Unlisted");
+        if (!answer.ok) throw Object.assign(new Error("Unlisted"), { expired: answer.status === 401 });
         const listing = new DOMParser().parseFromString(await answer.text(), "application/xml");
         for (const blob of listing.querySelectorAll("Blob")) {
             const name = blob.querySelector(":scope > Name")?.textContent;
@@ -458,29 +456,23 @@ const sourceOf = (game, monitor) => game ?? (monitor != null ? `Monitor ${monito
 
 const ordinal = (day) => (day % 100 >= 11 && day % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" })[day % 10] ?? "th");
 
-const dateText = (time) => {
+// Its Date Words, And Its Group From Today Down To Each Month
+const when = (time) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const day = new Date(time);
     day.setHours(0, 0, 0, 0);
     const days = Math.round((today - day) / 86400000);
-    const month = months[day.getMonth()] + (day.getFullYear() === today.getFullYear() ? "" : ` ${day.getFullYear()}`);
-    const shown = days === 0 ? "Today" : days === 1 ? "Yesterday" : `${day.getDate()}${ordinal(day.getDate())} of ${month}`;
-    return `${shown} at ${time.getHours()}:${String(time.getMinutes()).padStart(2, "0")}`;
-};
-
-// Today, Yesterday, This Week, Last Week, Then Each Month
-const groupOf = (time) => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const day = new Date(time);
-    day.setHours(0, 0, 0, 0);
+    const month = day.toLocaleString("en", { month: "long" }) + (day.getFullYear() === today.getFullYear() ? "" : ` ${day.getFullYear()}`);
     const monday = new Date(today);
     monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
     const lastMonday = new Date(monday);
     lastMonday.setDate(monday.getDate() - 7);
-    const days = Math.round((today - day) / 86400000);
-    return days <= 0 ? "Today" : days === 1 ? "Yesterday" : day >= monday ? "This Week" : day >= lastMonday ? "Last Week" : months[day.getMonth()] + (day.getFullYear() === today.getFullYear() ? "" : ` ${day.getFullYear()}`);
+    const shown = days === 0 ? "Today" : days === 1 ? "Yesterday" : `${day.getDate()}${ordinal(day.getDate())} of ${month}`;
+    return {
+        date: `${shown} at ${time.getHours()}:${String(time.getMinutes()).padStart(2, "0")}`,
+        group: days <= 0 ? "Today" : days === 1 ? "Yesterday" : day >= monday ? "This Week" : day >= lastMonday ? "Last Week" : month,
+    };
 };
 
 const lengthText = (seconds) => {
@@ -503,7 +495,7 @@ const cardOf = ({ name, details }) => {
         const named = sourceFrom(stem);
         const source = sourceOf(facts.Game ?? named.game ?? null, facts.Monitor ?? named.monitor ?? null);
         const title = typeof facts.Title === "string" ? facts.Title : named.stamped ? source : stem;
-        return { name, facts, recorded, source, title };
+        return { name, facts, recorded, source, title, ...when(recorded) };
     } catch {
         return null;
     }
@@ -520,25 +512,20 @@ const copyLink = async (button, link) => {
     setTimeout(() => (button.textContent = "Copy Link"), 2000);
 };
 
-const cardElement = ({ name, facts, recorded, source, title }) => {
-    // Links Before Pages Were The Clip Itself
+const cardElement = ({ name, facts, source, title, date }) => {
+    // Every Link Is A Page, Its Video And Still Beside It
     const link = new URL(name, `${container}/`).href;
-    const isPage = !/\.[A-Za-z0-9]+$/.test(name);
-    const video = isPage ? `${link}.mp4` : link;
-    const still = isPage ? `${link}.jpg` : null;
     const card = element("article", "card");
     const picture = element("button", "picture");
     picture.type = "button";
     picture.setAttribute("aria-label", `Play ${title}`);
-    if (still) {
-        const image = element("img");
-        image.alt = "";
-        image.loading = "lazy";
-        image.decoding = "async";
-        image.onerror = () => image.remove();
-        image.src = still;
-        picture.append(image);
-    }
+    const image = element("img");
+    image.alt = "";
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.onerror = () => image.remove();
+    image.src = `${link}.jpg`;
+    picture.append(image);
     picture.append(element("span", "chip source", source), element("span", "chip length", lengthText(facts.Duration)), element("span", "play"));
     picture.onclick = () => {
         // One Clip Plays At A Time, Replacing Its Still
@@ -547,8 +534,8 @@ const cardElement = ({ name, facts, recorded, source, title }) => {
         player.controls = true;
         player.playsInline = true;
         player.preload = "auto";
-        if (still) player.poster = still;
-        player.src = video;
+        player.poster = `${link}.jpg`;
+        player.src = `${link}.mp4`;
         const playing = element("div", "picture");
         playing.append(player);
         picture.replaceWith(playing);
@@ -556,17 +543,19 @@ const cardElement = ({ name, facts, recorded, source, title }) => {
     };
     const words = element("div", "words");
     const text = element("div", "text");
-    text.append(element("h3", null, title), element("p", null, dateText(recorded)));
-    const copy = element("button", "text-button", "Copy Link");
-    copy.type = "button";
-    copy.onclick = () => copyLink(copy, isPage ? link : video);
-    words.append(text, copy);
+    text.append(element("h3", null, title), element("p", null, date));
+
+    // A Phone Shares In One Step, Elsewhere The Link Is Copied
+    const share = element("button", "text-button", navigator.share ? "Share" : "Copy Link");
+    share.type = "button";
+    share.onclick = () => (navigator.share ? navigator.share({ title, url: link }).catch(() => {}) : copyLink(share, link));
+    words.append(text, share);
     card.append(picture, words);
     return card;
 };
 
-const show = async () => {
-    wait();
+const show = async (renewed) => {
+    if (!renewed) wait();
     try {
         // Back From Microsoft With A Code Or A Refusal
         if (location.hash.length > 1) {
@@ -591,14 +580,20 @@ const show = async () => {
             return;
         }
         const grid = element("section", "grid");
-        for (const [group, members] of Map.groupBy(cards, (card) => groupOf(card.recorded))) {
+        for (const [group, members] of Map.groupBy(cards, (card) => card.group)) {
             const header = element("div", "day");
             header.append(element("h2", null, group), element("span", null, String(members.length)));
             grid.append(header, ...members.map(cardElement));
         }
         main.replaceChildren(grid);
-    } catch {
-        say("The clips could not be listed, check the connection", "Try Again", show);
+    } catch (error) {
+        // An Expired Key Renews Unnoticed, Once
+        if (error.expired && !renewed) {
+            expire();
+            await show(true);
+            return;
+        }
+        say("The clips could not be listed, check the connection", "Try Again", () => show());
     }
 };
 

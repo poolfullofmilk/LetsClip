@@ -1,4 +1,4 @@
-using LetsClip.Desktop.Components.Shared.Common;
+using LetsClip.Data.Helpers;
 using LetsClip.Services.Media;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
@@ -19,7 +19,16 @@ public partial class MoveDialog
     [Parameter]
     public required string To { get; set; }
 
-    private TransferProgress? _progress;
+    // Bytes So Far, Zero Total While No Length Is Known
+    private long _done;
+    private long _total;
+    private int _percent;
+
+    // Nothing Reads Until The First Bytes Move
+    private string MovedText =>
+        _done == 0 ? ""
+        : _total > 0 ? $"{Formatter.FormatSize(_done)} of {Formatter.FormatSize(_total)}"
+        : Formatter.FormatSize(_done);
 
     public static async Task<(int Moved, int Failed)?> MoveAsync(
         IDialogService dialogService,
@@ -56,7 +65,7 @@ public partial class MoveDialog
         }
 
         // Off The Page Thread, The Bar Follows Each Piece
-        var progress = new Progress<(long Moved, long Total)>(moved => _progress?.Report(moved));
+        var progress = new Progress<(long Moved, long Total)>(Report);
         try
         {
             var result = await Task.Run(() => ClipLibrary.MoveAllAsync(From, To, progress));
@@ -68,5 +77,20 @@ public partial class MoveDialog
             s_logger.Warn($"Failed To Move The Clips: Error={exception.GetType().Name}");
             MudDialog.Cancel();
         }
+    }
+
+    private void Report((long Done, long Total) progress)
+    {
+        // Redraws Once Per Percent, Not Per Chunk
+        var (done, total) = progress;
+        var percent = total > 0 ? (int)Math.Min(100, done * 100 / total) : 0;
+        var moved = total != _total || (total > 0 ? percent != _percent : done - _done >= 1048576);
+        if (!moved)
+        {
+            return;
+        }
+
+        (_done, _total, _percent) = (done, total, percent);
+        StateHasChanged();
     }
 }

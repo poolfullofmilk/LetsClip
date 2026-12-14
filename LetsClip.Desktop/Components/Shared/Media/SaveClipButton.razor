@@ -1,3 +1,21 @@
+@inherits LiveComponent
+
+@if (Controller.RecordingSince is { } since)
+{
+    @* Stop Recording Button *@
+    <Tooltip Text="Stop and Save the Recording"
+             Placement="Placement.Bottom"
+             RootClass="d-flex fade-in">
+        <MudButton Variant="Variant.Text"
+                   Color="Color.Error"
+                   Size="Size.Small"
+                   StartIcon="@Icons.Material.Rounded.Stop"
+                   Class="tabular"
+                   OnClick="@(() => SaveAsync(Controller.StopRecordingAsync))">
+            @($"Stop {Formatter.FormatDuration(Math.Floor((DateTimeOffset.Now - since).TotalSeconds))}")
+        </MudButton>
+    </Tooltip>
+}
 @if (Controller.ShowsError)
 {
     @* Try Again Button *@
@@ -5,6 +23,7 @@
                Color="Color.Info"
                Size="Size.Small"
                StartIcon="@(_retrying ? null : Icons.Material.Rounded.Refresh)"
+               Class="fade-in"
                OnClick="TryAgainAsync">
         @if (_retrying)
         {
@@ -13,22 +32,62 @@
         Try Again
     </MudButton>
 }
-else if (Controller.CanSave)
+@if (Controller.CanSave)
 {
-    @* Save Button *@
-    <Tooltip Text="@($"Or Press {Controller.Settings.Hotkey}")"
-             Placement="Placement.Bottom"
-             Disabled="@(Shell.HotkeyProblem is not null)">
-        <MudButton Variant="Variant.Filled"
-                   Color="Color.Info"
-                   Size="Size.Small"
-                   StartIcon="@(Status.IsSaving ? null : Icons.Material.Rounded.Save)"
-                   OnClick="SaveAsync">
-            @if (Status.IsSaving)
-            {
-                <ButtonSpinner Size="Size.Small" />
-            }
-            @Controller.SaveText
-        </MudButton>
-    </Tooltip>
+    @* Save Group, Record Behind Its Arrow *@
+    <MudButtonGroup OverrideStyles="false"
+                    Class="save-group fade-in">
+        @* Save Button *@
+        <Tooltip Text="@($"Or Press {Controller.Settings.Hotkey}")"
+                 Placement="Placement.Bottom"
+                 Disabled="@(Shell.HotkeyProblem is not null)">
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Info"
+                       Size="Size.Small"
+                       StartIcon="@(Controller.IsSaving ? null : Icons.Material.Rounded.Save)"
+                       OnClick="@(() => SaveAsync(Controller.SaveAsync))">
+                @if (Controller.IsSaving)
+                {
+                    <ButtonSpinner Size="Size.Small" />
+                }
+                @Controller.SaveText
+            </MudButton>
+        </Tooltip>
+        @* Record Menu *@
+        <Tooltip Text="More"
+                 Placement="Placement.Bottom"
+                 Disabled="@(!CanRecord)">
+            <MudMenu @ref="_menu"
+                     Dense
+                     Disabled="@(!CanRecord)"
+                     AnchorOrigin="Origin.BottomRight"
+                     TransformOrigin="Origin.TopRight">
+                <ActivatorContent>
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Info"
+                               Size="Size.Small"
+                               Disabled="@(!CanRecord)"
+                               Class="save-arrow"
+                               aria-label="More"
+                               OnClick="ToggleMenuAsync">
+                        @if (_starting)
+                        {
+                            <ButtonSpinner Size="Size.Small" />
+                        }
+                        else
+                        {
+                            <MudIcon Icon="@Icons.Material.Rounded.ArrowDropDown" />
+                        }
+                    </MudButton>
+                </ActivatorContent>
+                <ChildContent>
+                    @* Record Item *@
+                    <MudMenuItem Icon="@Icons.Material.Rounded.FiberManualRecord"
+                                 IconColor="Color.Error"
+                                 Label="Record Until Stopped"
+                                 OnClick="RecordAsync" />
+                </ChildContent>
+            </MudMenu>
+        </Tooltip>
+    </MudButtonGroup>
 }

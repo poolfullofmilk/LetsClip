@@ -1,3 +1,5 @@
+@inherits LiveComponent
+
 @* Capture Chip *@
 <Tooltip Placement="Placement.Bottom"
          Disabled="@(TipText is null)"
@@ -11,7 +13,8 @@
                 @if (_still is { } still)
                 {
                     <MudImage Src="@DesktopShell.ThumbnailUrl(still)"
-                              Alt="Recording Now" />
+                              Alt="Recording Now"
+                              Class="fade-in" />
                 }
             </MudElement>
         }

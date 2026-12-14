@@ -6,7 +6,7 @@
 {
     <EmptyState Icon="@Icons.Material.Rounded.VideocamOff"
                 Color="Color.Warning"
-                Text="This clip was moved or deleted outside LetsClip">
+                Text="This Clip Was Moved or Deleted Outside LetsClip">
         @* Back Button *@
         <MudButton Variant="Variant.Text"
                    Color="Color.Info"
@@ -32,18 +32,12 @@ else
             @if (_clip is { } named)
             {
                 @* Clip Name *@
-                <ClipName @ref="_name"
-                          Clip="named"
-                          Typo="Typo.h5"
+                <ClipName Clip="named"
+                          AsField
                           Class="header-title mx-2"
                           Disabled="@(!CanRename)"
                           Renamed="RenameAsync" />
             }
-            @* Rename Button *@
-            <IconButton Icon="@Icons.Material.Rounded.DriveFileRenameOutline"
-                        Text="Rename Clip"
-                        Disabled="@(!CanRename)"
-                        OnClick="@(() => _name?.Start())" />
             @if (Renaming)
             {
                 <MudProgressCircular Indeterminate
@@ -61,6 +55,7 @@ else
                               Label="Duplicate"
                               Text="Duplicate"
                               Disabled="@(Exporting || _swapping)"
+                              Busy="Duplicating"
                               OnClick="DuplicateAsync" />
                 @if (_wholeClip is not null && _clip is { CloudLink: null })
                 {
@@ -68,7 +63,7 @@ else
                     <HeaderAction Icon="@Icons.Material.Rounded.Restore"
                                   Label="Restore"
                                   Text="Restore Original"
-                                  Disabled="@(Exporting || _swapping)"
+                                  Disabled="@(Exporting || _swapping || Duplicating)"
                                   Busy="_restoring"
                                   OnClick="RestoreOriginalAsync" />
                 }
@@ -81,7 +76,7 @@ else
                               Text="Remove From Cloud"
                               Color="Color.Error"
                               Disabled="@(!CanRename)"
-                              Busy="@(!Fetching && _path is { } removing && CloudAccount.IsDownloading(removing))"
+                              Busy="@(_path is { } removing && CloudAccount.IsRemoving(removing))"
                               OnClick="RemoveCloudAsync" />
             }
             @if (_cloudOnly)
@@ -101,7 +96,7 @@ else
                               Label="Delete"
                               Text="@(_clip?.DeleteText ?? "Delete Clip")"
                               Color="Color.Error"
-                              Disabled="@(Exporting || _swapping)"
+                              Disabled="@(Exporting || _swapping || Duplicating)"
                               OnClick="DeleteAsync" />
             }
         </MudStack>
@@ -132,7 +127,7 @@ else
                             }
                             <MudElement @bind-Ref="_video"
                                         HtmlTag="video"
-                                        Class="@(_ready ? null : "d-none")"
+                                        Class="@(_ready ? "fade-in" : "d-none")"
                                         src="@VideoUrl"
                                         preload="auto"
                                         playsinline
@@ -180,7 +175,22 @@ else
 
                         @if (_playError)
                         {
-                            <Notice Text="@(_cloudOnly ? "This clip could not be streamed, check your connection" : "This clip could not play, it may be in use or damaged")" />
+                            @* Play Error *@
+                            <MudStack Row
+                                      AlignItems="AlignItems.Center"
+                                      Spacing="2">
+                                <Notice Text="@(_cloudOnly ? "This clip could not be streamed, check your connection" : "This clip could not play, it may be in use or damaged")"
+                                        Class="flex-grow-1" />
+                                @* Try Again Button *@
+                                <MudButton Variant="Variant.Filled"
+                                           Color="Color.Info"
+                                           Size="Size.Small"
+                                           StartIcon="@Icons.Material.Rounded.Refresh"
+                                           Disabled="_swapping"
+                                           OnClick="TryAgainAsync">
+                                    Try Again
+                                </MudButton>
+                            </MudStack>
                         }
 
                         @* Player Controls *@
@@ -194,14 +204,16 @@ else
                                            Disabled="@(!Changeable)"
                                            OnCommit="@(start => PlaceAsync("start", start))"
                                            OnSet="@(() => MarkAsync("start"))"
-                                           OnStep="@(direction => StepAsync("start", direction))" />
+                                           OnStep="@(direction => StepAsync("start", direction))"
+                                           CanEarlier="@(_range.Start > 0)" />
                                 <TrimField Edge="End"
                                            Icon="@Icons.Material.Rounded.LastPage"
                                            Value="_range.End"
                                            Disabled="@(!Changeable)"
                                            OnCommit="@(end => PlaceAsync("end", end))"
                                            OnSet="@(() => MarkAsync("end"))"
-                                           OnStep="@(direction => StepAsync("end", direction))" />
+                                           OnStep="@(direction => StepAsync("end", direction))"
+                                           CanLater="@(_range.End < Duration)" />
                                 @* Cut Out Button *@
                                 <IconButton Icon="@Icons.Material.Rounded.ContentCut"
                                             Text="@(_range.HasGap ? "Keep This Part" : "Cut Out a Part")"
@@ -220,7 +232,7 @@ else
                                 <PlayerClock @ref="_clock"
                                              @key="_path"
                                              Start="_range.Start"
-                                             Duration="_duration" />
+                                             Duration="Duration" />
                                 @* Play Button *@
                                 <IconButton Icon="@(_paused ? Icons.Material.Rounded.PlayArrow : Icons.Material.Rounded.Pause)"
                                             Text="@PlayTip"
@@ -249,7 +261,7 @@ else
                                 {
                                     <MudElement @bind-Ref="_strip"
                                                 HtmlTag="canvas"
-                                                Class="timeline-strip"
+                                                Class="timeline-strip fade-in"
                                                 data-src="@strip"
                                                 data-cells="@StripCells" />
                                 }
@@ -292,27 +304,27 @@ else
                                                 data-handle="end"
                                                 data-time="@Exact(_range.End)"
                                                 aria-label="Cut End" />
-                                    @if (_range.HasGap)
-                                    {
-                                        @* Part Cut Out *@
-                                        <MudElement HtmlTag="div"
-                                                    Class="timeline-gap"
-                                                    Style="@($"left:{Percent(_range.GapStart)}; width:calc({Percent(_range.GapEnd)} - {Percent(_range.GapStart)})")" />
-                                        @* Part Start Handle *@
-                                        <MudElement HtmlTag="div"
-                                                    Class="timeline-handle"
-                                                    Style="@HandleStyle(_range.GapStart)"
-                                                    data-handle="gapStart"
-                                                    data-time="@Exact(_range.GapStart)"
-                                                    aria-label="Part Start" />
-                                        @* Part End Handle *@
-                                        <MudElement HtmlTag="div"
-                                                    Class="timeline-handle"
-                                                    Style="@HandleStyle(_range.GapEnd)"
-                                                    data-handle="gapEnd"
-                                                    data-time="@Exact(_range.GapEnd)"
-                                                    aria-label="Part End" />
-                                    }
+                                    @* Part Cut Out, Faded In And Out Like The Crop *@
+                                    <MudElement HtmlTag="div"
+                                                Class="timeline-gap"
+                                                Style="@($"left:{Percent(ShownGap.GapStart)}; width:calc({Percent(ShownGap.GapEnd)} - {Percent(ShownGap.GapStart)})")"
+                                                data-hidden="@(!_range.HasGap)" />
+                                    @* Part Start Handle *@
+                                    <MudElement HtmlTag="div"
+                                                Class="timeline-handle"
+                                                Style="@HandleStyle(ShownGap.GapStart)"
+                                                data-handle="gapStart"
+                                                data-time="@Exact(_range.GapStart)"
+                                                data-hidden="@(!_range.HasGap)"
+                                                aria-label="Part Start" />
+                                    @* Part End Handle *@
+                                    <MudElement HtmlTag="div"
+                                                Class="timeline-handle"
+                                                Style="@HandleStyle(ShownGap.GapEnd)"
+                                                data-handle="gapEnd"
+                                                data-time="@Exact(_range.GapEnd)"
+                                                data-hidden="@(!_range.HasGap)"
+                                                aria-label="Part End" />
                                 </MudElement>
                             </MudElement>
                         </MudElement>
@@ -333,9 +345,10 @@ else
                                  SaveSelection="SaveSelectionAsync"
                                  SettledPath="SettledPathAsync"
                                  CanCut="@(Changeable && !Fetching)"
-                                 Cutting="@(_cutting || Fetching || Renaming)"
+                                 Cutting="@(_cutting || Fetching || Renaming || Duplicating)"
                                  Saving="_saving"
-                                 Saved="OfferUndo"
+                                 CancelSaving="CancelSave"
+                                 Saved="OfferUndoAsync"
                                  Busy="@(_swapping || Fetching)"
                                  KeptRange="_range"
                                  KeptCrop="_crop"

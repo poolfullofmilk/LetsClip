@@ -2,8 +2,6 @@ using System.Runtime.InteropServices;
 
 namespace LetsClip.Desktop.Interop;
 
-public sealed record TrayMenuItem(string Text);
-
 public static partial class TrayMenu
 {
     // Win32 Menu Flags
@@ -20,12 +18,12 @@ public static partial class TrayMenu
         FlushMenuThemes();
     }
 
-    public static TrayMenuItem? Show(nint ownerWindow, params TrayMenuItem[] items)
+    public static int? Show(nint ownerWindow, params string[] items)
     {
         var menu = CreatePopupMenu();
         for (var index = 0; index < items.Length; index++)
         {
-            _ = AppendMenuW(menu, ItemFlag, (nuint)(index + 1), items[index].Text);
+            _ = AppendMenuW(menu, ItemFlag, (nuint)(index + 1), items[index]);
         }
 
         // The Owner Must Be Foreground Or The Menu Never Closes
@@ -42,7 +40,8 @@ public static partial class TrayMenu
         _ = PostMessageW(ownerWindow, 0, 0, 0);
         _ = DestroyMenu(menu);
 
-        return picked > 0 ? items[picked - 1] : null;
+        // The Picked Item's Place, Null When Dismissed
+        return picked > 0 ? picked - 1 : null;
     }
 
     private struct Point

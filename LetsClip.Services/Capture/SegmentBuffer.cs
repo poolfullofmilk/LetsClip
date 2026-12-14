@@ -4,7 +4,7 @@ namespace LetsClip.Services.Capture;
 
 public sealed unsafe class SegmentBuffer : SafeHandle
 {
-    private SegmentBuffer(byte* memory, int length)
+    internal SegmentBuffer(byte* memory, int length)
         : base(0, ownsHandle: true)
     {
         // Native Memory, Freed Once Its Last Reader Lets Go
@@ -21,11 +21,6 @@ public sealed unsafe class SegmentBuffer : SafeHandle
         var memory = (byte*)NativeMemory.Alloc((nuint)Math.Max(bytes.Length, 1));
         bytes.CopyTo(new Span<byte>(memory, bytes.Length));
         return new SegmentBuffer(memory, bytes.Length);
-    }
-
-    internal static SegmentBuffer Adopt(byte* memory, int length)
-    {
-        return new SegmentBuffer(memory, length);
     }
 
     public ReadOnlySpan<byte> Read(int offset, int count)
@@ -87,7 +82,7 @@ public sealed unsafe class SegmentBuilder(int capacity) : IDisposable
 
             var memory = (byte*)NativeMemory.Realloc(_memory, (nuint)Length);
             _memory = null;
-            return SegmentBuffer.Adopt(memory, Length);
+            return new SegmentBuffer(memory, Length);
         }
     }
 

@@ -35,7 +35,7 @@ public sealed partial class ClipLibrary
     {
         // HEVC At The Same Size, Rate And Frames, Sound Copied
         var source = await MediaProbe.ProbeAsync(path, token)
-            ?? throw new InvalidDataException("The clip could not be read");
+            ?? throw new ExportException(ClipExporter.GoneMessage);
         var before = new FileInfo(path).Length;
         if (source.VideoCodec != "h264")
         {
@@ -57,7 +57,10 @@ public sealed partial class ClipLibrary
                 || after >= before
             )
             {
-                throw new InvalidDataException("The shrunk clip did not check out");
+                s_logger.Warn(
+                    $"Rejected A Shrunk Clip: Clip={Path.GetFileName(path)}, Codec={output?.VideoCodec ?? "None"}, Length={Formatter.FormatDuration(output?.Duration ?? 0)}, Asked={Formatter.FormatDuration(source.Duration)}, From={Formatter.FormatSize(before)}, To={Formatter.FormatSize(after)}"
+                );
+                throw new ExportException(ClipExporter.RejectedMessage);
             }
 
             var left = await ReplaceClipAsync(path, temporary);
@@ -111,7 +114,7 @@ public sealed partial class ClipLibrary
         // A Cut Keeps Bits Per Pixel, A Shrink Becomes HEVC
         var shrinks = crop is null && range is not { HasGap: true };
         var media = await MediaProbe.ProbeAsync(path, token, withPackets: !shrinks)
-            ?? throw new InvalidDataException("The clip could not be read");
+            ?? throw new ExportException(ClipExporter.GoneMessage);
         var (width, height, left, top) = crop?.PixelsOf(media.Width, media.Height)
             ?? (media.Width, media.Height, 0, 0);
         var rate = (int)(MetadataOf(path)?.FrameRate ?? ClipExporter.FrameRateOf(media, false));
@@ -141,7 +144,7 @@ public sealed partial class ClipLibrary
             .. hevc ? plain.Where(encoder => encoder.IsHardware).Select(VideoEncoders.HevcOf) : [],
             .. shrinks ? [] : plain,
         ];
-        ExportException? failed = null;
+        Exception? failed = null;
         foreach (var candidate in candidates)
         {
             if (!await VideoEncoders.WorksAsync(candidate, width, height, rate, token))
@@ -154,7 +157,8 @@ public sealed partial class ClipLibrary
                 await EncodeWithAsync(candidate);
                 return await MediaProbe.ProbeAsync(output, token);
             }
-            catch (ExportException exception) when (candidate.IsHardware)
+            catch (Exception exception)
+                when (exception is ExportException or TimeoutException && candidate.IsHardware)
             {
                 // A Card Can Pass Its Test And Still Hang
                 s_logger.Warn($"Failed To Reencode A Clip: Encoder={candidate.Name}");
@@ -162,7 +166,7 @@ public sealed partial class ClipLibrary
             }
         }
 
-        throw failed ?? (Exception)new InvalidDataException("No graphics card can encode HEVC");
+        throw failed ?? new InvalidDataException("No graphics card can encode HEVC");
 
         Task EncodeWithAsync(VideoEncoder encoder)
         {
@@ -207,21 +211,13 @@ public sealed partial class ClipLibrary
                     "-b:a",
                     $"{(int)(SizeBudget.AudioBitsPerSecond / 1000)}k",
                 ];
-            var (purpose, phase) =
-                shrinks ? ("Shrink", "Shrinking")
-                : crop is null ? ("Cut", "Cutting")
-                : ("Crop", "Cropping");
+            var purpose =
+                shrinks ? "Shrink"
+                : crop is null ? "Cut"
+                : "Crop";
             string[] profile = encoder.IsHevc ? ["-profile:v", "main", "-tag:v", "hvc1"] : [];
             return ClipExporter.RunPassAsync(
                 [
-                    "-hide_banner",
-                    "-nostdin",
-                    "-loglevel",
-                    "error",
-                    "-y",
-                    "-progress",
-                    "pipe:2",
-                    "-nostats",
                     .. part,
                     "-map",
                     "0:v:0",
@@ -258,10 +254,9 @@ public sealed partial class ClipLibrary
                 ],
                 range?.Length ?? media.Duration,
                 purpose,
-                $"{phase} With {encoder.Name}",
                 0,
                 1,
-                new Progress<ExportProgress>(step => progress?.Report(step.Fraction)),
+                progress,
                 token
             );
         }

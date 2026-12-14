@@ -4,7 +4,6 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using LetsClip.Data.ViewModels;
@@ -27,8 +26,6 @@ public sealed partial class OverlayNotice : Window
     private const double IconSize = 18;
     private static readonly TimeSpan s_plainTime = TimeSpan.FromSeconds(2.5);
     private static readonly TimeSpan s_longTime = TimeSpan.FromSeconds(5);
-    private static readonly Duration s_fade = new(TimeSpan.FromMilliseconds(150));
-    private static readonly CubicEase s_easing = new() { EasingMode = EasingMode.EaseOut };
 
     // A Game Raising Itself Never Covers It For Long
     private static readonly TimeSpan s_raiseAgain = TimeSpan.FromMilliseconds(250);
@@ -78,7 +75,7 @@ public sealed partial class OverlayNotice : Window
         DpiChanged += (_, _) => Centre();
     }
 
-    public static void Show(
+    public static Task Show(
         MonitorInfo monitor,
         string title,
         string? detail,
@@ -94,8 +91,10 @@ public sealed partial class OverlayNotice : Window
             Opacity = last?.Opacity ?? 0,
         };
         s_showing = notice;
+        var closed = new TaskCompletionSource();
+        notice.Closed += (_, _) => closed.TrySetResult();
         notice.Show();
-        notice.FadeTo(Shown);
+        MonitorOverlay.FadeTo(notice, Shown);
         last?.CloseNow();
 
         // On Top Again Each Quarter Second, Then It Fades
@@ -118,9 +117,12 @@ public sealed partial class OverlayNotice : Window
             }
 
             notice._raiser.Stop();
-            notice.FadeTo(0, notice.CloseNow);
+            MonitorOverlay.FadeTo(notice, 0, notice.CloseNow);
         };
         notice._raiser.Start();
+
+        // Done Once Closed, Replaced Or Read
+        return closed.Task;
     }
 
     private nint Handle => new WindowInteropHelper(this).Handle;
@@ -213,26 +215,6 @@ public sealed partial class OverlayNotice : Window
             0,
             NoSize | MonitorOverlay.NoActivate
         );
-    }
-
-    private void FadeTo(double opacity, Action? done = null)
-    {
-        // The App's 150 Ms Ease Out, None Without Windows' Animations
-        if (!SystemParameters.ClientAreaAnimation)
-        {
-            BeginAnimation(OpacityProperty, null);
-            Opacity = opacity;
-            done?.Invoke();
-            return;
-        }
-
-        var fade = new DoubleAnimation(opacity, s_fade) { EasingFunction = s_easing };
-        if (done is not null)
-        {
-            fade.Completed += (_, _) => done();
-        }
-
-        BeginAnimation(OpacityProperty, fade);
     }
 
     private void CloseNow()

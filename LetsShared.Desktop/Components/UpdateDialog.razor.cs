@@ -10,6 +10,8 @@ namespace LetsShared.Desktop.Components;
 
 public partial class UpdateDialog
 {
+    private const string Starting = "Starting";
+
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
     // One Offer At A Time, A Reloaded Page Offers Again
@@ -36,12 +38,21 @@ public partial class UpdateDialog
     [Parameter]
     public string? RestartNote { get; set; }
 
+    private MudButton? _updateButton;
     private bool _isInstalling;
+    private bool _refocus;
     private int _percent;
+    private long _total;
     private string _progressText = "";
 
     // A Question The App Asks First Shows No Empty Download
     private bool IsDownloading => _progressText.Length > 0;
+
+    // The Button Reads What The Row Says, Starting Once Downloaded
+    private string ButtonText =>
+        _progressText == Starting ? Starting
+        : IsDownloading ? "Downloading"
+        : "Update Now";
 
     private string Text =>
         $"You have {Updater.App.VersionText}, updating restarts {Updater.App.Name}{(RestartNote is null ? "" : " " + RestartNote)}";
@@ -84,10 +95,21 @@ public partial class UpdateDialog
         }
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // A Failed Try Hands Focus Back To Update Now
+        if (_refocus && _updateButton is not null)
+        {
+            _refocus = false;
+            await _updateButton.FocusAsync();
+        }
+    }
+
     private async Task InstallAsync()
     {
         _isInstalling = true;
         _percent = 0;
+        _total = 0;
         _progressText = "";
         await SetEscapeAsync(false);
         var progress = new Progress<(long Received, long Total)>(report =>
@@ -103,14 +125,25 @@ public partial class UpdateDialog
             }
 
             _percent = percent;
+            _total = report.Total;
             _progressText = text;
             StateHasChanged();
         });
-        if (!await TryInstallAsync(progress))
+        var started = false;
+        try
         {
-            _isInstalling = false;
-            _progressText = "";
-            await SetEscapeAsync(true);
+            started = await TryInstallAsync(progress);
+        }
+        finally
+        {
+            // Whatever Stopped It, The Dialog Answers Again
+            if (!started)
+            {
+                _isInstalling = false;
+                _progressText = "";
+                _refocus = true;
+                await SetEscapeAsync(true);
+            }
         }
     }
 
@@ -140,7 +173,10 @@ public partial class UpdateDialog
         {
             // A Protected Folder Takes A Manual Download
             s_logger.Error(exception, "Failed To Update: Reason=App Folder Is Protected");
-            Snackbar.Add($"{Updater.App.Name} cannot write to its own folder", Severity.Warning);
+            Snackbar.Add(
+                $"{Updater.App.Name} cannot write to its own folder, download the update from the page that opened",
+                Severity.Warning
+            );
             OpenReleasePage();
             return true;
         }
@@ -152,7 +188,8 @@ public partial class UpdateDialog
                         or Win32Exception
             )
         {
-            s_logger.Error(exception, "Failed To Update");
+            // Passing Trouble, The Next Try May Work
+            s_logger.Warn($"Failed To Update: Error={exception.GetType().Name}");
             Snackbar.Add("The update failed, try again later", Severity.Warning);
         }
 
@@ -172,11 +209,11 @@ public partial class UpdateDialog
 
     private static string FormatProgress(long received, long total)
     {
-        // Whole Megabytes Only, Then Starting Once Downloaded
-        const long Megabyte = 1_048_576;
+        // Megabytes Of A Million Bytes, Then Starting Once Downloaded
+        const long Megabyte = 1_000_000;
         if (total > 0 && received >= total)
         {
-            return "Starting…";
+            return Starting;
         }
 
         return total > 0

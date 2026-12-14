@@ -95,14 +95,15 @@ public partial class MoreMenu
         try
         {
             Clipboard.SetText(log);
-            Snackbar.Add("The log is copied, paste it into the issue", Severity.Success);
         }
         catch (ExternalException)
         {
-            // Another App Holds The Clipboard
+            // Another App Holds The Clipboard, No Issue Opens Without It
             Snackbar.Add("The clipboard is busy, try again", Severity.Warning);
+            return;
         }
 
+        Snackbar.Add("The log is copied, paste it into the issue", Severity.Success);
         Explorer.Open(ProblemReport.IssueUrl());
     }
 
@@ -121,7 +122,7 @@ public partial class MoreMenu
         await DialogService.ShowAsync<AboutDialog>(
             null,
             parameters,
-            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true }
         );
     }
 }

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json.Serialization;
 using LetsClip.Data.Helpers;
 
@@ -19,10 +18,6 @@ public sealed record ClipMetadata(
     int? Monitor = null,
     bool Cut = false,
     string? Export = null,
-    double? Crop = null,
-    int? CropShape = null,
-    double? CropY = null,
-    double? CropSize = null,
     CropBox? CropArea = null,
     bool Shrunk = false,
     string? Uploaded = null,
@@ -34,21 +29,9 @@ public sealed record ClipMetadata(
     bool NoVideo = false,
     double? GapStart = null,
     double? GapEnd = null,
-    bool Replay = false,
     bool CloudRenamed = false
 )
 {
-    // Most Moments Saved Sit This Close To The Press
-    private const double LastSeconds = 15;
-
-    // Leaving Out Less Than This Is Pointless
-    private const double LeastLeftOut = 5;
-
-    static ClipMetadata()
-    {
-        Debug.Assert(SelfTestPasses());
-    }
-
     // What A Copy Keeps, Synced Levels Kept In Range
     [JsonIgnore]
     public SoundMix Mix =>
@@ -72,33 +55,12 @@ public sealed record ClipMetadata(
         return this with { Sound = sound == new SoundMix() ? null : sound, NoVideo = !video };
     }
 
-    // Older Clips Kept A Shape, CropShape 2 Is Square
     [JsonIgnore]
-    public CropBox? Box =>
-        CropArea?.Clamped()
-        ?? (
-            Crop is { } x && Width > 0 && Height > 0
-                ? CropBox.OfShape(
-                    CropShape == 2 ? 1 : 9 / 16.0,
-                    x,
-                    CropY ?? 0.5,
-                    CropSize ?? 1,
-                    Width,
-                    Height
-                )
-                : null
-        );
+    public CropBox? Box => CropArea?.Clamped();
 
     public ClipMetadata WithBox(CropBox? box)
     {
-        return this with
-        {
-            CropArea = box,
-            Crop = null,
-            CropShape = null,
-            CropY = null,
-            CropSize = null,
-        };
+        return this with { CropArea = box };
     }
 
     public TrimRange RangeOf(double duration)
@@ -123,33 +85,6 @@ public sealed record ClipMetadata(
     public ClipMetadata WithoutPicks()
     {
         return WithBox(null).WithRange(null) with { Sound = null, NoVideo = false };
-    }
-
-    public ClipMetadata AsOpened()
-    {
-        // As Saved, A Fresh Replay From Its Last Moments
-        var saved = WithoutPicks();
-        return
-            this is { Replay: true, Cut: false, CloudLink: null, Uploaded: null }
-            && Duration >= LastSeconds + LeastLeftOut
-            // Past The End, So It Fits The File's Own
-            ? saved.WithRange(new TrimRange(Duration - LastSeconds, Duration + 1))
-            : saved;
-    }
-
-    private static bool SelfTestPasses()
-    {
-        var fresh = new ClipMetadata(default, 60, null, null, 0, default) { Replay = true };
-        var recorded = fresh with { Replay = false };
-        var brief = fresh with { Duration = 18 };
-        var cut = fresh with { Cut = true, TrimStart = 1, TrimEnd = 2 };
-        var shared = fresh with { CloudLink = "link" };
-        return fresh.AsOpened().RangeOf(60.02) == new TrimRange(45, 60.02)
-            && fresh.AsOpened().AsOpened() == fresh.AsOpened()
-            && recorded.AsOpened() == recorded
-            && brief.AsOpened() == brief
-            && cut.AsOpened().RangeOf(60) == TrimRange.Whole(60)
-            && shared.AsOpened() == shared;
     }
 
     // Named Or Cut, Unsaved Picks Never Count

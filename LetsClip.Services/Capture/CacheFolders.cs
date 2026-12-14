@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using LetsClip.Data.Helpers;
+using LetsShared.Desktop;
 using NLog;
 
 namespace LetsClip.Services.Capture;
@@ -97,8 +98,9 @@ public static partial class CacheFolders
 
     private static bool IsOwnedFolder(string folder, string cacheRoot)
     {
-        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-        return FilePaths.AreSame(Path.GetDirectoryName(full), cacheRoot)
+        var full = Paths.NormalPath(folder);
+        return full is not null
+            && Paths.AreSame(Path.GetDirectoryName(full), cacheRoot)
             && Guid.TryParseExact(Path.GetFileName(full), "N", out _);
     }
 
@@ -108,9 +110,7 @@ public static partial class CacheFolders
     }
 
     // Six Digits Or More, Past A Million Segments Too
-    [GeneratedRegex(
-        @"^((seg|aud)_\d{6,}\.ts|after\.mp4|join-(video|audio)\.ts|export-pass(-\d+)?\.log(\.mbtree)?(\.temp)?)$"
-    )]
+    [GeneratedRegex(@"^((seg|aud)_\d{6,}\.ts|export-pass(-\d+)?\.log(\.mbtree)?(\.temp)?)$")]
     private static partial Regex OwnedFileName();
 
     private static bool SelfTestPasses()
@@ -126,8 +126,6 @@ public static partial class CacheFolders
             && IsOwnedFile("seg_000123.ts")
             && IsOwnedFile("aud_000001.ts")
             && IsOwnedFile("seg_1000000.ts")
-            && IsOwnedFile("join-video.ts")
-            && IsOwnedFile("after.mp4")
             && !IsOwnedFile("seg_12345.ts")
             && IsOwnedFile("export-pass-0.log.mbtree")
             && !IsOwnedFile("clip.mp4")

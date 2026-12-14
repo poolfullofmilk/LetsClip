@@ -59,17 +59,19 @@ public sealed partial class ClipLibrary
             else
             {
                 // An Older Page, Or A Name It Never Heard
-                if (
-                    CloudUpload.IsPage(link)
-                    && (blob.Version < CloudUpload.PageVersion || stored.CloudRenamed)
-                )
+                if (blob.Version < CloudUpload.PageVersion || stored.CloudRenamed)
                 {
                     await RewriteCloudPageAsync(token, path);
                 }
                 // Uploaded Here, Other PCs List It From Now On
                 else if (blob.Details is null)
                 {
-                    await CloudUpload.DescribeAsync(token, link, DetailsOf(path, stored), cancel);
+                    await CloudUpload.DescribeAsync(
+                        token,
+                        link,
+                        EncodedCardOf(path, stored),
+                        cancel
+                    );
                 }
 
                 // Its Timeline's Pictures Too, Unless Changed Since
@@ -135,7 +137,7 @@ public sealed partial class ClipLibrary
                 stored.Height,
                 RecordedAtOf(path, stored, path)
             ),
-            DetailsOf(path, stored),
+            EncodedCardOf(path, stored),
             limit.Token
         );
         if (written && stored.CloudRenamed)
@@ -174,11 +176,9 @@ public sealed partial class ClipLibrary
         );
 
         // A Card Joins Its Clip In The Bin
-        var details = MetadataPathOf(path);
-        if (!here && ReadJson(details) is { CloudLink: null })
+        if (!here && ReadStored(path) is { CloudLink: null })
         {
-            _ = Recycle(details, "Left The Cloud");
-            Forget(path);
+            Forget(path, "Left The Cloud");
         }
 
         s_logger.Info(
@@ -186,9 +186,9 @@ public sealed partial class ClipLibrary
         );
     }
 
-    private static string DetailsOf(string path, ClipMetadata stored)
+    private static string EncodedCardOf(string path, ClipMetadata stored)
     {
-        // The Card For Another PC
+        // The Card For Another PC, As Blob Metadata Carries It
         return Convert.ToBase64String(
             JsonSerializer.SerializeToUtf8Bytes(
                 new CloudCard(Path.GetFileName(path), WithoutLocalFiles(stored))
@@ -245,7 +245,7 @@ public sealed partial class ClipLibrary
                     new { Name = name, Details = details ?? new { } }
                 )
             );
-        return CardOf(DetailsOf(@"C:\Clips\Overwatch 2026-12-03 21-05-33.mp4", stored))
+        return CardOf(EncodedCardOf(@"C:\Clips\Overwatch 2026-12-03 21-05-33.mp4", stored))
                 is { Name: "Overwatch 2026-12-03 21-05-33.mp4", Details: var read }
             && read == stored with { Export = null }
             && CardOf(Named("Clip.mp4", stored with { WholeClip = @"C:\Elsewhere.mp4" }))

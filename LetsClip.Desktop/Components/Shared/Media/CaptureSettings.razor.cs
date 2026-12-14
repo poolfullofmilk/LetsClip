@@ -7,11 +7,8 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class CaptureSettings : IDisposable
+public partial class CaptureSettings
 {
-    [Inject]
-    public required CaptureController Controller { get; set; }
-
     [Inject]
     public required DesktopShell Shell { get; set; }
 
@@ -21,15 +18,9 @@ public partial class CaptureSettings : IDisposable
     // Games Pick Their Monitor, A Lone Monitor Offers No Choice
     private bool MonitorDisabled => Controller.Settings.GamesOnly || Controller.Monitors.Count < 2;
 
-    protected override void OnInitialized()
-    {
-        Controller.Changed += OnChanged;
-    }
-
-    private void OnChanged()
-    {
-        _ = InvokeAsync(StateHasChanged);
-    }
+    // What Records Now, Each Setting Applied To The Monitor
+    private (int Seconds, int Lines, int Rate) Current =>
+        (Controller.Settings.ReplaySeconds, Controller.Resolution, Controller.FrameRate);
 
     private static string MonitorLabel(MonitorInfo? monitor)
     {
@@ -42,26 +33,6 @@ public partial class CaptureSettings : IDisposable
         return Controller.Settings.GamesOnly ? "Not Used"
             : monitor is null ? null
             : $"{Formatter.FormatResolution(monitor.Width, monitor.Height)} · {monitor.RefreshRate} Hz";
-    }
-
-    private static string? RecommendedText(bool isRecommended)
-    {
-        return isRecommended ? "Recommended" : null;
-    }
-
-    private static string ReplayLabel(int seconds)
-    {
-        return Formatter.FormatDuration(seconds);
-    }
-
-    private static string FrameRateLabel(int rate)
-    {
-        return Formatter.FormatFrameRate(rate);
-    }
-
-    private static string ResolutionLabel(int lines)
-    {
-        return Formatter.FormatLines(lines);
     }
 
     private void OutlineMonitors(bool isOpen)
@@ -89,60 +60,79 @@ public partial class CaptureSettings : IDisposable
 
     private void SetReplay(int seconds)
     {
-        // Memory, Then Disk Past The Budget, Grow With The Length
-        var bytes = Controller.ReplayBytes(seconds);
-        var held =
-            bytes > SegmentMemory.Budget
-                ? $"{Formatter.FormatSize(SegmentMemory.Budget)} of it in memory and the rest on disk"
-                : "all of it in memory";
-        WarnOnRaise(
-            seconds > Controller.Settings.ReplaySeconds && seconds > 120,
-            $"A {ReplayLabel(seconds)} replay holds about {Formatter.FormatSize(bytes)} while recording, {held}, and each clip is about as big",
-            everywhere: true
-        );
+        WarnOnRaise(Controller, Snackbar, Current, Current with { Seconds = seconds });
         Controller.UpdateSettings(settings => settings with { ReplaySeconds = seconds });
     }
 
     private void SetResolution(int lines)
     {
-        var recommended = Controller.RecommendedResolution;
-        WarnOnRaise(
-            lines > Controller.Resolution && lines > recommended,
-            $"Above {ResolutionLabel(recommended)} looks a little sharper, costs more CPU and disk, and a clip fitted for Discord is 1080p anyway"
-        );
+        WarnOnRaise(Controller, Snackbar, Current, Current with { Lines = lines });
         Controller.UpdateSettings(settings => settings with { Resolution = lines });
     }
 
     private void SetFrameRate(int rate)
     {
-        var recommended = Controller.RecommendedFrameRate;
-        WarnOnRaise(
-            rate > Controller.FrameRate && rate > recommended,
-            $"Above {FrameRateLabel(recommended)} costs two to four times the CPU, and a clip fitted for Discord is 60 FPS anyway"
-        );
+        WarnOnRaise(Controller, Snackbar, Current, Current with { Rate = rate });
         Controller.UpdateSettings(settings => settings with { FrameRate = rate });
     }
 
-    private void WarnOnRaise(bool raised, string cost, bool everywhere = false)
+    // Raised Past The Recommended Pick, For All Or For One Game
+    public static void WarnOnRaise(
+        CaptureController controller,
+        ISnackbar snackbar,
+        (int Seconds, int Lines, int Rate) from,
+        (int Seconds, int Lines, int Rate) to
+    )
     {
-        // Only Raising Past The Recommended Pick, Never Stepping Down
-        if (!raised)
+        if (to.Seconds > from.Seconds && to.Seconds > 120)
         {
-            return;
+            // Memory, Then Disk Past The Budget, Grow With The Length
+            var bytes = controller.ReplayBytes(to.Seconds);
+            var held =
+                bytes > SegmentMemory.Budget
+                    ? $"{Formatter.FormatSize(SegmentMemory.Budget)} of it in memory and the rest on disk"
+                    : "all of it in memory";
+            snackbar.Add(
+                $"A {Formatter.FormatDuration(to.Seconds)} replay holds about {Formatter.FormatSize(bytes)} while recording, {held}, and each clip is about as big",
+                Severity.Warning
+            );
         }
 
-        Snackbar.Add(
-            everywhere || Controller.HasHardwareEncoder
+        var lines = controller.RecommendedResolution;
+        if (to.Lines > from.Lines && to.Lines > lines)
+        {
+            WarnOnCost(
+                controller,
+                snackbar,
+                $"Above {Formatter.FormatLines(lines)} looks a little sharper, costs more CPU and disk, and a clip fitted for Discord is 1080p anyway"
+            );
+        }
+
+        var rate = controller.RecommendedFrameRate;
+        if (to.Rate > from.Rate && to.Rate > rate)
+        {
+            WarnOnCost(
+                controller,
+                snackbar,
+                $"Above {Formatter.FormatFrameRate(rate)} costs two to four times the CPU, and a clip fitted for Discord is 60 FPS anyway"
+            );
+        }
+    }
+
+    private static void WarnOnCost(CaptureController controller, ISnackbar snackbar, string cost)
+    {
+        // Without A Card Encoder The CPU Pays, Which Matters Most
+        snackbar.Add(
+            controller.HasHardwareEncoder
                 ? cost
                 : "Without a graphics card encoder this records on the CPU and can slow games down",
             Severity.Warning
         );
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
         Shell.HideMonitors();
-        Controller.Changed -= OnChanged;
-        GC.SuppressFinalize(this);
+        base.Dispose();
     }
 }

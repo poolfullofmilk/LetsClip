@@ -1,76 +1,65 @@
-@* Providers *@
+@* Theme *@
 <MudThemeProvider Theme="AppTheme.Custom"
                   IsDarkMode
                   DefaultScrollbar />
-<MudPopoverProvider />
-<MudDialogProvider BackdropClick="false"
-                   CloseOnEscapeKey="true" />
-<MudSnackbarProvider />
 
-<MudLayout>
-    <MudAppBar Elevation="4">
-        <MudElement HtmlTag="div"
-                    Class="app-bar mud-width-full">
-            <MudStack Row
-                      AlignItems="AlignItems.Center"
-                      Spacing="2">
-                <MudText Typo="Typo.h6"
-                         Class="mud-typography-nowrap mr-2">
-                    @Name
-                </MudText>
-                @BarStart
-            </MudStack>
-            @BarCenter
-            <MudStack Row
-                      AlignItems="AlignItems.Center"
-                      Spacing="2">
-                @BarEnd
-            </MudStack>
-        </MudElement>
-    </MudAppBar>
+@* The Bar, Dialogs And Menus Heal Like A Page *@
+<SelfHealingBoundary Home="@Home"
+                     HomeText="@HomeText">
+    <MudPopoverProvider />
+    <MudDialogProvider BackdropClick="false"
+                       CloseOnEscapeKey="true" />
+    <MudSnackbarProvider />
 
-    @* Main Content *@
-    <MudMainContent Class="page-gutter">
-        <MudStack Row
-                  AlignItems="AlignItems.Start"
-                  Spacing="6">
-            @* Navigation Panel *@
-            @if (ShowsNavigation)
-            {
-                <MudPaper Elevation="4"
-                          Class="rounded-panel pa-2 nav-panel">
-                    <MudNavMenu Color="Color.Info"
-                                Rounded
-                                Margin="Margin.Dense">
-                        @Navigation
-                    </MudNavMenu>
-                </MudPaper>
-            }
-
-            @* Page *@
-            <MudElement HtmlTag="section"
-                        Class="main-panel page">
-                <SelfHealingBoundary @ref="_errorBoundary"
-                                     Home="@Home">
-                    <ChildContent>
-                        @ChildContent
-                    </ChildContent>
-                    <ErrorContent Context="exception">
-                        <EmptyState Icon="@Icons.Material.Rounded.Error"
-                                    Color="Color.Error"
-                                    Text="Something went wrong on this page">
-                            @* Recover Button *@
-                            <MudButton Variant="Variant.Text"
-                                       Color="Color.Info"
-                                       Size="Size.Small"
-                                       StartIcon="@Icons.Material.Rounded.ArrowBack"
-                                       OnClick="() => _errorBoundary?.BackHome()">
-                                @HomeText
-                            </MudButton>
-                        </EmptyState>
-                    </ErrorContent>
-                </SelfHealingBoundary>
+    <MudLayout>
+        <MudAppBar>
+            <MudElement HtmlTag="div"
+                        Class="app-bar mud-width-full">
+                <MudStack Row
+                          AlignItems="AlignItems.Center"
+                          Spacing="2">
+                    <MudText Typo="Typo.h6"
+                             Class="mud-typography-nowrap mr-2">
+                        @Name
+                    </MudText>
+                    @BarStart
+                </MudStack>
+                @BarCenter
+                <MudStack Row
+                          AlignItems="AlignItems.Center"
+                          Spacing="2">
+                    @BarEnd
+                </MudStack>
             </MudElement>
-        </MudStack>
-    </MudMainContent>
-</MudLayout>
+        </MudAppBar>
+
+        @* Main Content *@
+        <MudMainContent Class="page-gutter">
+            <MudStack Row
+                      AlignItems="AlignItems.Start"
+                      Spacing="6">
+                @* Navigation Panel *@
+                @if (ShowsNavigation)
+                {
+                    <MudPaper Elevation="4"
+                              Class="rounded-panel pa-2 nav-panel fade-in">
+                        <MudNavMenu Color="Color.Info"
+                                    Rounded
+                                    Margin="Margin.Dense">
+                            @Navigation
+                        </MudNavMenu>
+                    </MudPaper>
+                }
+
+                @* Page *@
+                <MudElement HtmlTag="section"
+                            Class="main-panel page">
+                    <SelfHealingBoundary Home="@Home"
+                                         HomeText="@HomeText">
+                        @ChildContent
+                    </SelfHealingBoundary>
+                </MudElement>
+            </MudStack>
+        </MudMainContent>
+    </MudLayout>
+</SelfHealingBoundary>

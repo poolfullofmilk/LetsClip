@@ -61,38 +61,30 @@ public sealed partial class AudioMixer : IDisposable
     private volatile float _halfVoiceVolume;
     private readonly bool _voiceApart;
 
-    public AudioMixer(
-        long originTimestamp,
-        string? systemId,
-        string? microphoneId,
-        bool separateMicrophone,
-        bool separateVoice,
-        double microphoneVolume,
-        int gameProcess,
-        double voiceVolume
-    )
+    public AudioMixer(long originTimestamp, CaptureOptions options)
     {
-        // A Separate Microphone Takes Three Channels, Voice Two More
+        // A Separate Microphone Or Voice Chat Takes Three Channels Each
         _origin = originTimestamp;
-        _microphoneApart = separateMicrophone;
-        _voiceApart = separateVoice;
-        _voiceOffset = separateVoice ? Channels + (separateMicrophone ? Channels + 1 : 0) : 0;
+        _microphoneApart = options.SeparatesMicrophone;
+        _voiceApart = options.SeparatesVoice;
+        _voiceOffset = _voiceApart ? Channels + (_microphoneApart ? Channels + 1 : 0) : 0;
         _outputChannels =
-            Channels + (separateMicrophone ? Channels + 1 : 0) + (separateVoice ? Channels + 1 : 0);
-        SetMicrophoneVolume(microphoneVolume);
-        SetVoiceVolume(voiceVolume);
-        if (systemId is not null && gameProcess != 0)
+            Channels + (_microphoneApart ? Channels + 1 : 0) + (_voiceApart ? Channels + 1 : 0);
+        SetMicrophoneVolume(options.MicrophoneVolume);
+        SetVoiceVolume(options.VoiceVolume);
+        if (_voiceApart)
         {
             // Only The Game And Voice Chat, Each With Its Children
-            _holdingGame = [gameProcess, GameWatcher.StarterOf(gameProcess)];
-            _sources = [new AudioSource(this, "Game Audio", "", true, 0, gameProcess)];
+            var game = options.GameProcess;
+            _holdingGame = [game, GameWatcher.StarterOf(game)];
+            _sources = [new AudioSource(this, "Game Audio", "", true, 0, game)];
         }
-        else if (systemId is not null)
+        else if (options.SystemAudioId is { } systemId)
         {
             _sources = [new AudioSource(this, "System Audio", systemId, true, 0)];
         }
 
-        if (microphoneId is not null)
+        if (options.MicrophoneId is { } microphoneId)
         {
             _sources =
             [
@@ -102,7 +94,7 @@ public sealed partial class AudioMixer : IDisposable
                     "Microphone",
                     microphoneId,
                     false,
-                    separateMicrophone ? Channels : 0
+                    _microphoneApart ? Channels : 0
                 ),
             ];
         }
@@ -126,7 +118,7 @@ public sealed partial class AudioMixer : IDisposable
             _ = Task.Run(source.Connect);
         }
 
-        if (systemId is not null && gameProcess != 0)
+        if (_voiceApart)
         {
             _voiceWatch = new Timer(_ => FollowVoiceApps());
             _voiceWatch.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan);

@@ -1,9 +1,6 @@
 using System.Diagnostics;
-using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Pages;
-using LetsClip.Desktop.Components.Shared.Dialogs;
-using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Media;
 using LetsShared.Desktop.Interop;
@@ -39,8 +36,12 @@ public partial class DeletedClips
 
     private async Task OpenAsync()
     {
-        // A Clip Waiting On Undo Goes To The Bin Now
-        Snackbar.Clear();
+        // A Clip Waiting On Undo Goes To The Bin Now, Other Notes Stay
+        foreach (var path in Clips.PendingDeletes)
+        {
+            Snackbar.RemoveByKey(path);
+        }
+
         _listing = true;
         await Clips.FinishDeletesAsync();
 

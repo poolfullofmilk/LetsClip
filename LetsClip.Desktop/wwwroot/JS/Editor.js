@@ -73,7 +73,7 @@ Object.assign(
             };
             const loaded = () => {
                 dotnet.invokeMethodAsync("OnPlayerReady").catch(() => {});
-                if (autoPlay) play(range.start, range.end);
+                if (autoPlay) play();
                 // The Held Frame Lets Go Once The Right One Shows
                 if (video.seeking) video.addEventListener("seeked", () => release(video), { signal, once: true });
                 else release(video);
@@ -96,15 +96,7 @@ Object.assign(
             timeline.addEventListener("pointercancel", up, { signal });
             for (const name of wakers) video.addEventListener(name, kick, { signal });
             // The Browser's Own Play Starts Over At The End Too
-            video.addEventListener(
-                "play",
-                () => {
-                    if (!document.fullscreenElement) return;
-                    const { start, end } = readRange();
-                    play(start, end);
-                },
-                { signal }
-            );
+            video.addEventListener("play", () => document.fullscreenElement && play(), { signal });
             // Waiting On Data Shows The Spinner, The Controls Stay Usable
             const player = video.parentElement;
             // Two Seconds Waiting Asks For A Copy Fetched Side By Side
@@ -346,17 +338,24 @@ Object.assign(
         const up = (event) => {
             if (!state?.drag) return;
             if (state.moved) {
-                apply(timeAt(event) - state.grip);
-                if (state.drag !== "seek") commit(state.range);
+                // A Cancelled Pointer Has No Place, The Last Move Stands
+                if (event.type === "pointerup") apply(timeAt(event) - state.grip);
+                // Frames Listed Mid Drag Take Every Point, Not Only This One
+                if (state.drag !== "seek") {
+                    const range = snapped(state.range);
+                    paint(range);
+                    commit(range);
+                }
             }
             state.drag = null;
             state.timelineBox = null;
         };
 
         // From The Playhead, Stopping At The End Point Before It
-        const play = (start, end) => {
+        const play = () => {
             if (!state) return;
             const { video } = state;
+            const { start, end } = readRange();
             const time = video.currentTime;
             // Resting On Either End Starts Over From Cut Start
             const atEnd = Math.abs(time - end) < 0.05 || time >= duration() - 0.05;
@@ -368,13 +367,9 @@ Object.assign(
         const pause = () => state?.video.pause();
 
         // Whole Frames Across The Strip, Each The Moment Under It
-        const strips = new Set();
         const paintStrip = (canvas) => {
-            if (!canvas.isConnected) {
-                strips.delete(canvas);
-                stripSizes.unobserve(canvas);
-                return;
-            }
+            // A Closed Editor's Strip Reports Its Removal, Then Is Let Go
+            if (!canvas.isConnected) return void stripSizes.unobserve(canvas);
             const image = canvas.stripImage;
             if (!image?.naturalWidth) return;
             const { clientWidth: width, clientHeight: height } = canvas;
@@ -443,9 +438,6 @@ Object.assign(
             image.onload = () => paintStrip(canvas);
             image.src = canvas.dataset.src;
             canvas.stripImage = image;
-            // Strips Of Closed Editors Leave As A New One Joins
-            strips.forEach((old) => old.isConnected || paintStrip(old));
-            strips.add(canvas);
             // Device Pixels, So A Monitor's Scale Change Repaints Too
             stripSizes.observe(canvas, { box: "device-pixel-content-box" });
         };
@@ -491,7 +483,7 @@ Object.assign(
             commit(range);
         };
 
-        // A Field's Arrows Step Its Point A Frame
+        // A Field's Arrows Step Its Point A Tenth, Onto A Frame Near There
         const stepEdge = (edge, direction) => state && place(edge, readRange()[edge] + direction * step);
 
         // The Frame On Screen Starts The Clip Or Ends It
@@ -528,19 +520,11 @@ Object.assign(
             else state.video.requestFullscreen().catch(() => {});
         };
 
-        // A Click Plays From Where The Handles Say
-        const toggle = () => {
-            if (!state || document.fullscreenElement) return;
-            if (!state.video.paused) return pause();
-            const { start, end } = readRange();
-            play(start, end);
-        };
-
-        // The Click Ending A Crop Drag Plays Nothing
+        // A Click Plays Or Pauses, Not The One Ending A Crop Drag
         const click = () => {
             if (!state) return;
             if (state.cropMoved) state.cropMoved = false;
-            else toggle();
+            else if (!document.fullscreenElement) state.video.paused ? play() : pause();
         };
 
         document.addEventListener("fullscreenchange", () => {
@@ -619,20 +603,22 @@ Object.assign(
             const dragged = new AbortController();
             // A Few Pixels Of Wobble Still Count As A Click
             const moved = (pointer) => state && (state.cropMoved ||= Math.hypot(pointer.clientX - event.clientX, pointer.clientY - event.clientY) > 3);
+            let last = null;
             frame.addEventListener(
                 "pointermove",
                 (move) => {
                     if (!moved(move)) return;
-                    const crop = at(move.clientX, move.clientY);
-                    show(crop);
-                    tell("OnCropping", crop.left, crop.top, crop.width, crop.height);
+                    last = at(move.clientX, move.clientY);
+                    show(last);
+                    tell("OnCropping", last.left, last.top, last.width, last.height);
                 },
                 { signal: dragged.signal }
             );
-            const done = (up) => {
+            // A Cancelled Pointer Has No Place, The Last Move Stands
+            const done = (pointer) => {
                 dragged.abort();
-                if (!moved(up)) return;
-                const crop = at(up.clientX, up.clientY);
+                const crop = pointer.type === "pointerup" && moved(pointer) ? at(pointer.clientX, pointer.clientY) : last;
+                if (!crop || !state) return;
                 show(crop);
                 settle("OnCrop", crop.left, crop.top, crop.width, crop.height);
             };

@@ -15,9 +15,15 @@ public static class ClipSaver
     private const int RemuxAttempts = 2;
     private static readonly TimeSpan s_retryWait = TimeSpan.FromSeconds(1);
 
-    // Windows' Own Disk Full Code, Whoever Runs Out First
+    // Windows Says A Write Hit A Full Disk Either Way
     public const int DiskFullCode = unchecked((int)0x80070070);
+    private const int DiskHandleFullCode = unchecked((int)0x80070027);
     private const long DiskMargin = 50_000_000;
+
+    public static bool IsDiskFull(Exception exception)
+    {
+        return exception is IOException { HResult: DiskFullCode or DiskHandleFullCode };
+    }
 
     public static long? FreeBytes(string folder)
     {
@@ -45,7 +51,6 @@ public static class ClipSaver
         string? game,
         int? monitor,
         IReadOnlyList<string> stems,
-        bool isReplay,
         ClipLibrary library
     )
     {
@@ -100,8 +105,7 @@ public static class ClipSaver
                     game,
                     size.Width,
                     size.Height,
-                    Monitor: monitor,
-                    Replay: isReplay
+                    Monitor: monitor
                 )
             );
             return await library.GetAsync(finalPath, CancellationToken.None)
@@ -155,14 +159,10 @@ public static class ClipSaver
                 FFmpeg.FFmpegPath,
                 "Save",
                 [
-                    "-hide_banner",
-                    "-nostdin",
-                    "-loglevel",
-                    "error",
+                    .. FFmpeg.Quiet,
                     "-nostats",
                     "-progress",
                     "pipe:1",
-                    "-y",
                     "-copyts",
                     "-itsoffset",
                     FFmpeg.Seconds(videoOffset - from),
@@ -199,15 +199,11 @@ public static class ClipSaver
         }
     }
 
-    public static async Task<bool> StillAsync(
-        Segment segment,
-        string target,
-        CancellationToken token
-    )
+    public static async Task<bool> StillAsync(Segment segment, string target)
     {
         // A Segment Opens On Its Keyframe, One Frame Is Enough
         var name = $"LetsClip-{Guid.NewGuid():N}-still";
-        using var feeding = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var feeding = new CancellationTokenSource();
         var feeder = FeedAsync(name, [segment], feeding.Token);
         try
         {
@@ -215,11 +211,7 @@ public static class ClipSaver
                 FFmpeg.FFmpegPath,
                 "Still",
                 [
-                    "-hide_banner",
-                    "-nostdin",
-                    "-loglevel",
-                    "error",
-                    "-y",
+                    .. FFmpeg.Quiet,
                     "-f",
                     "mpegts",
                     "-i",
@@ -233,7 +225,7 @@ public static class ClipSaver
                     target,
                 ],
                 TimeSpan.FromSeconds(10),
-                token
+                CancellationToken.None
             );
             return result.Succeeded && File.Exists(target);
         }
@@ -315,12 +307,13 @@ public static class ClipSaver
 
     private static string FolderFor(string picked)
     {
-        // A Gone Or Locked Folder Saves To Videos
+        // A Gone Or Locked Folder Saves To Videos, The Clip's Path Says So
         if (ClipLibrary.CanWriteTo(picked))
         {
             return picked;
         }
 
+        s_logger.Warn("Fell Back To The Default Folder: Reason=Clips Folder Not Writable");
         Directory.CreateDirectory(AppInfo.DefaultClipsDirectory);
         return AppInfo.DefaultClipsDirectory;
     }

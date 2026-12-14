@@ -31,7 +31,6 @@ public static class AppTheme
     // Light Blue Accents, The Strong Blue Tints Tonal Fills
     private const string AccentBlue = "#3d8bfd";
     private const string AccentLight = "#b1d1fe";
-    private const string AccentBlueDarken = "#2b74e0";
 
     // Shared White Overlay Steps
     private const string TextStrong = "rgba(255,255,255, 0.85)";
@@ -58,17 +57,15 @@ public static class AppTheme
 
             // Status Colors
             Info = AccentLight,
+            Warning = "#f5b544",
 
             // Light Fills Carry The Bar's Dark Text
             PrimaryContrastText = ChromeSurface,
             InfoContrastText = ChromeSurface,
-            Warning = "#f5b544",
 
             // UI Elements
             AppbarBackground = ChromeSurface,
             AppbarText = TextStrong,
-            DrawerBackground = ChromeSurface,
-            DrawerText = TextStrong,
             DrawerIcon = TextStrong,
 
             // Content Areas
@@ -85,14 +82,12 @@ public static class AppTheme
             ActionDefault = TextMedium,
             ActionDisabled = TextFaint,
 
-            // Link Colors
+            // Hover Tints Over Buttons And Rows
             HoverOpacity = 0.12,
 
-            // Form Elements
+            // Steps For Hovered And Pressed Fills
             PrimaryDarken = Colors.Gray.Darken2,
             PrimaryLighten = Colors.Gray.Lighten4,
-            SecondaryDarken = AccentBlueDarken,
-            SecondaryLighten = Colors.Shades.White,
             TertiaryDarken = Colors.Gray.Darken3,
             TertiaryLighten = Colors.Gray.Lighten2,
 
@@ -102,7 +97,7 @@ public static class AppTheme
             LinesDefault = LineStrong,
             LinesInputs = LineStrong,
 
-            // Focus States
+            // Dark Fills, Like Chips On A Picture
             Dark = RaisedSurface,
             DarkContrastText = TextStrong,
             DarkLighten = Colors.Gray.Darken3,
@@ -115,12 +110,8 @@ public static class AppTheme
 
             // System
             OverlayDark = "rgba(0, 0, 0, 0.5)",
-            OverlayLight = LineStrong,
             Black = "#000000",
             GrayLight = Colors.Gray.Lighten2,
-            GrayLighter = Colors.Gray.Lighten4,
-            GrayDark = Colors.Gray.Darken2,
-            GrayDarker = Colors.Gray.Darken4,
             Skeleton = LineFaint,
         },
         Shadows = new Shadow

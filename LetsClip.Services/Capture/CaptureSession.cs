@@ -27,10 +27,6 @@ public sealed class CaptureSession(
     // Loud Game And Voice Together Stay Under Full Scale
     private const string Limiter = ",alimiter=limit=0.95:level=0";
 
-    // Rumble Cut, Noise Reduced, Gaps Closed, Quiet Words Raised
-    private const string VoiceCleaning =
-        "highpass=f=100,afftdn=nr=40:nf=-30:tn=1,asplit[dry][key];[key]highpass=f=200,lowpass=f=3000[band];[dry]adelay=12:all=1[late];[late][band]sidechaingate=threshold=0.01:ratio=6:range=0.01:attack=3:release=250,speechnorm=p=0.5:e=6:t=0.02";
-
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private static readonly TimeSpan s_startTimeout = TimeSpan.FromSeconds(12);
 
@@ -120,6 +116,18 @@ public sealed class CaptureSession(
         return Stopwatch.GetElapsedTime(OriginTimestamp).TotalSeconds + LeadSeconds;
     }
 
+    public double HeldAt(double end)
+    {
+        // What A Save Ending There Gives, At Most The Replay Length
+        return Math.Clamp(end - LeadSeconds, 0, Options.Seconds);
+    }
+
+    internal static async Task WaitAtMostAsync(Task task, TimeSpan limit)
+    {
+        // Done Or Out Of Time, Whichever Comes First, Never Throwing
+        await task.WaitAsync(limit).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
     public async Task LaunchAsync()
     {
         // The First Audio Sample Defines The Media Clock
@@ -129,16 +137,7 @@ public sealed class CaptureSession(
             ((originWall - DateTime.UnixEpoch).Ticks / 10) - (long)(LeadSeconds * 1_000_000);
         if (Options.SystemAudioId is not null || Options.MicrophoneId is not null)
         {
-            Mixer = new AudioMixer(
-                OriginTimestamp,
-                Options.SystemAudioId,
-                Options.MicrophoneId,
-                Options.SeparatesMicrophone,
-                Options.SeparatesVoice,
-                Options.MicrophoneVolume,
-                Options.GameProcess,
-                Options.VoiceVolume
-            );
+            Mixer = new AudioMixer(OriginTimestamp, Options);
             Audio = new SegmentProcess(
                 "Audio",
                 "aud",
@@ -165,18 +164,14 @@ public sealed class CaptureSession(
             isWindow && Audio is not null
                 ? Audio.FirstSegment
                 : Task.WhenAll(Video.FirstSegment, Audio?.FirstSegment ?? Task.CompletedTask);
-        using var waited = new CancellationTokenSource();
-        var finished = await Task.WhenAny(ready, Ended, Task.Delay(s_startTimeout, waited.Token));
-        waited.Cancel();
-        if (finished != ready && !(isWindow && !HasEnded))
+        await WaitAtMostAsync(Task.WhenAny(ready, Ended), s_startTimeout);
+        if (!ready.IsCompleted && !(isWindow && !HasEnded))
         {
             // Which Half Went Quiet, The Log Answers Reports With
             s_logger.Warn(
-                $"Failed To Start Capture: Reason=Waited Too Long, Frames={Video.FramesSoFar}, VideoStarted={Video.FirstSegment.IsCompleted}, AudioStarted={Audio?.FirstSegment.IsCompleted}"
+                $"Failed To Start Capture: Reason=Waited Too Long, Frames={Video.FramesSoFar}, VideoStarted={Video.FirstSegment.IsCompleted}, AudioStarted={Audio?.FirstSegment.IsCompleted}, Error={Video.LastError ?? Audio?.LastError ?? "None"}"
             );
-            throw new InvalidOperationException(
-                Video.LastError ?? Audio?.LastError ?? "The capture did not start in time"
-            );
+            throw new TimeoutException("Recording did not start in time");
         }
     }
 
@@ -272,16 +267,7 @@ public sealed class CaptureSession(
         );
         foreach (var old in evicted)
         {
-            try
-            {
-                old.Release();
-            }
-            catch (Exception exception)
-                when (exception is IOException or UnauthorizedAccessException)
-            {
-                // A Segment Still Being Read Goes With The Session Folder
-                s_logger.Warn($"Failed To Evict A Segment: Error={exception.GetType().Name}");
-            }
+            old.Release();
         }
 
         SegmentMemory.SpillOver();
@@ -435,29 +421,19 @@ public sealed class CaptureSession(
     public static string VoiceFilters(bool clean, double volume)
     {
         // Cleaned First, The Gate Hears The Microphone Unchanged
-        var cleaning = clean ? $"{CleaningOf("")}," : "";
+        var cleaning = clean ? $"{VoiceCleaning("")}," : "";
         return string.Create(
             CultureInfo.InvariantCulture,
             $"{cleaning}volume={volume}{LimiterFor(volume)}"
         );
     }
 
-    private static string CleaningOf(string part)
+    private static string VoiceCleaning(string part)
     {
-        // Voice Chat Keeps Its Level, Only The Microphone Is Raised
-        var chain =
-            part == "voice"
-                ? VoiceCleaning[
-                    ..VoiceCleaning.LastIndexOf(",speechnorm", StringComparison.Ordinal)
-                ]
-                : VoiceCleaning;
-
-        // Each Cleaned Part Names Its Own Pads In One Graph
-        return chain
-            .Replace("[dry]", $"[{part}dry]", StringComparison.Ordinal)
-            .Replace("[key]", $"[{part}key]", StringComparison.Ordinal)
-            .Replace("[band]", $"[{part}band]", StringComparison.Ordinal)
-            .Replace("[late]", $"[{part}late]", StringComparison.Ordinal);
+        // Rumble Cut, Noise Reduced, Gaps Closed, Quiet Words Raised
+        // Each Part Names Its Own Pads, Voice Chat Keeps Its Level
+        var raised = part == "voice" ? "" : ",speechnorm=p=0.5:e=6:t=0.02";
+        return $"highpass=f=100,afftdn=nr=40:nf=-30:tn=1,asplit[{part}dry][{part}key];[{part}key]highpass=f=200,lowpass=f=3000[{part}band];[{part}dry]adelay=12:all=1[{part}late];[{part}late][{part}band]sidechaingate=threshold=0.01:ratio=6:range=0.01:attack=3:release=250{raised}";
     }
 
     private static string LimiterFor(double volume)
@@ -564,7 +540,7 @@ public sealed class CaptureSession(
         return clean
             ? string.Create(
                 CultureInfo.InvariantCulture,
-                $"pan=mono|c0=0.5*c{first}+0.5*c{first + 1},{CleaningOf(part)},pan=stereo|c0=c0|c1=c0"
+                $"pan=mono|c0=0.5*c{first}+0.5*c{first + 1},{VoiceCleaning(part)},pan=stereo|c0=c0|c1=c0"
             )
             : string.Create(
                 CultureInfo.InvariantCulture,

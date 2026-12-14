@@ -1,6 +1,7 @@
 using System.Buffers;
 using LetsClip.Data.Helpers;
 using LetsClip.Services.Capture;
+using LetsShared.Desktop;
 
 namespace LetsClip.Services.Media;
 
@@ -40,18 +41,7 @@ public sealed partial class ClipLibrary
             );
         }
 
-        lock (s_metadataGate)
-        {
-            if (File.Exists(target))
-            {
-                UpdateMetadata(target, stored => Named(stored, title));
-            }
-            else if (ReadStored(target) is { } card)
-            {
-                WriteJson(MetadataPathOf(target), Named(card, title));
-            }
-        }
-
+        UpdateMetadata(target, stored => Named(stored, title));
         return target;
     }
 
@@ -349,7 +339,7 @@ public sealed partial class ClipLibrary
             if (ReadStored(from) is { } stored)
             {
                 // Only Its Capitals Changing, It Is The Same File
-                var sameFile = FilePaths.AreSame(from, to);
+                var sameFile = Paths.AreSame(from, to);
 
                 // A Cloud Card's Details Move Without Its File
                 if (File.Exists(to))
@@ -357,12 +347,12 @@ public sealed partial class ClipLibrary
                     WriteMetadata(to, stored);
                     if (!sameFile)
                     {
-                        DeleteDetails(from);
+                        TryDelete(MetadataPathOf(from));
                     }
                 }
                 else if (WriteJson(MetadataPathOf(to), stored) && !sameFile)
                 {
-                    DeleteDetails(from);
+                    TryDelete(MetadataPathOf(from));
                 }
             }
         }

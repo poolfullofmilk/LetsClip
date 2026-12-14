@@ -43,13 +43,7 @@ public partial class HeaderAction
     [Parameter]
     public EventCallback OnClick { get; set; }
 
-    private string? PressedText =>
-        Pressed switch
-        {
-            true => "true",
-            false => "false",
-            null => null,
-        };
+    private string? PressedText => Pressed?.ToString().ToLowerInvariant();
 
     private Task PressAsync()
     {

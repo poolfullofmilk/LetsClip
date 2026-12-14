@@ -18,7 +18,8 @@
             </MudButton>
         </TitleContent>
         <ChildContent>
-            <MudTabs @bind-ActivePanelIndex="_tab"
+            <MudTabs ActivePanelIndex="_tab"
+                     ActivePanelIndexChanged="ShowTabAsync"
                      Elevation="4"
                      TabHeaderClass="mb-6"
                      Rounded>
@@ -66,6 +67,7 @@
                                 <MudButton Variant="Variant.Text"
                                            Color="Color.Error"
                                            Size="Size.Small"
+                                           Class="fade-in"
                                            OnClick="CancelKeysAsync">
                                     Cancel
                                 </MudButton>
@@ -73,6 +75,7 @@
                                 <MudButton Variant="Variant.Filled"
                                            Color="Color.Info"
                                            Size="Size.Small"
+                                           Class="fade-in"
                                            Disabled="@(_pendingKey is not { IsUsable: true })"
                                            OnClick="ConfirmKeysAsync">
                                     OK
@@ -94,7 +97,8 @@
                         <SettingRow Title="Save by Voice"
                                     Description="@VoiceText"
                                     Switch="Controller.Settings.SaveByVoice"
-                                    SwitchChanged="SetSaveByVoice" />
+                                    SwitchChanged="SetSaveByVoice"
+                                    SwitchDisabled="@(!Controller.Settings.SaveByVoice && _microphones is [])" />
                         <MudDivider />
                         <SettingRow Title="Save Sound">
                             @* Save Sound Volume *@
@@ -109,46 +113,34 @@
                                     Switch="Controller.Settings.Notifications"
                                     SwitchChanged="SetNotifications" />
                         <MudDivider />
-                        <SettingRow Title="Discord Channel">
-                            @* Discord Channel *@
-                            <DiscordChannel />
-                        </SettingRow>
-                        @* Cloud Row *@
-                        @if (Controller.Settings.CloudOffered)
-                        {
-                            <MudDivider />
-                            <SettingRow Title="Cloud">
-                                @* Cloud Account *@
-                                <CloudAccount />
-                            </SettingRow>
-                            @if (Controller.Settings.CloudUser is not null)
+                        <SettingRow Title="Clips Folder"
+                                    Description="@SpaceText">
+                            @if (Controller.Library.IsUnavailable)
                             {
-                                <MudDivider />
-                                <SettingRow Title="Longest Cloud Clip"
-                                            Description="Longer clips stay on this PC, a higher limit fills your storage faster">
-                                    @* Cloud Length Select *@
-                                    <FieldDetail Class="fixed-width"
-                                                 Detail="@(Controller.Settings.CloudSeconds == UserSettings.RecommendedCloudSeconds ? "Recommended" : null)">
-                                        <ChoiceSelect T="int"
-                                                      Value="Controller.Settings.CloudSeconds"
-                                                      ValueChanged="SetCloudSeconds"
-                                                      ToStringFunc="@(seconds => Formatter.FormatDuration(seconds))"
-                                                      aria-label="Longest Cloud Clip">
-                                            @foreach (var seconds in UserSettings.CloudChoices)
-                                            {
-                                                <MudSelectItem T="int"
-                                                               Value="seconds">
-                                                    <ItemLabel Text="@Formatter.FormatDuration(seconds)"
-                                                               Detail="@(seconds == UserSettings.RecommendedCloudSeconds ? "Recommended" : null)" />
-                                                </MudSelectItem>
-                                            }
-                                        </ChoiceSelect>
-                                    </FieldDetail>
-                                </SettingRow>
+                                @* Folder Problem Chip *@
+                                <ProblemChip Text="Not Available"
+                                             Tip="Change Clips Folder"
+                                             OnClick="PickFolderAsync" />
                             }
-                        }
-                        <MudDivider />
-                        <SettingRow Title="Clips Folder">
+                            @if (IsAlmostFull)
+                            {
+                                @* Disk Problem Chip *@
+                                <ProblemChip Text="Almost Full"
+                                             Tip="Open Storage Settings"
+                                             OnClick="OpenStorageSettings" />
+                            }
+                            @if (Controller.HasHardwareEncoder)
+                            {
+                                @* Shrink Clips Button *@
+                                <MudButton Variant="Variant.Filled"
+                                           Color="Color.Info"
+                                           Size="Size.Small"
+                                           StartIcon="@Icons.Material.Rounded.Compress"
+                                           Disabled="@(_canShrink != true)"
+                                           OnClick="ShrinkClipsAsync">
+                                    @(_canShrink == false ? "Nothing to Shrink" : "Shrink Clips")
+                                </MudButton>
+                            }
                             @* Open Folder Button *@
                             <Tooltip Text="Open Clips Folder"
                                      RootClass="d-flex path-button">
@@ -171,45 +163,43 @@
                                 Change
                             </MudButton>
                         </SettingRow>
-                        @* Disk Space Row *@
-                        @if (!_measured || SpaceText is not null)
+                    </MudPaper>
+                </MudTabPanel>
+
+                @* Sharing Tab *@
+                <MudTabPanel Text="Sharing"
+                             Icon="@Icons.Material.Rounded.Send"
+                             IconColor="Color.Tertiary">
+                    <MudPaper Elevation="4"
+                              Class="rounded-panel px-6 py-2">
+                        <SettingRow Title="Discord Channel">
+                            @* Discord Channel *@
+                            <DiscordChannel />
+                        </SettingRow>
+                        @* Cloud Row *@
+                        @if (Controller.Settings.CloudOffered)
                         {
                             <MudDivider />
-                            <SettingRow Title="Disk Space">
-                                @if (IsAlmostFull)
-                                {
-                                    @* Disk Problem Chip *@
-                                    <ProblemChip Text="Almost Full"
-                                                 Tip="Open Storage Settings"
-                                                 OnClick="OpenStorageSettings" />
-                                }
-                                @if (SpaceText is { } spaceText)
-                                {
-                                    <MudText Typo="Typo.body2"
-                                             Class="mud-text-secondary">
-                                        @spaceText
-                                    </MudText>
-                                }
-                                else
-                                {
-                                    @* Space Spinner *@
-                                    <MudProgressCircular Color="Color.Info"
-                                                         Size="Size.Small"
-                                                         Indeterminate />
-                                }
-                                @if (Controller.HasHardwareEncoder)
-                                {
-                                    @* Shrink Clips Button *@
-                                    <MudButton Variant="Variant.Filled"
-                                               Color="Color.Info"
-                                               Size="Size.Small"
-                                               StartIcon="@Icons.Material.Rounded.Compress"
-                                               Disabled="@(_canShrink != true)"
-                                               OnClick="ShrinkClipsAsync">
-                                        @(_canShrink == false ? "Nothing to Shrink" : "Shrink Clips")
-                                    </MudButton>
-                                }
+                            <SettingRow Title="Cloud">
+                                @* Cloud Account *@
+                                <CloudAccount />
                             </SettingRow>
+                            @if (Controller.Settings.CloudUser is not null)
+                            {
+                                <MudDivider Class="fade-in" />
+                                <SettingRow Title="Longest Cloud Clip"
+                                            Class="fade-in"
+                                            Description="Longer clips stay on this PC, a higher limit fills your storage faster">
+                                    @* Cloud Length Select *@
+                                    <CostSelect T="int"
+                                                Label="Longest Cloud Clip"
+                                                Value="Controller.Settings.CloudSeconds"
+                                                ValueChanged="SetCloudSeconds"
+                                                Choices="UserSettings.CloudChoices"
+                                                Format="@(seconds => Formatter.FormatDuration(seconds))"
+                                                Recommended="UserSettings.RecommendedCloudSeconds" />
+                                </SettingRow>
+                            }
                         }
                     </MudPaper>
                 </MudTabPanel>
@@ -225,6 +215,15 @@
                                     Switch="Controller.Settings.SystemAudio"
                                     SwitchChanged="SetSystemAudio"
                                     SwitchDisabled="@(!Controller.Settings.SystemAudio && _playback is [])">
+                            @* Voice Chat Volume *@
+                            <VolumeButton Text="@(Controller.Settings.VoiceVolume > 0 ? "Mute Voice Chat" : "Unmute Voice Chat")"
+                                          OnIcon="@Icons.Material.Rounded.Headset"
+                                          OffIcon="@Icons.Material.Rounded.HeadsetOff"
+                                          Max="UserSettings.MaximumVolume"
+                                          OnClick="ToggleVoiceVolume"
+                                          Value="Controller.Settings.VoiceVolume"
+                                          ValueChanged="SetVoiceVolume"
+                                          Disabled="@(!RecordsVoiceChat)" />
                             @* Playback Device Select *@
                             <DeviceSelect Devices="_playback"
                                           SavedId="@Controller.Settings.SystemAudioDeviceId"
@@ -232,34 +231,36 @@
                                           Label="Records"
                                           Missing="No Output Device Detected"
                                           FirstChoice="Game and Voice Chat"
-                                          FirstChoicePicked="RecordsVoiceChat"
+                                          FirstChoicePicked="PicksVoiceChat"
                                           FirstChoiceNeeds="@(Controller.Settings.GamesOnly ? null : "Needs Games and Apps Only")"
                                           Disabled="@(!Controller.Settings.SystemAudio)" />
                         </SettingRow>
-                        <MudDivider />
-                        @* Voice Chat Volume *@
-                        <VolumeRow Title="Voice Chat Volume"
-                                   Description="How loud Discord and other voice apps are in your clips"
-                                   Value="Controller.Settings.VoiceVolume"
-                                   ValueChanged="SetVoiceVolume"
-                                   Disabled="@(!RecordsVoiceChat)" />
                         <MudDivider />
                         <SettingRow Title="Microphone"
                                     Switch="Controller.Settings.Microphone"
                                     SwitchChanged="SetMicrophone"
                                     SwitchDisabled="@(!Controller.Settings.Microphone && _microphones is [])">
                             @* Test Microphone Button *@
-                            <IconButton Icon="@(_meter is null ? Icons.Material.Rounded.Mic : Icons.Material.Rounded.Stop)"
-                                        Text="@(_meter is null ? "Test Microphone" : "Stop Test")"
-                                        Color="@(_meter is null ? Color.Default : Color.Info)"
-                                        Disabled="@(!Controller.Settings.Microphone || _microphones is [])"
+                            <IconButton Icon="@(Testing ? Icons.Material.Rounded.Stop : Icons.Material.Rounded.Hearing)"
+                                        Text="@(Testing ? "Stop Test" : "Test Microphone")"
+                                        Color="@(Testing ? Color.Info : Color.Default)"
+                                        Disabled="@(!HearsMicrophone || _microphones is [])"
                                         OnClick="ToggleMicrophoneTestAsync" />
+                            @* Microphone Volume *@
+                            <VolumeButton Text="@(Controller.Settings.MicrophoneVolume > 0 ? "Mute Microphone" : "Unmute Microphone")"
+                                          OnIcon="@Icons.Material.Rounded.Mic"
+                                          OffIcon="@Icons.Material.Rounded.MicOff"
+                                          Max="UserSettings.MaximumVolume"
+                                          OnClick="ToggleMicrophoneVolume"
+                                          Value="Controller.Settings.MicrophoneVolume"
+                                          ValueChanged="SetMicrophoneVolume"
+                                          Disabled="@(!Controller.Settings.Microphone)" />
                             @* Microphone Select *@
                             <DeviceSelect Devices="_microphones"
                                           SavedId="@Controller.Settings.MicrophoneDeviceId"
-                                          ValueChanged="SetMicrophoneDevice"
+                                          ValueChanged="SetMicrophoneDeviceAsync"
                                           Missing="No Microphone Detected"
-                                          Disabled="@(!Controller.Settings.Microphone)">
+                                          Disabled="@(!HearsMicrophone)">
                                 @if (_meter is { } meter)
                                 {
                                     <LevelMeter Read="meter.ReadLevel" />
@@ -267,18 +268,11 @@
                             </DeviceSelect>
                         </SettingRow>
                         <MudDivider />
-                        @* Microphone Volume *@
-                        <VolumeRow Title="Microphone Volume"
-                                   Description="How loud you are in your clips"
-                                   Value="Controller.Settings.MicrophoneVolume"
-                                   ValueChanged="SetMicrophoneVolumeAsync"
-                                   Disabled="@(!Controller.Settings.Microphone)" />
-                        <MudDivider />
                         <SettingRow Title="Noise Cancellation"
                                     Description="Takes fans, keys and hum out of your microphone and voice chat"
                                     Switch="Controller.Settings.NoiseCancellation"
                                     SwitchChanged="SetNoiseCancellationAsync"
-                                    SwitchDisabled="CleansNothing" />
+                                    SwitchDisabled="@(!Controller.Settings.NoiseCancellation && CleansNothing)" />
                     </MudPaper>
                 </MudTabPanel>
 

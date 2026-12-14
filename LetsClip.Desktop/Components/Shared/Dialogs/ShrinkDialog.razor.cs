@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
-using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Media;
 using Microsoft.AspNetCore.Components;
@@ -133,60 +132,71 @@ public partial class ShrinkDialog : IDisposable
         await MudDialog.SetOptionsAsync(MudDialog.Options with { CloseOnEscapeKey = false });
         var (shrunk, saved, failed) = (0, 0L, 0);
         IsRunning = true;
-        for (var index = 0; index < picked.Count && !token.IsCancellationRequested; index++)
+        try
         {
-            var clip = picked[index];
-            _running = new Shrinking(clip.Title, index + 1, picked.Count, 0);
-            StateHasChanged();
-            if (Controller.Exports.IsExporting(clip.Path))
+            for (var index = 0; index < picked.Count && !token.IsCancellationRequested; index++)
             {
-                continue;
-            }
-
-            try
-            {
-                var progress = new Progress<double>(fraction =>
+                var clip = picked[index];
+                _running = new Shrinking(clip.Title, index + 1, picked.Count, 0);
+                StateHasChanged();
+                if (Controller.Exports.IsExporting(clip.Path))
                 {
-                    _running = _running with { Fraction = fraction };
-                    StateHasChanged();
-                });
-                saved += await Task.Run(
-                    () => ClipLibrary.ShrinkAsync(clip.Path, progress, token),
-                    token
-                );
-                shrunk++;
-            }
-            catch (OperationCanceledException)
-            {
-                // Cancelled, The Clip Being Shrunk Stays As It Was
-            }
-            catch (Exception exception)
-                when (exception
-                        is IOException
-                            or InvalidDataException
-                            or UnauthorizedAccessException
-                            or TimeoutException
-                            or Win32Exception
-                            or ExportException
-                )
-            {
-                // A Failing Clip Stays As It Was, Others Go On
-                s_logger.Warn(
-                    $"Failed To Shrink A Clip: Clip={Path.GetFileName(clip.Path)}, Error={exception.GetType().Name}"
-                );
-                failed++;
+                    continue;
+                }
+
+                try
+                {
+                    var progress = new Progress<double>(fraction =>
+                    {
+                        _running = _running with { Fraction = fraction };
+                        StateHasChanged();
+                    });
+                    var bytes = await Task.Run(
+                        () => ClipLibrary.ShrinkAsync(clip.Path, progress, token),
+                        token
+                    );
+
+                    // Only A Real Saving Counts, An HEVC Clip Is Just Marked
+                    saved += bytes;
+                    shrunk += bytes > 0 ? 1 : 0;
+                }
+                catch (OperationCanceledException)
+                {
+                    // Cancelled, The Clip Being Shrunk Stays As It Was
+                }
+                catch (Exception exception)
+                    when (exception
+                            is IOException
+                                or InvalidDataException
+                                or UnauthorizedAccessException
+                                or TimeoutException
+                                or Win32Exception
+                                or ExportException
+                    )
+                {
+                    // A Failing Clip Stays As It Was, Others Go On
+                    s_logger.Warn(
+                        $"Failed To Shrink A Clip: Clip={Path.GetFileName(clip.Path)}, Error={exception.GetType().Name}, Reason={exception.Message}"
+                    );
+                    failed++;
+                }
             }
         }
-
-        _running = null;
-        IsRunning = false;
-        MudDialog.Close();
+        finally
+        {
+            // Even An Unforeseen Failure Closes It And Frees Updates
+            _running = null;
+            IsRunning = false;
+            MudDialog.Close();
+        }
 
         // A Cancel That Changed Nothing Says Nothing
         if (shrunk > 0 || failed > 0)
         {
             Snackbar.Add(
-                $"Shrank {shrunk} {(shrunk == 1 ? "clip" : "clips")} by {Formatter.FormatSize(saved)}{(failed > 0 ? $", {failed} could not be shrunk" : "")}{(shrunk > 0 ? ", empty the Recycle Bin to free it" : "")}",
+                shrunk == 0
+                    ? $"{failed} {(failed == 1 ? "clip" : "clips")} could not be shrunk"
+                    : $"Shrank {shrunk} {(shrunk == 1 ? "clip" : "clips")} by {Formatter.FormatSize(saved)}{(failed > 0 ? $", {failed} could not be shrunk" : "")}{(ClipLibrary.HasRecycleBin(Controller.Library.ShownFolder) ? ", empty the Recycle Bin to free it" : "")}",
                 failed > 0 ? Severity.Warning : Severity.Success
             );
         }

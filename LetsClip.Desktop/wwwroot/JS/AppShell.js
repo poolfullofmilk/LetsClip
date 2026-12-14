@@ -15,19 +15,18 @@ window.letsClip = (() => {
         scope.startViewTransition(change).ready.catch(() => {});
     };
 
-    // Each Page Remembers Its Scroll
-    const scrolled = new Map();
+    // The Clips Page Remembers Its Scroll, Only It Restores One
+    let scrolled = 0;
     document.addEventListener(
         "scroll",
         (event) => {
-            if (!(event.target instanceof Element) || !event.target.classList.contains("page-scroll")) return;
-            scrolled.set(location.pathname, event.target.scrollTop);
+            if (event.target instanceof Element && event.target.matches(".clips-page > .page-scroll")) scrolled = event.target.scrollTop;
         },
         true
     );
     const restoreScroll = () => {
-        const scroller = document.querySelector(".page-scroll");
-        if (scroller) scroller.scrollTop = scrolled.get(location.pathname) ?? 0;
+        const scroller = document.querySelector(".clips-page > .page-scroll");
+        if (scroller) scroller.scrollTop = scrolled;
     };
 
     // A Dragged Card Hands Its File To Windows
@@ -47,13 +46,19 @@ window.letsClip = (() => {
 
     // The Last Card Nearing The View Asks For More Cards
     let listEnd = null;
-    const watchEnd = (dotnet, method) => {
-        listEnd?.disconnect();
+    const watchEnd = (dotnet) => {
+        stopEnd();
         const last = [...document.querySelectorAll(".clip-grid > :last-child")].at(-1);
         if (!last) return;
-        const near = (entries) => entries.some((entry) => entry.isIntersecting) && dotnet.invokeMethodAsync(method).catch(() => {});
+        const near = (entries) => entries.some((entry) => entry.isIntersecting) && dotnet.invokeMethodAsync("ShowMoreCards").catch(() => {});
         listEnd = new IntersectionObserver(near, { root: last.closest(".page-scroll"), rootMargin: "100% 0px" });
         listEnd.observe(last);
+    };
+
+    // Clips Closed, Its Cards Are Let Go
+    const stopEnd = () => {
+        listEnd?.disconnect();
+        listEnd = null;
     };
 
     // While Picking A Hotkey Every Press Goes To The Page
@@ -62,7 +67,8 @@ window.letsClip = (() => {
         stopKeys();
         const done = (keep) => dotnet.invokeMethodAsync("OnKeysDone", keep).catch(() => {});
         const listener = (event) => {
-            if (["Control", "Shift", "Alt", "Meta"].includes(event.key)) return;
+            // Modifiers And Locks Alone Wait For The Key They Join
+            if (["Control", "Shift", "Alt", "AltGraph", "Meta", "CapsLock", "NumLock"].includes(event.key)) return;
             event.preventDefault();
             event.stopPropagation();
             const plain = !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey;
@@ -80,5 +86,5 @@ window.letsClip = (() => {
         };
     };
 
-    return { transition, dragClips, watchEnd, restoreScroll, watchKeys, stopKeys: () => stopKeys() };
+    return { transition, dragClips, watchEnd, stopEnd, restoreScroll, watchKeys, stopKeys: () => stopKeys() };
 })();

@@ -6,11 +6,12 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsShared.Desktop;
 using Microsoft.Win32;
 
 namespace LetsClip.Services.Games;
 
-internal static partial class GameScanner
+public static partial class GameScanner
 {
     // Executable Name Tokens That Never Compete
     private static readonly string[] s_executableRejectTokens =
@@ -95,6 +96,10 @@ internal static partial class GameScanner
         "electron",
     ];
 
+    private static readonly string s_windows = Environment.GetFolderPath(
+        Environment.SpecialFolder.Windows
+    );
+
     // Folders Some Programs Wrongly Give As Their Own
     private static readonly string[] s_sharedFolders =
     [
@@ -106,11 +111,8 @@ internal static partial class GameScanner
             Environment.SpecialFolder.LocalApplicationData,
             Environment.SpecialFolder.ApplicationData,
             Environment.SpecialFolder.UserProfile,
-            Environment.SpecialFolder.Windows,
-        }
-            .Select(Environment.GetFolderPath)
-            .Where(folder => folder.Length > 0)
-            .Select(Path.TrimEndingDirectorySeparator),
+        }.Select(Environment.GetFolderPath),
+        s_windows,
         Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Programs"
@@ -153,7 +155,7 @@ internal static partial class GameScanner
             var folderName = new DirectoryInfo(rootDirectory).Name;
 
             // The Exe Windows Saw Run Beats A Guess From Names
-            var executablePath = ran.Where(path => FilePaths.IsInside(path, rootDirectory))
+            var executablePath = ran.Where(path => Paths.IsInside(path, rootDirectory))
                 .MaxBy(path => ScoreExecutable(Path.GetFileNameWithoutExtension(path), folderName))
                 ?? ResolveMainExecutable(rootDirectory, folderName);
             if (executablePath is null)
@@ -196,38 +198,18 @@ internal static partial class GameScanner
         // A Folder With Spaces Or Capitals Reads Fine
         return folderName.Any(char.IsUpper) || folderName.Contains(' ')
             ? folderName
-            : CultureInfo.CurrentCulture.TextInfo.ToTitleCase(folderName);
+            : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(folderName);
     }
 
     private static string? ResolveMainExecutable(string rootDirectory, string folderName)
     {
-        string? bestExecutablePath = null;
-        var bestScore = int.MinValue;
-
-        foreach (var subdirectory in s_executableSubdirectories)
-        {
-            var probeDirectory = Path.Combine(rootDirectory, subdirectory);
-
-            foreach (var executablePath in EnumerateFilesSafely(probeDirectory, "*.exe"))
-            {
-                var executableName = Path.GetFileNameWithoutExtension(executablePath);
-
-                // Vetoed Names Never Compete
-                if (IsRejectedExecutable(executableName))
-                {
-                    continue;
-                }
-
-                var score = ScoreExecutable(executableName, folderName);
-                if (score > bestScore)
-                {
-                    bestScore = score;
-                    bestExecutablePath = executablePath;
-                }
-            }
-        }
-
-        return bestExecutablePath;
+        // Vetoed Names Never Compete, The First Best Score Wins
+        return s_executableSubdirectories
+            .SelectMany(subdirectory =>
+                EnumerateFilesSafely(Path.Combine(rootDirectory, subdirectory), "*.exe")
+            )
+            .Where(path => !IsRejectedExecutable(Path.GetFileNameWithoutExtension(path)))
+            .MaxBy(path => ScoreExecutable(Path.GetFileNameWithoutExtension(path), folderName));
     }
 
     private static bool IsRejectedExecutable(string executableName) =>
@@ -269,13 +251,18 @@ internal static partial class GameScanner
 
         return cleaned.Contains("valorant") ? "valorant" : cleaned;
     }
+
+    // Windows' Own Exes Are Never Games Or Apps To Add
+    public static bool IsWindowsOwn(string? path)
+    {
+        return Paths.IsInside(path, s_windows);
+    }
     #endregion
 
     #region Start Menu
     public static List<AddedGame> ScanStartMenu()
     {
         // Start Menu Shortcuts To Installed Exes, Windows' Own Left Out
-        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         List<AddedGame> apps = [];
         try
         {
@@ -307,17 +294,18 @@ internal static partial class GameScanner
                 // Web Apps Run Inside The Browser's Own Process
                 if (
                     target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
-                    && !target.StartsWith(windows, StringComparison.OrdinalIgnoreCase)
+                    && !IsWindowsOwn(target)
                     && !target.EndsWith("_proxy.exe", StringComparison.OrdinalIgnoreCase)
                     && !IsRejectedExecutable(Path.GetFileNameWithoutExtension(target))
                     && !IsRejectedExecutable(Path.GetFileNameWithoutExtension(shortcut))
+                    && Formatter.CleanName(Path.GetFileNameWithoutExtension(shortcut)) is { } name
                     && File.Exists(target)
                 )
                 {
                     apps.Add(
                         new AddedGame(
                             NormalizeProcessKey(Path.GetFileNameWithoutExtension(target)),
-                            Path.GetFileNameWithoutExtension(shortcut),
+                            name,
                             target
                         )
                     );
@@ -547,7 +535,6 @@ internal static partial class GameScanner
         List<string> played = [];
         try
         {
-            var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             using var children = Registry.CurrentUser.OpenSubKey(
                 @"System\GameConfigStore\Children"
             );
@@ -557,7 +544,7 @@ internal static partial class GameScanner
                 if (
                     entry?.GetValue("MatchedExeFullPath") is string path
                     && File.Exists(path)
-                    && !path.StartsWith(windows, StringComparison.OrdinalIgnoreCase)
+                    && !IsWindowsOwn(path)
                     && !IsRejectedExecutable(Path.GetFileNameWithoutExtension(path))
                     && !s_runtimeNames.Contains(Path.GetFileNameWithoutExtension(path))
                 )
@@ -587,7 +574,7 @@ internal static partial class GameScanner
         foreach (var path in played)
         {
             var owner = installs
-                .Where(install => FilePaths.IsInside(path, install.Folder))
+                .Where(install => Paths.IsInside(path, install.Folder))
                 .OrderByDescending(install => install.Folder.Length)
                 .Select(install => install.Name)
                 .FirstOrDefault();
@@ -629,12 +616,13 @@ internal static partial class GameScanner
                     {
                         using var entry = uninstall!.OpenSubKey(program);
                         if (
-                            entry?.GetValue("DisplayName") is string name
-                            && ProgramFolderOf(entry.GetValue("InstallLocation") as string)
+                            Formatter.CleanName(entry?.GetValue("DisplayName") as string)
+                                is { } name
+                            && ProgramFolderOf(entry?.GetValue("InstallLocation") as string)
                                 is { } folder
                         )
                         {
-                            programs.Add((name.Trim(), folder));
+                            programs.Add((name, folder));
                         }
                     }
                 }
@@ -656,27 +644,12 @@ internal static partial class GameScanner
     private static string? ProgramFolderOf(string? folder)
     {
         // A Drive Or Shared Folder Would Claim Every Exe
-        try
-        {
-            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder ?? ""));
-            return
-                Path.GetPathRoot(full) is { } root
-                && !string.Equals(
-                    full,
-                    Path.TrimEndingDirectorySeparator(root),
-                    StringComparison.OrdinalIgnoreCase
-                )
-                && !s_sharedFolders.Any(shared =>
-                    string.Equals(full, shared, StringComparison.OrdinalIgnoreCase)
-                )
-                ? full
-                : null;
-        }
-        catch (Exception exception)
-            when (exception is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return null;
-        }
+        return
+            string.IsNullOrWhiteSpace(folder)
+            || Paths.AreSame(folder, Path.GetPathRoot(folder))
+            || s_sharedFolders.Any(shared => Paths.AreSame(folder, shared))
+            ? null
+            : folder;
     }
     #endregion
 
@@ -703,34 +676,6 @@ internal static partial class GameScanner
     #region Self Test
     private static bool SelfTestPasses()
     {
-        if (
-            NormalizeProcessKey("acs") != "assettocorsa"
-            || NormalizeProcessKey("ACShadows") != "acshadows"
-            || NormalizeProcessKey("VALORANT-Win64-Shipping") != "valorant"
-        )
-        {
-            return false;
-        }
-
-        // The Game Must Outrank Its Launcher
-        if (
-            ScoreExecutable("FortniteClient-Win64-Shipping", "Fortnite")
-            <= ScoreExecutable("FortniteLauncher", "Fortnite")
-        )
-        {
-            return false;
-        }
-
-        // A Written Folder Name Beats The Executable Name
-        if (
-            BuildDisplayName("assettocorsa", "assettocorsa") != "Assetto Corsa"
-            || BuildDisplayName("Sons Of The Forest", "sonsoftheforest") != "Sons Of The Forest"
-            || BuildDisplayName("cuphead", "cuphead") != "Cuphead"
-        )
-        {
-            return false;
-        }
-
         // A Tray Launcher Folds Into The App It Opens
         List<AddedGame> shortcuts =
         [
@@ -740,28 +685,37 @@ internal static partial class GameScanner
             new("winword", "Word", @"C:\Program Files\Office\WINWORD.EXE"),
             new("gitgui", "Git GUI", @"C:\Program Files\Office\cmd\git-gui.exe"),
         ];
-        var merged = MergeLaunchers(shortcuts);
-        if (
-            merged.Count != 3
-            || merged[0] != new AddedGame("lghub", "Logitech G HUB", shortcuts[0].Path)
-        )
-        {
-            return false;
-        }
-
-        // Vetoed Names Must Be Dropped Before Scoring
-        string[] rejected =
-        [
-            "RustCrashHandler",
-            "CrsVideo",
-            "Uninstall",
-            "EasyAntiCheat_Setup",
-            "SomeService",
-        ];
-
-        return rejected.All(IsRejectedExecutable)
+        return NormalizeProcessKey("acs") == "assettocorsa"
+            && NormalizeProcessKey("ACShadows") == "acshadows"
+            && NormalizeProcessKey("VALORANT-Win64-Shipping") == "valorant"
+            // The Game Must Outrank Its Launcher
+            && ScoreExecutable("FortniteClient-Win64-Shipping", "Fortnite")
+                > ScoreExecutable("FortniteLauncher", "Fortnite")
+            // A Written Folder Name Beats The Executable Name
+            && BuildDisplayName("assettocorsa", "assettocorsa") == "Assetto Corsa"
+            && BuildDisplayName("Sons Of The Forest", "sonsoftheforest") == "Sons Of The Forest"
+            && BuildDisplayName("cuphead", "cuphead") == "Cuphead"
+            && BuildDisplayName("inside", "inside") == "Inside"
+            && MergeLaunchers(shortcuts) is [var first, _, _]
+            && first == new AddedGame("lghub", "Logitech G HUB", shortcuts[0].Path)
+            // Vetoed Names Must Be Dropped Before Scoring
+            && new[]
+            {
+                "RustCrashHandler",
+                "CrsVideo",
+                "Uninstall",
+                "EasyAntiCheat_Setup",
+                "SomeService",
+            }.All(IsRejectedExecutable)
             && !IsRejectedExecutable("Rust")
-            && !IsRejectedExecutable("CrashBandicootNSaneTrilogy");
+            && !IsRejectedExecutable("CrashBandicootNSaneTrilogy")
+            // Windows' Own Folder, Never A Sibling Named Like It
+            && IsWindowsOwn(Path.Combine(s_windows, "System32", "mstsc.exe"))
+            && !IsWindowsOwn(s_windows + @"Apps\Game.exe")
+            // A Drive Or Shared Folder Never Owns A Played Exe
+            && ProgramFolderOf(@"D:\") is null
+            && ProgramFolderOf(s_sharedFolders[0] + @"\") is null
+            && ProgramFolderOf(@"D:\Games\Overwatch") == @"D:\Games\Overwatch";
     }
     #endregion
 

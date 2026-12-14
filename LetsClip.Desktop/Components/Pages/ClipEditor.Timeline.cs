@@ -2,7 +2,6 @@ using System.Globalization;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Interop;
-using LetsClip.Services.Capture;
 using LetsClip.Services.Media;
 using Microsoft.JSInterop;
 
@@ -28,7 +27,7 @@ public partial class ClipEditor
     {
         // The Page Script Dragged The Handles, Here The Range Settles
         _dragging = false;
-        SetRange(TrimRange.Fit(start, end, _duration, gapStart, gapEnd));
+        SetRange(TrimRange.Fit(start, end, Duration, gapStart, gapEnd));
         StateHasChanged();
         _panel?.ShowLive(null, null);
     }
@@ -38,14 +37,14 @@ public partial class ClipEditor
     {
         // Mid Drag The Export's Numbers Follow, Nothing Is Saved
         _dragging = true;
-        _panel?.ShowLive(TrimRange.Fit(start, end, _duration, gapStart, gapEnd), null);
+        _panel?.ShowLive(TrimRange.Fit(start, end, Duration, gapStart, gapEnd), null);
     }
 
     [JSInvokable]
     public void OnPlayerReady()
     {
-        // Controls Wait For The First Frame
-        (_ready, _placeCrop) = (true, true);
+        // Controls Wait For The First Frame, A Later Error Retries Again
+        (_ready, _placeCrop, _retried) = (true, true, false);
         StateHasChanged();
     }
 
@@ -103,17 +102,43 @@ public partial class ClipEditor
     }
 
     [JSInvokable]
-    public void OnPlayerError()
+    public async Task OnPlayerError()
     {
-        (_playError, _ready) = (true, false);
+        // A Clip Being Replaced Answers For Itself
+        if (_swapping)
+        {
+            return;
+        }
+
+        // Tried Again Once By Itself, A Cloud Clip First From A Copy
+        var play = !_paused || !_ready;
+        if (_retried || _path is not { } path)
+        {
+            (_playError, _ready) = (true, false);
+            StateHasChanged();
+            return;
+        }
+
+        (_retried, _ready) = (true, false);
         StateHasChanged();
+        await CopyStreamAsync();
+        if (!_closed && _path == path && !_swapping)
+        {
+            await LoadAsync(opening: false, play: play);
+        }
+    }
+
+    private async Task TryAgainAsync()
+    {
+        // Pressed After The Retry Failed, Opened Once More
+        await LoadAsync(opening: false, play: true);
     }
     #endregion
 
     #region Trim
     private void SetRange(TrimRange range)
     {
-        if (!range.IsValidFor(_duration) || range == _range)
+        if (!range.IsValidFor(Duration) || range == _range)
         {
             return;
         }
@@ -126,6 +151,11 @@ public partial class ClipEditor
     // A Part Of The Clip, With Something Kept Either Side
     private bool CanCutOut => _range.End - _range.Start >= 10 * TrimRange.Step;
 
+    // Taken Back, The Part Fades Out Where It Was
+    private TrimRange? _fadingGap;
+
+    private TrimRange ShownGap => _range.HasGap ? _range : _fadingGap ?? _range;
+
     private async Task ToggleGapAsync()
     {
         // The Page Script Puts It Where The Playhead Stands
@@ -135,6 +165,7 @@ public partial class ClipEditor
             return;
         }
 
+        _fadingGap = _range;
         SetRange(_range.WithoutGap());
         _panel?.ShowLive(null, null);
     }
@@ -164,7 +195,7 @@ public partial class ClipEditor
             return;
         }
 
-        var range = _range == TrimRange.Whole(_duration) ? (TrimRange?)null : _range;
+        var range = _range == TrimRange.Whole(Duration) ? (TrimRange?)null : _range;
         Volatile.Write(ref _pendingTrim, () =>
             ClipLibrary.UpdateMetadata(path, metadata => metadata.WithRange(range))
         );
@@ -192,7 +223,7 @@ public partial class ClipEditor
     private string Percent(double seconds)
     {
         // Over The Whole Timeline, Like The Page Script Paints
-        var share = _duration > 0 ? Math.Clamp(seconds / _duration, 0, 1) : 0;
+        var share = Duration > 0 ? Math.Clamp(seconds / Duration, 0, 1) : 0;
         return $"round({Exact(share * 100)}%, var(--device-pixel))";
     }
 

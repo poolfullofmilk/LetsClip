@@ -1,0 +1,32 @@
+@typeparam T
+
+@* Cost Select *@
+<FieldDetail Class="@(Default is null ? "fixed-width" : null)"
+             Color="@ColorFor(Shown)"
+             Detail="@Detail">
+    <ChoiceSelect T="T"
+                  Value="Value"
+                  ValueChanged="ValueChanged"
+                  ToStringFunc="LabelOf"
+                  Label="@(Default is null ? null : Label)"
+                  aria-label="@Label">
+        @if (Default is { } fallback)
+        {
+            @* Default Item *@
+            <MudSelectItem T="T"
+                           Value="default(T)">
+                <ItemLabel Text="Default"
+                           Detail="@Format(fallback)" />
+            </MudSelectItem>
+        }
+        @foreach (var choice in Choices)
+        {
+            <MudSelectItem T="T"
+                           Value="@((T)(object)choice)">
+                <ItemLabel Text="@Format(choice)"
+                           Color="@ColorFor(choice)"
+                           Detail="@(choice == Recommended ? "Recommended" : null)" />
+            </MudSelectItem>
+        }
+    </ChoiceSelect>
+</FieldDetail>

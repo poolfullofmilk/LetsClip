@@ -14,7 +14,7 @@ public static partial class Updater
 
     // A Background App Registers Wherever It Runs, Others Only Installed
     private static bool Registers =>
-        IsReleaseRun && (App.RunsInTray || AreSame(Environment.ProcessPath, App.InstallPath));
+        IsReleaseRun && (App.RunsInTray || Paths.AreSame(Environment.ProcessPath, App.InstallPath));
 
     // The Owner's 01 Apps Folder Where It Exists, Else Programs
     private static string ShortcutPath

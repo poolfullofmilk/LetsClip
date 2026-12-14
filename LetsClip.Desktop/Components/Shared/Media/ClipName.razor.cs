@@ -24,6 +24,10 @@ public partial class ClipName
     [Parameter]
     public bool Disabled { get; set; }
 
+    // The Editor's Name Is A Field Throughout, A Card's While Typed
+    [Parameter]
+    public bool AsField { get; set; }
+
     // The New Name, Null For The Default
     [Parameter]
     public EventCallback<string?> Renamed { get; set; }
@@ -32,6 +36,15 @@ public partial class ClipName
     private bool _editing;
     private bool _focus;
     private string _name = "";
+
+    protected override void OnParametersSet()
+    {
+        // Untouched, The Field Shows The Name As It Is Now
+        if (AsField && !_editing)
+        {
+            _name = Clip.Title;
+        }
+    }
 
     public void Start()
     {
@@ -53,6 +66,11 @@ public partial class ClipName
         }
     }
 
+    private void Type(string? name)
+    {
+        (_name, _editing) = (name ?? "", true);
+    }
+
     private async Task KeyAsync(KeyboardEventArgs key)
     {
         // Enter Saves Once The Last Letter Landed, Escape Cancels
@@ -60,10 +78,21 @@ public partial class ClipName
         {
             await Task.Yield();
             await SaveAsync();
+            await LeaveAsync();
         }
         else if (key.Key == "Escape")
         {
-            _editing = false;
+            (_name, _editing) = (Clip.Title, false);
+            await LeaveAsync();
+        }
+    }
+
+    private async Task LeaveAsync()
+    {
+        // A Field Kept On Screen Lets Go, Saved Or Not
+        if (AsField && _field is { } field)
+        {
+            await field.BlurAsync();
         }
     }
 
@@ -80,6 +109,10 @@ public partial class ClipName
         if (title != Clip.CustomTitle)
         {
             await Renamed.InvokeAsync(title);
+            return;
         }
+
+        // Unchanged, Spaces Typed Around It Go
+        _name = Clip.Title;
     }
 }

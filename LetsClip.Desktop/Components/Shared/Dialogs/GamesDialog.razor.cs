@@ -37,6 +37,7 @@ public partial class GamesDialog : IDisposable
     ];
 
     private bool _showApps;
+    private MudMenu? _browseMenu;
 
     private bool IsLoading => _apps is null || !Controller.GamesScanned;
 
@@ -48,9 +49,9 @@ public partial class GamesDialog : IDisposable
         );
     }
 
-    // Library Games Under Games, Everything Else Under Apps
+    // Library Games And Exes Added As Games Under Games, Others Apps
     private IReadOnlyList<AddedGame> ShownRows =>
-        [.. _rows.Where(row => IsInstalledGame(row) != _showApps && Matches(row))];
+        [.. _rows.Where(row => IsGame(row) != _showApps && Matches(row))];
 
     private bool Matches(AddedGame row)
     {
@@ -136,17 +137,17 @@ public partial class GamesDialog : IDisposable
         return _listed.TryGetValue(row.Key, out var game) && !game.IsRemoved;
     }
 
-    private bool IsInstalledGame(AddedGame row)
+    private bool IsGame(AddedGame row)
     {
-        return _listed.TryGetValue(row.Key, out var game) && game.IsInstalledGame;
+        return _listed.TryGetValue(row.Key, out var game) && game.IsGame;
     }
 
     private bool IsAddedByHand(AddedGame row)
     {
-        // Never A Library Game Or One On The Start Menu
+        // Never A Library Game, Nor A Start Menu App That Stays Listed
         return _listed.TryGetValue(row.Key, out var game)
             && !game.IsInstalledGame
-            && !_installed.Contains(row.Key);
+            && (game.IsGame || !_installed.Contains(row.Key));
     }
 
     private void Remove(AddedGame row)
@@ -155,17 +156,20 @@ public partial class GamesDialog : IDisposable
         bool IsRow(AddedGame other) =>
             other.Key.Equals(row.Key, StringComparison.OrdinalIgnoreCase);
 
+        // Undo Brings Back The Entry Itself, Added As A Game Or App
+        var added = Controller.Settings.AddedGames?.FirstOrDefault(IsRow) ?? row;
+
         // Open Right Now, It Would Come Straight Back
         _apps?.RemoveAll(IsRow);
         _rows.RemoveAll(IsRow);
-        Controller.RemoveApp(row);
+        Controller.RemoveApp(added);
         Snackbar.AddUndo($"Removed {row.Name}", () =>
         {
             // Back As It Was, Switched Off Included
-            Controller.SetRecorded([row], true);
+            Controller.SetRecorded([added], true);
             if (!wasRecorded)
             {
-                Controller.SetRecorded([row], false);
+                Controller.SetRecorded([added], false);
             }
 
             return Task.CompletedTask;
@@ -193,17 +197,28 @@ public partial class GamesDialog : IDisposable
         Controller.SetRecorded(shown, !shown.All(IsRecorded));
     }
 
-    private void BrowseForGame()
+    private async Task BrowseAsync(bool asGame)
     {
-        if (DesktopShell.PickGame() is not { } path)
+        // The Menu Closes Before The Picker Opens Over It
+        await (_browseMenu?.CloseMenuAsync() ?? Task.CompletedTask);
+        if (DesktopShell.PickGame(asGame) is not { } path)
         {
             return;
         }
 
-        // Searched For, The Added Exe Shows Among Many
-        var game = GameWatcher.GameOf(path);
-        (_showApps, _search) = (!IsInstalledGame(game), game.Name);
-        Controller.SetRecorded([game], true);
+        // Windows' Own Exes Never Join, Picked Or Found
+        if (GameScanner.IsWindowsOwn(path))
+        {
+            Snackbar.Add("Apps in the Windows folder cannot be added", Severity.Warning);
+            return;
+        }
+
+        // Searched For, The Added Exe Shows Among Many, A Library Game As One
+        var game = GameWatcher.GameOf(path) with { IsGame = asGame };
+        var isGame =
+            asGame || (_listed.TryGetValue(game.Key, out var listed) && listed.IsInstalledGame);
+        (_showApps, _search) = (!isGame, game.Name);
+        Controller.AddApp(game);
     }
 
     public void Dispose()

@@ -2,7 +2,9 @@
     <PropertyGroup>
         <!-- A Publish With Its Own Output Path Never Takes An Old Build -->
         <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
-        <!-- The Shared Projects Ship Inside The One Exe -->
-        <DebugType Condition="$(MSBuildProjectName.StartsWith('LetsShared.'))">embedded</DebugType>
+        <!-- Every Project Ships Inside The One Exe -->
+        <DebugType>embedded</DebugType>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
     </PropertyGroup>
 </Project>

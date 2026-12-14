@@ -15,7 +15,7 @@ public partial class Notice
     [Parameter]
     public string? Class { get; set; }
 
-    // MudBlazor Defaults To Outlined Icons, LetsClip Uses Rounded
+    // MudBlazor Defaults To Outlined Icons, The Look Uses Rounded
     private string Icon =>
         Severity switch
         {

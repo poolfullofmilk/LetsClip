@@ -8,7 +8,9 @@ using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Games;
+using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
+using LetsShared.Desktop;
 using LetsShared.Desktop.Updates;
 using LetsShared.Look;
 using MudBlazor.Utilities;
@@ -39,6 +41,12 @@ public sealed class Tray
     private static readonly TimeSpan s_offerAfter = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan s_offerCheck = TimeSpan.FromSeconds(15);
 
+    // Update Now Looks This Often Whether Copies Have Ended
+    private static readonly TimeSpan s_busyCheck = TimeSpan.FromSeconds(1);
+
+    // Exit Waits This Long For A Stopped Recording's Pill
+    private static readonly TimeSpan s_endingWait = TimeSpan.FromSeconds(5);
+
     // The App Icon's Grey Tile And Light Glyph
     private const int TileGrey = 0x44;
     private const int GlyphGrey = 0xF2;
@@ -49,9 +57,6 @@ public sealed class Tray
     private readonly DesktopShell _shell;
     private readonly Forms.NotifyIcon _icon;
 
-    // Its Own Plain Window, A Tray Start Builds None
-    private readonly WindowMessages _messages = new();
-
     // Tray Icons Per State, Drawn Once
     private readonly Drawing.Icon _plainIcon;
     private readonly Drawing.Icon _recordingIcon;
@@ -60,6 +65,9 @@ public sealed class Tray
 
     private Task? _installing;
     private IProgress<(long Received, long Total)>? _installProgress;
+
+    // Update Now Ends A Background Update's Wait For Idle At Once
+    private TaskCompletionSource _updatePressed = new();
     private Task<ReleaseInfo?>? _updateCheck;
 
     // The Game Last Announced, Restarts Never Repeat It
@@ -69,6 +77,9 @@ public sealed class Tray
 
     // Games Whose Silent Clips Were Said Already
     private readonly HashSet<string> _saidSilent = [];
+
+    // Done Once The Pill Of A Recording Stopped For Exit Closes
+    private TaskCompletionSource? _endingSaid;
 
     public Tray(MainWindow window, CaptureController controller, DesktopShell shell)
     {
@@ -112,10 +123,17 @@ public sealed class Tray
         controller.Recorder.RecordingNotSaved += error =>
         {
             Chime(failed: true);
-            _window.Dispatcher.InvokeAsync(() => Notify(RecordingNotSaved, error, isProblem: true));
+            _window.Dispatcher.InvokeAsync(() =>
+                NotifyRecordingEndedAsync(RecordingNotSaved, error, isProblem: true)
+            );
         };
         controller.Recorder.RecordingEnded += clip =>
-            _window.Dispatcher.InvokeAsync(() => NotifyRecordingEnded(clip));
+            _window.Dispatcher.InvokeAsync(() =>
+            {
+                var length = Formatter.FormatDuration(clip.Duration);
+                s_logger.Info($"Said A Recording Ended By Itself: Length={length}");
+                return NotifyRecordingEndedAsync("Recording Stopped", $"Saved {length}");
+            });
         controller.Recorder.ClipSaved += clip =>
             _window.Dispatcher.InvokeAsync(() => NotifySaved(clip));
 
@@ -127,18 +145,21 @@ public sealed class Tray
         shell.HotkeyChanged += () => _window.Dispatcher.InvokeAsync(UpdateIcon);
         UpdateIcon();
 
-        _messages.HotkeyPressed += () => _ = SaveFromHotkeyAsync();
+        _shell.Messages.HotkeyPressed += () => _ = SaveFromHotkeyAsync();
 
         // Saying It Is A Press Too
         _voice.Heard += () => _window.Dispatcher.InvokeAsync(SaveFromHotkeyAsync);
-        _messages.DisplayPowerChanged += isOn =>
+        _shell.Messages.DisplayPowerChanged += isOn =>
             _ = isOn
                 ? _controller.ReleaseAsync(CaptureHolds.DisplayOff)
                 : _controller.HoldAsync(
                     CaptureHolds.DisplayOff,
                     "Stopped because the display turned off, history was cleared"
                 );
-        _shell.Attach(_messages);
+
+        // A Link Discord No Longer Knows Is Dropped, Its Channel Named
+        DiscordPost.Gone += webhook => _window.Dispatcher.InvokeAsync(() => ForgetWebhook(webhook));
+        controller.Exports.IsConnected = webhook => controller.Settings.DiscordWebhook == webhook;
 
         // Every Open Looks For An Update And New Games
         _window.IsVisibleChanged += (_, _) =>
@@ -150,10 +171,10 @@ public sealed class Tray
             }
         };
 
-        // If Hidden, A Copy Or Upload Says How It Ended
+        // Hidden Or Behind, A Copy Or Upload Says How It Ended
         _shell.Announced += (title, detail, isProblem) =>
         {
-            if (!_window.IsVisible)
+            if (!_window.IsActive)
             {
                 Notify(title, detail, isProblem);
             }
@@ -183,33 +204,60 @@ public sealed class Tray
         // Capture Stops And A Running Save Finishes
         _window.IsExiting = true;
         _window.Hide();
-        await _controller.HoldAsync(CaptureHolds.Exiting, "Stopped because LetsClip is closing");
-        // A Long Recording's Save Ends By Its Own Time Limit
-        await _controller.Recorder.WaitForSavesAsync(TimeSpan.MaxValue);
+        await StopForExitAsync("Stopped because LetsClip is closing");
 
-        // A Running Export Ends Cleanly, Its Unfinished File Deleted
+        // Exports And Downloads End Cleanly, Unfinished Files Deleted
         _controller.Exports.Cancel();
-        for (var waited = 0; _controller.Exports.IsBusy && waited < 50; waited++)
+        CloudUpload.EndDownloads();
+        for (
+            var waited = 0;
+            (_controller.Exports.IsBusy || CloudUpload.IsDownloading) && waited < 50;
+            waited++
+        )
         {
             await Task.Delay(100);
         }
 
         // A Clip Deleted Moments Ago Stays Deleted
         await Clips.FinishDeletesAsync();
+
+        // A Stopped Recording's Pill Is Read, Windows Ending Never Waits
+        if (_endingSaid is { } said && reason != WindowsEnding)
+        {
+            await Task.WhenAny(said.Task, Task.Delay(s_endingWait));
+        }
+
         ExitNow(reason);
+    }
+
+    private async Task StopForExitAsync(string reason)
+    {
+        // A Recording Stopped Here Says How It Ended, Exit Waits For It
+        if (_controller.RecordingSince is not null)
+        {
+            _endingSaid = new TaskCompletionSource();
+        }
+
+        await _controller.HoldAsync(CaptureHolds.Exiting, reason);
+
+        // A Long Recording's Save Ends By Its Own Time Limit
+        await _controller.Recorder.WaitForSavesAsync(TimeSpan.MaxValue);
     }
 
     public bool EndSession()
     {
-        // Windows Waits Only For A Recording's Save
-        if (_controller.RecordingSince is null && !_controller.Recorder.Status.IsSaving)
+        // Windows Waits Only For A Recording's Save, Or One Pressed
+        if (_controller.RecordingSince is null && !_controller.IsSaving)
         {
+            // A Download Deletes Its Unfinished File First
+            CloudUpload.EndDownloads();
+            SpinWait.SpinUntil(() => !CloudUpload.IsDownloading, TimeSpan.FromSeconds(1));
             Clips.FinishDeletes();
             ExitNow(WindowsEnding);
             return false;
         }
 
-        var named = _messages.BlockShutdown("Saving the recording");
+        var named = _shell.Messages.BlockShutdown("Saving the recording");
         s_logger.Info($"Held The Session's End To Save A Recording: ReasonShown={named}");
         _ = ExitAsync(WindowsEnding);
         return true;
@@ -234,7 +282,7 @@ public sealed class Tray
         }
 
         _window.IsExiting = true;
-        _messages.Dispose();
+        _shell.Messages.Dispose();
         _voice.Dispose();
         _icon.Visible = false;
         _icon.Dispose();
@@ -256,6 +304,11 @@ public sealed class Tray
         }
 
         _installProgress = progress ?? _installProgress;
+        if (progress is not null)
+        {
+            _updatePressed.TrySetResult();
+        }
+
         if (_installing is not { IsCompleted: false })
         {
             _installing = RunInstallAsync(release);
@@ -284,12 +337,20 @@ public sealed class Tray
                 )
             );
 
+            // Pressed, Copies, Uploads And Sends End, Unasked It Waits For Idle
+            while (
+                !_window.IsExiting && (_installProgress is null ? !IsIdle : _window.IsPageWorking)
+            )
+            {
+                await (
+                    _installProgress is null
+                        ? Task.WhenAny(Task.Delay(s_idleCheckPeriod), _updatePressed.Task)
+                        : Task.Delay(s_busyCheck)
+                );
+            }
+
             // Saves End First, The New Exe Waits Only Minutes
-            await _controller.HoldAsync(
-                CaptureHolds.Exiting,
-                "Stopped because LetsClip is updating"
-            );
-            await _controller.Recorder.WaitForSavesAsync(TimeSpan.MaxValue);
+            await StopForExitAsync("Stopped because LetsClip is updating");
 
             // An Exit Asked Meanwhile Wins, No New Version Starts
             if (_window.IsExiting)
@@ -299,6 +360,7 @@ public sealed class Tray
 
             // Remembered First, One That Cannot Start Is Not Retried
             _controller.UpdateSettings(settings => settings with { AttemptedUpdate = release.Tag });
+            _controller.FlushSettings();
             try
             {
                 Updater.Launch(path, inTray: !_window.IsVisible);
@@ -315,6 +377,7 @@ public sealed class Tray
         finally
         {
             _installProgress = null;
+            _updatePressed = new();
         }
     }
 
@@ -402,19 +465,12 @@ public sealed class Tray
             return;
         }
 
-        // Hidden A While, No Save, Export, Shrink Or Manual Recording
         while (!_window.IsExiting)
         {
-            if (
-                _window.HiddenFor is { } idle
-                && idle >= s_idleBeforeUpdate
-                && !_window.IsPageWorking
-                && !_controller.Recorder.Status.IsSaving
-                && _controller.RecordingSince is null
-            )
+            if (IsIdle)
             {
                 s_logger.Info(
-                    $"Began Installing An Update: Version={release.Tag}, HiddenFor={idle.TotalMinutes:0} min"
+                    $"Began Installing An Update: Version={release.Tag}, HiddenFor={_window.HiddenFor?.TotalMinutes:0} min"
                 );
                 try
                 {
@@ -442,6 +498,13 @@ public sealed class Tray
             await Task.Delay(s_idleCheckPeriod);
         }
     }
+
+    // Hidden A While, No Save, Export, Download, Shrink Or Recording
+    private bool IsIdle =>
+        _window.HiddenFor >= s_idleBeforeUpdate
+        && !_window.IsPageWorking
+        && !_controller.IsSaving
+        && _controller.RecordingSince is null;
     #endregion
 
     #region Saves And Notices
@@ -484,6 +547,15 @@ public sealed class Tray
                 _controller.SetRecorded([app], true);
                 Notify(title, $"{app.Name} was added, it is recorded from now on", isProblem: true);
             }
+            else if (EntryOf(app) is { } listed)
+            {
+                // Listed Already, Switched Off Or Not The One Picked
+                Notify(
+                    title,
+                    listed.IsRemoved ? $"{app.Name} is switched off in Games and Apps" : error,
+                    isProblem: true
+                );
+            }
             else
             {
                 Notify(
@@ -509,9 +581,14 @@ public sealed class Tray
 
     private bool IsListed(AddedGame app)
     {
+        return EntryOf(app) is not null;
+    }
+
+    private GameEntry? EntryOf(AddedGame app)
+    {
         return _controller
             .GameList()
-            .Any(game => game.Key.Equals(app.Key, StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(game => game.Key.Equals(app.Key, StringComparison.OrdinalIgnoreCase));
     }
 
     private async Task OfferUnknownAppsAsync()
@@ -521,7 +598,7 @@ public sealed class Tray
         while (!_window.IsExiting)
         {
             await Task.Delay(s_offerCheck);
-            var window = GameWatcher.ForegroundWindow();
+            var window = GameWatcher.GetForegroundWindow();
             var waiting =
                 _controller.Settings.GamesOnly
                 && !_controller.IsRecording
@@ -567,7 +644,14 @@ public sealed class Tray
         s_logger.Info(
             $"Offered To Record An App: App={app.Name}, Reason=Filled A Monitor For 2 Minutes"
         );
-        Notify($"{app.Name} is Not Recorded", "Add it in Games and Apps");
+        // A Kept Replay Would Take The Press Instead
+        var pressAdds = _shell.HotkeyProblem is null && !_controller.CanSave;
+        Notify(
+            $"{app.Name} is Not Recorded",
+            pressAdds
+                ? $"Press {_shell.HotkeyText} to record it from now on"
+                : "Add it in Games and Apps"
+        );
     }
 
     private void Chime(bool failed)
@@ -581,10 +665,10 @@ public sealed class Tray
 
     private MonitorInfo? FillingMonitor()
     {
-        return MonitorCatalog.FilledBy(_controller.Monitors, GameWatcher.ForegroundWindow());
+        return MonitorCatalog.FilledBy(_controller.Monitors, GameWatcher.GetForegroundWindow());
     }
 
-    private void Notify(string title, string? detail, bool isProblem = false, bool isLong = false)
+    private Task Notify(string title, string? detail, bool isProblem = false, bool isLong = false)
     {
         // One Pill For Every Notice, On The Monitor In Use
         var monitors = _controller.Monitors;
@@ -593,16 +677,16 @@ public sealed class Tray
                 FillingMonitor()
                 ?? MonitorCatalog.UnderPointer(monitors)
                 ?? monitors.FirstOrDefault(monitor => monitor.IsPrimary)
-                ?? (monitors is [var first, ..] ? first : null)
+                ?? monitors.FirstOrDefault()
             )
             is not { } monitor
         )
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        // Only A Monitor Recording Could Ever Capture It
-        OverlayNotice.Show(
+        // Only A Monitor Recording Could Ever Capture It, Done Once Closed
+        return OverlayNotice.Show(
             monitor,
             title,
             detail,
@@ -627,7 +711,18 @@ public sealed class Tray
     private void NotifySaved(ClipInfo clip)
     {
         _ = WarnIfBrokenAsync(clip);
-        if (SaysSaves)
+
+        // Saved Elsewhere, The Picked Folder Gone, Is Said Regardless
+        var folder = Path.GetDirectoryName(clip.Path);
+        if (!Paths.AreSame(folder, _controller.Library.Folder) && !_window.IsActive)
+        {
+            Notify(
+                $"Clip Saved in {FilePaths.ShownPath(folder!)}",
+                "The clips folder is not available",
+                isProblem: true
+            );
+        }
+        else if (SaysSaves)
         {
             Notify("Clip Saved", $"{clip.Source}, {Formatter.FormatDuration(clip.Duration)}");
         }
@@ -640,18 +735,31 @@ public sealed class Tray
         {
             Notify(
                 $"Recording {recorded}, Not {waiting}",
-                $"{waiting} is recorded once {recorded} closes",
-                isProblem: true
+                $"{waiting} is recorded once {recorded} closes"
             );
         }
     }
 
-    private void NotifyRecordingEnded(ClipInfo clip)
+    private async Task NotifyRecordingEndedAsync(
+        string title,
+        string detail,
+        bool isProblem = false
+    )
     {
-        // Nobody Pressed Stop, So It Is Always Said
-        var length = Formatter.FormatDuration(clip.Duration);
-        s_logger.Info($"Said A Recording Ended By Itself: Length={length}");
-        Notify("Recording Stopped", $"Saved {length}");
+        // Nobody Pressed Stop, So It Is Always Said, Exit Waits Until Read
+        await Notify(title, detail, isProblem);
+        _endingSaid?.TrySetResult();
+    }
+
+    private void ForgetWebhook(string webhook)
+    {
+        // Its Channel Stays Named Beside Connect, Waiting Sends Go
+        _controller.UpdateSettings(settings =>
+            settings.DiscordWebhook == webhook ? settings with { DiscordWebhook = null } : settings
+        );
+
+        // The Running One Ends With Its Own Answer, Never As Cancelled
+        _controller.Exports.CancelSends(webhook, running: false);
     }
 
     private async Task WarnIfBrokenAsync(ClipInfo clip)
@@ -662,10 +770,13 @@ public sealed class Tray
         {
             if (await Task.Run(() => MediaProbe.IsBlackAsync(clip.Path, CancellationToken.None)))
             {
+                // Only A Game Is Asked To Change Its Screen Mode
                 s_logger.Warn($"Saved A Black Clip: Clip={name}");
-                Notify(
+                _ = Notify(
                     "Clip is Black",
-                    "The game may hide its picture, try borderless or windowed mode",
+                    clip.Game is not { } source ? $"An app on {clip.Source} may hide its picture"
+                        : _controller.IsApp(source) ? $"{source} may hide its picture"
+                        : $"{source} may hide its picture, try borderless or windowed mode",
                     isProblem: true
                 );
             }
@@ -673,6 +784,7 @@ public sealed class Tray
                 clip.Game is { } game
                 && !_controller.IsApp(game)
                 && _controller.Settings.SystemAudio
+                && !_saidSilent.Contains(game)
                 && await Task.Run(() =>
                     MediaProbe.HasSilentGameAsync(clip.Path, CancellationToken.None)
                 )
@@ -681,7 +793,7 @@ public sealed class Tray
             {
                 // Once A Game, Somebody May Play It Muted
                 s_logger.Warn($"Saved A Silent Clip: Clip={name}");
-                Notify(
+                _ = Notify(
                     "Clip Has No Game Sound",
                     $"{game} may be muted in Windows",
                     isProblem: true
@@ -696,15 +808,18 @@ public sealed class Tray
 
     private void AnnounceGame()
     {
-        // A Newly Recorded Game Says So Once, Restarts Stay Quiet
+        // Said Once Truly Recording, Restarts And Refused Windows Stay Quiet
         var game = _controller.IsRecording ? _controller.Games.GameName : null;
-        if (game == _announcedGame)
+        if (
+            game == _announcedGame
+            || (game is not null && _controller.Recorder.Status.State != CaptureState.Recording)
+        )
         {
             return;
         }
 
         _announcedGame = game;
-        if (game is not null && _controller.Settings.Notifications)
+        if (game is not null && SaysSaves)
         {
             Notify(
                 $"Recording {game}",
@@ -718,14 +833,12 @@ public sealed class Tray
     #region Icon And Menu
     private void ShowMenu()
     {
-        var open = new TrayMenuItem("Open LetsClip");
-        var exit = new TrayMenuItem("Exit");
-        var picked = TrayMenu.Show(_messages.Handle, open, exit);
-        if (picked == open)
+        var picked = TrayMenu.Show(_shell.Messages.Handle, "Open LetsClip", "Exit");
+        if (picked == 0)
         {
             _window.ShowFromTray();
         }
-        else if (picked == exit)
+        else if (picked == 1)
         {
             _ = ExitAsync("Tray Menu");
         }

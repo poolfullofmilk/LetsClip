@@ -3,22 +3,18 @@
         <OutputType>WinExe</OutputType>
         <TargetFramework>net11.0-windows</TargetFramework>
         <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-        <SelfContained>false</SelfContained>
         <GenerateSupportedOSPlatformAttribute>false</GenerateSupportedOSPlatformAttribute>
         <UseWPF>true</UseWPF>
         <UseWindowsForms>true</UseWindowsForms>
-        <Nullable>enable</Nullable>
-        <ImplicitUsings>enable</ImplicitUsings>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <RootNamespace>LetsClip.Desktop</RootNamespace>
         <ApplicationIcon>Icon.ico</ApplicationIcon>
         <ApplicationManifest>app.manifest</ApplicationManifest>
         <NoWarn>$(NoWarn);WFO0003</NoWarn>
         <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-        <DebugType>embedded</DebugType>
         <Description>Saves What Just Happened on Screen as a Clip Ready to Share</Description>
         <Copyright>Copyright (c) 2026 poolfullofmilk</Copyright>
-        <Version>2.1.28</Version>
+        <Version>2.1.29</Version>
         <AssemblyTitle>LetsClip</AssemblyTitle>
         <Product>LetsClip</Product>
         <Company>poolfullofmilk</Company>

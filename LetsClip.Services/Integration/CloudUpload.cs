@@ -68,6 +68,8 @@ public static class CloudUpload
 
     private const string Unreachable = "The cloud could not be reached, try again";
 
+    private const string Removed = "The clip was removed from the cloud";
+
     // Tries A Request Gets While The Line Stumbles
     private const int RequestAttempts = 3;
 
@@ -84,7 +86,7 @@ public static class CloudUpload
     private const string VersionName = "version";
 
     // The Phone Gallery's Page, Raised Whenever It Changes
-    private const int GalleryVersion = 3;
+    private const int GalleryVersion = 4;
 
     // A Clip's Page, Older Ones Written Again By A Sync
     public const int PageVersion = 2;
@@ -174,6 +176,16 @@ public static class CloudUpload
     private const string Lasting = "public, max-age=31536000, immutable";
     private const string Changing = "no-cache";
 
+    // LetsClip Links To Its Repository, The Page Names The Clip
+    private const string Card =
+        $$"""{"version":"1.0","type":"video","provider_name":"LetsClip","provider_url":"{{AppInfo.RepositoryUrl}}"}""";
+
+    // Exit Ends Every Download, Each Deleting Its Unfinished File
+    private static readonly CancellationTokenSource s_downloadsEnd = new();
+    private static int s_downloads;
+
+    public static bool IsDownloading => Volatile.Read(ref s_downloads) > 0;
+
     static CloudUpload()
     {
         Debug.Assert(SelfTestPasses());
@@ -218,7 +230,8 @@ public static class CloudUpload
     )
     {
         // Clip, Pictures, Card, Then Page, Under A Name Nobody Guesses
-        var size = Formatter.FormatSize(new FileInfo(file).Length);
+        var bytes = new FileInfo(file).Length;
+        var size = Formatter.FormatSize(bytes);
         string? stranded = null;
         try
         {
@@ -234,10 +247,14 @@ public static class CloudUpload
             // Left Over Until Its Page Lands
             stranded = link;
             CloudLeftovers.Begin(link);
+
+            // One Bar Over The Clip And Its Lighter Copy
+            var light = page.Preview is { } lighter ? new FileInfo(lighter).Length : 0;
+            var total = (double)(bytes + light);
             var status = await PutAsync(
                 access,
                 $"{link}.mp4",
-                () => new DiscordPost.Upload(file, sent),
+                () => new DiscordPost.Upload(file, fraction => sent(fraction * bytes / total)),
                 "video/mp4",
                 Lasting,
                 cancel
@@ -248,7 +265,10 @@ public static class CloudUpload
                 status ??= await PutAsync(
                     access,
                     link + PreviewSuffix,
-                    () => new DiscordPost.Upload(preview, _ => { }),
+                    () =>
+                        new DiscordPost.Upload(preview, fraction =>
+                            sent((bytes + (fraction * light)) / total)
+                        ),
                     "video/mp4",
                     Lasting,
                     cancel
@@ -257,14 +277,7 @@ public static class CloudUpload
 
             if (page.Poster is { } still)
             {
-                status ??= await PutAsync(
-                    access,
-                    $"{link}.jpg",
-                    () => new StreamContent(File.OpenRead(still)),
-                    "image/jpeg",
-                    Lasting,
-                    cancel
-                );
+                status ??= await PutPictureAsync(access, link, ".jpg", still, cancel);
             }
 
             foreach (var (suffix, picture) in pictures)
@@ -275,7 +288,7 @@ public static class CloudUpload
             status ??= await PutAsync(
                 access,
                 $"{link}.json",
-                () => new StringContent(Card()),
+                () => new StringContent(Card),
                 "application/json; charset=utf-8",
                 Changing,
                 cancel
@@ -335,6 +348,7 @@ public static class CloudUpload
         // Only Our Storage's Links Are Deleted, Others Just Forgotten
         if (!IsOurs(link))
         {
+            CloudLeftovers.Clear(link);
             return null;
         }
 
@@ -347,18 +361,16 @@ public static class CloudUpload
                 return SignInAgain;
             }
 
-            // The Video First, Its Page Last, Old Links Alone
-            string[] parts = IsPage(link)
-                ?
-                [
-                    $"{link}.mp4",
-                    link + PreviewSuffix,
-                    $"{link}.jpg",
-                    $"{link}.json",
-                    .. ClipLibrary.SharedSuffixes.Select(suffix => link + suffix),
-                    link,
-                ]
-                : [link];
+            // The Video First, Its Page Last
+            string[] parts =
+            [
+                $"{link}.mp4",
+                link + PreviewSuffix,
+                $"{link}.jpg",
+                $"{link}.json",
+                .. ClipLibrary.SharedSuffixes.Select(suffix => link + suffix),
+                link,
+            ];
             HttpStatusCode? refused = null;
             foreach (var part in parts)
             {
@@ -451,15 +463,22 @@ public static class CloudUpload
         }
     }
 
+    public static void EndDownloads()
+    {
+        s_downloadsEnd.Cancel();
+    }
+
     public static async Task<string?> DownloadAsync(string link, string target, DateTime written)
     {
         // Beside Its Details Again, With Its Old Write Time
         var temporary = ClipLibrary.PartialPathIn(Path.GetDirectoryName(target) ?? "");
+        var cancel = s_downloadsEnd.Token;
+        Interlocked.Increment(ref s_downloads);
         try
         {
-            var url = VideoOf(link);
+            var url = $"{link}.mp4";
             long total;
-            using (var head = await s_client.SendAsync(new(HttpMethod.Head, url)))
+            using (var head = await s_client.SendAsync(new(HttpMethod.Head, url), cancel))
             {
                 total = head.Content.Headers.ContentLength ?? 0;
                 if (!head.IsSuccessStatusCode || total <= 0)
@@ -467,7 +486,7 @@ public static class CloudUpload
                     s_logger.Warn(
                         $"Failed To Download A Clip From The Cloud: Clip={Path.GetFileName(target)}, Status={(int)head.StatusCode}"
                     );
-                    return Unreachable;
+                    return head.StatusCode == HttpStatusCode.NotFound ? Removed : Unreachable;
                 }
             }
 
@@ -483,7 +502,7 @@ public static class CloudUpload
                     total
                 )
             )
-            using (var failed = new CancellationTokenSource())
+            using (var failed = CancellationTokenSource.CreateLinkedTokenSource(cancel))
             using (var gate = new SemaphoreSlim(DownloadParts))
             {
                 await Task.WhenAll(
@@ -533,13 +552,12 @@ public static class CloudUpload
             s_logger.Warn(
                 $"Failed To Download A Clip From The Cloud: Clip={Path.GetFileName(target)}, Error={exception.GetType().Name}"
             );
-            return exception.HResult == ClipSaver.DiskFullCode
-                ? ClipExporter.FullMessage
-                : Unreachable;
+            return ClipSaver.IsDiskFull(exception) ? ClipExporter.FullMessage : Unreachable;
         }
         finally
         {
             ClipLibrary.TryDelete(temporary);
+            Interlocked.Decrement(ref s_downloads);
         }
     }
 
@@ -859,12 +877,6 @@ public static class CloudUpload
         CancellationToken cancel
     )
     {
-        // Links To The Clip Itself Have No Page
-        if (!IsPage(link))
-        {
-            return true;
-        }
-
         // A New Page Drops Its Details, They Ride Again
         try
         {
@@ -878,10 +890,20 @@ public static class CloudUpload
             var poster = still.IsSuccessStatusCode ? $"{link}.jpg" : null;
 
             // The Videos Are Untouched, What Describes Them Stays
-            using var old = await s_client.GetAsync(link, cancel);
-            if (old.StatusCode == HttpStatusCode.NotFound)
+            using var old = await s_client.GetAsync(
+                link,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancel
+            );
+            if (
+                old.StatusCode == HttpStatusCode.NotFound
+                || (
+                    old.IsSuccessStatusCode
+                    && old.Content.Headers.ContentType?.MediaType != "text/html"
+                )
+            )
             {
-                // Removed Meanwhile, Never Written Back
+                // Removed Meanwhile, Or No Page, Never Written Over
                 return true;
             }
 
@@ -910,7 +932,7 @@ public static class CloudUpload
             var status = await PutAsync(
                 access,
                 $"{link}.json",
-                () => new StringContent(Card()),
+                () => new StringContent(Card),
                 "application/json; charset=utf-8",
                 Changing,
                 cancel
@@ -967,7 +989,7 @@ public static class CloudUpload
     {
         // Ponytail: The Full Size Still Is The Card's Picture, Unscaled
         var address = link + suffix;
-        if (!IsPage(link) || s_missing.ContainsKey(address))
+        if (s_missing.ContainsKey(address))
         {
             return false;
         }
@@ -1026,7 +1048,7 @@ public static class CloudUpload
     )
     {
         // Pictures Older Uploads Lacked, For PCs Without The Clip
-        if (!IsPage(link) || pictures.Count == 0)
+        if (pictures.Count == 0)
         {
             return;
         }
@@ -1099,17 +1121,6 @@ public static class CloudUpload
             && int.TryParse(page[start..end], CultureInfo.InvariantCulture, out var size)
             ? size
             : 0;
-    }
-
-    public static bool IsPage(string link)
-    {
-        // Links Before v2.1.3 Were The Clip Itself
-        return !Path.HasExtension(new Uri(link).AbsolutePath);
-    }
-
-    public static string VideoOf(string link)
-    {
-        return IsPage(link) ? $"{link}.mp4" : link;
     }
 
     private static Task<HttpStatusCode?> PutPictureAsync(
@@ -1223,20 +1234,6 @@ public static class CloudUpload
             """;
     }
 
-    private static string Card()
-    {
-        // LetsClip Links To Its Repository, The Page Names The Clip
-        return JsonSerializer.Serialize(
-            new Dictionary<string, string>
-            {
-                ["version"] = "1.0",
-                ["type"] = "video",
-                ["provider_name"] = "LetsClip",
-                ["provider_url"] = AppInfo.RepositoryUrl,
-            }
-        );
-    }
-
     private static bool SelfTestPasses()
     {
         // {"name":"Pool"} In An ID Token's Middle
@@ -1245,10 +1242,6 @@ public static class CloudUpload
         return NameOf("e30.eyJuYW1lIjoiUG9vbCJ9.c2ln") == "Pool"
             && NameOf("broken") == "Signed In"
             && NameOf(null) == "Signed In"
-            && IsPage("https://a.net/clips/Ab-_9")
-            && !IsPage("https://a.net/clips/0f.mp4")
-            && VideoOf("https://a.net/clips/Q") == "https://a.net/clips/Q.mp4"
-            && VideoOf("https://a.net/clips/0f.mp4") == "https://a.net/clips/0f.mp4"
             && PageOf(
                 new("<b>\"x\"", null, 1920, 1080, recorded),
                 "https://a.net/clips/Q",
@@ -1291,11 +1284,6 @@ public static class CloudUpload
             && ListedIn(XDocument.Parse("<EnumerationResults><Blobs /></EnumerationResults>"), [])
                 == ""
             && ListedIn(XDocument.Parse("<Error><Code>AuthenticationFailed</Code></Error>"), [])
-                is null
-            && Card()
-                .Contains(
-                    "\"provider_url\":\"https://github.com/poolfullofmilk/LetsClip\"",
-                    StringComparison.Ordinal
-                );
+                is null;
     }
 }

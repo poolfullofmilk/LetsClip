@@ -1,34 +1,71 @@
 /* LetsClip's Own Tokens */
 :root {
     --shade: var(--mud-palette-overlay-dark);
-    --picture-shadow: 0 2px 12px 1px rgb(0 0 0 / 80%);
     /* Frames And Grips: A Contact Under A Soft Shadow */
     --edge-shadow: 0 0 2px rgb(0 0 0 / 45%), 0 0 10px rgb(0 0 0 / 20%);
     --edge-shadow-inset: inset 0 0 2px rgb(0 0 0 / 45%), inset 0 0 10px rgb(0 0 0 / 20%);
     --edge-filter: drop-shadow(0 0 1px rgb(0 0 0 / 45%)) drop-shadow(0 0 5px rgb(0 0 0 / 20%));
-    --icon-shadow: 0 2px 8px rgb(0 0 0 / 60%);
-    /* Thumbnail Chips And The Hover Preview's Bar */
-    --picture-chip-padding: 12px;
-    --preview-bar-height: 6px;
+    /* The Trim Frame Is The Line Step Above The Surface */
+    --grabber: color-mix(in srgb, var(--mud-palette-white) 15%, var(--mud-palette-surface));
 }
 
-/* The Volume Overlay Frosts Like A Menu */
-.player-overlay {
-    background-color: color-mix(in srgb, var(--mud-palette-surface) var(--popover-opacity), transparent);
-    backdrop-filter: var(--glass-blur);
+/* Looks Only LetsClip Uses, First So Its Overrides Still Win */
+/* The Submenu Arrow Drawn Rounded, Like Every Other Icon */
+.mud-menu-submenu-icon path:first-child {
+    d: path("M11.71 15.29l2.59-2.59c.39-.39.39-1.02 0-1.41L11.71 8.7c-.63-.62-1.71-.18-1.71.71v5.17c0 .9 1.08 1.34 1.71.71z");
 }
 
-/* The Side Panel Keeps Its Width Beside The Page */
-.side-panel {
-    flex-shrink: 0;
+/* Dialog Tables Scroll Inside A Box Rounded Like Fields */
+.mud-table.fit {
+    max-height: 50vh;
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--mud-default-borderradius);
+    overflow: hidden;
 }
 
-/* The Editor's Side Panel Scrolls Like A Page */
-.split.editor > .side-panel {
-    margin: -8px calc(-1 * var(--page-gutter)) calc(-1 * var(--page-bottom)) -16px;
-    padding: 8px calc(var(--page-gutter) - var(--scrollbar-width)) var(--page-bottom) 16px;
-    overflow-y: auto;
-    scrollbar-gutter: stable;
+    .mud-table.fit > .mud-table-container {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: auto;
+    }
+
+/* Two Columns Side By Side At Every Window Width */
+.split {
+    --split-gap: 24px;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--split-gap);
+}
+
+/* Keyboard Focus Shows Wherever Focus Lands, Key Picking Too */
+[data-keyclick]:focus-visible,
+.mud-button-root.waiting {
+    outline: 2px solid var(--mud-palette-info);
+    outline-offset: 2px;
+}
+
+/* Swaps Blend As Quickly And Smoothly As Everything Else */
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+    animation-duration: var(--fade-time);
+    animation-timing-function: ease-out;
+}
+
+/* A Fixed Option Heads The Filter's Rows */
+.filter-option {
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+}
+
+/* When Windows Shows No Animations, Swaps Do Not Blend */
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none;
+    }
 }
 
 /* Editor Panels Sit Closer, Rows As Tall As Fields */
@@ -56,11 +93,20 @@
 
     .changed-value > * {
         white-space: nowrap;
+        transition: color var(--fade), opacity var(--fade), display var(--fade) allow-discrete;
     }
 
     /* An Equal Value Shows Once, Grey, A Changed One Green */
     .changed-value:not([data-changed]) > :not(:last-child) {
         display: none;
+        opacity: 0;
+    }
+
+    /* The Old Value Fades In Beside The New One, And Out */
+    @starting-style {
+        .changed-value[data-changed] > :not(:last-child) {
+            opacity: 0;
+        }
     }
 
     .changed-value[data-changed] > :last-child {
@@ -79,6 +125,7 @@
     font-size: var(--mud-typography-body2-size);
     letter-spacing: normal;
     text-transform: none;
+    transition: background-color var(--quick), color var(--fade);
 }
 
     .mud-tab.mud-tab-active {
@@ -90,19 +137,22 @@
     border-radius: var(--mud-default-borderradius);
 }
 
-/* Filled Buttons Lift Slightly, Like The Chips */
-.mud-button-root.mud-button-filled:not(.mud-icon-button, :disabled) {
+/* Filled Buttons Lift Slightly Like The Chips, Save And Its Arrow As One */
+.mud-button-root.mud-button-filled:not(.mud-icon-button, :disabled, .save-group *),
+.save-group {
     box-shadow: var(--mud-elevation-1);
 }
+
+    /* A Hairline Between Save And Its Arrow */
+    .save-group .save-arrow {
+        min-width: 0;
+        padding-inline: 0;
+        border-left: 1px solid rgb(0 0 0 / 20%);
+    }
 
 /* Game Switches End Flush Like Setting Rows */
 .game-switch .mud-switch-span {
     margin-inline: -9px;
-}
-
-/* The Timeline Strip Fades In Like A Page */
-.timeline-strip {
-    animation: fade-in var(--fade);
 }
 
 /* A Microphone Test Shows Its Level Along The Field */
@@ -128,11 +178,15 @@
 .waiting-spinner {
     z-index: 1;
     display: none;
+    opacity: 0;
     pointer-events: none;
+    /* Arriving The Spinner Fades In Itself, Leaving It Fades Out Here */
+    transition: opacity var(--fade), display var(--fade) allow-discrete;
 }
 
     [data-waiting] > .waiting-spinner {
         display: inline-block;
+        opacity: 1;
     }
 
 /* The Clips Folder Button Shows Its Path, Long Ones Shortened */
@@ -179,18 +233,6 @@
 
     .status-still img {
         display: block;
-        animation: fade-in var(--fade);
         width: 100%;
         height: 100%;
-        object-fit: cover;
     }
-
-/* When Windows Shows No Animations, Neither Does LetsClip */
-@media (prefers-reduced-motion: reduce) {
-    .timeline-strip,
-    .player video,
-    .clip-thumb img,
-    .status-still img {
-        animation: none;
-    }
-}

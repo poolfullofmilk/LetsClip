@@ -3,23 +3,18 @@ using System.Net.Http;
 using System.Text.Json;
 using LetsClip.Data.Helpers;
 using LetsClip.Desktop.Components.Shared.Common;
-using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Storage;
-using LetsShared.Desktop.Interop;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class DiscordChannel : IDisposable
+public partial class DiscordChannel
 {
     // Disconnect Double Clicked Lands Its Second Click On Connect
     private static readonly TimeSpan s_doubleClick = TimeSpan.FromMilliseconds(600);
-
-    [Inject]
-    public required CaptureController Controller { get; set; }
 
     [Inject]
     public required ISnackbar Snackbar { get; set; }
@@ -39,9 +34,6 @@ public partial class DiscordChannel : IDisposable
 
     protected override async Task OnInitializedAsync()
     {
-        // Undo Can Come From A Page Opened Anew
-        Controller.Changed += OnChanged;
-
         // Back While The Browser Is Open, Shown Once Done
         if (DiscordPost.SignIn.Running is { } running)
         {
@@ -58,7 +50,7 @@ public partial class DiscordChannel : IDisposable
 
         // Pressed Again It Reopens, The First Says The Rest
         var again = DiscordPost.SignIn.Running is not null;
-        var signIn = DiscordPost.SignIn.StartAsync(Explorer.Open);
+        var signIn = DiscordPost.SignIn.StartAsync();
         var signedIn = await signIn;
         if (again)
         {
@@ -104,6 +96,7 @@ public partial class DiscordChannel : IDisposable
         var webhook = DiscordPost.WebhookOf(_link);
         Connecting = true;
         (string Name, string? Channel)? named = null;
+        var reached = true;
         try
         {
             named = webhook is null
@@ -113,7 +106,8 @@ public partial class DiscordChannel : IDisposable
         catch (Exception exception)
             when (exception is HttpRequestException or TaskCanceledException or JsonException)
         {
-            // Offline Or Refused, Said Below
+            // Offline Or Discord Stumbling, Not The Link's Fault
+            reached = false;
         }
         finally
         {
@@ -122,7 +116,12 @@ public partial class DiscordChannel : IDisposable
 
         if (named is not var (name, channel))
         {
-            Snackbar.Add("This link did not work, copy it again from Discord", Severity.Warning);
+            Snackbar.Add(
+                reached
+                    ? "This link did not work, copy it again from Discord"
+                    : "Discord could not be reached, try again",
+                Severity.Warning
+            );
             return;
         }
 
@@ -142,11 +141,21 @@ public partial class DiscordChannel : IDisposable
                 DiscordRefused = null,
             }
         );
-        Snackbar.Add("Connected, clips can be uploaded there", Severity.Success);
+        Snackbar.Add("Connected, clips can be sent there", Severity.Success);
     }
+
+    // Refused By Discord, Never The Person's Own Disconnect
+    private bool IsGone =>
+        Controller.Settings is { DiscordWebhook: null, DiscordChannel: not null };
 
     private void Disconnect()
     {
+        // Unlinked, So Nothing Waiting Or Running Goes There
+        if (Controller.Settings.DiscordWebhook is { } webhook)
+        {
+            Controller.Exports.CancelSends(webhook, running: true);
+        }
+
         _disconnectedAt = Stopwatch.GetTimestamp();
         _before = Controller.Settings;
         Controller.UpdateSettings(settings =>
@@ -182,16 +191,5 @@ public partial class DiscordChannel : IDisposable
         }
 
         return Task.CompletedTask;
-    }
-
-    private void OnChanged()
-    {
-        _ = InvokeAsync(StateHasChanged);
-    }
-
-    public void Dispose()
-    {
-        Controller.Changed -= OnChanged;
-        GC.SuppressFinalize(this);
     }
 }

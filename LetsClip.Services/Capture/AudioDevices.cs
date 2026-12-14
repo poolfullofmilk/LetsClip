@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
+using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using NAudio.CoreAudioApi;
 using NLog;
@@ -70,12 +70,17 @@ public static partial class AudioDevices
 
     public static MMDevice? Find(MMDeviceEnumerator enumerator, string id)
     {
-        // The Picked Device While Active, Else The Default
+        // The Picked Device While Active, Else None, The Caller Owns It
         try
         {
-            return id.Length > 0 && enumerator.GetDevice(id) is { State: DeviceState.Active } device
-                ? device
-                : null;
+            var device = id.Length > 0 ? enumerator.GetDevice(id) : null;
+            if (device is { State: DeviceState.Active })
+            {
+                return device;
+            }
+
+            device?.Dispose();
+            return null;
         }
         catch (COMException)
         {
@@ -88,6 +93,7 @@ public static partial class AudioDevices
     {
         try
         {
+            // Each Device Read Once, Then Let Go
             using var enumerator = new MMDeviceEnumerator();
             var defaultId = enumerator.TryGetDefaultAudioEndpoint(
                 flow,
@@ -96,22 +102,26 @@ public static partial class AudioDevices
             )
                 ? current.ID
                 : null;
+            current?.Dispose();
+            using var endpoints = enumerator.EnumerateAudioEndPoints(flow, DeviceState.Active);
             List<AudioDeviceInfo> devices =
             [
-                .. enumerator
-                    .EnumerateAudioEndPoints(flow, DeviceState.Active)
+                .. endpoints
                     .Select(device =>
                     {
-                        var (name, adapter) = NamesOf(
-                            device.FriendlyName,
-                            device.DeviceFriendlyName
-                        );
-                        return new AudioDeviceInfo(
-                            device.ID,
-                            name,
-                            adapter,
-                            device.ID == defaultId
-                        );
+                        using (device)
+                        {
+                            var (name, adapter) = NamesOf(
+                                device.FriendlyName,
+                                device.DeviceFriendlyName
+                            );
+                            return new AudioDeviceInfo(
+                                device.ID,
+                                name,
+                                adapter,
+                                device.ID == defaultId
+                            );
+                        }
                     })
                     .OrderBy(device => device.Name, StringComparer.CurrentCultureIgnoreCase)
                     .ThenBy(device => device.Adapter, StringComparer.CurrentCultureIgnoreCase),
@@ -145,16 +155,8 @@ public static partial class AudioDevices
 
     private static string? Clean(string? text)
     {
-        // Trademark Marks Go, Their Spaces With Them
-        var cleaned = Spaces().Replace(Trademarks().Replace(text ?? "", ""), " ").Trim();
-        return cleaned.Length > 0 ? cleaned : null;
+        return Formatter.CleanName(text);
     }
-
-    [GeneratedRegex(@"\((R|TM)\)|®|™", RegexOptions.IgnoreCase)]
-    private static partial Regex Trademarks();
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
 
     private sealed class DeviceWatch(
         MMDeviceEnumerator enumerator,

@@ -1,7 +1,20 @@
-// A Card's Right Click Opens Its Own Menu Alone
-document.addEventListener("contextmenu", (event) => {
-    if (event.target instanceof Element && event.target.closest(".hover-card")) event.preventDefault();
+// Rows And Cards Marked For It Answer Enter And Space
+document.addEventListener("keydown", (event) => {
+    if ((event.key === "Enter" || event.key === " ") && event.target instanceof HTMLElement && event.target.hasAttribute("data-keyclick")) {
+        event.preventDefault();
+        event.target.click();
+    }
 });
+
+// Only Typing Fields Keep The Browser's Menu, A Card's Name Field Too
+window.addEventListener(
+    "contextmenu",
+    (event) => {
+        if (event.target instanceof Element && event.target.matches(":read-write")) event.stopPropagation();
+        else event.preventDefault();
+    },
+    true
+);
 
 // A Focused Trim Field Holds Plain Seconds, Selected
 document.addEventListener("focusin", (event) => {

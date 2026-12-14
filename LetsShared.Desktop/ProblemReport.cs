@@ -28,23 +28,26 @@ internal static partial class ProblemReport
     {
         try
         {
-            // The Logger Keeps Today's File Open, So It Is Shared
-            var newest = new DirectoryInfo(logsFolder)
+            var files = new DirectoryInfo(logsFolder)
                 .EnumerateFiles("*.txt")
-                .MaxBy(file => file.LastWriteTimeUtc);
-            if (newest is null)
+                .OrderByDescending(file => file.LastWriteTimeUtc)
+                .Take(2)
+                .ToArray();
+            if (files.Length == 0)
             {
                 return "No log yet";
             }
 
-            using var stream = newest.Open(FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            using var reader = new StreamReader(stream);
-
             // Private Entries Leave Whole, Before Any Cut Or Scrub
-            var text = string.Join(
-                '\n',
-                WithoutLogger(reader.ReadToEnd().Split('\n'), privateLogger)
-            );
+            var entries = WithoutLogger(LinesOf(files[0]), privateLogger).ToList();
+
+            // Soon After Midnight, The Day Before Fills A Short Log
+            if (entries.Count < LogLines && files.Length > 1)
+            {
+                entries.InsertRange(0, WithoutLogger(LinesOf(files[1]), privateLogger));
+            }
+
+            var text = string.Join('\n', entries);
 
             // The Newest Whole Entries, Each Starting With Its Time
             var lines = Scrub(text[Math.Max(0, text.Length - MostCharacters)..]).Split('\n');
@@ -57,6 +60,14 @@ internal static partial class ProblemReport
             // An Unreadable Log Still Lets The Issue Open
             return $"The log could not be read, {exception.GetType().Name}";
         }
+    }
+
+    private static string[] LinesOf(FileInfo file)
+    {
+        // The Logger Keeps Today's File Open, So It Is Shared
+        using var stream = file.Open(FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd().Split('\n');
     }
 
     private static IEnumerable<string> WithoutLogger(IEnumerable<string> lines, string? logger)

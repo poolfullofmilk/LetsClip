@@ -22,8 +22,8 @@ public sealed class VoiceTrigger : IDisposable
 
     internal static string Folder { get; } = Path.Combine(AppContext.BaseDirectory, "Voice");
 
-    // How Often The Microphone Is Looked For Again
-    private static readonly TimeSpan s_check = TimeSpan.FromSeconds(10);
+    // A Listen That Failed Is Tried Again This Often
+    private static readonly TimeSpan s_retry = TimeSpan.FromSeconds(10);
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
     // The Process Has One Current Folder
@@ -81,7 +81,7 @@ public sealed class VoiceTrigger : IDisposable
                     }
 
                     failed = true;
-                    await Task.Delay(s_check, cancel);
+                    await Task.Delay(s_retry, cancel);
                 }
             }
         }
@@ -174,18 +174,29 @@ public sealed class VoiceTrigger : IDisposable
         recorder.RecordingStopped += (_, _) => ended.TrySetResult();
         recorder.StartRecording();
         s_logger.Info($"Started Listening For Clip That: Device={microphone.FriendlyName}");
+
+        // Unplugged, Back Again Or Another Default Starts Over
+        // Windows Tells Of Each Change, Checked Off Its Callback Thread
         var listened = microphone.ID;
-        while (true)
-        {
-            // Unplugged, Back Again Or Another Default Starts Over
-            await Task.WhenAny(ended.Task, Task.Delay(s_check, cancel));
-            cancel.ThrowIfCancellationRequested();
-            using var wanted = Wanted();
-            if (ended.Task.IsCompleted || wanted.ID != listened)
+        using var watch = AudioDevices.WatchChanges(() =>
+            Task.Run(() =>
             {
-                return;
-            }
-        }
+                try
+                {
+                    using var wanted = Wanted();
+                    if (wanted.ID != listened)
+                    {
+                        ended.TrySetResult();
+                    }
+                }
+                catch (Exception)
+                {
+                    // None Found Or Already Ended, The Next Listen Looks Anew
+                    ended.TrySetResult();
+                }
+            })
+        );
+        await ended.Task.WaitAsync(cancel);
     }
 
     public void Dispose()

@@ -19,6 +19,7 @@
             <MudImage Src="@DesktopShell.ThumbnailUrl(Clip.ThumbnailPath)"
                       Alt="@Clip.Title"
                       ObjectFit="ObjectFit.Contain"
+                      Class="fade-in"
                       loading="lazy"
                       decoding="async"
                       draggable="false" />
@@ -77,7 +78,7 @@
             <Tooltip Text="In the Cloud">
                 <MudIcon Icon="@Icons.Material.Rounded.Cloud"
                          Size="Size.Small"
-                         Class="clip-place"
+                         Class="clip-place fade-in"
                          aria-label="In the Cloud" />
             </Tooltip>
         }
@@ -87,7 +88,7 @@
             <Tooltip Text="On This PC">
                 <MudIcon Icon="@Icons.Material.Rounded.SaveAlt"
                          Size="Size.Small"
-                         Class="clip-place"
+                         Class="clip-place fade-in"
                          aria-label="On This PC" />
             </Tooltip>
         }
@@ -114,7 +115,8 @@
                              Size="Size.Small"
                              Dense
                              AnchorOrigin="Origin.BottomRight"
-                             TransformOrigin="Origin.TopRight">
+                             TransformOrigin="Origin.TopRight"
+                             OpenChanged="ReadSentAsync">
                         @if (Clip.IsCloudOnly)
                         {
                             @* Copy Link *@
@@ -133,7 +135,7 @@
                         {
                             @* Discord Item *@
                             <MudMenuItem Icon="@Icons.Material.Rounded.Send"
-                                         Label="@(Uploads ? "Upload and Send" : "Send to Discord")"
+                                         Label="@DiscordText"
                                          Disabled="Exporting"
                                          OnClick="() => CloseMenuThenAsync(Discord)" />
                         }

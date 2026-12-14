@@ -1,15 +1,11 @@
 using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Interop;
-using LetsClip.Services.Capture;
 using Microsoft.AspNetCore.Components;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class NoClips : IDisposable
+public partial class NoClips
 {
-    [Inject]
-    public required CaptureController Controller { get; set; }
-
     [Inject]
     public required DesktopShell Shell { get; set; }
 
@@ -49,9 +45,8 @@ public partial class NoClips : IDisposable
 
     protected override void OnInitialized()
     {
-        Controller.Recorder.StatusChanged += OnChanged;
-        Controller.Changed += OnChanged;
-        Shell.HotkeyChanged += OnChanged;
+        base.OnInitialized();
+        Shell.HotkeyChanged += Redraw;
     }
 
     private void OpenSettings()
@@ -60,16 +55,9 @@ public partial class NoClips : IDisposable
         Navigation.NavigateTo(Settings.SavingRoute);
     }
 
-    private void OnChanged()
+    public override void Dispose()
     {
-        _ = InvokeAsync(StateHasChanged);
-    }
-
-    public void Dispose()
-    {
-        Controller.Recorder.StatusChanged -= OnChanged;
-        Controller.Changed -= OnChanged;
-        Shell.HotkeyChanged -= OnChanged;
-        GC.SuppressFinalize(this);
+        Shell.HotkeyChanged -= Redraw;
+        base.Dispose();
     }
 }

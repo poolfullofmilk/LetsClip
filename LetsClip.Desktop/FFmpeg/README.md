@@ -34,7 +34,7 @@ The current zip still holds the `png` decoder, `image2` and `png_pipe` (captions
 
 Run all of it whenever the build changes, before anything ships. Use `-frames:v` runs so no AMF process is killed, and wait 10 s after any kill, since AMF can hang at init after one.
 
-1. Set the new source tarball and SHA-256 in `Build-FFmpeg.ps1` (and the MSYS2 installer's if it moves); the zip and its folder are always `ffmpeg`.
+1. Set `$version` and the tarball's SHA-256 in `Build-FFmpeg.ps1` (and the MSYS2 installer's if it moves); the zip and its folder are always `ffmpeg`.
 2. Run `powershell -ExecutionPolicy Bypass -File LetsClip.Desktop/FFmpeg/Build-FFmpeg.ps1`. It fetches MSYS2 and the source, both pinned, into `%LocalAppData%\LetsClip-FFmpeg-Build`, applies every `.patch` here (stale ones in the work folder deleted first) and prints the zip's SHA-256. The DLL imports it prints must name only Windows' and FFmpeg's own. `--ld=g++` and `-static-libstdc++` are for libvpl's C++; `pacman -Rdd mingw-w64-x86_64-ffmpeg mingw-w64-x86_64-ffms2` keeps MSYS2's static `libavutil.a` out; decoders keep `wrapped_avframe` and `pcm_f64le`, the muxer is `pcm_f32le`, not `f32le`.
 3. A patch that no longer applies: drop it if stock FFmpeg now does without it (see the checks).
 4. Run every command form LetsClip uses, each under `timeout 120`: encoder tests (`h264_amf`, `hevc_amf`, `libx264`); monitor capture on both routes and `gfxcapture`; audio from 2, 5 and 8 channel `f32le` pipes; the remux from two `mpegts` pipes with track names and dispositions; the packet probe; thumbnail, strip and the waveform's `aeval`; the lossless cut and a crop; a one track copy; `ebur128`; exports with each encoder and both x264 passes; a sound only Opus export; the microphone chain.

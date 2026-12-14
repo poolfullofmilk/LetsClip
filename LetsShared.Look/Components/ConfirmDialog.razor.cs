@@ -8,7 +8,7 @@ public partial class ConfirmDialog
     [CascadingParameter]
     public required IMudDialogInstance MudDialog { get; set; }
 
-    // Each Line Is A Paragraph Under The Action's Title
+    // Asked Under The Action's Title
     [Parameter]
     public required string Question { get; set; }
 
@@ -26,16 +26,11 @@ public partial class ConfirmDialog
     [Parameter]
     public string NoText { get; set; } = "No";
 
-    // What The Question Is About, Such As A List
-    [Parameter]
-    public RenderFragment? ChildContent { get; set; }
-
-    private IEnumerable<string[]> Paragraphs =>
-        Question.Split('\n').Select(line => line.Split("{0}"));
+    private string[] Parts => Question.Split("{0}");
 
     public static async Task<bool> AskAsync(
         IDialogService dialogService,
-        string? title,
+        string title,
         string question,
         bool removes = false,
         string yesText = "Yes",

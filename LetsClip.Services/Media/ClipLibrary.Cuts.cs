@@ -8,6 +8,10 @@ namespace LetsClip.Services.Media;
 
 public sealed partial class ClipLibrary
 {
+    // What A Failed Save Says, Beside The Sentences Copies Use
+    private const string SavingTooLong = "Saving took too long, try again";
+    private const string BinMessage = "The clip is no longer in the Recycle Bin";
+
     public static async Task CutAsync(
         string path,
         TrimRange range,
@@ -18,7 +22,7 @@ public sealed partial class ClipLibrary
     {
         if (MetadataOf(path) is null)
         {
-            throw new InvalidDataException("The clip could not be read");
+            throw new ExportException(ClipExporter.GoneMessage);
         }
 
         var temporary = PartialPathIn(Path.GetDirectoryName(path) ?? "");
@@ -35,15 +39,10 @@ public sealed partial class ClipLibrary
                     token
                 )
                 : await ReencodeAsync(path, range, crop, temporary, progress, token);
-            // Held To Its Selection, Like A Copy Or A Shrink
-            if (
-                made is not { HasVideo: true, Duration: > 0 } media
-                || !ClipExporter.LengthHolds(media.Duration, range.Length, video: true)
-            )
-            {
-                throw new IOException("Failed To Cut The Clip");
-            }
+            var media = HeldTo(path, made, range.Length);
 
+            // Cancelled By Now, Nothing Is Replaced
+            token.ThrowIfCancellationRequested();
             var left = await ReplaceClipAsync(path, temporary);
             await ReplacedAsync(
                 path,
@@ -64,6 +63,10 @@ public sealed partial class ClipLibrary
                 $"Cut A Clip: Clip={Path.GetFileName(path)}, From={Formatter.FormatDuration(range.Start)}, To={Formatter.FormatDuration(range.End)}, {(range.HasGap ? $"CutOut={Formatter.FormatDuration(range.GapStart)} To {Formatter.FormatDuration(range.GapEnd)}, " : "")}Length={Formatter.FormatDuration(media.Duration)}, {(lossless ? "Lossless=True" : $"Picture={media.Width} x {media.Height}")}"
             );
         }
+        catch (TimeoutException)
+        {
+            throw new ExportException(SavingTooLong);
+        }
         finally
         {
             await FFmpeg.DeleteOutputAsync(temporary);
@@ -72,7 +75,7 @@ public sealed partial class ClipLibrary
 
     public static async Task SaveSelectionAsync(
         ExportRequest request,
-        IProgress<ExportProgress> progress,
+        IProgress<double> progress,
         CancellationToken token
     )
     {
@@ -80,22 +83,21 @@ public sealed partial class ClipLibrary
         var path = request.SourcePath;
         if (MetadataOf(path) is null)
         {
-            throw new InvalidDataException("The clip could not be read");
+            throw new ExportException(ClipExporter.GoneMessage);
         }
 
         var temporary = PartialPathIn(Path.GetDirectoryName(path) ?? "");
         try
         {
             File.Move(await ClipExporter.ExportAsync(request, progress, token), temporary);
-            var made = await MediaProbe.ProbeAsync(temporary, token);
-            if (
-                made is not { HasVideo: true, Duration: > 0 } media
-                || !ClipExporter.LengthHolds(media.Duration, request.Range.Length, video: true)
-            )
-            {
-                throw new IOException("Failed To Save The Selection");
-            }
+            var media = HeldTo(
+                path,
+                await MediaProbe.ProbeAsync(temporary, token),
+                request.Range.Length
+            );
 
+            // Cancelled By Now, Nothing Is Replaced
+            token.ThrowIfCancellationRequested();
             var left = await ReplaceClipAsync(path, temporary);
             await ReplacedAsync(
                 path,
@@ -112,10 +114,31 @@ public sealed partial class ClipLibrary
                 $"Saved A Clip As Selected: Clip={Path.GetFileName(path)}, Length={Formatter.FormatDuration(media.Duration)}, Picture={media.Width} x {media.Height}, SoundTracks={media.AudioTrackCount}"
             );
         }
+        catch (TimeoutException)
+        {
+            throw new ExportException(SavingTooLong);
+        }
         finally
         {
             await FFmpeg.DeleteOutputAsync(temporary);
         }
+    }
+
+    private static MediaInfo HeldTo(string path, MediaInfo? made, double asked)
+    {
+        // Held To Its Selection, Like A Copy Or A Shrink
+        if (
+            made is { HasVideo: true, Duration: > 0 } media
+            && ClipExporter.LengthHolds(media.Duration, asked, video: true)
+        )
+        {
+            return media;
+        }
+
+        s_logger.Warn(
+            $"Rejected A Saved Clip: Clip={Path.GetFileName(path)}, Length={Formatter.FormatDuration(made?.Duration ?? 0)}, Asked={Formatter.FormatDuration(asked)}"
+        );
+        throw new ExportException(ClipExporter.RejectedMessage);
     }
 
     private static bool Recycle(string file, string reason, int attempts = ReplaceAttempts)
@@ -202,11 +225,7 @@ public sealed partial class ClipLibrary
             FFmpeg.FFmpegPath,
             "Cut",
             [
-                "-hide_banner",
-                "-nostdin",
-                "-loglevel",
-                "error",
-                "-y",
+                .. FFmpeg.Quiet,
                 "-ss",
                 FFmpeg.Seconds(range.SeekStart),
                 "-i",
@@ -261,20 +280,18 @@ public sealed partial class ClipLibrary
 
     public static string? WholeClipOf(string path)
     {
-        // The Bin's Recorded Clip, Found By Place And Time
-        if (MetadataOf(path) is not { } metadata || !(metadata.Cut || metadata.Shrunk))
+        // The Bin's Recorded Clip, Found By Place And Stamped Time
+        if (
+            MetadataOf(path) is not { WholeClip: { } whole, WholeClipRecycled: { } left } metadata
+            || !(metadata.Cut || metadata.Shrunk)
+        )
         {
             return null;
         }
 
-        var whole = metadata.WholeClip ?? AsideOf(path);
-        // Every Save Sends A File Here, So Stamps Match Closely
-        var (left, gap) = metadata.WholeClipRecycled is { } stamped
-            ? (stamped, s_stampGap)
-            : (new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero), s_companionGap);
         // Only Clip Records, A Full Bin Holds Thousands Of Others
         var recycled = RecycledFrom(Path.GetDirectoryName(whole)!, "$I*.mp4");
-        return Nearest(recycled, whole, left, gap)?.Info;
+        return Nearest(recycled, whole, left, s_stampGap)?.Info;
     }
 
     private static string AsideOf(string path)
@@ -286,14 +303,26 @@ public sealed partial class ClipLibrary
         );
     }
 
+    public static bool CanUndoSave(string path, DateTimeOffset savedAt)
+    {
+        // Only While The File The Save Replaced Waits In The Bin
+        return ReplacedFileOf(path, savedAt) is not null;
+    }
+
     public static Task UndoSaveAsync(string path, ClipMetadata before, DateTimeOffset savedAt)
     {
-        // The File The Save Replaced, Nearest In The Bin
+        // A Save's Or A Restore's Replaced File Swaps Back
+        return ReplacedFileOf(path, savedAt) is { } replaced
+            ? RestoreAsync(path, replaced, before)
+            : throw new ExportException(BinMessage);
+    }
+
+    private static string? ReplacedFileOf(string path, DateTimeOffset savedAt)
+    {
+        // Every Save Sends The File It Replaced Through Here
         var aside = AsideOf(path);
         var recycled = RecycledFrom(Path.GetDirectoryName(aside)!, "$I*.mp4");
-        return Nearest(recycled, aside, savedAt, s_companionGap) is { } replaced
-            ? RestoreAsync(path, replaced.Info, before)
-            : throw new InvalidDataException("The replaced clip is no longer in the bin");
+        return Nearest(recycled, aside, savedAt)?.Info;
     }
 
     public static async Task RestoreAsync(
@@ -303,10 +332,8 @@ public sealed partial class ClipLibrary
     )
     {
         // The Recorded Clip Swaps Back, The Cut To The Bin
-        if (
-            MetadataOf(path) is not { } metadata
-            || (before is null && metadata.CloudLink is not null)
-        )
+        var metadata = MetadataOf(path) ?? throw new ExportException(ClipExporter.GoneMessage);
+        if (before is null && metadata.CloudLink is not null)
         {
             throw new InvalidDataException("Only a clip outside the cloud restores");
         }
@@ -314,8 +341,17 @@ public sealed partial class ClipLibrary
         var temporary = PartialPathIn(Path.GetDirectoryName(path) ?? "");
         try
         {
-            Unrecycle(wholeClip, temporary);
-            _ = SHUpdateRecycleBinIcon();
+            try
+            {
+                Unrecycle(wholeClip, temporary);
+            }
+            catch (Exception exception)
+                when (exception is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // Emptied From The Bin Since
+                throw new ExportException(BinMessage);
+            }
+
             MediaInfo? media = null;
             try
             {
@@ -328,7 +364,7 @@ public sealed partial class ClipLibrary
                 );
             }
 
-            _ = await ReplaceClipAsync(path, temporary);
+            var left = await ReplaceClipAsync(path, temporary);
             await ReplacedAsync(
                 path,
                 stored =>
@@ -345,8 +381,17 @@ public sealed partial class ClipLibrary
             );
             if (before is not null)
             {
-                // An Undone Save Gives Its Picks And Marks Back Too
-                UpdateMetadata(path, _ => before);
+                // An Undone Save Gives Its Picks And Marks Back, An Undone
+                // Restore Finds Its Whole Clip In The Bin Again
+                UpdateMetadata(path, _ =>
+                    metadata is { Cut: false, Shrunk: false } && left is { } whole
+                        ? before with
+                        {
+                            WholeClip = whole.Path,
+                            WholeClipRecycled = whole.At,
+                        }
+                        : before
+                );
             }
 
             s_logger.Info(
@@ -437,7 +482,7 @@ public sealed partial class ClipLibrary
 
     private static void RecycleSetAside(string folder, string? clipsFolder = null)
     {
-        // Leftovers, And Older Versions' Kept Originals, Restorable From The Bin
+        // Files A Crash Or A Busy Bin Left, Restorable From The Bin
         foreach (var file in FilesIn(Path.Combine(folder, OriginalsFolder), "*"))
         {
             var clip = Path.Combine(clipsFolder ?? folder, Path.GetFileName(file));
@@ -458,7 +503,7 @@ public sealed partial class ClipLibrary
         RemoveEmptyFolder(Path.Combine(folder, OriginalsFolder));
     }
 
-    internal static void RemoveEmptyFolder(string folder)
+    private static void RemoveEmptyFolder(string folder)
     {
         try
         {
@@ -531,7 +576,7 @@ public sealed partial class ClipLibrary
         catch (Exception exception)
             when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            // Unknown Space Only Hides A Row
+            // Unknown Space Only Leaves Its Line Blank
             return null;
         }
     }

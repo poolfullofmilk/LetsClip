@@ -17,8 +17,11 @@
             }
             else if (_rows.Count == 0)
             {
-                <EmptyState Icon="@Icons.Material.Rounded.Compress"
-                            Text="Every Clip is Already Small" />
+                <MudElement HtmlTag="div"
+                            Class="fade-in">
+                    <EmptyState Icon="@Icons.Material.Rounded.Compress"
+                                Text="Every Clip is Already Small" />
+                </MudElement>
             }
             else if (_running is { } running)
             {
@@ -36,7 +39,7 @@
                           Hover
                           Outlined
                           Elevation="0"
-                          Class="fit games-table">
+                          Class="fit games-table fade-in">
 
                     <RowTemplate>
                         <MudTd Class="shrink-picture">
@@ -44,6 +47,8 @@
                             {
                                 <MudImage Src="@DesktopShell.ThumbnailUrl(thumbnail)"
                                           Alt=""
+                                          ObjectFit="ObjectFit.Cover"
+                                          Elevation="1"
                                           Class="shrink-thumb"
                                           loading="lazy" />
                             }
@@ -85,6 +90,7 @@
             @* Cancel Shrinking Button *@
             <MudButton Variant="Variant.Text"
                        Color="Color.Error"
+                       Class="fade-in"
                        OnClick="Cancel">
                 Cancel
             </MudButton>
@@ -105,7 +111,7 @@
             @if (SavingText is { } saving)
             {
                 <MudText Typo="Typo.body2"
-                         Class="mud-text-secondary">
+                         Class="mud-text-secondary fade-in">
                     @saving
                 </MudText>
             }

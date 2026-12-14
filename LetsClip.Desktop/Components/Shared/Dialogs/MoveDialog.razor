@@ -11,7 +11,11 @@
                      Class="text-relaxed">
                 @($"Every clip moves to {FilePaths.ShownPath(To)}, recording keeps going")
             </MudText>
-            <TransferProgress @ref="_progress" />
+            @* Move Progress *@
+            <ProgressRow Text="@MovedText"
+                         Detail="@(_total > 0 ? $"{_percent}%" : null)"
+                         Value="@_percent"
+                         Indeterminate="@(_total == 0)" />
         </MudStack>
     </DialogContent>
 

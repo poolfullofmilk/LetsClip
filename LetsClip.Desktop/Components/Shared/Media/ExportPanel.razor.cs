@@ -60,6 +60,10 @@ public partial class ExportPanel : IDisposable
     [Parameter]
     public ExportProgress? Saving { get; set; }
 
+    // Pressed In That Save's Progress, The Clip Stays As It Was
+    [Parameter]
+    public EventCallback CancelSaving { get; set; }
+
     // The Crop's Place And Size, Null Keeps The Whole Frame
     [Parameter]
     public CropBox? KeptCrop { get; set; }
@@ -110,7 +114,7 @@ public partial class ExportPanel : IDisposable
         : Changes is [var change] ? $"Save {change}"
         : "Save Changes";
 
-    // What Was Uploaded
+    // Its Details: What Was Sent, And The Video And Sound Picks
     private ClipMetadata? _marks;
 
     private ExportRunner Exports => Controller.Exports;
@@ -266,7 +270,7 @@ public partial class ExportPanel : IDisposable
         Controller.Settings.DiscordWebhook is { } webhook
         && _marks?.Uploaded
             == (
-                IsInCloud && CloudLink is { } link
+                IsInCloud && Clip.CloudLink is { } link
                     ? ClipExporter.LinkKeyOf(link, webhook)
                     : ClipExporter.KeyOf(CurrentChoice(), webhook)
             );
@@ -275,9 +279,6 @@ public partial class ExportPanel : IDisposable
     private string? _working;
 
     private bool _copying;
-
-    // One Cloud Copy Per Clip, A Changed Clip Replaces It
-    private string? CloudLink => Clip.CloudLink;
 
     private bool HasChannel => Controller.Settings.DiscordWebhook is not null;
 
@@ -432,17 +433,9 @@ public partial class ExportPanel : IDisposable
             : 0;
     }
 
-    private string ClipSizeText => Formatter.FormatSize(Clip.SizeBytes);
-
-    private string ExportSizeText => Formatter.FormatSize(ExportBytes);
-
-    private string ClipResolutionText => Formatter.FormatResolution(Media.Width, Media.Height);
-
     // Sound Alone Has No Picture To Size
     private string ExportResolutionText =>
-        !KeepsVideo ? NoneText : Formatter.FormatResolution(OutputSize.Width, OutputSize.Height);
-
-    private const string NoneText = "None";
+        !KeepsVideo ? "None" : Formatter.FormatResolution(OutputSize.Width, OutputSize.Height);
 
     private string ProgressText(ExportProgress progress)
     {
@@ -577,11 +570,7 @@ public partial class ExportPanel : IDisposable
     private async Task CloseMenuThenAsync(Func<Task> press)
     {
         // Its Work Or Question Never Waits Behind The Menu
-        if (_menu is not null)
-        {
-            await _menu.CloseMenuAsync();
-        }
-
+        await (_menu?.CloseMenuAsync() ?? Task.CompletedTask);
         await press();
     }
 
@@ -719,7 +708,7 @@ public partial class ExportPanel : IDisposable
     private async Task DiscordAsync()
     {
         // The Cloud's Link Needs No File Back
-        if (IsInCloud && CloudLink is { } link)
+        if (IsInCloud && Clip.CloudLink is { } link)
         {
             _working = "Sending";
             try
@@ -788,7 +777,7 @@ public partial class ExportPanel : IDisposable
 
     private Task CopyLinkAsync()
     {
-        if (CloudLink is { } link)
+        if (Clip.CloudLink is { } link)
         {
             DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
         }
@@ -801,7 +790,7 @@ public partial class ExportPanel : IDisposable
         // Links Already Shared Would Break, Only That Is Asked
         if (
             upload
-            && CloudLink is not null
+            && Clip.CloudLink is not null
             && !await ConfirmDialog.AskAsync(
                 DialogService,
                 title,
@@ -891,11 +880,18 @@ public partial class ExportPanel : IDisposable
 
     private void OpenCloudSettings()
     {
-        Navigation.NavigateTo(Settings.SavingRoute);
+        Navigation.NavigateTo(Settings.SharingRoute);
     }
 
-    private void Cancel()
+    private async Task CancelAsync()
     {
+        // A Save Into The Clip Stops In The Editor, A Copy In Its Runner
+        if (Saving is not null)
+        {
+            await CancelSaving.InvokeAsync();
+            return;
+        }
+
         Exports.Cancel(Clip.Path);
     }
 

@@ -6,8 +6,7 @@
           Class="d-flex">
     <MudMenu @ref="_menu"
              Dense
-             AnchorOrigin="Origin.BottomLeft"
-             TransformOrigin="Origin.TopLeft">
+             AnchorOrigin="Origin.BottomLeft">
         <ActivatorContent>
             @* More Button *@
             <IconButton Icon="@Icons.Material.Rounded.MoreVert"
@@ -27,7 +26,7 @@
                          Label="Report a Problem"
                          OnClick="ReportProblemAsync" />
             @* Open Logs *@
-            <MudMenuItem Icon="@Icons.Material.Rounded.Description"
+            <MudMenuItem Icon="@Icons.Material.Rounded.Folder"
                          Label="Open Logs Folder"
                          OnClick="OpenLogs" />
             <MudDivider />

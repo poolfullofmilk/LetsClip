@@ -5,12 +5,12 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using LetsClip.Data.Helpers;
-using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components;
 using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
+using LetsClip.Services.Integration;
 using LetsShared.Desktop;
 using LetsShared.Desktop.Interop;
 using Microsoft.AspNetCore.Components.WebView.Wpf;
@@ -69,9 +69,14 @@ public partial class MainWindow : Window
                 _placing = true;
                 WindowPlacement.Apply(this, bounds);
                 _placing = false;
+                FitToScreen();
             }
-
-            FitToScreen();
+            // Centred At Its Full Size, Fitted It Is Centred Again
+            else if (FitToScreen() is { } area)
+            {
+                Left = area.Left + ((area.Width - Width) / 2);
+                Top = area.Top + ((area.Height - Height) / 2);
+            }
         };
         DpiChanged += (_, _) => FitToScreen();
         LocationChanged += (_, _) => FitToScreen();
@@ -101,6 +106,7 @@ public partial class MainWindow : Window
             _ = RestPageAsync();
         };
         controller.Changed += () => Dispatcher.InvokeAsync(MapClipsFolder);
+        controller.Library.Changed += () => Dispatcher.InvokeAsync(MapClipsFolder);
     }
 
     // Only The Tray's Exit Ends LetsClip, Closing Hides
@@ -109,23 +115,21 @@ public partial class MainWindow : Window
     public TimeSpan? HiddenFor =>
         _hiddenSince is { } hidden ? Stopwatch.GetElapsedTime(hidden) : null;
 
-    // An Export Or A Shrink Needs The Page
-    public bool IsPageWorking => _controller.Exports.IsBusy || ShrinkDialog.IsRunning;
+    // An Export, Download Or Shrink Needs The Page
+    public bool IsPageWorking =>
+        _controller.Exports.IsBusy || CloudUpload.IsDownloading || ShrinkDialog.IsRunning;
 
     public void RememberPlacement()
     {
-        if (Placement() is { } bounds && bounds != _controller.Settings.Window)
+        // Never The Full Screen Player, Never Before A First Show
+        if (
+            WindowStyle != WindowStyle.None
+            && WindowPlacement.Read(this) is { } bounds
+            && bounds != _controller.Settings.Window
+        )
         {
             _controller.UpdateSettings(settings => settings with { Window = bounds });
         }
-    }
-
-    private WindowBounds? Placement()
-    {
-        // Never The Full Screen Player, Never Before A First Show
-        return WindowStyle == WindowStyle.None || new WindowInteropHelper(this).Handle == 0
-            ? null
-            : WindowPlacement.Read(this);
     }
 
     public void ShowFromTray()
@@ -256,11 +260,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private void FitToScreen()
+    private Rect? FitToScreen()
     {
         if (_placing)
         {
-            return;
+            return null;
         }
 
         // Small Or Heavily Scaled Screens Still Show The Whole Page
@@ -272,16 +276,17 @@ public partial class MainWindow : Window
 
         // A Window Drag Asks Often, The Zoom Rarely Differs
         var zoom = Math.Min(1, width / PageWidth);
-        if (zoom == _pageZoom)
+        if (zoom != _pageZoom)
         {
-            return;
+            _pageZoom = zoom;
+            if (_page?.WebView is { CoreWebView2: not null } control)
+            {
+                control.ZoomFactor = _pageZoom;
+            }
         }
 
-        _pageZoom = zoom;
-        if (_page?.WebView is { CoreWebView2: not null } control)
-        {
-            control.ZoomFactor = _pageZoom;
-        }
+        // The Work Area In The Window's Own Units
+        return new Rect(area.Left / scale, area.Top / scale, width, height);
     }
 
     private void SetUpBrowser(BlazorWebView page, CoreWebView2 browser)
@@ -358,8 +363,8 @@ public partial class MainWindow : Window
     private void MapClipsFolder()
     {
         // Only The Clips Folder Is Reachable, Streamed With Range Requests
-        var folder = _controller.Settings.ClipsDirectory;
-        if (_browser is null || FilePaths.AreSame(folder, _mappedClipsFolder))
+        var folder = _controller.Library.ShownFolder;
+        if (_browser is null || Paths.AreSame(folder, _mappedClipsFolder))
         {
             return;
         }

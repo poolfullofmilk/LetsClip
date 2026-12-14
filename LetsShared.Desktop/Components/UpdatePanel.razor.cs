@@ -30,7 +30,7 @@ public partial class UpdatePanel
         _checking = false;
         StateHasChanged();
 
-        // The Dialog Downloads And Restarts, Unreachable The Release Page Opens
+        // A Newer Release Opens The Dialog, Otherwise The Release Page
         if (latest is not null && latest.Version > Updater.App.Version)
         {
             await UpdateFound.InvokeAsync(latest);

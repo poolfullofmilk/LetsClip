@@ -2,7 +2,7 @@
 <MudStack Row
           AlignItems="AlignItems.Center"
           Spacing="4"
-          Class="setting-row">
+          Class="@($"setting-row {Class}")">
     <MudStack Spacing="0"
               Class="@(Description is null ? "flex-shrink-0" : null)">
         <MudText Typo="Typo.subtitle2">@Title</MudText>

@@ -4,8 +4,6 @@ namespace LetsShared.Desktop.Components;
 
 public partial class AppShell
 {
-    private SelfHealingBoundary? _errorBoundary;
-
     [Parameter]
     public required string Name { get; set; }
 

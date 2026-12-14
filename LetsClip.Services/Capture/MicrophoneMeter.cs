@@ -26,6 +26,7 @@ public sealed class MicrophoneMeter : IDisposable
     private readonly TaskCompletionSource _ended = new(
         TaskCreationOptions.RunContinuationsAsynchronously
     );
+    private MMDevice? _microphone;
     private WasapiRecorder? _recorder;
     private WasapiPlayer? _player;
     private Process? _filters;
@@ -45,7 +46,7 @@ public sealed class MicrophoneMeter : IDisposable
         try
         {
             // The Picked Microphone, Or The Default Like Recording Uses
-            var microphone = AudioDevices.Find(_enumerator, deviceId)
+            var microphone = _microphone = AudioDevices.Find(_enumerator, deviceId)
                 ?? _enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console);
 
             // The Windows Output, Where Clips Play In The Editor
@@ -218,6 +219,8 @@ public sealed class MicrophoneMeter : IDisposable
                 recorder.Dispose();
             }
 
+            // The Microphone Goes With Its Recorder
+            _microphone?.Dispose();
             _player?.Dispose();
         }
         catch (COMException)
@@ -230,7 +233,14 @@ public sealed class MicrophoneMeter : IDisposable
             _ = FFmpeg.ReleaseAsync(filters, _readers);
         }
 
-        (_recorder, _player, _filters, _toFilters, _heard) = (null, null, null, null, null);
+        (_microphone, _recorder, _player, _filters, _toFilters, _heard) = (
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+        );
     }
 
     public void Dispose()

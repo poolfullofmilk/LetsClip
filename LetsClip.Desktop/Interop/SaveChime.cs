@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using LetsClip.Services.Capture;
+using NAudio.Wave;
 
 namespace LetsClip.Desktop.Interop;
 
@@ -70,28 +71,12 @@ public static partial class SaveChime
     {
         var leadFrames = (int)(SampleRate * lead);
         var frames = (int)(SampleRate * Length);
-        var total = leadFrames + frames;
-        using var stream = new MemoryStream();
-        using var writer = new BinaryWriter(stream);
-
-        // A Plain 16 Bit Mono WAV Header
-        writer.Write("RIFF"u8);
-        writer.Write(36 + (total * 2));
-        writer.Write("WAVEfmt "u8);
-        writer.Write(16);
-        writer.Write((short)1);
-        writer.Write((short)1);
-        writer.Write(SampleRate);
-        writer.Write(SampleRate * 2);
-        writer.Write((short)2);
-        writer.Write((short)16);
-        writer.Write("data"u8);
-        writer.Write(total * 2);
+        var samples = new short[leadFrames + frames];
 
         // Inaudible, Pure Zeros Leave Some Outputs Asleep
         for (var frame = 0; frame < leadFrames; frame++)
         {
-            writer.Write((short)(frame % 2 == 0 ? 1 : -1));
+            samples[frame] = (short)(frame % 2 == 0 ? 1 : -1);
         }
 
         for (var frame = 0; frame < frames; frame++)
@@ -118,12 +103,18 @@ public static partial class SaveChime
 
             // The Last 30 ms Fade Out, Ending Without A Click
             var fade = Math.Min(1, (Length - time) / 0.03);
-            writer.Write(
-                (short)(Math.Clamp(sample * Loudness * volume * fade, -1, 1) * short.MaxValue)
+            samples[leadFrames + frame] = (short)(
+                Math.Clamp(sample * Loudness * volume * fade, -1, 1) * short.MaxValue
             );
         }
 
-        writer.Flush();
+        // A Plain 16 Bit Mono WAV, Its Header Sized On Closing
+        using var stream = new MemoryStream();
+        using (var writer = new WaveFileWriter(stream, new WaveFormat(SampleRate, 16, 1)))
+        {
+            writer.WriteSamples(samples, 0, samples.Length);
+        }
+
         var wave = GC.AllocateArray<byte>((int)stream.Length, pinned: true);
         stream.GetBuffer().AsSpan(0, wave.Length).CopyTo(wave);
         return wave;

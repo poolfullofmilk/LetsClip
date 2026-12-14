@@ -25,14 +25,14 @@
                        aria-label="@($"{Label} Later")"
                        Size="Size.Small"
                        tabindex="-1"
-                       Disabled="Disabled"
+                       Disabled="@(Disabled || !CanLater)"
                        OnClick="() => OnStep.InvokeAsync(1)" />
         @* Earlier Button *@
         <MudIconButton Icon="@Icons.Material.Rounded.KeyboardArrowDown"
                        aria-label="@($"{Label} Earlier")"
                        Size="Size.Small"
                        tabindex="-1"
-                       Disabled="Disabled"
+                       Disabled="@(Disabled || !CanEarlier)"
                        OnClick="() => OnStep.InvokeAsync(-1)" />
     </MudElement>
 </MudElement>

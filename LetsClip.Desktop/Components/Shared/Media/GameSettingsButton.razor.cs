@@ -2,6 +2,7 @@ using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Services.Capture;
 using Microsoft.AspNetCore.Components;
+using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
@@ -9,6 +10,9 @@ public partial class GameSettingsButton
 {
     [Inject]
     public required CaptureController Controller { get; set; }
+
+    [Inject]
+    public required ISnackbar Snackbar { get; set; }
 
     [Parameter]
     public required AddedGame Game { get; set; }
@@ -35,22 +39,14 @@ public partial class GameSettingsButton
         }
     }
 
-    private int? Seconds
+    // What The Game Records With, Its Defaults Filled In
+    private (int Seconds, int Lines, int Rate) Applied(GameCapture game)
     {
-        get => _draft.Seconds;
-        set => _draft = _draft with { Seconds = value };
-    }
-
-    private int? Resolution
-    {
-        get => _draft.Resolution;
-        set => _draft = _draft with { Resolution = value };
-    }
-
-    private int? FrameRate
-    {
-        get => _draft.FrameRate;
-        set => _draft = _draft with { FrameRate = value };
+        return (
+            game.Seconds ?? Controller.Settings.ReplaySeconds,
+            game.Resolution ?? Controller.Resolution,
+            game.FrameRate ?? Controller.FrameRate
+        );
     }
 
     private void Open()
@@ -71,22 +67,9 @@ public partial class GameSettingsButton
 
     private void Save()
     {
+        // A Raise Says What It Costs, As The Settings Do
+        CaptureSettings.WarnOnRaise(Controller, Snackbar, Applied(Saved), Applied(_draft));
         Controller.SetGameSettings(_draft);
         _open = false;
-    }
-
-    private static string SecondsLabel(int? seconds)
-    {
-        return seconds is { } picked ? Formatter.FormatDuration(picked) : "Default";
-    }
-
-    private static string ResolutionLabel(int? lines)
-    {
-        return lines is { } picked ? Formatter.FormatLines(picked) : "Default";
-    }
-
-    private static string FrameRateLabel(int? rate)
-    {
-        return rate is { } picked ? Formatter.FormatFrameRate(picked) : "Default";
     }
 }

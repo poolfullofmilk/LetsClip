@@ -6,10 +6,13 @@
 @{
     var shown = _shown = ShownClips;
     var counts = GroupCounts(shown);
+
+    // A Sort Already Picked Can Always Be Changed Back
+    var sortLocked = shown.Count < 2 && Controller.Settings.ClipSort == ClipSort.Newest;
 }
 
 <MudElement HtmlTag="div"
-            Class="page-fill fill-column scroll-header clips-page">
+            Class="page-fill fill-column clips-page">
     @* Clip Tools *@
     <MudStack Row
               AlignItems="AlignItems.Center"
@@ -18,7 +21,7 @@
               Class="header-row">
         @* Sort Menu *@
         <Tooltip Text="Sort Clips"
-                 Disabled="@(shown.Count < 2)">
+                 Disabled="sortLocked">
             <MudBadge Dot
                       Color="Color.Info"
                       Overlap
@@ -28,7 +31,7 @@
                          AriaLabel="Sort Clips"
                          Size="Size.Small"
                          Dense
-                         Disabled="@(shown.Count < 2)"
+                         Disabled="sortLocked"
                          AnchorOrigin="Origin.BottomRight"
                          TransformOrigin="Origin.TopRight">
                     @foreach (var sort in Enum.GetValues<ClipSort>())
@@ -73,7 +76,7 @@
         @* Open Folder *@
         <IconButton Icon="@Icons.Material.Rounded.FolderOpen"
                     Text="Open Clips Folder"
-                    Disabled="Controller.Library.IsUnavailable"
+                    Disabled="@(Controller.Library.IsUnavailable && !Controller.Library.IsFallback)"
                     OnClick="OpenFolder" />
         @* Recently Deleted *@
         <DeletedClips />
@@ -81,7 +84,7 @@
         <SearchField Value="@s_query"
                      ValueChanged="SearchAsync"
                      DebounceInterval="250"
-                     Disabled="@(s_clips is not { Count: > 0 })"
+                     Disabled="@(s_clips is not { Count: > 0 } && !IsSearched)"
                      aria-label="Search Clips"
                      Class="clip-search my-0" />
     </MudStack>
@@ -108,11 +111,17 @@
             }
         </MudStack>
         <CaptureNotice />
+        @if (Controller.Library.IsFallback)
+        {
+            @* Fallback Folder Notice *@
+            <Notice Text="@($"The clips folder is not available, the clips shown are in {FilePaths.ShownPath(Controller.Library.ShownFolder)}")"
+                    Class="mb-6" />
+        }
         @if (s_clips is null)
         {
             <Loading Class="page-loading" />
         }
-        else if (s_clips.Count == 0 && Controller.Library.IsUnavailable)
+        else if (s_clips.Count == 0 && Controller.Library.IsUnavailable && !Controller.Library.IsFallback)
         {
             <EmptyState Icon="@Icons.Material.Rounded.FolderOff"
                         Color="Color.Warning"
@@ -189,7 +198,7 @@
                                       Uploads="@CloudUpload.Takes(clip, Controller.Settings)"
                                       OverLimit="@(clip.SharesLink ? null : CloudUpload.LimitUnder(clip.Duration, Controller.Settings))"
                                       Cloud="() => ToCloudAsync(clip)"
-                                      Working="@(CloudAccount.IsDownloading(clip.Path) || IsRenaming(clip.Path) || _preparing.Contains(clip.Path))"
+                                      Working="@IsWorking(clip.Path)"
                                       RemoveCloud="() => RemoveCloudAsync(clip)"
                                       Download="() => DownloadAsync(clip)" />
                         }

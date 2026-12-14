@@ -55,17 +55,18 @@
                       Value="@Formatter.FormatDuration(IsCut ? Range.Length : Media.Duration)" />
     </SettingRow>
     <SettingRow Title="Size">
-        <ChangedValue Was="@ClipSizeText"
-                      Value="@ExportSizeText"
+        <ChangedValue Was="@Formatter.FormatSize(Clip.SizeBytes)"
+                      Value="@Formatter.FormatSize(ExportBytes)"
                       Prefix="About" />
     </SettingRow>
     <SettingRow Title="Resolution">
-        <ChangedValue Was="@ClipResolutionText"
+        <ChangedValue Was="@Formatter.FormatResolution(Media.Width, Media.Height)"
                       Value="@ExportResolutionText" />
     </SettingRow>
     @if (OverLimit is { } limit)
     {
-        <SettingRow Title="Cloud">
+        <SettingRow Title="Cloud"
+                    Class="fade-in">
             @* Cloud Limit Chip *@
             <ProblemChip Text="@($"Over {limit} Limit")"
                          Tip="Change Longest Cloud Clip"
@@ -78,7 +79,7 @@
         {
             <MudText Typo="Typo.caption"
                      Align="Align.Center"
-                     Class="mud-text-secondary">
+                     Class="mud-text-secondary fade-in">
                 Another clip is being copied or uploaded first
             </MudText>
         }
@@ -89,24 +90,22 @@
                 <ProgressRow Text="@progress.Phase"
                              Detail="@ProgressText(progress)"
                              Value="@(progress.Fraction * 100)" />
-                @if (Saving is null)
-                {
-                    @* Cancel Button *@
-                    <MudButton Variant="Variant.Text"
-                               Color="Color.Error"
-                               FullWidth
-                               Class="mt-2 appear"
-                               OnClick="Cancel">
-                        @(IsSending ? "Cancel Upload" : "Cancel")
-                    </MudButton>
-                }
+                @* Cancel Button *@
+                <MudButton Variant="Variant.Text"
+                           Color="Color.Error"
+                           FullWidth
+                           Class="mt-2 appear"
+                           OnClick="CancelAsync">
+                    @(IsSending ? "Cancel Upload" : "Cancel")
+                </MudButton>
             </MudStack>
         }
         else
         {
             <MudStack Row
                       AlignItems="AlignItems.Center"
-                      Spacing="1">
+                      Spacing="1"
+                      Class="fade-in">
                 @* Next Step Button *@
                 <MudButton Variant="Variant.Filled"
                            Color="Color.Info"

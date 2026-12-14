@@ -1,23 +1,26 @@
+@inherits LiveComponent
+
 @* Discord Channel *@
 <MudElement HtmlTag="div"
             Class="d-flex align-center justify-end gap-2">
     @if (Controller.Settings.DiscordChannel is { } channel)
     {
-        @* Channel Chip *@
+        @* Channel Chip, Kept While Its Link Stopped Working *@
         <AccountChip Icon="@Icons.Material.Rounded.Tag"
                      Text="@channel"
                      Link="@Controller.Settings.DiscordChannelUrl"
                      Tip="Open in Discord" />
-        @* Disconnect Button *@
-        <IconButton Icon="@Icons.Material.Rounded.LinkOff"
-                    Text="Disconnect Discord"
-                    Color="Color.Error"
-                    OnClick="Disconnect" />
     }
-    else
+    @if (Controller.Settings.DiscordWebhook is null)
     {
+        @if (IsGone)
+        {
+            @* Link Gone Chip *@
+            <ProblemChip Text="Link Stopped Working" />
+        }
         @* Webhook Box *@
-        <MudElement HtmlTag="div">
+        <MudElement HtmlTag="div"
+                    Class="fade-in">
             @* Webhook Button *@
             <MudButton Variant="Variant.Text"
                        Size="Size.Small"
@@ -66,8 +69,18 @@
                    Color="Color.Info"
                    Size="Size.Small"
                    StartIcon="@Icons.Material.Rounded.Link"
+                   Class="fade-in"
                    OnClick="SignInAsync">
             @(DiscordPost.SignIn.Running is not null ? "Waiting for the Browser" : "Connect")
         </MudButton>
+    }
+    @if (Controller.Settings.DiscordChannel is not null)
+    {
+        @* Disconnect Button *@
+        <IconButton Icon="@Icons.Material.Rounded.LinkOff"
+                    Text="Disconnect Discord"
+                    Color="Color.Error"
+                    Class="fade-in"
+                    OnClick="Disconnect" />
     }
 </MudElement>

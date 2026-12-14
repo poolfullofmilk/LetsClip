@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Services.Media;
 
 namespace LetsClip.Services.Capture;
 
@@ -59,6 +60,7 @@ public sealed partial class ReplayRecorder
             List<SaveOutcome> outcomes = [];
             if (kept is not null)
             {
+                // Both Clips Of One Press Take The Game In Front
                 outcomes.Add(
                     await SaveSafelyAsync(
                         () =>
@@ -67,7 +69,7 @@ public sealed partial class ReplayRecorder
                                 kept.Session.NewestEnd,
                                 kept.EndedAt,
                                 monitorOf(kept.Session.Options),
-                                null
+                                gameInFront
                             ),
                         pressed,
                         "Kept Replay"
@@ -203,44 +205,31 @@ public sealed partial class ReplayRecorder
     )
     {
         // Every Save Logs Alike, Failures Read In Plain Words
+        ClipInfo clip;
         try
         {
-            var clip = await save();
-            ClipSaved?.Invoke(clip);
-            s_logger.Info(
-                $"Saved A Clip: Clip={Path.GetFileName(clip.Path)}, Kind={kind}, Length={Formatter.FormatDuration(clip.Duration)}, Size={Formatter.FormatSize(clip.SizeBytes)}, Took={Stopwatch.GetElapsedTime(started).TotalSeconds:0.0} s"
-            );
-            return new SaveOutcome(clip, null);
+            clip = await save();
         }
         catch (Exception exception)
-            when (exception
-                    is IOException
-                        or UnauthorizedAccessException
-                        or InvalidDataException
-                        or TimeoutException
-                        or Win32Exception
-            )
         {
-            s_logger.Warn($"Failed To Save A Clip: Kind={kind}, Error={exception.GetType().Name}");
+            // Whatever Went Wrong, The Press Hears Of It
+            s_logger.Warn(
+                $"Failed To Save A Clip: Kind={kind}, Error={exception.GetType().Name}, Detail={exception.Message}"
+            );
             return new SaveOutcome(null, SaveErrorOf(exception));
         }
+
+        s_logger.Info(
+            $"Saved A Clip: Clip={Path.GetFileName(clip.Path)}, Kind={kind}, Length={Formatter.FormatDuration(clip.Duration)}, Size={Formatter.FormatSize(clip.SizeBytes)}, Took={Stopwatch.GetElapsedTime(started).TotalSeconds:0.0} s"
+        );
+        ClipSaved?.Invoke(clip);
+        return new SaveOutcome(clip, null);
     }
 
     private void RefreshSaving()
     {
         // Saving Shows Whatever Became Of The Save's Session
-        lock (_gate)
-        {
-            var next = Status with { IsSaving = _saves > 0 };
-            if (next == Status)
-            {
-                return;
-            }
-
-            Status = next;
-        }
-
-        StatusChanged?.Invoke();
+        SetStatus(status => status with { IsSaving = _saves > 0 });
     }
 
     private void Keep(CaptureSession session)
@@ -276,7 +265,7 @@ public sealed partial class ReplayRecorder
             return;
         }
 
-        _ = ForgetLaterAsync(kept);
+        _ = Task.Run(() => ForgetLaterAsync(kept));
         s_logger.Info(
             $"Kept The Ended Session's Replay: Length={Formatter.FormatDuration(session.Options.Seconds)}"
         );
@@ -293,10 +282,7 @@ public sealed partial class ReplayRecorder
         // An Ended Session Counts While The Running One Holds Less
         return
             _kept is { IsFresh: true } fresh
-            && (
-                session is null
-                || session.MediaNow() - CaptureSession.LeadSeconds < session.Options.Seconds
-            )
+            && (session is null || session.HeldAt(session.MediaNow()) < session.Options.Seconds)
             ? fresh
             : null;
     }
@@ -434,9 +420,10 @@ public sealed partial class ReplayRecorder
         )
         {
             // Woken By The Next Segment, Else Checked Again Soon
-            using var poll = new CancellationTokenSource();
-            await Task.WhenAny(session.SegmentAdded, Task.Delay(100, poll.Token));
-            poll.Cancel();
+            await CaptureSession.WaitAtMostAsync(
+                session.SegmentAdded,
+                TimeSpan.FromMilliseconds(100)
+            );
         }
 
         // Most Of A Save Is This Wait, Logged Apart
@@ -487,7 +474,6 @@ public sealed partial class ReplayRecorder
                 session.Options.GameName ?? gameInFront,
                 monitor,
                 audio.Count > 0 ? session.Options.Stems : [],
-                since is null,
                 _library
             );
         }
@@ -497,34 +483,33 @@ public sealed partial class ReplayRecorder
         }
     }
 
-    // Windows Says A Write Hit A Full Disk Either Way
-    private const int DiskHandleFullCode = unchecked((int)0x80070027);
     private const string RecorderBroken = "The recorder could not start, reinstall LetsClip";
 
     private static string SaveErrorOf(Exception exception)
     {
-        // Plain Words, Never A Path Or An Error Code
+        // Plain Words, Never A Path Or An Error Code, Only Ours Pass
         return exception switch
         {
+            _ when ClipSaver.IsDiskFull(exception) => ClipExporter.FullMessage,
             UnauthorizedAccessException => "Cannot write to the clips folder",
             DirectoryNotFoundException => "The clips folder is not available",
-            IOException { HResult: ClipSaver.DiskFullCode or DiskHandleFullCode } =>
-                "The clips drive is full, free some space",
-            IOException => "The clip could not be written",
             TimeoutException => "Saving took too long, try again",
             Win32Exception => RecorderBroken,
-            _ => exception.Message,
+            InvalidDataException => exception.Message,
+            _ => "The clip could not be written",
         };
     }
 
     private static string StartErrorOf(Exception exception)
     {
-        // Windows' Own Words Would Show A Path
+        // Plain Words, FFmpeg's And Windows' Own Stay In The Log
         return exception switch
         {
+            CaptureBlockedException or WindowRefusedException => exception.Message,
             Win32Exception => RecorderBroken,
             IOException or UnauthorizedAccessException => "LetsClip cannot write to its own folder",
-            _ => exception.Message.TrimEnd('.'),
+            TimeoutException => "Recording did not start in time",
+            _ => "Recording could not start",
         };
     }
 

@@ -26,8 +26,11 @@
             }
             else if (shown.Count == 0)
             {
-                <EmptyState Icon="@Icons.Material.Rounded.SearchOff"
-                            Text="@(_showApps ? "No Apps Found" : "No Games Found")" />
+                <MudElement HtmlTag="div"
+                            Class="fade-in">
+                    <EmptyState Icon="@Icons.Material.Rounded.SearchOff"
+                                Text="@(_showApps ? "No Apps Found" : "No Games Found")" />
+                </MudElement>
             }
             else
             {
@@ -38,7 +41,7 @@
                           Hover
                           Outlined
                           Elevation="0"
-                          Class="fit games-table">
+                          Class="fit games-table fade-in">
 
                     <RowTemplate>
                         <MudTd Class="game-icon">
@@ -47,7 +50,8 @@
                                 <MudImage Src="@icon"
                                           Alt=""
                                           Width="24"
-                                          Height="24" />
+                                          Height="24"
+                                          Class="rounded-thumb fade-in" />
                             }
                             else
                             {
@@ -63,20 +67,17 @@
                             </MudText>
                         </MudTd>
                         <MudTd Class="game-settings">
-                            <MudStack Row
-                                      Spacing="0"
-                                      Justify="Justify.FlexEnd"
-                                      AlignItems="AlignItems.Center">
-                                @if (IsAddedByHand(context))
-                                {
-                                    @* Remove Button *@
-                                    <IconButton Icon="@Icons.Material.Rounded.Delete"
-                                                Text="@($"Remove {context.Name}")"
-                                                Color="Color.Error"
-                                                OnClick="() => Remove(context)" />
-                                }
-                                <GameSettingsButton Game="context" />
-                            </MudStack>
+                            <GameSettingsButton Game="context" />
+                        </MudTd>
+                        <MudTd Class="game-remove">
+                            @if (IsAddedByHand(context))
+                            {
+                                @* Remove Button *@
+                                <IconButton Icon="@Icons.Material.Rounded.Delete"
+                                            Text="@($"Remove {context.Name}")"
+                                            Color="Color.Error"
+                                            OnClick="() => Remove(context)" />
+                            }
                         </MudTd>
                         <MudTd Class="game-switch">
                             @* Record Switch *@
@@ -105,13 +106,25 @@
             All
         </MudChip>
         <MudSpacer />
-        @* Browse Button *@
-        <MudButton Variant="Variant.Filled"
-                   Color="Color.Info"
-                   StartIcon="@Icons.Material.Rounded.FolderOpen"
-                   OnClick="BrowseForGame">
-            Browse for an Exe
-        </MudButton>
+        @* Browse Menu *@
+        <MudMenu @ref="_browseMenu"
+                 Label="Browse for an Exe"
+                 Variant="Variant.Filled"
+                 Color="Color.Info"
+                 StartIcon="@Icons.Material.Rounded.FolderOpen"
+                 EndIcon="@Icons.Material.Rounded.ArrowDropDown"
+                 Dense
+                 AnchorOrigin="Origin.TopRight"
+                 TransformOrigin="Origin.BottomRight">
+            @* Add Game Item *@
+            <MudMenuItem Icon="@Icons.Material.Rounded.SportsEsports"
+                         Label="Add a Game"
+                         OnClick="() => BrowseAsync(asGame: true)" />
+            @* Add App Item *@
+            <MudMenuItem Icon="@Icons.Material.Rounded.Apps"
+                         Label="Add an App"
+                         OnClick="() => BrowseAsync(asGame: false)" />
+        </MudMenu>
     </DialogActions>
 
 </MudDialog>

@@ -6,6 +6,7 @@ using System.Text;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Services.Capture;
+using LetsShared.Desktop;
 
 namespace LetsClip.Services.Media;
 
@@ -64,8 +65,15 @@ public sealed partial class ClipLibrary
         int attempts = ReplaceAttempts
     )
     {
-        // One Export A Clip, It Leaves With Its Clip Too
-        if (ExportPathOf(clip, export) is { } path && File.Exists(path))
+        // One Export A Clip By Its Name Alone, It Leaves With Its Clip Too
+        var path = export is null
+            ? null
+            : Path.Combine(
+                Path.GetDirectoryName(clip) ?? "",
+                ExportsFolder,
+                Path.GetFileName(export)
+            );
+        if (File.Exists(path))
         {
             _ = Recycle(path, reason, attempts);
         }
@@ -73,15 +81,15 @@ public sealed partial class ClipLibrary
 
     public static IReadOnlyList<DeletedClip> DeletedFrom(string folder)
     {
-        // Clips Deleted From This Folder
-        var recycled = RecycledFrom(folder);
+        // Clips Deleted From This Folder, Their Details Beside Them
+        var recycled = RecycledFrom(folder, "$I*.mp4", "$I*.json");
         var clips = new List<DeletedClip>();
         foreach (var (info, original, deletedAt) in recycled)
         {
             if (
                 original.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
                 && !Path.GetFileName(original).StartsWith(PartialPrefix, StringComparison.Ordinal)
-                && FilePaths.AreSame(Path.GetDirectoryName(original), folder)
+                && Paths.AreSame(Path.GetDirectoryName(original), folder)
             )
             {
                 var details = DetailsWith(recycled, info, original, deletedAt) is { } kept
@@ -115,8 +123,6 @@ public sealed partial class ClipLibrary
             Unrecycle(details, MetadataPathOf(target));
         }
 
-        // Explorer's Bin And Its Icon Show The Change
-        _ = SHUpdateRecycleBinIcon();
         s_logger.Info($"Restored A Clip: Clip={Path.GetFileName(target)}, From=Recycle Bin");
         return target;
     }
@@ -134,7 +140,11 @@ public sealed partial class ClipLibrary
         // A Clip Returns To Its Own Cloud Card, Never Another's
         var recycled = RecycledPathOf(info);
         var target =
-            details || (!File.Exists(wanted) && IsCardOf(wanted, new FileInfo(recycled)))
+            details
+            || (
+                !File.Exists(wanted)
+                && Describes(ReadJson(MetadataPathOf(wanted)), new FileInfo(recycled))
+            )
                 ? wanted
                 : ClipSaver.UniquePath(
                     folder.FullName,
@@ -143,13 +153,16 @@ public sealed partial class ClipLibrary
                 );
         File.Move(recycled, target, overwrite: details);
         TryDelete(info);
+
+        // Explorer's Bin And Its Icon Show The Change
         SHChangeNotify(ShellItemDeleted, ShellPathFlag, recycled, 0);
+        _ = SHUpdateRecycleBinIcon();
         return target;
     }
 
     private static List<(string Info, string Original, DateTimeOffset DeletedAt)> RecycledFrom(
         string folder,
-        string records = "$I*"
+        params string[] records
     )
     {
         // The Person's Own Bin On The Folder's Drive
@@ -169,11 +182,11 @@ public sealed partial class ClipLibrary
                 return found;
             }
 
-            foreach (var info in bin.EnumerateFiles(records))
+            foreach (var info in records.SelectMany(bin.EnumerateFiles))
             {
                 if (
                     ReadInfo(info.FullName) is { } file
-                    && FilePaths.IsInside(file.Original, folder)
+                    && Paths.IsInside(file.Original, folder)
                     && File.Exists(RecycledPathOf(info.FullName))
                 )
                 {
@@ -253,7 +266,7 @@ public sealed partial class ClipLibrary
 
         var clip = new FileInfo(RecycledPathOf(info));
         return recycled
-            .Where(file => FilePaths.AreSame(file.Original, details))
+            .Where(file => Paths.AreSame(file.Original, details))
             .Select(file => file.Info)
             .FirstOrDefault(file => Describes(ReadJson(RecycledPathOf(file)), clip));
     }
@@ -269,7 +282,7 @@ public sealed partial class ClipLibrary
         var within = gap ?? s_companionGap;
         return recycled
             .Where(file =>
-                FilePaths.AreSame(file.Original, original)
+                Paths.AreSame(file.Original, original)
                 && (file.DeletedAt - deletedAt).Duration() <= within
             )
             .OrderBy(file => (file.DeletedAt - deletedAt).Duration())

@@ -2,16 +2,14 @@ using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
+using LetsShared.Desktop;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class SaveClipButton : IDisposable
+public partial class SaveClipButton
 {
-    [Inject]
-    public required CaptureController Controller { get; set; }
-
     [Inject]
     public required DesktopShell Shell { get; set; }
 
@@ -21,9 +19,15 @@ public partial class SaveClipButton : IDisposable
     private static readonly TimeSpan s_tick = TimeSpan.FromSeconds(1);
 
     private bool _retrying;
-    private Timer? _filling;
+    private Timer? _ticking;
+    private MudMenu? _menu;
 
-    private CaptureStatus Status => Controller.Recorder.Status;
+    // A Record Press Waiting For Capture To Start
+    private bool _starting;
+
+    // Something Records And No Record Runs Or Waits Yet
+    private bool CanRecord =>
+        Controller.IsRecording && Controller.RecordingSince is null && !_starting;
 
     private async Task TryAgainAsync()
     {
@@ -37,6 +41,15 @@ public partial class SaveClipButton : IDisposable
         try
         {
             await Controller.StartAutomaticallyAsync();
+
+            // Failed Again, The Press Says So
+            if (Controller.ShowsError)
+            {
+                Snackbar.Add(
+                    Controller.Recorder.Status.Message ?? "Recording still could not start",
+                    Severity.Warning
+                );
+            }
         }
         finally
         {
@@ -46,9 +59,8 @@ public partial class SaveClipButton : IDisposable
 
     protected override void OnInitialized()
     {
-        Controller.Recorder.StatusChanged += OnChanged;
-        Controller.Changed += OnChanged;
-        Shell.HotkeyChanged += OnChanged;
+        base.OnInitialized();
+        Shell.HotkeyChanged += Redraw;
         Controller.Recorder.ClipSaved += OnSaved;
     }
 
@@ -57,51 +69,83 @@ public partial class SaveClipButton : IDisposable
         // Said Here While The Window Is In Front
         _ = InvokeAsync(() =>
         {
-            if (System.Windows.Application.Current.MainWindow is { IsActive: true })
+            if (System.Windows.Application.Current.MainWindow is not { IsActive: true })
+            {
+                return;
+            }
+
+            // The Clips Folder Gone, Saved Where The Clips Show
+            if (!Paths.IsInside(clip.Path, Controller.Library.Folder))
             {
                 Snackbar.Add(
-                    $"Saved a {Formatter.FormatDuration(clip.Duration)} clip",
-                    Severity.Success
+                    $"Saved in {FilePaths.ShownPath(Path.GetDirectoryName(clip.Path) ?? clip.Path)}, the clips folder is not available",
+                    Severity.Warning
                 );
+                return;
             }
-        });
-    }
 
-    private void OnChanged()
-    {
-        _ = InvokeAsync(StateHasChanged);
+            Snackbar.Add(
+                $"Saved a {Formatter.FormatDuration(clip.Duration)} clip",
+                Severity.Success
+            );
+        });
     }
 
     protected override void OnAfterRender(bool firstRender)
     {
-        // The Label Counts Up Only While The Replay Fills
-        var filling = Controller.IsFilling;
-        if (filling == _filling is not null)
+        // Labels Count Up Only While The Replay Fills Or Record Runs
+        var ticks = Controller.IsFilling || Controller.RecordingSince is not null;
+        if (ticks == _ticking is not null)
         {
             return;
         }
 
-        _filling?.Dispose();
-        _filling = filling ? new Timer(_ => OnChanged(), null, s_tick, s_tick) : null;
+        _ticking?.Dispose();
+        _ticking = ticks ? new Timer(_ => Redraw(), null, s_tick, s_tick) : null;
     }
 
-    private async Task SaveAsync()
+    private Task ToggleMenuAsync()
     {
-        // The Same Save As The Hotkey, Off The Page's Thread
-        var outcome = await Task.Run(Controller.SaveAsync);
+        // A MudBlazor Button Keeps Its Press From The Activator
+        return _menu?.ToggleMenuAsync(EventArgs.Empty) ?? Task.CompletedTask;
+    }
+
+    private async Task RecordAsync()
+    {
+        // The Menu Closes First, A Start Under Way Is Waited Out
+        await (_menu?.CloseMenuAsync() ?? Task.CompletedTask);
+
+        // Drawn Now, Blazor Redraws Only At A Handler's First Wait
+        _starting = true;
+        StateHasChanged();
+        try
+        {
+            if (!await Controller.StartRecordingAsync())
+            {
+                Snackbar.Add("Nothing is being recorded right now", Severity.Warning);
+            }
+        }
+        finally
+        {
+            _starting = false;
+        }
+    }
+
+    private async Task SaveAsync(Func<Task<SaveOutcome>> save)
+    {
+        // The Hotkey's Own Save Or Stop, Off The Page's Thread
+        var outcome = await Task.Run(save);
         if (outcome.Error is { } error)
         {
             Snackbar.Add(error, Severity.Warning);
         }
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
-        Controller.Recorder.StatusChanged -= OnChanged;
-        Controller.Changed -= OnChanged;
-        Shell.HotkeyChanged -= OnChanged;
+        Shell.HotkeyChanged -= Redraw;
         Controller.Recorder.ClipSaved -= OnSaved;
-        _filling?.Dispose();
-        GC.SuppressFinalize(this);
+        _ticking?.Dispose();
+        base.Dispose();
     }
 }

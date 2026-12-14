@@ -19,10 +19,7 @@ public static class MediaProbe
     private static readonly TimeSpan s_longestListing = TimeSpan.FromSeconds(60);
 
     // Clips Whose Listing Ran Out, Only Their First Open Waits
-    private static readonly ConcurrentDictionary<
-        (string Path, long Size, DateTime Written),
-        byte
-    > s_unlisted = new();
+    private static readonly ConcurrentDictionary<string, byte> s_unlisted = new();
 
     // Just Above A Black Capture's Brightest Grey, Either Range
     private const byte FirstLitLevel = 25;
@@ -176,7 +173,7 @@ public static class MediaProbe
     )
     {
         var file = new FileInfo(path);
-        var key = (file.FullName, file.Length, file.LastWriteTimeUtc);
+        var key = KeyOf(path) ?? path;
         if (s_unlisted.ContainsKey(key))
         {
             return null;
@@ -279,56 +276,44 @@ public static class MediaProbe
 
     public static async Task<bool> IsBlackAsync(string path, CancellationToken token)
     {
-        // Written Beside The Thumbnails, The Filter Takes A Plain Name
-        Directory.CreateDirectory(AppInfo.ThumbnailsDirectory);
-        var name = $"black-{Guid.NewGuid():N}.tmp";
-        var sample = Path.Combine(AppInfo.ThumbnailsDirectory, name);
-        try
-        {
-            var result = await FFmpeg.RunAsync(
-                FFmpeg.FFmpegPath,
-                "Black",
-                [
-                    "-hide_banner",
-                    "-nostdin",
-                    "-loglevel",
-                    "error",
-                    "-y",
-                    "-sseof",
-                    "-10",
-                    "-skip_frame",
-                    "nokey",
-                    "-i",
-                    path,
-                    "-an",
-                    "-frames:v",
-                    "10",
-                    "-vf",
-                    $"blackframe=amount=0:threshold={FirstLitLevel},metadata=print:key=lavfi.blackframe.pblack:file={name}",
-                    "-f",
-                    "null",
-                    "-",
-                ],
-                s_timeout,
-                token,
-                workingDirectory: AppInfo.ThumbnailsDirectory
-            );
-            // Each Keyframe's Black Share, One Lit Pixel Reads 99
-            var shares =
-                result.Succeeded && File.Exists(sample)
-                    ? (await File.ReadAllLinesAsync(sample, token))
-                        .Where(line =>
-                            line.StartsWith("lavfi.blackframe.pblack=", StringComparison.Ordinal)
-                        )
-                        .Select(line => line[(line.IndexOf('=') + 1)..])
-                        .ToList()
-                    : [];
-            return shares.Count > 0 && shares.All(share => share == "100");
-        }
-        finally
-        {
-            ClipLibrary.TryDelete(sample);
-        }
+        // Each Keyframe's Black Share Is Printed To The Log
+        const string share = "lavfi.blackframe.pblack=";
+        List<string> shares = [];
+        var result = await FFmpeg.RunAsync(
+            FFmpeg.FFmpegPath,
+            "Black",
+            [
+                "-hide_banner",
+                "-nostdin",
+                "-nostats",
+                "-sseof",
+                "-10",
+                "-skip_frame",
+                "nokey",
+                "-i",
+                path,
+                "-an",
+                "-frames:v",
+                "10",
+                "-vf",
+                $"blackframe=amount=0:threshold={FirstLitLevel},metadata=print:key=lavfi.blackframe.pblack",
+                "-f",
+                "null",
+                "-",
+            ],
+            s_timeout,
+            token,
+            errorLine: line =>
+            {
+                if (line.IndexOf(share, StringComparison.Ordinal) is var at and >= 0)
+                {
+                    shares.Add(line[(at + share.Length)..].Trim());
+                }
+            }
+        );
+
+        // One Lit Pixel Reads 99
+        return result.Succeeded && shares.Count > 0 && shares.All(black => black == "100");
     }
 
     private static Probed? Parse(string json)
@@ -343,8 +328,8 @@ public static class MediaProbe
         var video = streams.FirstOrDefault(stream =>
             stream.CodecType == "video" && stream.Disposition?.AttachedPic != 1
         );
-        var audio = streams.FirstOrDefault(stream => stream.CodecType == "audio");
         var tracks = streams.Where(stream => stream.CodecType == "audio").ToList();
+        var audio = tracks.FirstOrDefault();
 
         // The Recorded Rate, A Game's Fewer Frames Never Lower It
         var nominal = RateOf(video?.RFrameRate);

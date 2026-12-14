@@ -225,10 +225,7 @@ public static class VideoEncoders
                 FFmpeg.FFmpegPath,
                 "Test",
                 [
-                    "-hide_banner",
-                    "-nostdin",
-                    "-loglevel",
-                    "error",
+                    .. FFmpeg.Quiet,
                     "-f",
                     "lavfi",
                     "-i",

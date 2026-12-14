@@ -7,7 +7,7 @@ public partial class FilterRow
     [Parameter]
     public required string Text { get; set; }
 
-    // Greyed On The Right, Such As How Many Clips
+    // Greyed On The Right, How Many Items It Matches
     [Parameter]
     public int? Count { get; set; }
 

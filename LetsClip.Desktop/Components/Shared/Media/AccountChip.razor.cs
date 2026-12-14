@@ -1,4 +1,6 @@
+using LetsShared.Desktop.Interop;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
@@ -17,4 +19,10 @@ public partial class AccountChip
 
     [Parameter]
     public string Tip { get; set; } = "";
+
+    // Only A Link Makes The Chip Clickable And Underlined
+    private EventCallback<MouseEventArgs> OpenLink =>
+        Link is { } link
+            ? EventCallback.Factory.Create<MouseEventArgs>(this, () => Explorer.Open(link))
+            : default;
 }

@@ -230,15 +230,7 @@ public sealed class SegmentCache
         SegmentMemory.Unregister(this);
         foreach (var segment in released)
         {
-            try
-            {
-                segment.Release();
-            }
-            catch (Exception exception)
-                when (exception is IOException or UnauthorizedAccessException)
-            {
-                // A File Still Read Goes With The Session Folder
-            }
+            segment.Release();
         }
     }
 

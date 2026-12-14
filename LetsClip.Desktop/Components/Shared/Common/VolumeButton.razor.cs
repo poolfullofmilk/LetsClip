@@ -6,7 +6,7 @@ namespace LetsClip.Desktop.Components.Shared.Common;
 public partial class VolumeButton
 {
     // Volume Moves In Tenths Everywhere
-    public const double Step = 0.1;
+    private const double Step = 0.1;
 
     // The Button's Tooltip, Hovering It Raises The Slider
     [Parameter]
@@ -35,6 +35,10 @@ public partial class VolumeButton
     // Without It The Button Only Mutes, No Slider Rises
     [Parameter]
     public bool Slides { get; set; } = true;
+
+    // A Recorded Level May Reach Twice
+    [Parameter]
+    public double Max { get; set; } = 1;
 
     private string Icon =>
         OnIcon is null || OffIcon is null ? IconOf(Value)

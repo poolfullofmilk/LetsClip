@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Web;
+using LetsShared.Desktop.Interop;
 using NLog;
 
 namespace LetsClip.Services.Integration;
@@ -29,6 +30,9 @@ public sealed class BrowserSignIn<T>(
     // How Long The Port Still Answers Once Signing In Ended
     private static readonly TimeSpan s_linger = TimeSpan.FromMinutes(5);
 
+    // The Browser Tab And LetsClip Say It Alike, The Reason Is Logged
+    private const string Unfinished = "Connecting did not finish, try again";
+
     static BrowserSignIn()
     {
         Debug.Assert(SelfTestPasses());
@@ -43,26 +47,35 @@ public sealed class BrowserSignIn<T>(
 
     private string? _opened;
 
-    public Task<T?> StartAsync(Action<string> open)
+    // The Last Sign In Answering Late, Ended When A New One Starts
+    private Task _lingering = Task.CompletedTask;
+    private CancellationTokenSource _endLinger = new();
+
+    public Task<T?> StartAsync()
     {
         // One At A Time, Asked Again It Reopens
         if (Running is { } running)
         {
             if (_opened is { } opened)
             {
-                open(opened);
+                Explorer.Open(opened);
             }
 
             return running;
         }
 
-        var signIn = SignInAsync(open);
+        var signIn = SignInAsync();
         Running = signIn;
         return signIn;
     }
 
-    private async Task<T?> SignInAsync(Action<string> open)
+    private async Task<T?> SignInAsync()
     {
+        // The Port The Last Sign In Still Holds Is Free Again
+        await _endLinger.CancelAsync();
+        await _lingering;
+        _endLinger = new CancellationTokenSource();
+
         // The Service Signs In, Then Hands This Port A Code
         if (Listen() is not { } listener)
         {
@@ -83,7 +96,7 @@ public sealed class BrowserSignIn<T>(
 
         // Explorer Cuts Links At 260 Characters, This Port Forwards
         _opened = $"{redirect}/";
-        open(_opened);
+        Explorer.Open(_opened);
         using var waiting = new CancellationTokenSource(s_signInTime);
         string? ended = null;
         try
@@ -114,9 +127,9 @@ public sealed class BrowserSignIn<T>(
                 {
                     // Refused There, Said At Once Rather Than In 5 Minutes
                     var reason = query["error_description"]?.Split('\n')[0].Trim() ?? error;
-                    ended = $"Signing in failed: {reason}";
+                    ended = Unfinished;
                     await AnswerAsync(stream, ended, waiting.Token);
-                    s_logger.Warn($"Failed To Sign In: Service={service}, Reason={error}");
+                    s_logger.Warn($"Failed To Sign In: Service={service}, Reason={reason}");
                     return null;
                 }
 
@@ -124,7 +137,7 @@ public sealed class BrowserSignIn<T>(
                     ? await TradeAsync(code, redirect, verifier, waiting.Token)
                     : null;
                 ended = signedIn is null
-                    ? "Signing in did not finish, try again in LetsClip"
+                    ? Unfinished
                     : "LetsClip is connected, you can close this tab";
                 await AnswerAsync(stream, ended, waiting.Token);
                 s_logger.Info(
@@ -151,7 +164,7 @@ public sealed class BrowserSignIn<T>(
             }
             else
             {
-                _ = AnswerLateAsync(listener, ended);
+                _lingering = AnswerLateAsync(listener, ended, _endLinger.Token);
             }
         }
     }
@@ -177,10 +190,15 @@ public sealed class BrowserSignIn<T>(
         return null;
     }
 
-    private static async Task AnswerLateAsync(TcpListener listener, string text)
+    private static async Task AnswerLateAsync(
+        TcpListener listener,
+        string text,
+        CancellationToken ended
+    )
     {
         // Edge Resends On A Spare Socket After The Answer
-        using var lingering = new CancellationTokenSource(s_linger);
+        using var lingering = CancellationTokenSource.CreateLinkedTokenSource(ended);
+        lingering.CancelAfter(s_linger);
         try
         {
             while (true)

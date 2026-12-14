@@ -6,7 +6,7 @@
                      Closable="false" />
     </TitleContent>
     <DialogContent>
-        <MudStack Spacing="3">
+        <MudStack>
             <MudText Typo="Typo.body2"
                      Class="text-relaxed">
                 @Text
@@ -15,28 +15,30 @@
             {
                 @* Download Progress *@
                 <ProgressRow Text="@_progressText"
-                             Detail="@($"{_percent}%")"
-                             Value="@_percent" />
+                             Detail="@(_total > 0 ? $"{_percent}%" : null)"
+                             Value="@_percent"
+                             Indeterminate="@(_total == 0)" />
             }
         </MudStack>
     </DialogContent>
     <DialogActions>
-        @if (!IsDownloading)
-        {
-            @* Later Button *@
-            <MudButton Variant="Variant.Text"
-                       Disabled="@_isInstalling"
-                       OnClick="() => MudDialog.Cancel()">
-                Later
-            </MudButton>
-        }
+        @* Later Button *@
+        <MudButton Disabled="@_isInstalling"
+                   OnClick="() => MudDialog.Cancel()">
+            Later
+        </MudButton>
         @* Update Button *@
-        <MudButton Variant="Variant.Filled"
+        <MudButton @ref="_updateButton"
+                   Variant="Variant.Filled"
                    Color="Color.Info"
-                   StartIcon="@(IsDownloading ? null : AppTheme.UpdateIcon)"
+                   StartIcon="@(_isInstalling ? null : AppTheme.UpdateIcon)"
                    Disabled="@_isInstalling"
                    OnClick="InstallAsync">
-            @(IsDownloading ? "Downloading" : "Update Now")
+            @if (_isInstalling)
+            {
+                <ButtonSpinner />
+            }
+            @ButtonText
         </MudButton>
     </DialogActions>
 

@@ -4,7 +4,6 @@ using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Shared.Common;
-using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Components.Shared.Media;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
@@ -168,21 +167,22 @@ public partial class Clips : IDisposable
         }
 
         ClipsChanged += OnLibraryChanged;
-        CloudAccount.DownloadsChanged += OnExportsChanged;
+        CloudAccount.DownloadsChanged += OnChanged;
+        Controller.Changed += OnChanged;
 
         // Saves List At Once, The Watcher Covers Explorer
         Controller.Library.Changed += OnLibraryChanged;
-        Controller.Library.PicturesDone += OnPicturesDone;
+        Controller.Library.PicturesDone += OnChanged;
         Controller.Library.PictureMade += OnPictureMade;
-        Controller.Exports.Changed += OnExportsChanged;
+        Controller.Exports.Changed += OnChanged;
         Controller.Exports.Finished += OnExportFinished;
         Controller.Recorder.ClipSaved += OnClipSaved;
         await LoadAsync();
     }
 
-    private void OnPicturesDone()
+    private void OnChanged()
     {
-        // A Pass That Made Nothing Still Stops The Tiles' Spinners
+        // Exporting, Fetched, Signed Out Or A Picture Pass That Made Nothing
         _ = InvokeAsync(StateHasChanged);
     }
 
@@ -220,17 +220,7 @@ public partial class Clips : IDisposable
             return;
         }
 
-        s_clips =
-        [
-            .. clips.Select(clip =>
-                made.TryGetValue(clip.Path, out var picture)
-                    ? clip with
-                    {
-                        ThumbnailPath = picture,
-                    }
-                    : clip
-            ),
-        ];
+        s_clips = WithPictures(clips, made, onlyMissing: false);
         StateHasChanged();
     }
 
@@ -242,11 +232,23 @@ public partial class Clips : IDisposable
             return clips;
         }
 
-        IReadOnlyList<ClipInfo> pictured =
+        var pictured = WithPictures(clips, s_earlyPictures, onlyMissing: true);
+        s_earlyPictures.Clear();
+        return pictured;
+    }
+
+    private static List<ClipInfo> WithPictures(
+        IEnumerable<ClipInfo> clips,
+        Dictionary<string, string> pictures,
+        bool onlyMissing
+    )
+    {
+        // Only The Cards With A Picture Made Change
+        return
         [
             .. clips.Select(clip =>
-                clip.ThumbnailPath is null
-                && s_earlyPictures.TryGetValue(clip.Path, out var picture)
+                (!onlyMissing || clip.ThumbnailPath is null)
+                && pictures.TryGetValue(clip.Path, out var picture)
                     ? clip with
                     {
                         ThumbnailPath = picture,
@@ -254,14 +256,6 @@ public partial class Clips : IDisposable
                     : clip
             ),
         ];
-        s_earlyPictures.Clear();
-        return pictured;
-    }
-
-    private void OnExportsChanged()
-    {
-        // An Exporting Clip Cannot Be Deleted Meanwhile
-        _ = InvokeAsync(StateHasChanged);
     }
 
     private void OnExportFinished(ExportOutcome outcome)
@@ -375,7 +369,7 @@ public partial class Clips : IDisposable
         else if (armed != _armed)
         {
             _armed = armed;
-            await JavaScript.CallAsync("letsClip.watchEnd", Reference, nameof(ShowMoreCards));
+            await JavaScript.CallAsync("letsClip.watchEnd", Reference);
         }
     }
 
@@ -715,6 +709,21 @@ public partial class Clips : IDisposable
         return s_renaming.Contains(path);
     }
 
+    public static bool IsDuplicating(string path)
+    {
+        return s_duplicating.Contains(path);
+    }
+
+    private bool IsWorking(string path)
+    {
+        // Fetched, Leaving The Cloud, Renamed, Copied Or Read For Discord
+        return CloudAccount.IsDownloading(path)
+            || CloudAccount.IsRemoving(path)
+            || IsRenaming(path)
+            || IsDuplicating(path)
+            || _preparing.Contains(path);
+    }
+
     public static async Task<bool> DuplicateAsync(string path, ISnackbar snackbar)
     {
         // A Copy Beside It, The Watcher Draws Its Card
@@ -745,13 +754,21 @@ public partial class Clips : IDisposable
     private async Task DeleteAsync(ClipInfo clip)
     {
         // The Card Goes At Once, Undo Brings It Back
-        DeleteLater(clip.Path, Snackbar);
+        DeleteLater(clip.Path, Snackbar, DeletedText(clip));
         ++_loads;
         await ShowAsync(s_clips ?? []);
     }
 
     #region Deletes
-    public static void DeleteLater(string path, ISnackbar snackbar, string? said = null)
+    public static string DeletedText(ClipInfo clip)
+    {
+        // As The Clip Shows, A Hidden Cloud Copy Goes Unsaid
+        return clip.CloudLink is null
+            ? "Deleted the clip"
+            : "Removed from this PC, the cloud keeps it";
+    }
+
+    public static void DeleteLater(string path, ISnackbar snackbar, string said)
     {
         // Hidden At Once, Recycled After Undo, Cloud Copies Stay
         if (!s_deleting.Add(path))
@@ -763,12 +780,7 @@ public partial class Clips : IDisposable
         ClipsChanged?.Invoke();
         var undone = false;
         var shown = snackbar.AddUndo(
-            said
-                ?? (
-                    ClipLibrary.MetadataOf(path)?.CloudLink is null
-                        ? "Deleted the clip"
-                        : "Removed from this PC, the cloud keeps it"
-                ),
+            said,
             () =>
             {
                 undone = true;
@@ -801,6 +813,9 @@ public partial class Clips : IDisposable
         return s_deleting.Contains(path);
     }
 
+    // Each Keys Its Undo Snackbar, Which Recently Deleted Closes
+    public static IReadOnlyList<string> PendingDeletes => [.. s_deleting];
+
     public static bool KeepHere(string path)
     {
         // Like Undo, Its Closing Snackbar Then Recycles Nothing
@@ -819,31 +834,23 @@ public partial class Clips : IDisposable
         return !s_recycling.ContainsKey(path) && s_deleting.Remove(path);
     }
 
-    private static Task RecycleAsync(string path, ISnackbar? snackbar)
+    private static async Task RecycleAsync(string path, ISnackbar? snackbar)
     {
-        // Claimed Once, A Second Ask Waits For The Same Recycle
+        // Claimed Before The First Wait, A Second Ask Joins The Same Recycle
         if (s_recycling.TryGetValue(path, out var running))
         {
-            return running;
+            await running;
+            return;
         }
 
         if (!s_deleting.Contains(path))
         {
-            return Task.CompletedTask;
+            return;
         }
 
+        // Its Card Stays Hidden Until The Bin Has Its Files
         var recycling = Task.Run(() => !File.Exists(path) || ClipLibrary.RecycleClip(path));
         s_recycling[path] = recycling;
-        return EndRecycleAsync(path, recycling, snackbar);
-    }
-
-    private static async Task EndRecycleAsync(
-        string path,
-        Task<bool> recycling,
-        ISnackbar? snackbar
-    )
-    {
-        // Its Card Stays Hidden Until The Bin Has Its Files
         var recycled = await recycling;
         s_recycling.Remove(path);
         s_deleting.Remove(path);
@@ -892,21 +899,26 @@ public partial class Clips : IDisposable
 
     private void OpenFolder()
     {
-        Explorer.OpenFolder(Controller.Settings.ClipsDirectory);
+        // The Folder The Cards Are In, Videos While The Picked One Is Gone
+        Explorer.OpenFolder(Controller.Library.ShownFolder);
     }
 
     public void Dispose()
     {
         ClipsChanged -= OnLibraryChanged;
-        CloudAccount.DownloadsChanged -= OnExportsChanged;
+        CloudAccount.DownloadsChanged -= OnChanged;
+        Controller.Changed -= OnChanged;
         Controller.Library.Changed -= OnLibraryChanged;
-        Controller.Library.PicturesDone -= OnPicturesDone;
+        Controller.Library.PicturesDone -= OnChanged;
         Controller.Library.PictureMade -= OnPictureMade;
-        Controller.Exports.Changed -= OnExportsChanged;
+        Controller.Exports.Changed -= OnChanged;
         Controller.Exports.Finished -= OnExportFinished;
         Controller.Recorder.ClipSaved -= OnClipSaved;
         _closing.Cancel();
         _closing.Dispose();
+
+        // The Last Card's Observer Lets The Page Go
+        _ = JavaScript.CallAsync("letsClip.stopEnd");
         _reference?.Dispose();
         GC.SuppressFinalize(this);
     }

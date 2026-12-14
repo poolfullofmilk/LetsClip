@@ -273,11 +273,9 @@ public static class SizeBudget
         var rate = Math.Min(picked.FrameRate, frameRate);
         var video = VideoAt(rate);
         var fits = video >= LeastVideoOf(picked, frameRate);
-        var bitsPerPixel = video / Math.Max(1, clip.Width * clip.Height * frameRate);
         var verdict =
             video < LeastBlurryVideoBitsPerSecond ? BudgetVerdict.TooSmall
             : !fits ? BudgetVerdict.Blurry
-            : bitsPerPixel < GoodBitsPerPixel ? BudgetVerdict.Soft
             : BudgetVerdict.Good;
         return new ExportBudget(
             targetBytes,
@@ -391,7 +389,7 @@ public static class SizeBudget
             && silent.Verdict == BudgetVerdict.Good
             && Keep(0.001, wide with { HasAudio = false }).Verdict == BudgetVerdict.Good
             && Plan(20, sound with { Seconds = 60 }).TargetBytes is > 960_000 and < 1_040_000
-            && tenMinutes.Verdict == BudgetVerdict.Soft
+            && tenMinutes.Verdict == BudgetVerdict.Good
             && tenMinutes.Lines < 540
             && tenMinutes.AudioBitsPerSecond < AudioBitsPerSecond
             && Plan(50, clip with { Seconds = 10 }).Verdict == BudgetVerdict.Good

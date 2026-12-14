@@ -25,15 +25,19 @@ public sealed class ExportRunner
 
     public const string SelectionPhase = "Saving the Clip";
 
-    public const string SendPhase = "Sending to Discord";
+    private const string SendPhase = "Sending to Discord";
 
-    public const string FitPhase = "Fitting for Discord";
+    private const string FitPhase = "Fitting for Discord";
 
-    public const string CloudPhase = "Uploading to Cloud";
+    private const string CloudPhase = "Uploading to Cloud";
 
     private const string PreviewPhase = "Making the Preview";
 
     private const string MakePhase = "Making the Copy";
+
+    // A Stalled Run Says So In The Words Of What Was Pressed
+    private const string CopyTooLong = "The copy took too long, try again";
+    private const string SendingTooLong = "Sending took too long, try again";
 
     // Passing Trouble Is Posted Again, Up To This Many Times
     private const int PostAttempts = 3;
@@ -58,7 +62,7 @@ public sealed class ExportRunner
 
     public ExportRequest? Running { get; private set; }
 
-    public ExportProgress Progress { get; private set; } = new("Starting", 0);
+    public ExportProgress Progress { get; private set; } = new(MakePhase, 0);
 
     private long _phaseStarted = Stopwatch.GetTimestamp();
 
@@ -79,6 +83,9 @@ public sealed class ExportRunner
 
     // Running Or Waiting, The Page And Exit Wait For Both
     public bool IsBusy => Running is not null || _waiting.Count > 0;
+
+    // Asked Before A Link Is Sent, A Channel Disconnected Since Is Skipped
+    public Func<string, bool> IsConnected { get; set; } = _ => true;
 
     public bool IsExporting(string? path)
     {
@@ -117,8 +124,16 @@ public sealed class ExportRunner
             return;
         }
 
+        // Shown In Its Own Words From The Start
         Running = request;
-        Progress = new("Starting", 0);
+        Progress = new(
+            request.Cloud is not null ? CloudPhase
+                : request.Send is null ? MakePhase
+                : request is { Limit: null, Crop: null } ? SendPhase
+                : FitPhase,
+            0
+        );
+        _phaseStarted = Stopwatch.GetTimestamp();
         _cancel = new CancellationTokenSource();
         Changed?.Invoke();
 
@@ -170,7 +185,8 @@ public sealed class ExportRunner
         catch (TimeoutException)
         {
             s_logger.Warn("Failed To Export: Reason=Stopped Answering");
-            outcome = outcome with { Problem = "The copy stopped answering, nothing was kept" };
+            var sending = request.Send is not null || request.Cloud is not null;
+            outcome = outcome with { Problem = sending ? SendingTooLong : CopyTooLong };
         }
         catch (FileNotFoundException)
         {
@@ -180,9 +196,18 @@ public sealed class ExportRunner
         }
         catch (Exception exception)
         {
-            // Whatever Else Ends It Clears The Chip And Says Why
-            s_logger.Warn($"Failed To Export: Error={exception.GetType().Name}");
-            outcome = outcome with { Problem = "The copy could not run, reinstall LetsClip" };
+            // Whatever Else Ends It Clears The Chip And Says Why In Its Words
+            s_logger.Warn(
+                $"Failed To Export: Error={exception.GetType().Name}, Reason={exception.Message}"
+            );
+            outcome = outcome with
+            {
+                Problem =
+                    !FFmpeg.IsAvailable ? "Part of LetsClip is missing, reinstall it"
+                    : request.Cloud is not null ? "The clip could not be uploaded, try again"
+                    : request.Send is not null ? "The clip could not be sent, try again"
+                    : "The copy could not be made, try again",
+            };
         }
         finally
         {
@@ -194,25 +219,9 @@ public sealed class ExportRunner
 
         if (outcome.File is { } exported)
         {
-            // Remembered With Its Clip, The Last One Was Waited For
+            // Remembered With Its Clip, The Last One Already In The Bin
             var name = Path.GetFileName(exported);
-            ClipLibrary.UpdateMetadata(request.SourcePath, stored =>
-            {
-                if (stored.Export != name)
-                {
-                    ClipLibrary.RecycleExport(
-                        request.SourcePath,
-                        stored.Export,
-                        "Replaced Copy",
-                        attempts: 1
-                    );
-                }
-
-                return stored with
-                {
-                    Export = name,
-                };
-            });
+            ClipLibrary.UpdateMetadata(request.SourcePath, stored => stored with { Export = name });
         }
 
         // Uploaded Selections Read Done Until They Change
@@ -241,7 +250,7 @@ public sealed class ExportRunner
         Finished?.Invoke(outcome);
     }
 
-    public string? Cloud(string path, double seconds, UserSettings settings, string? webhook = null)
+    public string? Cloud(string path, double seconds, UserSettings settings, string? webhook)
     {
         // Its Link Is Copied, A Webhook Gets It Too
         if (settings.CloudToken is not { } token)
@@ -317,9 +326,23 @@ public sealed class ExportRunner
         _cancel?.Cancel();
     }
 
+    public void CancelSends(string webhook, bool running)
+    {
+        // Nothing Waiting Goes There, Nor The Running Send When Asked
+        foreach (
+            var send in _waiting
+                .Append(running ? Running : null)
+                .Where(request => request?.Send?.Webhook == webhook)
+                .ToList()
+        )
+        {
+            Cancel(send!.SourcePath);
+        }
+    }
+
     private async Task<string> MakeAsync(
         ExportRequest request,
-        IProgress<ExportProgress> progress,
+        IProgress<double> progress,
         CancellationToken token
     )
     {
@@ -339,20 +362,44 @@ public sealed class ExportRunner
         }
 
         var file = await Task.Run(
-            () =>
-            {
-                // The One Before Goes First, So This Takes Its Name
-                ClipLibrary.RecycleExport(
+            async () =>
+                TakeOver(
                     request.SourcePath,
-                    ClipLibrary.MetadataOf(request.SourcePath)?.Export,
-                    "Replaced Copy"
-                );
-                return ClipExporter.ExportAsync(request, progress, token);
-            },
+                    await ClipExporter.ExportAsync(request, progress, token)
+                ),
             token
         );
         _made = (plain, source, file);
         return file;
+    }
+
+    private static string TakeOver(string clip, string made)
+    {
+        // The Last Copy Leaves Once This One Is Finished, Its Name Passing On
+        var last = ClipLibrary.MetadataOf(clip)?.Export;
+        if (last != Path.GetFileName(made))
+        {
+            ClipLibrary.RecycleExport(clip, last, "Replaced Copy");
+        }
+
+        var named = Path.Combine(
+            Path.GetDirectoryName(made)!,
+            Path.GetFileNameWithoutExtension(clip) + Path.GetExtension(made)
+        );
+        try
+        {
+            if (named != made && !File.Exists(named))
+            {
+                File.Move(made, named);
+                return named;
+            }
+        }
+        catch (IOException)
+        {
+            // Taken Meanwhile, It Keeps Its Number
+        }
+
+        return made;
     }
 
     private async Task<ExportOutcome> SendAsync(
@@ -386,10 +433,18 @@ public sealed class ExportRunner
             PostAnswer answer;
             try
             {
-                answer = await PostWithRetriesAsync(
-                    send,
-                    file ?? attempt.SourcePath,
-                    uploading,
+                // A Final Post Retries Passing Trouble Thrice, A Trial Never
+                var posted = file ?? attempt.SourcePath;
+                answer = await RetriedAsync(
+                    () =>
+                        DiscordPost.PostAsync(
+                            send.Webhook,
+                            posted,
+                            send.Message,
+                            uploading.Report,
+                            token
+                        ),
+                    send.Trial ? 1 : PostAttempts,
                     token
                 );
             }
@@ -450,7 +505,7 @@ public sealed class ExportRunner
         return outcome;
     }
 
-    private static async Task<ExportOutcome> CloudAsync(
+    private async Task<ExportOutcome> CloudAsync(
         ExportRequest request,
         CloudSend cloud,
         IProgress<ExportProgress> progress,
@@ -461,7 +516,8 @@ public sealed class ExportRunner
         var path = request.SourcePath;
         var metadata = ClipLibrary.MetadataOf(path);
         var preview = await PreviewAsync(request, new Phased(progress, PreviewPhase), token);
-        progress.Report(new(CloudPhase, 0));
+        var uploading = new Phased(progress, CloudPhase);
+        uploading.Report(0);
 
         // The Timeline's Pictures Go Along, Made Now If Never Opened
         var making = ClipLibrary.PosterAsync(path, request.Range.Length);
@@ -487,16 +543,36 @@ public sealed class ExportRunner
                         path,
                         page,
                         ClipLibrary.SharedPicturesOf(path),
-                        fraction => progress.Report(new(CloudPhase, fraction)),
+                        uploading.Report,
                         stored => KeepLink(path, stored),
                         token
                     ),
                 token
             );
             var uploaded = new ExportOutcome(request, null, problem, Link: link);
-            return link is null || cloud.Webhook is not { } webhook
-                ? uploaded
-                : await SendUploadedAsync(uploaded, webhook, link, Path.GetFileName(path), token);
+            if (link is null || cloud.Webhook is not { } webhook || !IsConnected(webhook))
+            {
+                return uploaded;
+            }
+
+            try
+            {
+                var answer = await SendLinkAsync(webhook, link, Path.GetFileName(path), token);
+                return answer == PostAnswer.Sent
+                    ? uploaded with
+                    {
+                        LinkSent = true,
+                    }
+                    : uploaded with
+                    {
+                        Problem = ProblemOf(answer),
+                    };
+            }
+            catch (OperationCanceledException)
+            {
+                // Cancelled After The Upload, The Cloud Keeps The Clip
+                return uploaded;
+            }
         }
         finally
         {
@@ -537,7 +613,7 @@ public sealed class ExportRunner
 
     private static async Task<string?> PreviewAsync(
         ExportRequest request,
-        IProgress<ExportProgress> progress,
+        IProgress<double> progress,
         CancellationToken token
     )
     {
@@ -586,56 +662,6 @@ public sealed class ExportRunner
         }
     }
 
-    private static async Task<ExportOutcome> SendUploadedAsync(
-        ExportOutcome uploaded,
-        string webhook,
-        string link,
-        string clip,
-        CancellationToken token
-    )
-    {
-        try
-        {
-            var answer = await SendLinkAsync(webhook, link, clip, token);
-            return answer == PostAnswer.Sent
-                ? uploaded with
-                {
-                    LinkSent = true,
-                }
-                : uploaded with
-                {
-                    Problem = ProblemOf(answer),
-                };
-        }
-        catch (OperationCanceledException)
-        {
-            // Cancelled After The Upload, The Cloud Keeps The Clip
-            return uploaded;
-        }
-    }
-
-    private static Task<PostAnswer> PostWithRetriesAsync(
-        DiscordSend send,
-        string file,
-        IProgress<ExportProgress> progress,
-        CancellationToken token
-    )
-    {
-        // A Final Post Retries Passing Trouble Thrice, A Trial Never
-        return RetriedAsync(
-            () =>
-                DiscordPost.PostAsync(
-                    send.Webhook,
-                    file,
-                    send.Message,
-                    fraction => progress.Report(new(SendPhase, fraction)),
-                    token
-                ),
-            send.Trial ? 1 : PostAttempts,
-            token
-        );
-    }
-
     public static Task<PostAnswer> SendLinkAsync(
         string webhook,
         string link,
@@ -681,13 +707,12 @@ public sealed class ExportRunner
         };
     }
 
-    private sealed class Phased(IProgress<ExportProgress> inner, string phase)
-        : IProgress<ExportProgress>
+    private sealed class Phased(IProgress<ExportProgress> inner, string phase) : IProgress<double>
     {
-        public void Report(ExportProgress value)
+        public void Report(double value)
         {
             // A Job's Own Words, Never An Encoder's Or A Try's
-            inner.Report(value with { Phase = phase });
+            inner.Report(new ExportProgress(phase, value));
         }
     }
 }
