@@ -386,12 +386,12 @@ public partial class Settings : IDisposable
     }
 
     // From The Press Until Stopped, A Start Under Way Included
-    private bool Testing => _meter is not null || _testStarting;
+    private bool Testing() => _meter is not null || _testStarting;
 
     private async Task RestartMicrophoneTestAsync()
     {
         // A Running Test Follows What Was Just Picked, Without The Hint
-        if (Testing)
+        if (Testing())
         {
             StopMicrophoneTest();
             await StartMicrophoneTestAsync(pressed: false);
@@ -400,7 +400,7 @@ public partial class Settings : IDisposable
 
     private async Task ToggleMicrophoneTestAsync()
     {
-        if (Testing)
+        if (Testing())
         {
             StopMicrophoneTest();
             return;
@@ -684,7 +684,13 @@ public partial class Settings : IDisposable
             return;
         }
 
-        if ((Controller.Exports.Running ?? Controller.Exports.Waiting.FirstOrDefault()) is { } busy)
+        if (
+            (
+                Controller.Exports.Running
+                ?? (Controller.Exports.Waiting is [var first, ..] ? first : null)
+            ) is
+            { } busy
+        )
         {
             var work = busy.Cloud is not null || busy.Send is not null ? "upload" : "copy";
             Snackbar.Add(

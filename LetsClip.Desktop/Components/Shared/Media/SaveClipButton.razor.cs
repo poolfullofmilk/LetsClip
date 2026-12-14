@@ -26,7 +26,7 @@ public partial class SaveClipButton
     private bool _starting;
 
     // Something Records And No Record Runs Or Waits Yet
-    private bool CanRecord =>
+    private bool CanRecord() =>
         Controller.IsRecording && Controller.RecordingSince is null && !_starting;
 
     private async Task TryAgainAsync()
@@ -141,11 +141,10 @@ public partial class SaveClipButton
         }
     }
 
-    public override void Dispose()
+    protected override void OnDispose()
     {
         Shell.HotkeyChanged -= Redraw;
         Controller.Recorder.ClipSaved -= OnSaved;
         _ticking?.Dispose();
-        base.Dispose();
     }
 }

@@ -47,6 +47,10 @@ public sealed class Tray
     // Exit Waits This Long For A Stopped Recording's Pill
     private static readonly TimeSpan s_endingWait = TimeSpan.FromSeconds(5);
 
+    // A Wait That Times Out Goes On, Back On The Window's Thread
+    private const ConfigureAwaitOptions Waited =
+        ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext;
+
     // The App Icon's Grey Tile And Light Glyph
     private const int TileGrey = 0x44;
     private const int GlyphGrey = 0xF2;
@@ -224,7 +228,7 @@ public sealed class Tray
         // A Stopped Recording's Pill Is Read, Windows Ending Never Waits
         if (_endingSaid is { } said && reason != WindowsEnding)
         {
-            await Task.WhenAny(said.Task, Task.Delay(s_endingWait));
+            await said.Task.WaitAsync(s_endingWait).ConfigureAwait(Waited);
         }
 
         ExitNow(reason);
@@ -342,11 +346,14 @@ public sealed class Tray
                 !_window.IsExiting && (_installProgress is null ? !IsIdle : _window.IsPageWorking)
             )
             {
-                await (
-                    _installProgress is null
-                        ? Task.WhenAny(Task.Delay(s_idleCheckPeriod), _updatePressed.Task)
-                        : Task.Delay(s_busyCheck)
-                );
+                if (_installProgress is null)
+                {
+                    await _updatePressed.Task.WaitAsync(s_idleCheckPeriod).ConfigureAwait(Waited);
+                }
+                else
+                {
+                    await Task.Delay(s_busyCheck);
+                }
             }
 
             // Saves End First, The New Exe Waits Only Minutes
@@ -598,7 +605,7 @@ public sealed class Tray
         while (!_window.IsExiting)
         {
             await Task.Delay(s_offerCheck);
-            var window = GameWatcher.GetForegroundWindow();
+            var window = GameWatcher.ForegroundWindow();
             var waiting =
                 _controller.Settings.GamesOnly
                 && !_controller.IsRecording
@@ -665,7 +672,7 @@ public sealed class Tray
 
     private MonitorInfo? FillingMonitor()
     {
-        return MonitorCatalog.FilledBy(_controller.Monitors, GameWatcher.GetForegroundWindow());
+        return MonitorCatalog.FilledBy(_controller.Monitors, GameWatcher.ForegroundWindow());
     }
 
     private Task Notify(string title, string? detail, bool isProblem = false, bool isLong = false)
@@ -677,7 +684,7 @@ public sealed class Tray
                 FillingMonitor()
                 ?? MonitorCatalog.UnderPointer(monitors)
                 ?? monitors.FirstOrDefault(monitor => monitor.IsPrimary)
-                ?? monitors.FirstOrDefault()
+                ?? (monitors.Count > 0 ? monitors[0] : null)
             )
             is not { } monitor
         )

@@ -80,7 +80,7 @@ public partial class ProblemChips
         });
     }
 
-    public override void Dispose()
+    protected override void OnDispose()
     {
         Shell.HotkeyChanged -= Redraw;
         Controller.Recorder.ClipSaved -= OnClipSaved;
@@ -90,7 +90,5 @@ public partial class ProblemChips
         {
             window.IsVisibleChanged -= OnVisibleChanged;
         }
-
-        base.Dispose();
     }
 }

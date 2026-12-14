@@ -178,11 +178,10 @@ public partial class CaptureChip
         }
     }
 
-    public override void Dispose()
+    protected override void OnDispose()
     {
         _filling?.Dispose();
         _stillTimer?.Dispose();
         Forget(_still);
-        base.Dispose();
     }
 }

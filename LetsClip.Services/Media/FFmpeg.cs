@@ -19,9 +19,9 @@ public sealed record ProcessResult(int ExitCode, string Output, string? LastErro
 public static partial class FFmpeg
 {
     // Bundled With The App, Never Taken From PATH
-    private static readonly string Folder = Path.Combine(AppContext.BaseDirectory, "FFmpeg");
-    public static readonly string FFmpegPath = Path.Combine(Folder, "ffmpeg.exe");
-    public static readonly string FFprobePath = Path.Combine(Folder, "ffprobe.exe");
+    private static readonly string s_folder = Path.Combine(AppContext.BaseDirectory, "FFmpeg");
+    public static readonly string FFmpegPath = Path.Combine(s_folder, "ffmpeg.exe");
+    public static readonly string FFprobePath = Path.Combine(s_folder, "ffprobe.exe");
 
     // Errors Only, Written Over Without Asking
     public static readonly string[] Quiet =
@@ -60,7 +60,7 @@ public static partial class FFmpeg
             s_heldFiles =
             [
                 .. Directory
-                    .EnumerateFiles(Folder)
+                    .EnumerateFiles(s_folder)
                     .Concat(Directory.EnumerateFiles(VoiceTrigger.Folder))
                     .Select(path => new FileStream(
                         path,
@@ -94,7 +94,7 @@ public static partial class FFmpeg
             RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
-            WorkingDirectory = workingDirectory ?? Folder,
+            WorkingDirectory = workingDirectory ?? s_folder,
         };
         foreach (var argument in arguments)
         {

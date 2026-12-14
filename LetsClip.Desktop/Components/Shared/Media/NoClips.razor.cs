@@ -55,9 +55,8 @@ public partial class NoClips
         Navigation.NavigateTo(Settings.SavingRoute);
     }
 
-    public override void Dispose()
+    protected override void OnDispose()
     {
         Shell.HotkeyChanged -= Redraw;
-        base.Dispose();
     }
 }

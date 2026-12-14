@@ -241,9 +241,9 @@
                                     SwitchChanged="SetMicrophone"
                                     SwitchDisabled="@(!Controller.Settings.Microphone && _microphones is [])">
                             @* Test Microphone Button *@
-                            <IconButton Icon="@(Testing ? Icons.Material.Rounded.Stop : Icons.Material.Rounded.Hearing)"
-                                        Text="@(Testing ? "Stop Test" : "Test Microphone")"
-                                        Color="@(Testing ? Color.Info : Color.Default)"
+                            <IconButton Icon="@(Testing() ? Icons.Material.Rounded.Stop : Icons.Material.Rounded.Hearing)"
+                                        Text="@(Testing() ? "Stop Test" : "Test Microphone")"
+                                        Color="@(Testing() ? Color.Info : Color.Default)"
                                         Disabled="@(!HearsMicrophone || _microphones is [])"
                                         OnClick="ToggleMicrophoneTestAsync" />
                             @* Microphone Volume *@

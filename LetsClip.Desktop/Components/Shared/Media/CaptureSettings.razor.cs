@@ -130,9 +130,8 @@ public partial class CaptureSettings
         );
     }
 
-    public override void Dispose()
+    protected override void OnDispose()
     {
         Shell.HideMonitors();
-        base.Dispose();
     }
 }

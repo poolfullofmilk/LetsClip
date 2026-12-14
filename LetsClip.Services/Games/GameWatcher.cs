@@ -778,7 +778,10 @@ public sealed partial class GameWatcher : IDisposable
     private static partial bool IsIconic(nint window);
 
     [LibraryImport("user32.dll")]
-    public static partial nint GetForegroundWindow();
+    private static partial nint GetForegroundWindow();
+
+    // The Window In Front, For The Tray's Presses Too
+    public static nint ForegroundWindow() => GetForegroundWindow();
 
     [LibraryImport("user32.dll")]
     private static partial uint GetWindowThreadProcessId(nint window, out uint processId);

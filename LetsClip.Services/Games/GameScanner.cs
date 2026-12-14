@@ -674,6 +674,15 @@ public static partial class GameScanner
     #endregion
 
     #region Self Test
+    private static readonly string[] s_vetoedSamples =
+    [
+        "RustCrashHandler",
+        "CrsVideo",
+        "Uninstall",
+        "EasyAntiCheat_Setup",
+        "SomeService",
+    ];
+
     private static bool SelfTestPasses()
     {
         // A Tray Launcher Folds Into The App It Opens
@@ -699,14 +708,7 @@ public static partial class GameScanner
             && MergeLaunchers(shortcuts) is [var first, _, _]
             && first == new AddedGame("lghub", "Logitech G HUB", shortcuts[0].Path)
             // Vetoed Names Must Be Dropped Before Scoring
-            && new[]
-            {
-                "RustCrashHandler",
-                "CrsVideo",
-                "Uninstall",
-                "EasyAntiCheat_Setup",
-                "SomeService",
-            }.All(IsRejectedExecutable)
+            && s_vetoedSamples.All(IsRejectedExecutable)
             && !IsRejectedExecutable("Rust")
             && !IsRejectedExecutable("CrashBandicootNSaneTrilogy")
             // Windows' Own Folder, Never A Sibling Named Like It

@@ -56,17 +56,17 @@
         @* Record Menu *@
         <Tooltip Text="More"
                  Placement="Placement.Bottom"
-                 Disabled="@(!CanRecord)">
+                 Disabled="@(!CanRecord())">
             <MudMenu @ref="_menu"
                      Dense
-                     Disabled="@(!CanRecord)"
+                     Disabled="@(!CanRecord())"
                      AnchorOrigin="Origin.BottomRight"
                      TransformOrigin="Origin.TopRight">
                 <ActivatorContent>
                     <MudButton Variant="Variant.Filled"
                                Color="Color.Info"
                                Size="Size.Small"
-                               Disabled="@(!CanRecord)"
+                               Disabled="@(!CanRecord())"
                                Class="save-arrow"
                                aria-label="More"
                                OnClick="ToggleMenuAsync">

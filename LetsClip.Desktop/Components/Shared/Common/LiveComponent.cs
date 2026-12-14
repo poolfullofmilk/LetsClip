@@ -20,10 +20,14 @@ public abstract class LiveComponent : ComponentBase, IDisposable
         _ = InvokeAsync(StateHasChanged);
     }
 
-    public virtual void Dispose()
+    public void Dispose()
     {
+        OnDispose();
         Controller.Changed -= Redraw;
         Controller.Recorder.StatusChanged -= Redraw;
         GC.SuppressFinalize(this);
     }
+
+    // What A Component Itself Listens To Ends Here
+    protected virtual void OnDispose() { }
 }
