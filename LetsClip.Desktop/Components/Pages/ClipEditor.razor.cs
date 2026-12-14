@@ -128,6 +128,9 @@ public partial class ClipEditor : IAsyncDisposable
 
     private IDisposable? _leaving;
 
+    // The Still Whose Colours The Window Shows
+    private string? _tint;
+
     // Mid Drag Only Its Numbers Follow
     private ExportPanel? _panel;
 
@@ -226,9 +229,9 @@ public partial class ClipEditor : IAsyncDisposable
     private ValueTask LiftPicture(LocationChangingContext context)
     {
         // Not Awaited, A Resting Page Would Hold The Way Back
-        if (_path is { } path && context.TargetLocation.Split('/')[^1] == Clips.Route)
+        if (context.TargetLocation.Split('/')[^1] == Clips.Route)
         {
-            _ = JavaScript.CallAsync("letsClip.lift", path);
+            _ = JavaScript.CallAsync("letsClip.lift", _path);
         }
 
         return ValueTask.CompletedTask;
@@ -622,6 +625,13 @@ public partial class ClipEditor : IAsyncDisposable
             _ = JavaScript.CallAsync("letsClip.land");
         }
 
+        // The Window Takes The Clip's Colours
+        if (_clip?.ThumbnailPath is { } still && still != _tint)
+        {
+            _tint = still;
+            _ = JavaScript.CallAsync("letsClip.tint", DesktopShell.ThumbnailUrl(still));
+        }
+
         // Draws A New Strip, Never Touches A Gone One
         if (_stripUrl != _drawnStrip && (_stripUrl is null || !string.IsNullOrEmpty(_strip.Id)))
         {
@@ -820,6 +830,7 @@ public partial class ClipEditor : IAsyncDisposable
         // Writes A Pending Trim, Then Lets Go Of The File
         _closed = true;
         _leaving?.Dispose();
+        _ = JavaScript.CallAsync("letsClip.tint", [null]);
         ForgetUndo();
         Controller.Changed -= OnChanged;
         Controller.Exports.Changed -= OnChanged;

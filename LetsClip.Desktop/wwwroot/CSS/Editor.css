@@ -35,32 +35,6 @@
     min-width: 0;
 }
 
-/* Soft Light From The Clip's Own Still, Behind Everything */
-.player-panel {
-    position: relative;
-}
-
-    .player-panel > :not(.player-glow) {
-        position: relative;
-    }
-
-.player-glow {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    border-radius: inherit;
-    opacity: 0.28;
-    pointer-events: none;
-}
-
-    .player-glow img {
-        display: block;
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        filter: blur(60px) saturate(1.2);
-    }
-
 /* As Tall As Its Clip, Up To The Room Left */
 .player {
     position: relative;

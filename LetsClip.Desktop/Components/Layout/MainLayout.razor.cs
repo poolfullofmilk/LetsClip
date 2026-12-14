@@ -4,12 +4,16 @@ using LetsClip.Services.Capture;
 using LetsShared.Desktop.Components;
 using LetsShared.Desktop.Updates;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.JSInterop;
 using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Layout;
 
 public partial class MainLayout : IDisposable
 {
+    private static readonly TimeSpan s_turnWait = TimeSpan.FromMilliseconds(150);
+
     [Inject]
     public required DesktopShell Shell { get; set; }
 
@@ -19,11 +23,39 @@ public partial class MainLayout : IDisposable
     [Inject]
     public required CaptureController Controller { get; set; }
 
+    [Inject]
+    public required NavigationManager NavigationManager { get; set; }
+
+    [Inject]
+    public required IJSRuntime JavaScript { get; set; }
+
     private Task _changesClosed = Task.CompletedTask;
+    private IDisposable? _leaving;
 
     protected override void OnInitialized()
     {
         Shell.UpdatesChanged += OnUpdatesChanged;
+        _leaving = NavigationManager.RegisterLocationChangingHandler(TurnPageAsync);
+    }
+
+    private async ValueTask TurnPageAsync(LocationChangingContext context)
+    {
+        if (
+            NavigationManager.ToAbsoluteUri(context.TargetLocation).ToString()
+            == NavigationManager.Uri
+        )
+        {
+            return;
+        }
+
+        try
+        {
+            await JavaScript.CallAsync("letsClip.turn").WaitAsync(s_turnWait);
+        }
+        catch (TimeoutException)
+        {
+            // A Resting Page Never Answers, The Way Stays Free
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -100,6 +132,7 @@ public partial class MainLayout : IDisposable
 
     public void Dispose()
     {
+        _leaving?.Dispose();
         Shell.UpdatesChanged -= OnUpdatesChanged;
         GC.SuppressFinalize(this);
     }

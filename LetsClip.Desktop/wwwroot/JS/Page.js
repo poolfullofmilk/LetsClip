@@ -44,16 +44,15 @@ document.addEventListener(
     true
 );
 
-// Resting On A Card Plays Its Clip, Moving Skims
+// Resting On A Card Plays Its Clip
 (() => {
     let previewed = null;
 
     const stopPreview = () => {
         if (!previewed) return;
-        const { holder, timer, resting, frame, video, bar } = previewed;
+        const { holder, timer, frame, video, bar } = previewed;
         previewed = null;
         clearTimeout(timer);
-        clearTimeout(resting);
         cancelAnimationFrame(frame);
         delete holder.dataset.playing;
         holder.parentElement?.removeAttribute("data-waiting");
@@ -64,7 +63,7 @@ document.addEventListener(
             video.load();
             video.remove();
             bar.remove();
-        }, 200);
+        }, 300);
     };
 
     const startPreview = (holder) => {
@@ -80,16 +79,9 @@ document.addEventListener(
             bar.className = "clip-preview-bar";
             const fill = bar.appendChild(document.createElement("div"));
             holder.append(video, bar);
-            Object.assign(entry, { video, bar, from: pointer.x });
+            Object.assign(entry, { video, bar });
             // Left Before It Played, The Picture Stays
-            const show = () => previewed === entry && (holder.dataset.playing = "");
-            video.addEventListener("playing", show, { once: true });
-            // One Seek At A Time, The Newest Place Waits
-            video.addEventListener("seeked", () => {
-                show();
-                if (entry.reached === entry.wanted) entry.wanted = undefined;
-                else seek(entry);
-            });
+            video.addEventListener("playing", () => previewed === entry && (holder.dataset.playing = ""), { once: true });
             // Waiting On Data Shows The Spinner, Delayed To Never Flash
             const wait = (on) => previewed === entry && holder.parentElement?.toggleAttribute("data-waiting", on);
             video.addEventListener("waiting", () => wait(true));
@@ -98,36 +90,11 @@ document.addEventListener(
             const follow = () => {
                 if (previewed !== entry) return;
                 if (!holder.isConnected) return stopPreview();
-                if (video.duration) fill.style.transform = `scaleX(${(entry.wanted ?? video.currentTime) / video.duration})`;
+                if (video.duration) fill.style.translate = `${(video.currentTime / video.duration - 1) * 100}%`;
                 entry.frame = requestAnimationFrame(follow);
             };
             entry.frame = requestAnimationFrame(follow);
         }, 250);
-    };
-
-    const seek = (entry) => {
-        entry.reached = entry.wanted;
-        entry.video.currentTime = entry.wanted;
-    };
-
-    const skim = (event) => {
-        // A Hand's Small Shake Never Takes A Playing Preview Away
-        const entry = previewed;
-        const { video, holder } = entry;
-        const box = holder.getBoundingClientRect();
-        const isOver = event.clientY >= box.top && event.clientY <= box.bottom;
-        if (!video?.duration || !isOver || (video.paused ? event.clientX === entry.from : Math.abs(event.clientX - entry.from) < 8)) return;
-        entry.from = event.clientX;
-        const part = Math.min(Math.max((event.clientX - box.left) / box.width, 0), 1);
-        entry.wanted = part * Math.max(video.duration - 0.1, 0);
-        video.pause();
-        if (!video.seeking) seek(entry);
-        // Resting Again It Plays On From There
-        clearTimeout(entry.resting);
-        entry.resting = setTimeout(() => {
-            entry.from = event.clientX;
-            video.play().catch(() => {});
-        }, 400);
     };
 
     // Anywhere On The Card, Never On Its Buttons
@@ -139,7 +106,7 @@ document.addEventListener(
         const target = event.target instanceof Element ? event.target : null;
         const card = target && !target.closest("button") ? target.closest(".hover-card") : null;
         const holder = card?.querySelector(".clip-preview") ?? null;
-        if (holder === (previewed?.holder ?? null)) return void (holder && moved && skim(event));
+        if (holder === (previewed?.holder ?? null)) return;
         stopPreview();
         if (holder && moved && !matchMedia("(prefers-reduced-motion: reduce)").matches) startPreview(holder);
     };

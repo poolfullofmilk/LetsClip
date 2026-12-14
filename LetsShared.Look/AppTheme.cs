@@ -139,8 +139,8 @@ public static class AppTheme
 
         // Slightly See-Through With A Quick Fade
         snackbars.MaximumOpacity = 90;
-        snackbars.ShowTransitionDuration = 150;
-        snackbars.HideTransitionDuration = 150;
+        snackbars.ShowTransitionDuration = 220;
+        snackbars.HideTransitionDuration = 220;
     }
 
     private static Typography BuildTypography()

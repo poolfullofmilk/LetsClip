@@ -107,17 +107,7 @@ else
             <MudElement HtmlTag="div"
                         Class="main-panel">
                 <MudPaper Elevation="4"
-                          Class="rounded-panel player-panel pa-6">
-                    @if (_clip?.ThumbnailPath is { } still)
-                    {
-                        @* Glow *@
-                        <MudElement HtmlTag="div"
-                                    Class="player-glow"
-                                    aria-hidden="true">
-                            <MudImage Src="@DesktopShell.ThumbnailUrl(still)"
-                                      Class="fade-in" />
-                        </MudElement>
-                    }
+                          Class="rounded-panel pa-6">
                     <MudStack Spacing="4">
                         @* Player *@
                         <MudElement HtmlTag="div"

@@ -50,11 +50,13 @@
     --scrollbar-width: round(down, 10px, var(--device-pixel));
     --scrollbar-thumb: color-mix(in srgb, var(--mud-palette-white) 15%, transparent);
     --scrollbar-thumb-hover: color-mix(in srgb, var(--mud-palette-white) 35%, transparent);
-    --quick-time: 120ms;
-    --quick: var(--quick-time) ease-out;
+    /* One Curve For Everything That Moves Or Fades */
+    --ease: cubic-bezier(0.4, 0, 0.2, 1);
+    --quick-time: 160ms;
+    --quick: var(--quick-time) var(--ease);
     /* Every Crossfade, Popover And Card Move Takes This Long */
-    --fade-time: 150ms;
-    --fade: var(--fade-time) ease-out;
+    --fade-time: 220ms;
+    --fade: var(--fade-time) var(--ease);
     /* Chips On A Picture Sit On Dark Glass, Shadowed Deep */
     --picture-chip-fill: color-mix(in srgb, var(--mud-palette-dark) 70%, transparent);
     --picture-chip-shadow: 0 12px 40px rgb(0 0 0 / 50%);
@@ -109,7 +111,7 @@ body {
     }
 }
 
-/* Popovers Open In The Crossfades' Time, Close At Once */
+/* Popovers Open In The Crossfades' Time, Script Fades Them Out */
 .mud-popover {
     transition-duration: var(--fade-time) !important;
 }
@@ -805,7 +807,7 @@ body {
 /* Dialogs And Their Scrim Appear In The Fade */
 :where(.mud-dialog, .mud-overlay-scrim) {
     animation-duration: var(--fade-time) !important;
-    animation-timing-function: ease-out !important;
+    animation-timing-function: var(--ease) !important;
 }
 
 /* The Scroll To Top Button Fades Both Ways, No Spin */
@@ -847,6 +849,13 @@ body {
     to {
         opacity: 0;
     }
+}
+
+/* Closed Dialogs And Popovers Stay For Their Fade Alone */
+.leaving,
+.leaving * {
+    animation: none !important;
+    pointer-events: none !important;
 }
 
 /* Stepped, A Smooth Fade Cost 30% Of A Core */

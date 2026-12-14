@@ -31,8 +31,8 @@ public sealed partial class MonitorOverlay : Window
     // The Badge's Rounding, The Edge's Inside Corners Match It
     private const double Rounding = 15;
 
-    // The App's 150 Ms Ease Out, Every Window Outside The Page
-    private static readonly Duration s_fade = new(TimeSpan.FromMilliseconds(150));
+    // The App's 220 Ms Fade, Every Window Outside The Page
+    private static readonly Duration s_fade = new(TimeSpan.FromMilliseconds(220));
     private static readonly CubicEase s_easing = new() { EasingMode = EasingMode.EaseOut };
 
     private readonly MonitorInfo _monitor;

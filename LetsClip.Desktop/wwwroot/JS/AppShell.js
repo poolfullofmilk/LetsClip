@@ -1,4 +1,40 @@
 window.letsClip = (() => {
+    // A Blending Page Takes No Press Itself
+    let blending = null;
+    const blend = (scope, change) => {
+        const { ready, finished } = (blending = scope.startViewTransition(change));
+        // A Newer Change Skips This One, Which Rejects Ready
+        const own = blending;
+        finished.catch(() => {}).then(() => blending === own && (blending = null));
+        return ready.catch(() => {});
+    };
+
+    // A Press Or The Wheel Ends It, Then Passes On
+    let pressed = null;
+    document.addEventListener("wheel", () => blending?.skipTransition(), { capture: true, passive: true });
+    document.addEventListener(
+        "pointerdown",
+        () => {
+            pressed = blending?.finished;
+            blending?.skipTransition();
+        },
+        true
+    );
+    document.addEventListener(
+        "click",
+        async (event) => {
+            const ended = pressed;
+            pressed = null;
+            if (!ended) return;
+            await ended.catch(() => {});
+            const under = document.elementFromPoint(event.clientX, event.clientY);
+            if (!under || event.target.matches(".page *")) return;
+            under.closest("input")?.focus();
+            under.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY }));
+        },
+        true
+    );
+
     // Changes Run Through Here Animate, Named Cards Slide
     const transition = (dotnet, method, fromTop) => {
         const scroller = document.querySelector(".page-scroll");
@@ -11,8 +47,7 @@ window.letsClip = (() => {
         const scope = scroller ?? document.querySelector(".page");
         // No Transition Support Still Makes The Change
         if (!scope?.startViewTransition) return void change();
-        // A Newer Change Skips This One, Which Rejects Ready
-        scope.startViewTransition(change).ready.catch(() => {});
+        blend(scope, change);
     };
 
     // The Clips Page Remembers Its Scroll, Only It Restores One
@@ -29,57 +64,132 @@ window.letsClip = (() => {
         if (scroller) scroller.scrollTop = scrolled;
     };
 
-    // The Picture Leaving With Its Page
+    // The Old Page Blends Into The Next, Ready Once Taken
+    let turning = null;
+    const turn = () =>
+        new Promise((ready) => {
+            const page = document.querySelector(".page");
+            if (!page?.startViewTransition || document.hidden) return ready();
+            const change = () =>
+                new Promise((done) => {
+                    const observer = new MutationObserver(() => {
+                        observer.disconnect();
+                        // Its First Scripts Run Before It Shows
+                        setTimeout(done, 16);
+                    });
+                    observer.observe(page, { childList: true, subtree: true });
+                    setTimeout(done, 250);
+                    ready();
+                });
+            turning = blend(page, change).then(ready);
+        });
+
+    // The Picture On Its Way Between Two Pages
     let lifted = null;
     const thumbOf = (path) => [...document.querySelectorAll(".clip-card")].find((card) => card.dataset.file === path)?.querySelector(".clip-thumb");
+    // A Card May Show Its Picture Whole, Between Bars
+    const placeOf = (holder, width, height) => {
+        const box = holder.getBoundingClientRect();
+        if (holder.matches(".filled, canvas")) return box;
+        const scale = Math.min(box.width / width, box.height / height);
+        return new DOMRect(box.x + (box.width - width * scale) / 2, box.y + (box.height - height * scale) / 2, width * scale, height * scale);
+    };
+    const putAt = (picture, { x, y, width, height }) => Object.assign(picture.style, { inset: `${y}px auto auto ${x}px`, width: `${width}px`, height: `${height}px`, translate: "none" });
+
+    // It Covers Its Own Place Until The Next Page Stands
     const lift = (path) => {
+        lifted?.picture.remove();
         lifted = null;
+        // Turned Round Mid Way, It Goes On From There
+        const flying = document.querySelector(".flying-picture:popover-open:not([data-landed])");
+        path ??= flying?.dataset.path;
         const thumb = thumbOf(path);
-        const source = thumb ? thumb.querySelector("img") : document.querySelector(".player video");
-        const width = source?.naturalWidth || source?.videoWidth;
+        const source = flying ?? (thumb ? thumb.querySelector("img") : document.querySelector(".player video"));
+        const width = source?.naturalWidth || source?.videoWidth || source?.width;
         if (!width || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-        const height = source.naturalHeight || source.videoHeight;
-        const box = source.getBoundingClientRect();
-        // A Card May Show Its Picture Whole, Between Bars
-        const scale = thumb?.matches(".filled") ? 0 : Math.min(box.width / width, box.height / height);
-        const from = scale ? new DOMRect(box.x + (box.width - width * scale) / 2, box.y + (box.height - height * scale) / 2, width * scale, height * scale) : box;
+        const height = source.naturalHeight || source.videoHeight || source.height;
+        const from = placeOf(flying ?? thumb ?? source, width, height);
         const picture = document.createElement("canvas");
         picture.className = "flying-picture";
+        picture.dataset.path = path;
         picture.width = Math.min(width, Math.ceil(from.width * devicePixelRatio));
         picture.height = Math.round((picture.width * height) / width);
-        picture.style.aspectRatio = `${width} / ${height}`;
         picture.getContext("2d").drawImage(source, 0, 0, picture.width, picture.height);
-        lifted = { path, picture, from, at: performance.now() };
+        // The Top Layer, No Panel Clips Or Fades It
+        picture.popover = "manual";
+        picture.style.boxShadow = thumb ? "none" : "var(--mud-elevation-4)";
+        putAt(picture, from);
+        document.body.append(picture);
+        picture.showPopover();
+        flying?.remove();
+        (thumb ?? document.querySelector(".player")).dataset.landing = "";
+        const entry = { path, picture, from };
+        lifted = entry;
+        // No Page Took It
+        setTimeout(() => {
+            if (lifted !== entry) return;
+            lifted = null;
+            letsFade(picture);
+        }, 1000);
     };
 
     // It Grows Into The Player Or Shrinks Into Its Card
     const land = async () => {
-        const { path, picture, from, at } = lifted ?? {};
+        if (!lifted) return;
+        const { path, picture, from } = lifted;
         lifted = null;
-        if (!picture || performance.now() - at > 1000) return;
         const video = document.querySelector(".player video");
-        const place = video ? video.parentElement : thumbOf(path)?.querySelector(".clip-preview");
-        if (!place) return;
-        // First, So The Spinner And The Video Lie Over It
-        place.prepend(picture);
-        const to = picture.getBoundingClientRect();
-        if (to.bottom < 0 || to.top > innerHeight) return picture.remove();
-        // The Top Layer, No Panel Clips Or Fades It
-        picture.popover = "manual";
-        picture.showPopover();
-        Object.assign(picture.style, { inset: `${to.y}px auto auto ${to.x}px`, width: `${to.width}px`, height: `${to.height}px`, translate: "none" });
-        const duration = parseFloat(getComputedStyle(picture).getPropertyValue("--travel-time"));
-        const start = `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.width / to.width}, ${from.height / to.height})`;
-        await picture.animate({ transform: [start, "none"] }, { duration, easing: "cubic-bezier(0.2, 0, 0, 1)" }).finished;
-        // A Clip Still Loading Keeps Its Picture Underneath
-        if (video && video.readyState < 2 && !video.error) {
+        const holder = video ? video.parentElement : thumbOf(path);
+        if (!holder) return void letsFade(picture);
+        holder.dataset.landing = "";
+        // Off Once The Page Is Drawn, Or Frames Drop
+        await turning;
+        await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+        if (!picture.isConnected) return;
+        const to = placeOf(holder, picture.width, picture.height);
+        const look = getComputedStyle(picture);
+        const timing = { duration: parseFloat(look.getPropertyValue("--travel-time")), easing: look.getPropertyValue("--ease") };
+        const radius = parseFloat(look.borderRadius);
+        const shadow = [picture.style.boxShadow, video ? "var(--mud-elevation-4)" : "none"];
+        putAt(picture, to);
+        picture.style.boxShadow = shadow[1];
+        // Apart, So The Way Itself Never Waits On The Page
+        picture.animate({ borderRadius: [`${(radius * to.width) / from.width}px`, `${radius}px`], boxShadow: shadow }, timing);
+        await picture.animate({ transform: [`translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.width / to.width}, ${from.height / to.height})`, "none"] }, timing).finished;
+        if (!picture.isConnected) return;
+        // A Clip Still Loading Keeps Its Picture Under The Spinner
+        if (video && !video.error && (video.readyState < 2 || !video.offsetWidth)) {
             picture.popover = null;
-            picture.removeAttribute("style");
-            for (const name of ["loadeddata", "error"]) video.addEventListener(name, () => setTimeout(() => picture.remove(), 500), { once: true });
-            return;
+            picture.style.inset = picture.style.translate = "";
+            holder.prepend(picture);
+            delete holder.dataset.landing;
+            while (video.isConnected && !video.error && (video.readyState < 2 || !video.offsetWidth)) await new Promise((next) => setTimeout(next, 50));
+            return void setTimeout(() => picture.remove(), 500);
         }
-        picture.classList.add("landed");
-        setTimeout(() => picture.remove(), 200);
+        delete holder.dataset.landing;
+        picture.dataset.landed = "";
+        letsFade(picture);
+    };
+
+    // The Window Takes An Open Clip's Colours, Blurred Once
+    let tinted = null;
+    const tint = async (url) => {
+        tinted = url;
+        const last = document.querySelectorAll(".backdrop");
+        if (url) {
+            const still = new Image();
+            still.src = url;
+            await still.decode().catch(() => {});
+            if (tinted !== url || !still.naturalWidth) return;
+            const backdrop = document.createElement("canvas");
+            backdrop.className = "backdrop";
+            [backdrop.width, backdrop.height] = [160, 90];
+            const pen = backdrop.getContext("2d");
+            pen.filter = "blur(12px) saturate(1.2)";
+            pen.drawImage(still, -24, -14, 208, 118);
+            document.body.prepend(backdrop);
+        }
+        last.forEach(letsFade);
     };
 
     // A Dragged Card Hands Its File To Windows
@@ -139,5 +249,5 @@ window.letsClip = (() => {
         };
     };
 
-    return { transition, dragClips, watchEnd, stopEnd, restoreScroll, lift, land, watchKeys, stopKeys: () => stopKeys() };
+    return { transition, dragClips, watchEnd, stopEnd, restoreScroll, turn, lift, land, tint, watchKeys, stopKeys: () => stopKeys() };
 })();
