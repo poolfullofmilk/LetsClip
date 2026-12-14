@@ -35,6 +35,9 @@ public sealed partial class AudioMixer
         // A Lost Source Is Tried Again This Often
         private static readonly TimeSpan s_reconnect = TimeSpan.FromSeconds(10);
 
+        // Looks Without Its Sound Before A New Start
+        private const int DeafLooks = 5;
+
         private readonly float[] _ring = new float[RingFrames * Channels];
         private readonly Lock _gate = new();
         private readonly Lock _connection = new();
@@ -51,6 +54,8 @@ public sealed partial class AudioMixer
         private long _slewedFrames;
         private bool _disposed;
         private int _reconnecting;
+        private volatile bool _heard;
+        private int _deafLooks;
 
         // One Incident Of Late Packets, Logged Once It Ends
         private DateTime? _lateSince;
@@ -62,6 +67,9 @@ public sealed partial class AudioMixer
         private bool _lastWasLate;
 
         public string? Problem { get; private set; }
+
+        // Three New Starts Changed Nothing
+        public bool IsDeaf => _deafLooks > DeafLooks * 3;
 
         public string Kind => kind;
 
@@ -240,7 +248,8 @@ public sealed partial class AudioMixer
                     .BuildAsync()
                     .GetAwaiter()
                     .GetResult();
-                return (recorder, $"Process {processId} And Its Children");
+                using var process = Process.GetProcessById(processId);
+                return (recorder, $"{process.ProcessName} ({processId}) And Its Children");
             }
 
             var builder = new WasapiRecorderBuilder()
@@ -254,6 +263,34 @@ public sealed partial class AudioMixer
             }
 
             return (builder.Build(), endpoint!.FriendlyName);
+        }
+
+        public void CompareWithWindows(bool isPlaying)
+        {
+            // Heard Since The Last Look Means All Is Well
+            if (_heard)
+            {
+                if (_deafLooks >= DeafLooks)
+                {
+                    s_logger.Info($"Heard A Playing Process Again: Kind={kind}, From={_from}");
+                }
+
+                (_heard, _deafLooks) = (false, 0);
+                return;
+            }
+
+            // Silence Between Sounds Neither Counts Nor Clears
+            if (!isPlaying || ++_deafLooks % DeafLooks != 0)
+            {
+                return;
+            }
+
+            if (_deafLooks == DeafLooks)
+            {
+                s_logger.Warn($"Got No Sound From A Playing Process: Kind={kind}, From={_from}");
+            }
+
+            Connect();
         }
 
         private void Disconnect()
@@ -354,12 +391,13 @@ public sealed partial class AudioMixer
                 loopback && processId == 0
                     ? Interlocked.Read(ref mixer._muteUntilFrame)
                     : long.MinValue;
+            var hasSound = !silent && samples.ContainsAnyExcept(0f);
             lock (_gate)
             {
                 // A New Recorder Takes Over At Its First Sound
                 if (from == _pending)
                 {
-                    if (silent || !samples.ContainsAnyExcept(0f))
+                    if (!hasSound)
                     {
                         return;
                     }
@@ -371,6 +409,8 @@ public sealed partial class AudioMixer
                 {
                     return;
                 }
+
+                _heard |= hasSound;
 
                 // Each Packet Lands At Its Clock Time, Gaps Stay Silent
                 var trusted =

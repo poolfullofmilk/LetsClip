@@ -27,8 +27,12 @@ public sealed partial class AudioMixer : IDisposable
     // E_NOTFOUND, Windows Has No Device Of That Kind At All
     private const int NoDevice = unchecked((int)0x80070490);
 
-    // A Voice App Started Or Closed Is Noticed Within This
-    private static readonly TimeSpan s_voiceCheckPeriod = TimeSpan.FromSeconds(10);
+    // New Game Or Voice Sound Is Noticed Within This
+    private static readonly TimeSpan s_lookPeriod = TimeSpan.FromSeconds(2);
+
+    // A Source That Failed Is Tried Again Every Ten Seconds
+    private const int RetryLooks = 5;
+    private const string GameKind = "Game Audio";
     private const string VoiceKind = "Voice Chat Audio";
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
@@ -45,10 +49,12 @@ public sealed partial class AudioMixer : IDisposable
     // Replaced Whole, The Writer Reads One List Per Chunk
     private volatile AudioSource[] _sources = [];
     private readonly Lock _sourcesGate = new();
-    private readonly Timer? _voiceWatch;
+    private readonly Timer? _processWatch;
 
-    // The Game And Its Starter, Both Trees Hold It
-    private readonly int[] _holdingGame = [];
+    // Seen With Sound Once, Followed Until They Close
+    private readonly int _game;
+    private readonly HashSet<int> _sounding = [];
+    private int _looks;
     private Thread? _writer;
     private volatile bool _stopping;
     private long _emittedFrames;
@@ -74,10 +80,9 @@ public sealed partial class AudioMixer : IDisposable
         SetVoiceVolume(options.VoiceVolume);
         if (_voiceApart)
         {
-            // Only The Game And Voice Chat, Each With Its Children
-            var game = options.GameProcess;
-            _holdingGame = [game, GameWatcher.StarterOf(game)];
-            _sources = [new AudioSource(this, "Game Audio", "", true, 0, game)];
+            // Only The Game And Voice Chat, However Deep They Play
+            _game = options.GameProcess;
+            _sources = [new AudioSource(this, GameKind, "", true, 0, _game)];
         }
         else if (options.SystemAudioId is { } systemId)
         {
@@ -120,30 +125,36 @@ public sealed partial class AudioMixer : IDisposable
 
         if (_voiceApart)
         {
-            _voiceWatch = new Timer(_ => FollowVoiceApps());
-            _voiceWatch.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+            _processWatch = new Timer(_ => FollowProcesses());
+            _processWatch.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan);
         }
     }
 
     public string? Problem =>
-        _sources.Select(source => source.Problem).FirstOrDefault(problem => problem is not null);
+        _sources
+            .Select(source => source.Problem ?? (source.IsDeaf ? $"{source.Kind} Not Heard" : null))
+            .FirstOrDefault(problem => problem is not null);
 
-    private void FollowVoiceApps()
+    private void FollowProcesses()
     {
-        // Voice Apps Get Recorders, Closed Ones Go
+        // New Sound Gets A Recorder, Closed Processes Let Theirs Go
         try
         {
-            // Ponytail: A Voice App That Started The Game Stays Out
-            var voices = GameWatcher.VoiceProcesses().Except(_holdingGame).ToList();
+            var tree = ProcessTree.Read();
+            var sounding = AudioDevices.SoundingProcesses();
             lock (_sourcesGate)
             {
-                Follow(voices);
+                // Without A List Of Processes Nothing Changes
+                if (!_stopping && tree.Nodes.Count > 0)
+                {
+                    Follow(tree, sounding);
+                }
             }
         }
         catch (Exception exception)
         {
             // A Throwing Timer Ends LetsClip, The Game Still Records
-            s_logger.Debug($"Failed To Look For Voice Apps: Error={exception.GetType().Name}");
+            s_logger.Debug($"Failed To Look For Sound: Error={exception.GetType().Name}");
         }
         finally
         {
@@ -151,7 +162,7 @@ public sealed partial class AudioMixer : IDisposable
             {
                 if (!_stopping)
                 {
-                    _voiceWatch?.Change(s_voiceCheckPeriod, Timeout.InfiniteTimeSpan);
+                    _processWatch?.Change(s_lookPeriod, Timeout.InfiniteTimeSpan);
                 }
             }
             catch (ObjectDisposedException)
@@ -161,12 +172,16 @@ public sealed partial class AudioMixer : IDisposable
         }
     }
 
-    private void Follow(List<int> running)
+    private void Follow(ProcessTree tree, IReadOnlyDictionary<int, bool> sounding)
     {
+        _sounding.UnionWith(sounding.Keys);
+        _sounding.RemoveWhere(process => !tree.Contains(process));
+        var plan = SoundPlan.PlanFor(tree, _game, GameWatcher.VoiceApps(tree), _sounding);
+
         // Swapped Whole, The Writer Reads One List Per Chunk
         foreach (
             var gone in _sources.Where(source =>
-                source.Kind == VoiceKind && !running.Contains(source.ProcessId)
+                source.ProcessId != 0 && !plan.Any(planned => IsFor(source, planned))
             )
         )
         {
@@ -175,25 +190,55 @@ public sealed partial class AudioMixer : IDisposable
         }
 
         // A Source That Failed To Connect Tries Again
-        foreach (
-            var silent in _sources.Where(source =>
-                source is { ProcessId: not 0, Problem: not null }
-            )
-        )
+        if (++_looks % RetryLooks == 0)
         {
-            silent.Connect();
+            foreach (
+                var failed in _sources.Where(source =>
+                    source is { ProcessId: not 0, Problem: not null }
+                )
+            )
+            {
+                failed.Connect();
+            }
         }
 
-        foreach (var process in running)
+        foreach (var planned in plan)
         {
-            if (_stopping || _sources.Any(source => source.ProcessId == process))
+            if (_stopping || _sources.Any(source => IsFor(source, planned)))
             {
                 continue;
             }
 
-            var source = new AudioSource(this, VoiceKind, "", true, _voiceOffset, process);
+            var source = new AudioSource(
+                this,
+                planned.IsVoice ? VoiceKind : GameKind,
+                "",
+                true,
+                planned.IsVoice ? _voiceOffset : 0,
+                planned.ProcessId
+            );
             source.Connect();
             _sources = [.. _sources, source];
+        }
+
+        // What Windows Plays Must Also Arrive Here
+        foreach (var source in _sources.Where(source => source.ProcessId != 0))
+        {
+            source.CompareWithWindows(
+                sounding.Any(process =>
+                    process.Value
+                    && (
+                        process.Key == source.ProcessId
+                        || tree.ParentOf(process.Key) == source.ProcessId
+                    )
+                )
+            );
+        }
+
+        static bool IsFor(AudioSource source, (int ProcessId, bool IsVoice) planned)
+        {
+            return source.ProcessId == planned.ProcessId
+                && source.Kind == (planned.IsVoice ? VoiceKind : GameKind);
         }
     }
 
@@ -330,7 +375,7 @@ public sealed partial class AudioMixer : IDisposable
     public void Dispose()
     {
         _stopping = true;
-        _voiceWatch?.Dispose();
+        _processWatch?.Dispose();
         _writer?.Join(TimeSpan.FromSeconds(2));
         _notifications.Dispose();
         lock (_sourcesGate)

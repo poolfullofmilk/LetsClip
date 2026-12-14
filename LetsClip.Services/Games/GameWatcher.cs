@@ -134,95 +134,22 @@ public sealed partial class GameWatcher : IDisposable
         }
     }
 
-    public static IReadOnlyList<int> VoiceProcesses()
+    public static IReadOnlyList<int> VoiceApps(ProcessTree tree)
     {
-        // Each App's Oldest Process, Its Tree Plays Every Voice
-        var processes = Process.GetProcesses();
-        try
-        {
-            return
-            [
-                .. processes
-                    .Where(process =>
-                        s_voiceNames.Contains(process.ProcessName, StringComparer.OrdinalIgnoreCase)
+        // Each Running Copy's First Process, Never Its Helpers
+        return
+        [
+            .. tree
+                .Nodes.Where(node =>
+                    s_voiceNames.Contains(node.Name, StringComparer.OrdinalIgnoreCase)
+                    && !string.Equals(
+                        tree.NameOf(tree.ParentOf(node.Id)),
+                        node.Name,
+                        StringComparison.OrdinalIgnoreCase
                     )
-                    .GroupBy(process => process.ProcessName, StringComparer.OrdinalIgnoreCase)
-                    .Select(app => app.MinBy(StartTimeOf)!.Id),
-            ];
-        }
-        finally
-        {
-            foreach (var process in processes)
-            {
-                process.Dispose();
-            }
-        }
-    }
-
-    public static int StarterOf(int processId)
-    {
-        // Zero When Unknown, Or Its Number Was Reused
-        var parent = ProcessTree().FirstOrDefault(entry => entry.Id == processId).Parent;
-        if (parent == 0)
-        {
-            return 0;
-        }
-
-        try
-        {
-            using var started = Process.GetProcessById(processId);
-            using var starter = Process.GetProcessById(parent);
-            return StartTimeOf(starter) <= StartTimeOf(started) ? parent : 0;
-        }
-        catch (Exception exception)
-            when (exception is ArgumentException or InvalidOperationException)
-        {
-            // Either One Exited Meanwhile
-            return 0;
-        }
-    }
-
-    private static List<(int Id, int Parent)> ProcessTree()
-    {
-        // From A Snapshot, Protected Games Refuse Their Handle
-        var snapshot = CreateToolhelp32Snapshot(SnapshotProcesses, 0);
-        if (snapshot == -1)
-        {
-            return [];
-        }
-
-        try
-        {
-            List<(int Id, int Parent)> tree = [];
-            var entry = new ProcessEntry { Size = ProcessEntrySize };
-            for (
-                var more = Process32FirstW(snapshot, ref entry);
-                more;
-                more = Process32NextW(snapshot, ref entry)
-            )
-            {
-                tree.Add(((int)entry.ProcessId, (int)entry.ParentProcessId));
-            }
-
-            return tree;
-        }
-        finally
-        {
-            _ = CloseHandle(snapshot);
-        }
-    }
-
-    private static DateTime StartTimeOf(Process process)
-    {
-        try
-        {
-            return process.StartTime;
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or Win32Exception)
-        {
-            // Gone Or Hidden, Never Taken For The First
-            return DateTime.MaxValue;
-        }
+                )
+                .Select(node => node.Id),
+        ];
     }
 
     public void SetGames(IReadOnlyDictionary<string, GameEntry> games)
@@ -740,38 +667,6 @@ public sealed partial class GameWatcher : IDisposable
         ForgetGame();
         GC.SuppressFinalize(this);
     }
-
-    // PROCESSENTRY32W On 64 Bit, Only The Fields Read
-    private const uint SnapshotProcesses = 0x2;
-    private const int ProcessEntrySize = 568;
-
-    [StructLayout(LayoutKind.Explicit, Size = ProcessEntrySize)]
-    private struct ProcessEntry
-    {
-        [FieldOffset(0)]
-        public int Size;
-
-        [FieldOffset(8)]
-        public uint ProcessId;
-
-        [FieldOffset(32)]
-        public uint ParentProcessId;
-    }
-
-    [LibraryImport("kernel32.dll")]
-    private static partial nint CreateToolhelp32Snapshot(uint flags, uint processId);
-
-    [LibraryImport("kernel32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool Process32FirstW(nint snapshot, ref ProcessEntry entry);
-
-    [LibraryImport("kernel32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool Process32NextW(nint snapshot, ref ProcessEntry entry);
-
-    [LibraryImport("kernel32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool CloseHandle(nint handle);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -802,7 +802,7 @@ public sealed class Tray
                 s_logger.Warn($"Saved A Silent Clip: Clip={name}");
                 _ = Notify(
                     "Clip Has No Game Sound",
-                    $"{game} may be muted in Windows",
+                    $"{game} played nothing or is muted in Windows",
                     isProblem: true
                 );
             }

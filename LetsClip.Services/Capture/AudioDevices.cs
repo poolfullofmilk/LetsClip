@@ -68,6 +68,47 @@ public static partial class AudioDevices
         }
     }
 
+    public static IReadOnlyDictionary<int, bool> SoundingProcesses()
+    {
+        // Every Process With Sound On Any Output, True While Heard
+        Dictionary<int, bool> processes = [];
+        using var enumerator = new MMDeviceEnumerator();
+        using var endpoints = enumerator.EnumerateAudioEndPoints(
+            DataFlow.Render,
+            DeviceState.Active
+        );
+        foreach (var endpoint in endpoints)
+        {
+            try
+            {
+                using (endpoint)
+                {
+                    using var manager = endpoint.AudioSessionManager;
+                    using var sessions = manager.Sessions;
+                    for (var index = 0; index < sessions.Count; index++)
+                    {
+                        using var session = sessions[index];
+                        var process = (int)session.GetProcessID;
+                        var volume = session.SimpleAudioVolume;
+                        var isPlaying =
+                            session.AudioMeterInformation.MasterPeakValue > 0
+                            && !volume.Mute
+                            && volume.Volume > 0;
+                        processes[process] = isPlaying || processes.GetValueOrDefault(process);
+                    }
+                }
+            }
+            catch (COMException)
+            {
+                // An Output Pulled Out Meanwhile, The Others Still Count
+            }
+        }
+
+        // Windows' Own Sounds Have No Process
+        processes.Remove(0);
+        return processes;
+    }
+
     public static MMDevice? Find(MMDeviceEnumerator enumerator, string id)
     {
         // The Picked Device While Active, Else None, The Caller Owns It
