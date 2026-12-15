@@ -267,7 +267,7 @@ public sealed partial class ReplayRecorder
 
         _ = Task.Run(() => ForgetLaterAsync(kept));
         s_logger.Info(
-            $"Kept The Ended Session's Replay: Length={Formatter.FormatDuration(session.Options.Seconds)}"
+            $"Kept The Ended Session's Replay: Length={Formatter.FormatDuration(HeldBy(session))}"
         );
         StatusChanged?.Invoke();
     }

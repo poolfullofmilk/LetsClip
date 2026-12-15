@@ -27,7 +27,7 @@ dotnet run --project LetsClip.Desktop
 dotnet publish LetsClip.Desktop -c Release -p:BaseOutputPath=<scratch folder>\
 ```
 
-A Release build is one self contained ReadyToRun exe of about 122 MB, `LetsClip_v<Version>.exe`, holding `wwwroot`, `FFmpeg` and `Voice`, unpacked once to about 270 MB under `%Temp%\.net\LetsClip`. Publish to a scratch `BaseOutputPath`, since a Release exe running from `bin\Release` locks it. The csproj stamps the commit (`AppInfo.Commit`) What Changed compares from, so a release is published from its own commit. Razor errors in unchanged files in Release while Debug builds clean are the build server's state: `dotnet build-server shutdown`.
+A Release build is one self contained ReadyToRun exe of about 105 MB, `LetsClip_v<Version>.exe`, holding `wwwroot`, `FFmpeg` and `Voice`, unpacked once to about 231 MB under `%Temp%\.net\LetsClip`. It is never a composite image (`PublishReadyToRunComposite` off): the composite single file default turned all of .NET into one unsigned 128 MB file new each build, so 252 of 261 MB were unsigned and the first start after each Defender signature update or a login took 20 to 42 s on the work laptop against 0.4 s otherwise; without it 261 files stay signed and only 51 MB are not, for 0.2 s more on a warm start. Publish to a scratch `BaseOutputPath`, since a Release exe running from `bin\Release` locks it. The csproj stamps the commit (`AppInfo.Commit`) What Changed compares from, so a release is published from its own commit. Razor errors in unchanged files in Release while Debug builds clean are the build server's state: `dotnet build-server shutdown`.
 
 ## Where Data Lives
 

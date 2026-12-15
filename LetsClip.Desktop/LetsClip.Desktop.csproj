@@ -14,7 +14,7 @@
         <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
         <Description>Saves What Just Happened on Screen as a Clip Ready to Share</Description>
         <Copyright>Copyright (c) 2026 poolfullofmilk</Copyright>
-        <Version>2.1.36</Version>
+        <Version>2.1.37</Version>
         <AssemblyTitle>LetsClip</AssemblyTitle>
         <Product>LetsClip</Product>
         <Company>poolfullofmilk</Company>
@@ -27,6 +27,9 @@
         <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
         <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
         <PublishReadyToRun>true</PublishReadyToRun>
+        <!-- Single File Defaults To One Composite Image Of All Of .NET, Unsigned
+             And New Each Build, Which Defender Rescans After Every Update -->
+        <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
         <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);NETSDK1244</MSBuildWarningsAsMessages>
     </PropertyGroup>
     <Target
