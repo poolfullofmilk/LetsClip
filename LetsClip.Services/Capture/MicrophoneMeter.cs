@@ -78,6 +78,7 @@ public sealed class MicrophoneMeter : IDisposable
                 .WithDevice(microphone)
                 .WithFormat(WaveFormat.CreateIeeeFloatWaveFormat(AudioMixer.SampleRate, Channels))
                 .WithBufferLength(MicrophoneMilliseconds)
+                .WithRawWhereOffered(microphone)
                 .Build();
             _recorder.DataAvailable += OnData;
             _recorder.RecordingStopped += (_, _) => _ended.TrySetResult();

@@ -73,7 +73,7 @@ public static partial class Formatter
     }
 
     [GeneratedRegex(
-        @"^(?:(?:(?<hours>\d+):)?(?<minutes>\d+):|(?:(?<hours>\d+)h)?(?:(?<minutes>\d+)m)?)(?:(?<seconds>\d+(?:[.,]\d*)?)s?)?$"
+        @"^(?:(?:(?<hours>[0-9]+):)?(?<minutes>[0-9]+):|(?:(?<hours>[0-9]+)h)?(?:(?<minutes>[0-9]+)m)?)(?:(?<seconds>[0-9]+(?:[.,][0-9]*)?)s?)?$"
     )]
     private static partial Regex DurationText();
 
@@ -232,6 +232,7 @@ public static partial class Formatter
             && ParseDuration("") is null
             && ParseDuration("abc") is null
             && ParseDuration("-3") is null
+            && ParseDuration("۱:۳۰") is null
             && CleanName("Microsoft® Windows® Operating System")
                 == "Microsoft Windows Operating System"
             && CleanName(" Battlefield™ 2042 ") == "Battlefield 2042"

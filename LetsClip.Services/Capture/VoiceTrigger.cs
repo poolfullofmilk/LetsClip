@@ -148,6 +148,7 @@ public sealed class VoiceTrigger : IDisposable
             .WithDevice(microphone)
             .WithFormat(WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, 1))
             .WithBufferLength(500)
+            .WithRawWhereOffered(microphone)
             .Build();
         recorder.DataAvailable += (buffer, flags, _, _) =>
         {

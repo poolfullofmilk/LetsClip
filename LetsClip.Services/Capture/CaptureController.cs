@@ -26,7 +26,7 @@ public sealed class CaptureController : IDisposable
     // Failures In A Row Kept Out Of Sight
     private const int QuietFailures = 4;
 
-    // Retries Come Within Two Minutes, Later Ones Count Anew
+    // Failures Five Minutes Apart Count Anew
     private static readonly TimeSpan s_failuresForgotten = TimeSpan.FromMinutes(5);
 
     // Settings Changed In A Burst Restart Capture Once

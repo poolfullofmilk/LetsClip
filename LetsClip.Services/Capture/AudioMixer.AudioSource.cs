@@ -260,10 +260,9 @@ public sealed partial class AudioMixer
                 .WithFormat(format)
                 .WithBufferLength(BufferMilliseconds)
                 .WithMmcssThreadPriority(ThreadClass);
-            if (loopback)
-            {
-                builder = builder.WithLoopbackCapture();
-            }
+            builder = loopback
+                ? builder.WithLoopbackCapture()
+                : builder.WithRawWhereOffered(endpoint!);
 
             return (builder.Build(), endpoint!.FriendlyName);
         }

@@ -73,8 +73,9 @@ public static class CloudUpload
     // Tries A Request Gets While The Line Stumbles
     private const int RequestAttempts = 3;
 
-    // Connections A Download Runs At Once
-    private const int DownloadParts = 16;
+    // Connections A Download Runs At Once, Where Each Is Slowed:
+    // 6.1 MB/s With 16, 8.9 With 32 And 9.9 With 64 On The Laptop
+    private const int DownloadParts = 32;
 
     private const string Refused = "The cloud refused, check the account in Settings";
 

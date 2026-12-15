@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using NAudio.CoreAudioApi;
+using NAudio.Wave;
 using NLog;
 
 namespace LetsClip.Services.Capture;
@@ -13,6 +14,12 @@ public static partial class AudioDevices
     public const string AutomaticId = "";
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
+
+    // PKEY_Devices_AudioDevice_RawProcessingSupported
+    private static readonly PropertyKey s_rawSupported = new(
+        new Guid("8943b373-388c-4395-b557-bc6dbaffafdb"),
+        2
+    );
 
     static AudioDevices()
     {
@@ -107,6 +114,18 @@ public static partial class AudioDevices
         // Windows' Own Sounds Have No Process
         processes.Remove(0);
         return processes;
+    }
+
+    public static WasapiRecorderBuilder WithRawWhereOffered(
+        this WasapiRecorderBuilder builder,
+        MMDevice microphone
+    )
+    {
+        // Outside Windows' Voice Processing, Which A Call Uses And Costs
+        // A Fifth Of A Core, Where The Device Offers That
+        return microphone.Properties.TryGetValue(s_rawSupported, out bool raw) && raw
+            ? builder.WithRawMode()
+            : builder;
     }
 
     public static MMDevice? Find(MMDeviceEnumerator enumerator, string id)
