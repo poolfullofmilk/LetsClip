@@ -134,8 +134,9 @@ document.addEventListener(
     document.addEventListener("pointerover", hover);
     document.addEventListener("pointermove", hover);
 
-    // Opening It, Leaving Or Hiding The Window Ends One
-    document.addEventListener("pointerdown", stopPreview);
+    // A Menu, A Drag, Leaving Or Hiding Ends One
+    document.addEventListener("contextmenu", stopPreview);
+    document.addEventListener("dragstart", stopPreview);
     document.addEventListener("visibilitychange", stopPreview);
     document.documentElement.addEventListener("pointerleave", stopPreview);
 })();

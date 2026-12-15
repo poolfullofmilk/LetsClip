@@ -115,7 +115,14 @@ window.letsClip = (() => {
         picture.dataset.path = path;
         picture.width = Math.min(width, Math.ceil(from.width * devicePixelRatio));
         picture.height = Math.round((picture.width * height) / width);
-        picture.getContext("2d").drawImage(source, 0, 0, picture.width, picture.height);
+        const pen = picture.getContext("2d");
+        pen.drawImage(source, 0, 0, picture.width, picture.height);
+        // A Hover Preview Goes Along As Seen
+        const preview = thumb?.querySelector(".clip-preview video");
+        if (!flying && preview?.readyState > 1) {
+            pen.globalAlpha = getComputedStyle(preview).opacity;
+            pen.drawImage(preview, 0, 0, picture.width, picture.height);
+        }
         // The Top Layer, No Panel Clips Or Fades It
         picture.popover = "manual";
         picture.style.boxShadow = thumb ? "none" : "var(--mud-elevation-4)";
@@ -132,6 +139,25 @@ window.letsClip = (() => {
             lifted = null;
             letsFade(picture);
         }, 1000);
+    };
+
+    // Its Frame Fades Into What It Flies To
+    const dissolve = (picture, next, ready, duration) => {
+        const pen = picture.getContext("2d");
+        let started = null;
+        let shown = 0;
+        const draw = (now) => {
+            if (!picture.isConnected) return;
+            requestAnimationFrame(draw);
+            if (!ready()) return;
+            started ??= now;
+            const share = Math.min(1, (now - started) / duration);
+            // Each Frame Adds Only Its Own Part
+            pen.globalAlpha = shown < 1 ? (share - shown) / (1 - shown) : 1;
+            pen.drawImage(next, 0, 0, picture.width, picture.height);
+            shown = share;
+        };
+        requestAnimationFrame(draw);
     };
 
     // It Grows Into The Player Or Shrinks Into Its Card
@@ -154,17 +180,20 @@ window.letsClip = (() => {
         const shadow = [picture.style.boxShadow, video ? "var(--mud-elevation-4)" : "none"];
         putAt(picture, to);
         picture.style.boxShadow = shadow[1];
+        const still = holder.querySelector("img");
+        const ready = () => (video ? video.readyState > 1 && video.offsetWidth > 0 : still?.complete && still.naturalWidth > 0);
+        dissolve(picture, video ?? still, ready, timing.duration);
         // Apart, So The Way Itself Never Waits On The Page
         picture.animate({ borderRadius: [`${(radius * to.width) / from.width}px`, `${radius}px`], boxShadow: shadow }, timing);
         await picture.animate({ transform: [`translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.width / to.width}, ${from.height / to.height})`, "none"] }, timing).finished;
         if (!picture.isConnected) return;
         // A Clip Still Loading Keeps Its Picture Under The Spinner
-        if (video && !video.error && (video.readyState < 2 || !video.offsetWidth)) {
+        if (video && !video.error && !ready()) {
             picture.popover = null;
             picture.style.inset = picture.style.translate = "";
             holder.prepend(picture);
             delete holder.dataset.landing;
-            while (video.isConnected && !video.error && (video.readyState < 2 || !video.offsetWidth)) await new Promise((next) => setTimeout(next, 50));
+            while (video.isConnected && !video.error && !ready()) await new Promise((next) => setTimeout(next, 50));
             return void setTimeout(() => picture.remove(), 500);
         }
         delete holder.dataset.landing;

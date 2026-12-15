@@ -104,8 +104,22 @@ body {
     translate: -50% -50%;
 }
 
+/* Apart From The Blending Pages, Or It Leaves A Ghost */
+.flying-picture:popover-open:not([data-landed]) {
+    view-transition-name: flying-picture;
+}
+
+::view-transition-group(flying-picture),
+::view-transition-new(flying-picture) {
+    animation: none;
+}
+
+::view-transition-old(flying-picture) {
+    display: none;
+}
+
 /* Never Seen Twice While It Is On Its Way */
-[data-landing] > :is(img, video) {
+[data-landing] > :is(img, video, .clip-preview) {
     visibility: hidden;
 }
 
