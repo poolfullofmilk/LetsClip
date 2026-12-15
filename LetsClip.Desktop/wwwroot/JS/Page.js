@@ -77,7 +77,8 @@ document.addEventListener(
             const video = document.createElement("video");
             video.muted = true;
             video.loop = true;
-            const link = holder.closest(".hover-card")?.dataset.link;
+            const { link, file } = holder.closest(".hover-card")?.dataset ?? {};
+            window.letsClip?.prepare(file);
             video.src = copies.get(link) ?? holder.dataset.clip;
             const bar = document.createElement("div");
             bar.className = "clip-preview-bar";

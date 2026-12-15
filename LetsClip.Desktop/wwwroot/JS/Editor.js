@@ -27,7 +27,9 @@ Object.assign(
             }
             if (!video.paused && inGap(range, video.currentTime)) video.currentTime = range.gapEnd + inside;
             const time = video.currentTime;
-            playhead.style.left = percent(time);
+            // Glides Between Pixels While Playing, Rests On A Whole One
+            const place = `${(time / duration()) * 100}cqw`;
+            playhead.style.translate = video.paused ? `round(${place}, var(--device-pixel))` : place;
             const now = performance.now();
             if (video.paused !== state.paused || (time !== state.sent && now - state.reported > 100)) {
                 state.reported = now;
@@ -361,32 +363,33 @@ Object.assign(
         const paintStrip = (canvas) => {
             // A Closed Editor's Strip Reports Its Removal, Then Is Let Go
             if (!canvas.isConnected) return void stripSizes.unobserve(canvas);
-            const image = canvas.stripImage;
-            if (!image?.naturalWidth) return;
             const { clientWidth: width, clientHeight: height } = canvas;
             const pad = parseFloat(getComputedStyle(canvas.parentElement).paddingLeft) || 0;
-            const cells = Number(canvas.dataset.cells);
-            const cellWidth = image.naturalWidth / cells;
-            // Each Tile Is A Moment Of The Whole Timeline
-            const count = Math.max(1, Math.round(width / ((height * cellWidth) / image.naturalHeight)));
             canvas.width = Math.round(width * devicePixelRatio);
             canvas.height = Math.round(height * devicePixelRatio);
             const context = canvas.getContext("2d");
             context.imageSmoothingQuality = "high";
-            for (let index = 0; index < count; index++) {
-                // Times Run Over The Track, Between The Handles
-                const centre = ((index + 0.5) * width) / count;
-                const share = Math.min(Math.max((centre - pad) / Math.max(1, width - 2 * pad), 0), 1);
-                const cell = Math.min(cells - 1, Math.max(0, Math.floor(share * cells)));
-                const left = Math.round((index * canvas.width) / count);
-                const right = Math.round(((index + 1) * canvas.width) / count);
-                context.drawImage(image, cell * cellWidth, 0, cellWidth, image.naturalHeight, left, 0, right - left, canvas.height);
+            // The Last Pictures Stay Under The New Ones Fading In
+            for (const { image, cells, shown } of [canvas.under, canvas.strip].filter(Boolean)) {
+                const cellWidth = image.naturalWidth / cells;
+                // Each Tile Is A Moment Of The Whole Timeline
+                const count = Math.max(1, Math.round(width / ((height * cellWidth) / image.naturalHeight)));
+                context.globalAlpha = shown;
+                for (let index = 0; index < count; index++) {
+                    // Times Run Over The Track, Between The Handles
+                    const centre = ((index + 0.5) * width) / count;
+                    const share = Math.min(Math.max((centre - pad) / Math.max(1, width - 2 * pad), 0), 1);
+                    const cell = Math.min(cells - 1, Math.max(0, Math.floor(share * cells)));
+                    const left = Math.round((index * canvas.width) / count);
+                    const right = Math.round(((index + 1) * canvas.width) / count);
+                    context.drawImage(image, cell * cellWidth, 0, cellWidth, image.naturalHeight, left, 0, right - left, canvas.height);
+                }
             }
 
             // The Sound Across The Strip's Middle, Timed Between The Handles
             const wave = canvas.wave;
-            if (!wave?.length) return;
-            context.globalAlpha = canvas.waveShown ?? 1;
+            if (!wave) return;
+            context.globalAlpha = wave.shown;
             const band = Math.round(canvas.height * 0.55);
             const top = Math.round((canvas.height - band) / 2);
             const side = Math.round(pad * devicePixelRatio);
@@ -401,8 +404,7 @@ Object.assign(
             context.fillStyle = getComputedStyle(canvas).getPropertyValue("--mud-palette-text-secondary");
             const across = canvas.width - 2 * side;
             const middle = top + band / 2;
-            drawWave(context, wave, side, across, middle, band / 2);
-            context.globalAlpha = 1;
+            drawWave(context, wave.levels, side, across, middle, band / 2);
         };
         // The Columns As One Rounded, Curved Shape
         const drawWave = (context, levels, side, across, middle, half) => {
@@ -423,30 +425,40 @@ Object.assign(
             context.fill();
         };
         const stripSizes = new ResizeObserver((entries) => entries.forEach((entry) => paintStrip(entry.target)));
-        const showStrip = (canvas) => {
-            canvas.wave = null;
-            const image = new Image();
-            image.onload = () => paintStrip(canvas);
-            image.src = canvas.dataset.src;
-            canvas.stripImage = image;
-            // Device Pixels, So A Monitor's Scale Change Repaints Too
-            stripSizes.observe(canvas, { box: "device-pixel-content-box" });
-        };
 
-        // The Sound Fades In Like The Crossfades, Never Pops
-        const showWave = (canvas, levels) => {
-            canvas.wave = levels;
+        // A Layer Fades In Like The Crossfades, Never Pops
+        const fadeLayer = (canvas, name, layer) => {
+            canvas[name] = layer;
             const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
             const fade = still ? 0 : parseFloat(getComputedStyle(canvas).getPropertyValue("--fade-time"));
             const start = performance.now();
             const step = (now) => {
-                if (canvas.wave !== levels) return;
+                if (canvas[name] !== layer) return;
                 const done = fade > 0 ? Math.min(1, Math.max(0, now - start) / fade) : 1;
-                canvas.waveShown = 1 - (1 - done) ** 2;
+                layer.shown = 1 - (1 - done) ** 2;
                 paintStrip(canvas);
                 if (done < 1) requestAnimationFrame(step);
             };
-            requestAnimationFrame(step);
+            step(start);
+        };
+        const showStrip = async (canvas, source, cells) => {
+            canvas.wanted = source;
+            const image = new Image();
+            image.src = source ?? "";
+            await image.decode().catch(() => {});
+            // A Newer Strip Wins, An Unreadable One Changes Nothing
+            if (canvas.wanted !== source || !image.naturalWidth) return;
+            canvas.under = canvas.strip && { ...canvas.strip, shown: 1 };
+            fadeLayer(canvas, "strip", { image, cells, shown: 0 });
+            // Device Pixels, So A Monitor's Scale Change Repaints Too
+            stripSizes.observe(canvas, { box: "device-pixel-content-box" });
+        };
+
+        // A Swapped Clip's Sound Changes With Its Page
+        const showWave = (canvas, levels) => {
+            if (levels?.length && !canvas.wave) return fadeLayer(canvas, "wave", { levels, shown: 0 });
+            canvas.wave = levels?.length ? { levels, shown: 1 } : null;
+            paintStrip(canvas);
         };
 
         // A Typed Or Marked Point Moves Like A Drag

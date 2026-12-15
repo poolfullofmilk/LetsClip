@@ -35,6 +35,16 @@
     min-width: 0;
 }
 
+/* As Tall As Its Seven Rows, So Nothing Jumps */
+.details-loading {
+    min-height: calc(7 * var(--row-height) + 120px);
+}
+
+/* Its Rows Fade In, The Panel Itself Stays */
+.details > * {
+    animation: fade-in var(--fade);
+}
+
 /* As Tall As Its Clip, Up To The Room Left */
 .player {
     position: relative;
@@ -293,6 +303,8 @@
 }
 
 .timeline-track {
+    /* The Playhead Moves By Its Width */
+    container-type: inline-size;
     position: relative;
     height: 100%;
     touch-action: none;
@@ -413,8 +425,9 @@
     z-index: 1;
     top: 0;
     bottom: 0;
+    left: 0;
     width: var(--grip-width);
-    margin-left: calc(var(--grip-width) / -2);
+    margin-left: round(var(--grip-width) / -2, var(--device-pixel));
     border-radius: var(--radius-pill);
     background-color: var(--grip);
     box-shadow: var(--edge-shadow);

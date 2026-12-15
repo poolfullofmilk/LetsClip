@@ -227,6 +227,8 @@ window.letsClip = (() => {
     const dragClips = (dotnet) => (dragger = dotnet);
     // A Stalled Preview Asks Clips For A Copy Fetched Side By Side
     const copyCloud = (link) => dragger?.invokeMethodAsync("CopyCloudClip", link).catch(() => null) ?? Promise.resolve(null);
+    // A Card Rested On Has Its Editor Read Ahead
+    const prepare = (file) => dragger?.invokeMethodAsync("PrepareClip", file).catch(() => {});
     document.addEventListener("dragstart", (event) => {
         const card = event.target instanceof Element ? event.target.closest(".hover-card") : null;
         if (card?.dataset.link) {
@@ -281,5 +283,5 @@ window.letsClip = (() => {
         };
     };
 
-    return { transition, dragClips, copyCloud, watchEnd, stopEnd, restoreScroll, turn, lift, land, tint, watchKeys, stopKeys: () => stopKeys() };
+    return { transition, dragClips, copyCloud, prepare, watchEnd, stopEnd, restoreScroll, turn, lift, land, tint, watchKeys, stopKeys: () => stopKeys() };
 })();

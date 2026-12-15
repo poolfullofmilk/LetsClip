@@ -398,6 +398,16 @@ public partial class Clips : IDisposable
     }
 
     [JSInvokable]
+    public void PrepareClip(string path)
+    {
+        // A Shown Card Is Rested On, Its Editor Opens Ready
+        if (_shown.Any(clip => clip.Path == path && !clip.IsCloudOnly))
+        {
+            _ = Task.Run(() => ClipLibrary.PrepareAsync(path));
+        }
+    }
+
+    [JSInvokable]
     public Task<string?> CopyCloudClip(string link)
     {
         // A Shown Card's Preview Stalled, One Copy Fetched At A Time

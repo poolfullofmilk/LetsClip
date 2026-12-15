@@ -58,10 +58,18 @@ public partial class ClipEditor : IAsyncDisposable
     private string? _drawnStrip;
     private string? _waveFile;
     private string? _drawnWave;
-
-    private static int StripCells => ClipLibrary.StripCells;
     private string? _path;
     private ClipInfo? _clip;
+
+    // The Card It Came From, Until The Clip Is Read
+    private ClipInfo? Listed => Clips.ListedAs(FileName);
+
+    // The Clip's Own Picture Until Its Timeline's Are Made
+    private string? StripShown =>
+        _stripUrl
+        ?? (
+            (_clip ?? Listed)?.ThumbnailPath is { } still ? DesktopShell.ThumbnailUrl(still) : null
+        );
 
     // A Cut's Whole Clip In The Recycle Bin
     private string? _wholeClip;
@@ -99,7 +107,6 @@ public partial class ClipEditor : IAsyncDisposable
     private bool _dragging;
 
     private ExportProgress? _saving;
-    private bool _stripLoading;
     private LoadedClip? _loaded;
     private DotNetObjectReference<ClipEditor>? _page;
     private bool _playError;
@@ -140,9 +147,13 @@ public partial class ClipEditor : IAsyncDisposable
 
     // No Disk Read, The Loaded Clip Knows Its Write Time
     private string VideoUrl =>
-        _clip is null ? ""
-        : _cloudOnly && _streamCopy is { } copy && copy.Path == _path ? copy.Url
-        : DesktopShell.ClipUrl(_clip);
+        _clip is null
+            ? Listed is { IsCloudOnly: false } listed
+                ? DesktopShell.ClipUrl(listed)
+                : ""
+            : _cloudOnly && _streamCopy is { } copy && copy.Path == _path
+                ? copy.Url
+                : DesktopShell.ClipUrl(_clip);
 
     // A Cloud Clip's Copy Here, Fetched When Streaming Stalled
     private (string Path, string Url)? _streamCopy;
@@ -161,7 +172,8 @@ public partial class ClipEditor : IAsyncDisposable
 
     // Fetched, Leaving The Cloud, Cut, Copied Or Retitled, The Name Waits
     private bool CanRename =>
-        !Exporting
+        _clip is not null
+        && !Exporting
         && !_swapping
         && !_cutting
         && !Fetching
@@ -186,8 +198,7 @@ public partial class ClipEditor : IAsyncDisposable
     // The Side Panel Gives The Player Just The Clip's Width
     private double ClipAspect =>
         _media is { Width: > 0, Height: > 0 } media ? media.Width / (double)media.Height
-        : Clips.ListedAs(FileName) is { Width: > 0, Height: > 0 } listed
-            ? listed.Width / (double)listed.Height
+        : Listed is { Width: > 0, Height: > 0 } listed ? listed.Width / (double)listed.Height
         : 16 / 9.0;
 
     // Its Export Reads The File, Nothing May Replace It
@@ -555,7 +566,6 @@ public partial class ClipEditor : IAsyncDisposable
         if (!seamless)
         {
             Show(loaded);
-            _stripLoading = true;
             _ = LoadStripAsync(loaded.Path, loaded.Media.Duration, loaded.Token);
             if (listing is not null)
             {
@@ -566,13 +576,20 @@ public partial class ClipEditor : IAsyncDisposable
         }
 
         // Replacing A Clip, Its Timeline Is Ready Before Anything Changes
-        var strip = await Task.Run(
+        var strip = Task.Run(
             () => ClipLibrary.EnsureStripAsync(loaded.Path, loaded.Media.Duration, loaded.Token),
             loaded.Token
         );
+        var wave = loaded.Media.HasAudio
+            ? await Task.Run(
+                () => ClipLibrary.EnsureWaveAsync(loaded.Path, loaded.Media.Duration, loaded.Token),
+                loaded.Token
+            )
+            : null;
         _loaded = loaded with
         {
-            StripUrl = strip is null ? null : DesktopShell.ThumbnailUrl(strip),
+            StripUrl = await strip is { } made ? DesktopShell.ThumbnailUrl(made) : null,
+            WaveFile = wave,
         };
         _page ??= DotNetObjectReference.Create(this);
         await JavaScript.CallAsync("letsClip.transition", _page, nameof(ShowLoaded));
@@ -601,13 +618,13 @@ public partial class ClipEditor : IAsyncDisposable
         (_wholeClip, _cloudOnly) = (loaded.WholeClip, loaded.CloudOnly);
         _trimming = loaded.Range.WithoutGap() != TrimRange.Whole(loaded.Media.Duration);
         _keepsVideo = KeepsVideoOf(loaded.Path, loaded.Media);
-        _waveFile = null;
-        if (loaded.Media.HasAudio)
+        _waveFile = loaded.WaveFile;
+        if (loaded.Media.HasAudio && _waveFile is null)
         {
             _ = LoadWaveAsync(loaded.Path, loaded.Media.Duration, loaded.Token);
         }
 
-        (_swapping, _playError, _paused, _stripLoading) = (false, false, true, false);
+        (_swapping, _playError, _paused) = (false, false, true);
 
         // Opens At The Last Level, A Cut Keeps Its Own, A New Clip Retries
         if (loaded.Opening)
@@ -650,18 +667,20 @@ public partial class ClipEditor : IAsyncDisposable
             _ = JavaScript.CallAsync("letsClip.tint", DesktopShell.ThumbnailUrl(still));
         }
 
-        // Draws A New Strip, Never Touches A Gone One
-        if (_stripUrl != _drawnStrip && (_stripUrl is null || !string.IsNullOrEmpty(_strip.Id)))
+        // Each New Strip Fades Over The Last
+        if (StripShown != _drawnStrip && !string.IsNullOrEmpty(_strip.Id))
         {
-            (_drawnStrip, _drawnWave) = (_stripUrl, null);
-            if (_stripUrl is not null)
-            {
-                await JavaScript.CallAsync("letsClip.showStrip", _strip);
-            }
+            _drawnStrip = StripShown;
+            await JavaScript.CallAsync(
+                "letsClip.showStrip",
+                _strip,
+                _drawnStrip,
+                _stripUrl is null ? 1 : ClipLibrary.StripCells
+            );
         }
 
         // The Sound's Outline Joins The Strip Whenever It Is Ready
-        if (_waveFile != _drawnWave && _drawnStrip is not null && !string.IsNullOrEmpty(_strip.Id))
+        if (_waveFile != _drawnWave && !string.IsNullOrEmpty(_strip.Id))
         {
             _drawnWave = _waveFile;
             await JavaScript.CallAsync(
@@ -756,8 +775,7 @@ public partial class ClipEditor : IAsyncDisposable
         );
         if (!token.IsCancellationRequested)
         {
-            // A Strip That Failed Stops Its Spinner Too
-            _stripLoading = false;
+            // A Strip That Failed Leaves The Clip's Picture
             _stripUrl = strip is null ? null : DesktopShell.ThumbnailUrl(strip);
             await InvokeAsync(StateHasChanged);
         }
@@ -945,6 +963,7 @@ public partial class ClipEditor : IAsyncDisposable
         bool Opening,
         CancellationToken Token,
         bool CloudOnly = false,
-        string? StripUrl = null
+        string? StripUrl = null,
+        string? WaveFile = null
     );
 }

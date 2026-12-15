@@ -48,17 +48,9 @@ public static class MediaProbe
     {
         // An Unchanged File Is Never Read Twice In A Row
         var key = KeyOf(path);
-        lock (s_recent)
+        if (Known(key, withPackets) is { } known)
         {
-            if (
-                s_recent.FindLast(recent =>
-                    recent.Key == key && (!withPackets || recent.Media.Packets is not null)
-                ) is
-                { Media: { } known }
-            )
-            {
-                return known;
-            }
+            return known;
         }
 
         // Packets Come From Their Own Run, Which May Fail Alone
@@ -72,6 +64,18 @@ public static class MediaProbe
             : probed.Media;
         Remember(key, media);
         return media;
+    }
+
+    private static MediaInfo? Known(string? key, bool withPackets)
+    {
+        lock (s_recent)
+        {
+            return s_recent
+                .FindLast(recent =>
+                    recent.Key == key && (!withPackets || recent.Media.Packets is not null)
+                )
+                .Media;
+        }
     }
 
     private static string? KeyOf(string path)
@@ -104,6 +108,11 @@ public static class MediaProbe
     {
         // The Streams At Once, The Listing Runs On Behind Them
         var key = KeyOf(path);
+        if (Known(key, withPackets: true) is { } known)
+        {
+            return (known, Task.FromResult(known.Packets));
+        }
+
         return await ProbeStreamsAsync(path, token) is { } probed
             ? (probed.Media, ListThenRememberAsync(key, path, probed, token))
             : null;

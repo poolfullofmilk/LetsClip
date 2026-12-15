@@ -8,11 +8,71 @@ namespace LetsClip.Services.Media;
 
 public sealed partial class ClipLibrary
 {
-    // Thumbnails Being Made, By Their Target
-    private static readonly Dictionary<string, Task<string?>> s_thumbnails =
+    // Pictures Being Made, By Their Target
+    private static readonly Dictionary<string, Task<string?>> s_making =
     [
         with(StringComparer.OrdinalIgnoreCase),
     ];
+
+    // One Clip Prepared At A Time, The Last Asked
+    private static readonly SemaphoreSlim s_preparing = new(1, 1);
+    private static string? s_toPrepare;
+
+    public static async Task PrepareAsync(string path)
+    {
+        // Rested On, Its Editor Opens With Everything Read
+        s_toPrepare = path;
+        await s_preparing.WaitAsync();
+        try
+        {
+            if (
+                s_toPrepare == path
+                && await MediaProbe.ProbeAsync(path, CancellationToken.None, withPackets: true)
+                    is { HasVideo: true } media
+            )
+            {
+                await Task.WhenAll(
+                    EnsureStripAsync(path, media.Duration, CancellationToken.None),
+                    media.HasAudio
+                        ? EnsureWaveAsync(path, media.Duration, CancellationToken.None)
+                        : Task.CompletedTask
+                );
+            }
+        }
+        catch (Exception exception) when (exception is TimeoutException or Win32Exception)
+        {
+            // Only A Head Start, The Editor Reads It Itself
+        }
+        finally
+        {
+            s_preparing.Release();
+        }
+    }
+
+    private static Task<string?> ShareAsync(string target, Func<Task<string?>> make)
+    {
+        // One Render A Picture, A Second Ask Shares It
+        lock (s_making)
+        {
+            if (!s_making.TryGetValue(target, out var running))
+            {
+                running = make();
+                s_making[target] = running;
+                _ = running.ContinueWith(
+                    _ =>
+                    {
+                        lock (s_making)
+                        {
+                            s_making.Remove(target);
+                        }
+                    },
+                    TaskScheduler.Default
+                );
+            }
+
+            return running;
+        }
+    }
 
     // The Timeline's Pictures, Kept Beside A Cloud Copy
     public static string[] SharedSuffixes => [s_stripSuffix, WaveSuffix];
@@ -55,34 +115,12 @@ public sealed partial class ClipLibrary
             return FetchSharedAsync(path, ThumbnailSuffix, CancellationToken.None, ".jpg");
         }
 
-        // One Render A Thumbnail, A Second Ask Shares It
-        var target = PicturePathOf(path, ThumbnailSuffix);
-        lock (s_thumbnails)
-        {
-            if (!s_thumbnails.TryGetValue(target, out var running))
-            {
-                running = RenderAsync(
-                    "Thumbnail",
-                    target,
-                    [.. StillOf(path, duration), "-vf", "scale=480:-2", "-q:v", "4"],
-                    TimeSpan.FromSeconds(30),
-                    CancellationToken.None
-                );
-                s_thumbnails[target] = running;
-                _ = running.ContinueWith(
-                    _ =>
-                    {
-                        lock (s_thumbnails)
-                        {
-                            s_thumbnails.Remove(target);
-                        }
-                    },
-                    TaskScheduler.Default
-                );
-            }
-
-            return running;
-        }
+        return RenderAsync(
+            "Thumbnail",
+            PicturePathOf(path, ThumbnailSuffix),
+            [.. StillOf(path, duration), "-vf", "scale=480:-2", "-q:v", "4"],
+            TimeSpan.FromSeconds(30)
+        );
     }
 
     public static Task<string?> PosterAsync(string path, double duration)
@@ -93,8 +131,7 @@ public sealed partial class ClipLibrary
             "Poster",
             Path.Combine(AppInfo.ThumbnailsDirectory, $"poster-{Guid.NewGuid():N}.tmp.jpg"),
             [.. StillOf(path, duration), "-vf", "scale='min(1280,iw)':-2", "-q:v", "3"],
-            TimeSpan.FromSeconds(30),
-            CancellationToken.None
+            TimeSpan.FromSeconds(30)
         );
     }
 
@@ -153,20 +190,29 @@ public sealed partial class ClipLibrary
         var stack =
             string.Concat(cells.Select(cell => $"[c{cell}]")) + $"hstack=inputs={StripCells}";
         return RenderAsync(
-            "Strip",
-            PicturePathOf(path, s_stripSuffix),
-            [.. inputs, "-filter_complex", graph + stack, "-frames:v", "1", "-q:v", "5"],
-            TimeSpan.FromSeconds(60),
-            token
-        );
+                "Strip",
+                PicturePathOf(path, s_stripSuffix),
+                [.. inputs, "-filter_complex", graph + stack, "-frames:v", "1", "-q:v", "5"],
+                TimeSpan.FromSeconds(60)
+            )
+            .WaitAsync(token);
     }
 
-    private static async Task<string?> RenderAsync(
+    private static Task<string?> RenderAsync(
         string purpose,
         string target,
         IReadOnlyList<string> arguments,
-        TimeSpan timeout,
-        CancellationToken token
+        TimeSpan timeout
+    )
+    {
+        return ShareAsync(target, () => RenderOnceAsync(purpose, target, arguments, timeout));
+    }
+
+    private static async Task<string?> RenderOnceAsync(
+        string purpose,
+        string target,
+        IReadOnlyList<string> arguments,
+        TimeSpan timeout
     )
     {
         if (File.Exists(target))
@@ -184,7 +230,7 @@ public sealed partial class ClipLibrary
                 purpose,
                 [.. FFmpeg.Quiet, .. arguments, temporary],
                 timeout,
-                token
+                CancellationToken.None
             );
             if (!result.Succeeded || !File.Exists(temporary))
             {
@@ -233,6 +279,12 @@ public sealed partial class ClipLibrary
             return await FetchSharedAsync(path, WaveSuffix, token);
         }
 
+        return await ShareAsync(target, () => OutlineAsync(path, duration, target))
+            .WaitAsync(token);
+    }
+
+    private static async Task<string?> OutlineAsync(string path, double duration, string target)
+    {
         var energy = $"{target}.{Guid.NewGuid():N}.tmp";
         try
         {
@@ -255,16 +307,14 @@ public sealed partial class ClipLibrary
                     energy,
                 ],
                 TimeSpan.FromSeconds(60),
-                token
+                CancellationToken.None
             );
             if (!result.Succeeded || !File.Exists(energy))
             {
                 return null;
             }
 
-            var samples = MemoryMarshal.Cast<byte, float>(
-                await File.ReadAllBytesAsync(energy, token)
-            );
+            var samples = MemoryMarshal.Cast<byte, float>(await File.ReadAllBytesAsync(energy));
             var columns = WaveColumnsOf(samples.ToArray(), WaveColumns);
             var written = $"{energy}.txt";
             await File.WriteAllTextAsync(
@@ -272,8 +322,7 @@ public sealed partial class ClipLibrary
                 string.Join(
                     ' ',
                     columns.Select(level => level.ToString("0.###", CultureInfo.InvariantCulture))
-                ),
-                token
+                )
             );
             File.Move(written, target, overwrite: true);
             DeleteOlderPictures(target);
