@@ -121,8 +121,8 @@ public partial class ClipEditor
 
         (_retried, _ready) = (true, false);
         StateHasChanged();
-        await CopyStreamAsync();
-        if (!_closed && _path == path && !_swapping)
+        await CopyStreamAsync(stalled: true);
+        if (!_closed && _path == path && !_swapping && _streamCopy?.Path != path)
         {
             await LoadAsync(opening: false, play: play);
         }

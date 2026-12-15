@@ -48,37 +48,6 @@ else
             <MudSpacer />
             @* Share Actions *@
             <SectionOutlet SectionName="@ExportPanel.ShareSection" />
-            @if (!_cloudOnly)
-            {
-                @* Duplicate Button *@
-                <HeaderAction Icon="@Icons.Material.Rounded.FileCopy"
-                              Label="Duplicate"
-                              Text="Duplicate"
-                              Disabled="@(Exporting || _swapping)"
-                              Busy="Duplicating"
-                              OnClick="DuplicateAsync" />
-                @if (_wholeClip is not null && _clip is { CloudLink: null })
-                {
-                    @* Restore Button *@
-                    <HeaderAction Icon="@Icons.Material.Rounded.Restore"
-                                  Label="Restore"
-                                  Text="Restore Original"
-                                  Disabled="@(Exporting || _swapping || Duplicating)"
-                                  Busy="_restoring"
-                                  OnClick="RestoreOriginalAsync" />
-                }
-            }
-            @if (_clip?.CloudLink is not null && Controller.Settings.CloudToken is not null)
-            {
-                @* Remove From Cloud Button *@
-                <HeaderAction Icon="@Icons.Material.Rounded.CloudOff"
-                              Label="Uncloud"
-                              Text="Remove From Cloud"
-                              Color="Color.Error"
-                              Disabled="@(!CanRename)"
-                              Busy="@(_path is { } removing && CloudAccount.IsRemoving(removing))"
-                              OnClick="RemoveCloudAsync" />
-            }
             @if (_cloudOnly)
             {
                 @* Download Button *@
@@ -344,6 +313,8 @@ else
                                  KeptRange="_range"
                                  KeptCrop="_crop"
                                  StreamsChanged="OnStreamsChanged"
+                                 FileSteps="FileSteps()"
+                                 FileWorking="FileWorking()"
                                  Media="media">
                         <SettingRow Title="@SourceKind">
                             @* Source Chip *@

@@ -1,3 +1,5 @@
+using Microsoft.Win32;
+
 namespace LetsShared.Desktop.Updates;
 
 public sealed record ReleasedApp
@@ -38,14 +40,33 @@ public sealed record ReleasedApp
     // Redirects To The Newest Release, How Updates Are Found
     public string ReleasePage => $"{RepositoryUrl}/releases/latest";
 
+    // Where It Was Installed, A Picked Folder Too, Else Under Programs
+    public string InstallDirectory
+    {
+        get => field ??= InstalledDirectory() ?? DefaultInstallDirectory;
+        internal set;
+    }
+
     // One Exe Name For Every Version, Windows Keeps Its Settings
-    public string InstallDirectory =>
+    public string InstallPath => Path.Combine(InstallDirectory, Name + ".exe");
+
+    private string DefaultInstallDirectory =>
         Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Programs",
             Name
         );
-    public string InstallPath => Path.Combine(InstallDirectory, Name + ".exe");
+
+    private string? InstalledDirectory()
+    {
+        // Listed In Settings, Apps, Gone Once Uninstalled
+        using var key = Registry.CurrentUser.OpenSubKey(Updater.UninstallKeyPath + Name);
+        return
+            key?.GetValue("InstallLocation") is string { Length: > 0 } folder
+            && File.Exists(Path.Combine(folder, Name + ".exe"))
+            ? folder
+            : null;
+    }
 
     // Releases, Downloads And Versions Set Aside Carry The Version
     internal string ExecutablePrefix => Name + "_v";

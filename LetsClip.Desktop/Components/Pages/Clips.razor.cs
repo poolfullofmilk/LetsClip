@@ -398,6 +398,15 @@ public partial class Clips : IDisposable
     }
 
     [JSInvokable]
+    public Task<string?> CopyCloudClip(string link)
+    {
+        // A Shown Card's Preview Stalled, One Copy Fetched At A Time
+        return StreamCopies.IsFetching || !_shown.Any(clip => clip.CloudLink == link)
+            ? Task.FromResult<string?>(null)
+            : StreamCopies.FetchAsync(link, stalled: true);
+    }
+
+    [JSInvokable]
     public void ShowMoreCards()
     {
         if (_shown.Count > s_cards)
@@ -453,6 +462,14 @@ public partial class Clips : IDisposable
     private static string GroupOf(ClipInfo clip)
     {
         return Formatter.FormatGroup(clip.RecordedAt, DateTime.Today);
+    }
+
+    // A Header Saying Today Or Yesterday Leaves The Card Its Time
+    private string TimeOf(ClipInfo clip)
+    {
+        return IsGrouped && GroupOf(clip) is "Today" or "Yesterday"
+            ? Formatter.FormatTime(clip.RecordedAt)
+            : Formatter.FormatDateTime(clip.RecordedAt);
     }
 
     private IEnumerable<IGrouping<string, ClipInfo>> GroupsOf(IReadOnlyList<ClipInfo> shown)

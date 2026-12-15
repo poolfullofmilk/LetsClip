@@ -28,17 +28,14 @@ body {
 }
 
 /* Pages Blend Into Each Other, Never Through Nothing */
-.page {
-    view-transition-scope: all;
+.page > * {
+    animation: none;
 }
 
-    .page > * {
-        animation: none;
-    }
-
-    .page-scroll {
-        view-transition-scope: all;
-    }
+/* Cards Slide Among Themselves, Never Named In A Page Turn */
+.page-scroll {
+    view-transition-scope: all;
+}
 
 /* A Blend Never Takes A Click */
 ::view-transition {

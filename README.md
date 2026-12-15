@@ -13,7 +13,7 @@
 
 ## Quick start
 1. Download the exe from the [latest release](https://github.com/poolfullofmilk/LetsClip/releases/latest)
-2. Run it, it installs itself
+2. Run it and press Install
 3. Press F10 to save a clip
 
 ## ⚠️ Important

@@ -193,9 +193,9 @@ public sealed class DesktopShell
     #region Files
     public static string ClipUrl(ClipInfo clip)
     {
-        // Stamped Against Cache, A Cloud Card Streams From There
+        // Stamped Against Cache, A Cloud Card From Its Copy Or Streamed
         return clip is { IsCloudOnly: true, CloudLink: { } link }
-            ? $"{link}.mp4"
+            ? StreamCopies.UrlOf(link) ?? $"{link}.mp4"
             : $"{UrlOf(ClipsHost, clip.Path)}?v={clip.WrittenUtc.Ticks}";
     }
 

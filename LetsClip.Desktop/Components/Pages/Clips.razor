@@ -177,6 +177,7 @@
                             <ClipCard @key="clip.Path"
                                       Clip="clip"
                                       Query="@s_query"
+                                      Time="@TimeOf(clip)"
                                       CardStyle="@CardStyle(clip)"
                                       Arriving="@IsArriving(clip)"
                                       Exporting="@Controller.Exports.IsExporting(clip.Path)"

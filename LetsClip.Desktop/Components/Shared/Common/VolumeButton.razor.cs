@@ -51,6 +51,12 @@ public partial class VolumeButton
         await ValueChanged.InvokeAsync(Math.Round(value, 1));
     }
 
+    // Every Volume Reads The Same, The Editor's Overlay Too
+    public static string LevelText(double volume)
+    {
+        return volume <= 0 ? "Muted" : $"{volume * 100:0}%";
+    }
+
     public static string IconOf(double volume)
     {
         return volume <= 0 ? Icons.Material.Rounded.VolumeOff

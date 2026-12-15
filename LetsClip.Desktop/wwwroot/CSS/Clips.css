@@ -341,8 +341,8 @@
         cursor: default;
     }
 
-    /* A Spinner The Size Of The More Button's Icon */
-    .hover-card .working-spinner {
+    /* A Spinner The Size Of The More Button's Icon, The Editor's Too */
+    .working-spinner {
         width: var(--icon-size);
         height: var(--icon-size);
         margin: 3px;

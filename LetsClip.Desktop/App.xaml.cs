@@ -54,6 +54,8 @@ public partial class App : Application
                 UninstallWait = TimeSpan.FromMinutes(3),
             }
         );
+        // Started From The Setup Window, Its Twin Shows Meanwhile
+        Updater.ShowSetup(eventArgs.Args);
         if (eventArgs.Args.Contains(Updater.UninstallArgument))
         {
             Uninstall();
@@ -64,11 +66,6 @@ public partial class App : Application
         var previousVersion = Updater.WaitForPreviousVersion(eventArgs.Args);
         if (Updater.MoveToInstallFolder(eventArgs.Args))
         {
-            if (!eventArgs.Args.Contains(Updater.TrayArgument))
-            {
-                ShowInstalling();
-            }
-
             Shutdown();
             return;
         }
@@ -122,6 +119,7 @@ public partial class App : Application
         {
             // Without A Window The Process Would Linger Unseen
             s_logger.Fatal(exception, "Failed To Start");
+            Updater.EndSetup();
 
             // A Failed Update Hands Back To The Version It Replaced
             if (
@@ -144,69 +142,12 @@ public partial class App : Application
         }
     }
 
-    private static void ShowInstalling()
-    {
-        // The Copy Unpacks And Is Scanned For Seconds, Unseen Otherwise
-        var started = AppInfo.SignalName(Updater.ShowSignal);
-        if (EventWaitHandle.TryOpenExisting(started, out var running))
-        {
-            // An Install Taken Over Still Runs, Nothing To Wait For
-            running.Dispose();
-            return;
-        }
-
-        var window = new Window
-        {
-            Title = AppInfo.DisplayName,
-            Width = 320,
-            Height = 140,
-            ResizeMode = System.Windows.ResizeMode.NoResize,
-            WindowStartupLocation = WindowStartupLocation.CenterScreen,
-            Background = new System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromRgb(0x20, 0x20, 0x20)
-            ),
-            Content = new System.Windows.Controls.TextBlock
-            {
-                Text = "Installing LetsClip",
-                FontSize = 16,
-                Foreground = new System.Windows.Media.SolidColorBrush(
-                    System.Windows.Media.Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF)
-                ),
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-        };
-        window.SourceInitialized += (_, _) => WindowCaptionTheme.Apply(window);
-
-        // Closed Once The Copy Runs, Or After Half A Minute
-        var waited = System.Diagnostics.Stopwatch.StartNew();
-        var timer = new System.Windows.Threading.DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(250),
-        };
-        timer.Tick += (_, _) =>
-        {
-            if (EventWaitHandle.TryOpenExisting(started, out var signal))
-            {
-                signal.Dispose();
-            }
-            else if (waited.Elapsed < TimeSpan.FromSeconds(30))
-            {
-                return;
-            }
-
-            timer.Stop();
-            window.Close();
-        };
-        timer.Start();
-        window.ShowDialog();
-    }
-
     private void Start(bool startsInTray, string? previousVersion, string? download)
     {
         // Part Of Windows 11, Only A Stripped Windows Lacks It
         if (!HasWebView())
         {
+            Updater.EndSetup();
             if (
                 MessageBox.Show(
                     "LetsClip needs the Microsoft Edge WebView2 Runtime: OK opens Microsoft's download, install it and start LetsClip again",
@@ -308,8 +249,15 @@ public partial class App : Application
         );
 
         // Signing In Starts LetsClip In The Tray, Already Recording
-        if (!startsInTray)
+        if (startsInTray)
         {
+            Updater.EndSetup();
+        }
+        else
+        {
+            // The Setup Window Stays Until This One Is Drawn
+            window.ContentRendered += (_, _) => Updater.EndSetup();
+
             // A Sandboxed Test Run Never Takes Focus From A Game
             window.ShowActivated = AppInfo.SandboxRoot is null;
             window.Show();
@@ -371,7 +319,9 @@ public partial class App : Application
         var clips = Services.Storage.UserSettings.Load().ClipsDirectory;
 
         // A Copy Still Running Keeps Every File And Entry
-        if (!Updater.Uninstall([AppInfo.LocalDirectory], clips))
+        var uninstalled = Updater.Uninstall([AppInfo.LocalDirectory], clips);
+        Updater.EndSetup();
+        if (!uninstalled)
         {
             MessageBox.Show(
                 $"Close {AppInfo.DisplayName} first, then uninstall it",

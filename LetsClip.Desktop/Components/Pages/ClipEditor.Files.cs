@@ -162,73 +162,50 @@ public partial class ClipEditor
     }
 
     [JSInvokable]
-    public async Task OnPlayerStalled()
+    public Task OnPlayerStalled()
     {
         // Streamed Too Slowly, A Copy Fetched Side By Side Plays Instead
-        if (await CopyStreamAsync())
-        {
-            await LoadAsync(opening: false, play: !_paused || !_ready);
-        }
+        return CopyStreamAsync(stalled: true);
     }
 
-    private async Task<bool> CopyStreamAsync()
+    private async Task CopyStreamAsync(bool stalled)
     {
         // Once At A Time, Only While A Cloud Clip Streams
         if (
             !_cloudOnly
             || _copying
-            || _streamCopy is not null
-            || _clip is not { CloudLink: { } link } clip
+            || _clip is not { CloudLink: { } link }
             || _path is not { } path
+            || _streamCopy?.Path == path
         )
         {
-            return false;
+            return;
         }
 
         _copying = true;
         try
         {
-            // One Copy Kept, The Last Cloud Clip That Stalled
-            var copy = StreamCopyOf(link);
-            Directory.CreateDirectory(AppInfo.ThumbnailsDirectory);
-            foreach (
-                var old in Directory.EnumerateFiles(AppInfo.ThumbnailsDirectory, "cloud-*.mp4")
-            )
-            {
-                if (old != copy)
-                {
-                    ClipLibrary.TryDelete(old);
-                }
-            }
-
             if (
-                !File.Exists(copy)
-                && await Task.Run(() => CloudUpload.DownloadAsync(link, copy, clip.WrittenUtc))
-                    is not null
+                await StreamCopies.FetchAsync(link, stalled) is not { } url
+                || _closed
+                || _path != path
+                || !_cloudOnly
+                || _swapping
             )
             {
-                return false;
-            }
-
-            if (_closed || _path != path || !_cloudOnly || _swapping)
-            {
-                return false;
+                return;
             }
 
             // The Picks Are Written First, The Clip Opens From The Copy
             SaveNow();
-            _streamCopy = (path, DesktopShell.ThumbnailUrl(copy));
-            return true;
+            _streamCopy = (path, url);
         }
         finally
         {
             _copying = false;
         }
-    }
 
-    private static string StreamCopyOf(string link)
-    {
-        return Path.Combine(AppInfo.ThumbnailsDirectory, $"cloud-{FilePaths.KeyOf(link)}.mp4");
+        await LoadAsync(opening: false, play: !_paused || !_ready);
     }
 
     private async Task DownloadAsync()

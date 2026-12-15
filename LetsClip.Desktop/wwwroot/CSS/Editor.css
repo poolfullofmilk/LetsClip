@@ -379,9 +379,9 @@
         inset: var(--bar-width) var(--handle-width);
     }
 
-/* A Part Cut Out Is Shaded And Framed In Red */
+/* A Part Cut Out Is Framed In Muted Red, Striped As Left Out */
 .timeline-gap {
-    --grabber: var(--mud-palette-error);
+    --grabber: color-mix(in srgb, var(--mud-palette-error) 50%, var(--mud-palette-surface));
 }
 
     /* A Crop Or A Cut Out Part Turned Off Fades, Never Caught Meanwhile */
@@ -393,6 +393,7 @@
 
     .timeline-gap::before {
         background-color: var(--shade);
+        background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgb(0 0 0 / 0.45) 5px 10px);
     }
 
 /* Each Handle's Inner Edge On The Frame Is The Time */
@@ -556,17 +557,28 @@
         opacity: 1;
     }
 
-/* The Rotated Slider Keeps 10 Px Clear At Both Ends */
+/* The Rotated Slider Keeps 10 Px Clear At Both Ends, Its Level Above */
 .volume-paper {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 120px;
+    width: 44px;
+    height: 144px;
+    padding-top: 24px;
     /* It Fades Itself, Or Its Frost Shows Only Once Faded In */
     opacity: 0;
     transition: opacity var(--fade);
 }
+
+    /* Every Volume Says Its Level While Slid, Digits In Place */
+    .volume-level {
+        position: absolute;
+        top: 6px;
+        inset-inline: 0;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+    }
 
     /* Turns About Its Centre, Only The Track May Be Tall */
     .volume-paper .mud-slider {

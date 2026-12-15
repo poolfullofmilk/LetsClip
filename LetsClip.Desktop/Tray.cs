@@ -370,7 +370,9 @@ public sealed class Tray
             _controller.FlushSettings();
             try
             {
-                Updater.Launch(path, inTray: !_window.IsVisible);
+                // Shown, A Window Follows The Update Until The New One Shows
+                var inTray = !_window.IsVisible;
+                Updater.Launch(path, inTray, handsOver: !inTray);
             }
             catch
             {

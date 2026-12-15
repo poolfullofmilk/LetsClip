@@ -456,7 +456,8 @@ const sourceOf = (game, monitor) => game ?? (monitor != null ? `Monitor ${monito
 
 const ordinal = (day) => (day % 100 >= 11 && day % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" })[day % 10] ?? "th");
 
-// Its Date Words, And Its Group From Today Down To Each Month
+// Its Group From Today Down To Each Month, And Its Date Words,
+// The Time Alone Under Today Or Yesterday As In LetsClip
 const when = (time) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -468,11 +469,9 @@ const when = (time) => {
     monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
     const lastMonday = new Date(monday);
     lastMonday.setDate(monday.getDate() - 7);
-    const shown = days === 0 ? "Today" : days === 1 ? "Yesterday" : `${day.getDate()}${ordinal(day.getDate())} of ${month}`;
-    return {
-        date: `${shown} at ${time.getHours()}:${String(time.getMinutes()).padStart(2, "0")}`,
-        group: days <= 0 ? "Today" : days === 1 ? "Yesterday" : day >= monday ? "This Week" : day >= lastMonday ? "Last Week" : month,
-    };
+    const group = days <= 0 ? "Today" : days === 1 ? "Yesterday" : day >= monday ? "This Week" : day >= lastMonday ? "Last Week" : month;
+    const at = `at ${time.getHours()}h${String(time.getMinutes()).padStart(2, "0")}`;
+    return { date: days <= 1 ? at : `${day.getDate()}${ordinal(day.getDate())} of ${month} ${at}`, group };
 };
 
 const lengthText = (seconds) => {

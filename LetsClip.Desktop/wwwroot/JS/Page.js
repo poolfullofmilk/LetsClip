@@ -47,12 +47,15 @@ document.addEventListener(
 // Resting On A Card Plays Its Clip
 (() => {
     let previewed = null;
+    // Copies Fetched For Cloud Cards, Played From The Next Hover On
+    const copies = new Map();
 
     const stopPreview = () => {
         if (!previewed) return;
-        const { holder, timer, frame, video, bar } = previewed;
+        const { holder, timer, frame, video, bar, slow } = previewed;
         previewed = null;
         clearTimeout(timer);
+        clearTimeout(slow);
         cancelAnimationFrame(frame);
         delete holder.dataset.playing;
         holder.parentElement?.removeAttribute("data-waiting");
@@ -74,7 +77,8 @@ document.addEventListener(
             const video = document.createElement("video");
             video.muted = true;
             video.loop = true;
-            video.src = holder.dataset.clip;
+            const link = holder.closest(".hover-card")?.dataset.link;
+            video.src = copies.get(link) ?? holder.dataset.clip;
             const bar = document.createElement("div");
             bar.className = "clip-preview-bar";
             const fill = bar.appendChild(document.createElement("div"));
@@ -84,8 +88,25 @@ document.addEventListener(
             video.addEventListener("playing", () => previewed === entry && (holder.dataset.playing = ""), { once: true });
             // Waiting On Data Shows The Spinner, Delayed To Never Flash
             const wait = (on) => previewed === entry && holder.parentElement?.toggleAttribute("data-waiting", on);
-            video.addEventListener("waiting", () => wait(true));
-            for (const name of ["playing", "canplay", "seeked", "error"]) video.addEventListener(name, () => wait(false));
+            // A Cloud Clip Waiting A Second Plays From A Copy Once Fetched
+            const copy = async () => {
+                const url = link && !copies.has(link) && (await window.letsClip?.copyCloud(link));
+                if (!url) return;
+                copies.set(link, url);
+                if (previewed !== entry) return;
+                video.src = url;
+                video.play().catch(() => {});
+            };
+            video.addEventListener("waiting", () => {
+                wait(true);
+                clearTimeout(entry.slow);
+                entry.slow = setTimeout(copy, 1000);
+            });
+            for (const name of ["playing", "canplay", "seeked", "error"])
+                video.addEventListener(name, () => {
+                    wait(false);
+                    clearTimeout(entry.slow);
+                });
             video.play().catch(() => {});
             const follow = () => {
                 if (previewed !== entry) return;

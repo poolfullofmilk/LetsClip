@@ -86,10 +86,10 @@ public static class CloudUpload
     private const string VersionName = "version";
 
     // The Phone Gallery's Page, Raised Whenever It Changes
-    private const int GalleryVersion = 4;
+    private const int GalleryVersion = 5;
 
     // A Clip's Page, Older Ones Written Again By A Sync
-    public const int PageVersion = 2;
+    public const int PageVersion = 3;
 
     // The Owner's Tenant And The LetsClip App Registered In It
     private const string Tenant = "59163363-79db-4c9d-a5d8-7babebfec208";
@@ -1251,7 +1251,7 @@ public static class CloudUpload
             && page.Contains("href=\"https://a.net/clips/Q.json\"", StringComparison.Ordinal)
             && page.Contains("og:title\" content=\"&lt;b&gt;", StringComparison.Ordinal)
             && !page.Contains("og:image", StringComparison.Ordinal)
-            && page.Contains("content=\"10th of December 2026 at 14:05\"", StringComparison.Ordinal)
+            && page.Contains("content=\"10th of December 2026 at 14h05\"", StringComparison.Ordinal)
             && page.Contains("og:pubdate\" content=\"2026-12-10T14:05:00", StringComparison.Ordinal)
             && page.Contains("og:video:width\" content=\"1920\"", StringComparison.Ordinal)
             && PageOf(new("x", null, 0, 0, recorded), "https://a.net/clips/Q", null, true)

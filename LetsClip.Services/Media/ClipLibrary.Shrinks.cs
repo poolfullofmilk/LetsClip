@@ -18,8 +18,9 @@ public sealed partial class ClipLibrary
     public static long? ShrunkBytesOf(ClipInfo clip)
     {
         // A Clip's Weight As HEVC, Null When Already Small
+        // A Cloud Copy Holds The Same Picture, Never Made Behind By It
         return
-            !clip.IsCloudOnly
+            clip.CloudLink is null
             && !clip.IsShrunk
             && clip.Duration > 1
             && clip.SizeBytes * 8 / clip.Duration >= ShrinkFloor

@@ -119,27 +119,48 @@
                     }
                     @(_working ?? NextText)
                 </MudButton>
-                @if (OtherSteps.Any())
+                @if (MenuGroups.Any())
                 {
-                    @* Other Steps Menu *@
+                    @* More Menu *@
                     <Tooltip Text="More"
-                             Disabled="@OtherStepsLocked">
-                        <MudMenu @ref="_menu"
-                                 Icon="@Icons.Material.Rounded.MoreVert"
-                                 AriaLabel="More"
-                                 Size="Size.Small"
-                                 Dense
-                                 Disabled="@OtherStepsLocked"
-                                 AnchorOrigin="Origin.BottomRight"
-                                 TransformOrigin="Origin.TopRight">
-                            @foreach (var (text, icon, press) in OtherSteps)
-                            {
-                                @* Other Step *@
-                                <MudMenuItem Icon="@icon"
-                                             Label="@text"
-                                             OnClick="() => CloseMenuThenAsync(press)" />
-                            }
-                        </MudMenu>
+                             Disabled="@(MenuLocked || FileWorking)">
+                        @if (FileWorking)
+                        {
+                            @* Working Spinner *@
+                            <MudProgressCircular Indeterminate
+                                                 Color="Color.Info"
+                                                 Size="Size.Small"
+                                                 Class="working-spinner"
+                                                 aria-label="Working" />
+                        }
+                        else
+                        {
+                            <MudMenu @ref="_menu"
+                                     Icon="@Icons.Material.Rounded.MoreVert"
+                                     AriaLabel="More"
+                                     Size="Size.Small"
+                                     Dense
+                                     Disabled="@MenuLocked"
+                                     AnchorOrigin="Origin.BottomRight"
+                                     TransformOrigin="Origin.TopRight">
+                                @foreach (var (group, index) in MenuGroups.Select((group, index) => (group, index)))
+                                {
+                                    @if (index > 0)
+                                    {
+                                        <MudDivider />
+                                    }
+                                    @foreach (var step in group)
+                                    {
+                                        @* Menu Step *@
+                                        <MudMenuItem Icon="@step.Icon"
+                                                     IconColor="@(step.Danger ? Color.Error : Color.Inherit)"
+                                                     Label="@step.Text"
+                                                     Disabled="@step.Disabled"
+                                                     OnClick="() => CloseMenuThenAsync(step.Press)" />
+                                    }
+                                }
+                            </MudMenu>
+                        }
                     </Tooltip>
                 }
             </MudStack>

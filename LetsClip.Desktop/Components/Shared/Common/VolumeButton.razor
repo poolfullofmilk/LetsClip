@@ -13,6 +13,11 @@
                     Class="volume-pop">
             <MudPaper Elevation="4"
                       Class="volume-paper">
+                @* Volume Level *@
+                <MudText Typo="Typo.caption"
+                         Class="volume-level">
+                    @LevelText(Value)
+                </MudText>
                 @* Volume Slider *@
                 <MudSlider T="double"
                            Vertical

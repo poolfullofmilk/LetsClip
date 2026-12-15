@@ -1,0 +1,262 @@
+<Window
+    x:Class="LetsShared.Desktop.Updates.SetupWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Width="460"
+    SizeToContent="Height"
+    ResizeMode="NoResize"
+    WindowStartupLocation="CenterScreen"
+    Background="#202020"
+    Foreground="#D9FFFFFF"
+    FontFamily="Segoe UI Variable Text, Segoe UI"
+    FontSize="14"
+    UseLayoutRounding="True"
+>
+    <Window.Resources>
+        <!-- The App's Page Colours, Text Steps And Accent -->
+        <SolidColorBrush x:Key="Medium" Color="#99FFFFFF" />
+        <SolidColorBrush x:Key="Accent" Color="#B1D1FE" />
+        <SolidColorBrush x:Key="Danger" Color="#F64E62" />
+
+        <!-- Text Buttons Tint On Hover, 15 Px Round Like The App's -->
+        <Style x:Key="TextButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#D9FFFFFF" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Fill"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="15"
+                            Padding="20,7,20,8"
+                            Margin="8,0,0,0"
+                        >
+                            <ContentPresenter HorizontalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Fill" Property="Background" Value="#14FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Fill" Property="Background" Value="#14FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- The One Answer, Tonal Blue Like A Filled Button In The App -->
+        <Style x:Key="FilledButton" TargetType="Button" BasedOn="{StaticResource TextButton}">
+            <Setter Property="Foreground" Value="{StaticResource Accent}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Fill"
+                            Background="#26354C"
+                            CornerRadius="15"
+                            Padding="20,7,20,8"
+                            Margin="8,0,0,0"
+                        >
+                            <ContentPresenter HorizontalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Fill" Property="Background" Value="#294062" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Fill" Property="Background" Value="#294062" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A Filled Accent Box With A Dark Tick, Empty When Off -->
+        <Style x:Key="Check" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#D9FFFFFF" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <Border
+                                x:Name="Box"
+                                Width="20"
+                                Height="20"
+                                CornerRadius="5"
+                                BorderThickness="2"
+                                BorderBrush="#99FFFFFF"
+                                Margin="0,0,10,0"
+                            >
+                                <Path
+                                    x:Name="Tick"
+                                    Data="M3,8.5 L6.5,12 L13,4.5"
+                                    Stroke="#141414"
+                                    StrokeThickness="2.2"
+                                    StrokeStartLineCap="Round"
+                                    StrokeEndLineCap="Round"
+                                    StrokeLineJoin="Round"
+                                    Visibility="Collapsed"
+                                />
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter
+                                    TargetName="Box"
+                                    Property="Background"
+                                    Value="{StaticResource Accent}"
+                                />
+                                <Setter
+                                    TargetName="Box"
+                                    Property="BorderBrush"
+                                    Value="{StaticResource Accent}"
+                                />
+                                <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <StackPanel Margin="24,20,24,24">
+        <!-- The App's Icon, What Happens And To Which Version -->
+        <DockPanel>
+            <Image
+                x:Name="Picture"
+                Width="48"
+                Height="48"
+                Margin="0,0,16,0"
+                RenderOptions.BitmapScalingMode="HighQuality"
+            />
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="Heading" FontSize="20" FontWeight="SemiBold" />
+                <TextBlock
+                    x:Name="Subheading"
+                    Foreground="{StaticResource Medium}"
+                    Margin="0,2,0,0"
+                />
+            </StackPanel>
+        </DockPanel>
+
+        <TextBlock
+            x:Name="Detail"
+            Foreground="{StaticResource Medium}"
+            TextWrapping="Wrap"
+            LineHeight="21"
+            Margin="0,16,0,0"
+        />
+
+        <!-- Where It Goes, Changed Only Before A First Install -->
+        <DockPanel x:Name="FolderRow" Margin="0,16,0,0">
+            <Button
+                x:Name="ChangeButton"
+                DockPanel.Dock="Right"
+                Style="{StaticResource TextButton}"
+                Content="Change"
+                VerticalAlignment="Center"
+                Click="OnChange"
+            />
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Folder" Foreground="{StaticResource Medium}" />
+                <TextBlock x:Name="FolderText" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </DockPanel>
+
+        <CheckBox
+            x:Name="DesktopBox"
+            Style="{StaticResource Check}"
+            Content="Add to the Desktop"
+            IsChecked="True"
+            Margin="0,16,0,0"
+        />
+
+        <TextBlock
+            x:Name="Problem"
+            Foreground="{StaticResource Danger}"
+            TextWrapping="Wrap"
+            Margin="0,16,0,0"
+        />
+
+        <!-- Uninstall Apart On The Left, The Answer Rightmost -->
+        <DockPanel x:Name="Buttons" Margin="0,24,0,0" LastChildFill="False">
+            <Button
+                x:Name="UninstallButton"
+                DockPanel.Dock="Left"
+                Style="{StaticResource TextButton}"
+                Foreground="{StaticResource Danger}"
+                Margin="-8,0,0,0"
+                Content="Uninstall"
+                Click="OnUninstall"
+            />
+            <Button
+                x:Name="MainButton"
+                DockPanel.Dock="Right"
+                Style="{StaticResource FilledButton}"
+                IsDefault="True"
+                Click="OnMain"
+            />
+            <Button
+                x:Name="CancelButton"
+                DockPanel.Dock="Right"
+                Style="{StaticResource TextButton}"
+                Content="Cancel"
+                IsCancel="True"
+            />
+        </DockPanel>
+
+        <!-- Working, A Bar Slides Until The App's Window Shows -->
+        <Border
+            x:Name="Track"
+            Height="4"
+            CornerRadius="2"
+            Background="#1AFFFFFF"
+            Margin="0,20,0,0"
+            ClipToBounds="True"
+        >
+            <Border
+                Width="120"
+                CornerRadius="2"
+                Background="{StaticResource Accent}"
+                HorizontalAlignment="Left"
+            >
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="Slide" X="-120" />
+                </Border.RenderTransform>
+            </Border>
+            <Border.Triggers>
+                <EventTrigger RoutedEvent="Loaded">
+                    <BeginStoryboard>
+                        <Storyboard RepeatBehavior="Forever">
+                            <DoubleAnimation
+                                Storyboard.TargetName="Slide"
+                                Storyboard.TargetProperty="X"
+                                From="-120"
+                                To="412"
+                                Duration="0:0:1.4"
+                            >
+                                <DoubleAnimation.EasingFunction>
+                                    <SineEase EasingMode="EaseInOut" />
+                                </DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                        </Storyboard>
+                    </BeginStoryboard>
+                </EventTrigger>
+            </Border.Triggers>
+        </Border>
+    </StackPanel>
+</Window>

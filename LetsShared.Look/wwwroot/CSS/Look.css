@@ -1047,8 +1047,9 @@ body {
     min-width: initial !important;
 }
 
-/* A Tab Bar Is A Panel */
+/* A Tab Bar Is A Panel, Its End Tabs And Line Round With It */
 .mud-tabs-tabbar.mud-tabs-rounded {
+    overflow: hidden;
     border-radius: var(--radius-panel);
 }
 

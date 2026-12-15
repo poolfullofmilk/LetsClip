@@ -102,9 +102,8 @@ public static partial class Formatter
 
     private static string FormatDay(DateTimeOffset time, DateTime? today)
     {
-        // Today, Yesterday, Else The Day And Month, Other Years Named
+        // The Day And Month, Other Years Named
         var day = time.ToLocalTime().Date;
-        var now = today ?? DateTime.Today;
         var ordinal = day.Day % 100 is 11 or 12 or 13
             ? "th"
             : (day.Day % 10) switch
@@ -114,12 +113,7 @@ public static partial class Formatter
                 3 => "rd",
                 _ => "th",
             };
-        return (now - day).Days switch
-        {
-            0 => "Today",
-            1 => "Yesterday",
-            _ => $"{day.Day}{ordinal} of {MonthOf(day, now)}",
-        };
+        return $"{day.Day}{ordinal} of {MonthOf(day, today ?? DateTime.Today)}";
     }
 
     private static string MonthOf(DateTime day, DateTime today)
@@ -132,15 +126,22 @@ public static partial class Formatter
         // Today, Yesterday, This Week, Last Week, Then Each Month
         var day = time.ToLocalTime().Date;
         var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
-        return day >= today.AddDays(-1) ? FormatDay(time, today)
+        return day >= today ? "Today"
+            : day == today.AddDays(-1) ? "Yesterday"
             : day >= monday ? "This Week"
             : day >= monday.AddDays(-7) ? "Last Week"
             : MonthOf(day, today);
     }
 
+    // The Time Alone, Where The Day Is Said Already
+    public static string FormatTime(DateTimeOffset time)
+    {
+        return $"at {time.ToLocalTime().ToString("H'h'mm", s_invariant)}";
+    }
+
     public static string FormatDateTime(DateTimeOffset time, DateTime? today = null)
     {
-        return $"{FormatDay(time, today)} at {time.ToLocalTime().ToString("H:mm", s_invariant)}";
+        return $"{FormatDay(time, today)} {FormatTime(time)}";
     }
 
     public static string FormatResolution(int width, int height)
@@ -163,10 +164,12 @@ public static partial class Formatter
         var evening = new DateTimeOffset(new DateTime(2026, 11, 4, 22, 43, 5, DateTimeKind.Local));
         var morning = new DateTimeOffset(new DateTime(2026, 11, 6, 8, 5, 0, DateTimeKind.Local));
         var today = new DateTime(2026, 11, 6);
-        return FormatDateTime(morning, today) == "Today at 8:05"
-            && FormatDateTime(morning.AddHours(-9), today) == "Yesterday at 23:05"
-            && FormatDateTime(evening, today) == "4th of November at 22:43"
-            && FormatDateTime(morning.AddDays(1), today) == "7th of November at 8:05"
+        return FormatDateTime(morning, today) == "6th of November at 8h05"
+            && FormatDateTime(morning.AddHours(-9), today) == "5th of November at 23h05"
+            && FormatDateTime(evening, today) == "4th of November at 22h43"
+            && FormatDateTime(morning.AddDays(1), today) == "7th of November at 8h05"
+            && FormatTime(morning) == "at 8h05"
+            && FormatTime(evening) == "at 22h43"
             && FormatDay(morning.AddDays(-5), today) == "1st of November"
             && FormatDay(morning.AddDays(-4), today) == "2nd of November"
             && FormatDay(morning.AddDays(-3), today) == "3rd of November"
@@ -177,8 +180,8 @@ public static partial class Formatter
             && FormatDay(morning.AddDays(16), today) == "22nd of November"
             && FormatDay(morning.AddDays(17), today) == "23rd of November"
             && FormatDay(morning.AddDays(-6), today) == "31st of October"
-            && FormatDateTime(morning.AddYears(-1), today) == "6th of November 2025 at 8:05"
-            && FormatDateTime(morning, DateTime.MinValue) == "6th of November 2026 at 8:05"
+            && FormatDateTime(morning.AddYears(-1), today) == "6th of November 2025 at 8h05"
+            && FormatDateTime(morning, DateTime.MinValue) == "6th of November 2026 at 8h05"
             && FormatGroup(morning, today) == "Today"
             && FormatGroup(morning.AddDays(-1), today) == "Yesterday"
             && FormatGroup(evening, today) == "This Week"

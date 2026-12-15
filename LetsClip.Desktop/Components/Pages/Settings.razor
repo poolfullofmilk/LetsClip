@@ -31,7 +31,6 @@
                     <MudPaper Elevation="4"
                               Class="rounded-panel px-6 py-2">
                         <SettingRow Title="Games and Apps Only"
-                                    Description="Records only the game or app you play, never the rest of your screen"
                                     Switch="Controller.Settings.GamesOnly"
                                     SwitchChanged="SetGamesOnly">
                             @* Edit Games Button *@
@@ -93,8 +92,7 @@
                             </Tooltip>
                         </SettingRow>
                         <MudDivider />
-                        <SettingRow Title="Save by Voice"
-                                    Description="@VoiceText"
+                        <SettingRow Title="Save by Saying &quot;Clip That&quot;"
                                     Switch="Controller.Settings.SaveByVoice"
                                     SwitchChanged="SetSaveByVoice"
                                     SwitchDisabled="@(!Controller.Settings.SaveByVoice && _microphones is [])" />
@@ -108,12 +106,15 @@
                         </SettingRow>
                         <MudDivider />
                         <SettingRow Title="Notifications"
-                                    Description="Says when a clip is saved and which game is recorded"
                                     Switch="Controller.Settings.Notifications"
                                     SwitchChanged="SetNotifications" />
                         <MudDivider />
-                        <SettingRow Title="Clips Folder"
-                                    Description="@SpaceText">
+                        <SettingRow Title="Clips Folder">
+                            @* Space Text *@
+                            <MudText Typo="Typo.body2"
+                                     Class="mud-text-secondary text-nowrap">
+                                @SpaceText
+                            </MudText>
                             @if (Controller.Library.IsUnavailable)
                             {
                                 @* Folder Problem Chip *@
@@ -187,8 +188,7 @@
                             {
                                 <MudDivider Class="fade-in" />
                                 <SettingRow Title="Longest Cloud Clip"
-                                            Class="fade-in"
-                                            Description="Longer clips stay on this PC, a higher limit fills your storage faster">
+                                            Class="fade-in">
                                     @* Cloud Length Select *@
                                     <CostSelect T="int"
                                                 Label="Longest Cloud Clip"
@@ -210,7 +210,6 @@
                     <MudPaper Elevation="4"
                               Class="rounded-panel px-6 py-2">
                         <SettingRow Title="System Audio"
-                                    Description="@SystemAudioText"
                                     Switch="Controller.Settings.SystemAudio"
                                     SwitchChanged="SetSystemAudio"
                                     SwitchDisabled="@(!Controller.Settings.SystemAudio && _playback is [])">
@@ -268,7 +267,6 @@
                         </SettingRow>
                         <MudDivider />
                         <SettingRow Title="Noise Cancellation"
-                                    Description="Takes fans, keys and hum out of your microphone and voice chat"
                                     Switch="Controller.Settings.NoiseCancellation"
                                     SwitchChanged="SetNoiseCancellationAsync"
                                     SwitchDisabled="@(!Controller.Settings.NoiseCancellation && CleansNothing)" />

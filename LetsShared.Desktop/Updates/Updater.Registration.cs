@@ -6,7 +6,8 @@ namespace LetsShared.Desktop.Updates;
 public static partial class Updater
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\";
+    internal const string UninstallKeyPath =
+        @"Software\Microsoft\Windows\CurrentVersion\Uninstall\";
 
     // Updates And Reboots Already Start It, Only Crashes And Hangs
     private const int RestartNoPatch = 4;
@@ -27,7 +28,7 @@ public static partial class Updater
         }
     }
 
-    // Named Without A Version, Made Once At The First Install
+    // Named Without A Version, Made Only When The Install Asked
     private static string DesktopShortcutPath =>
         Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
@@ -65,9 +66,8 @@ public static partial class Updater
 
             WriteShortcut(ShortcutPath);
 
-            // Only Where It Was Never Installed, No Update Makes Another
-            using var installed = Registry.CurrentUser.OpenSubKey(UninstallKeyPath + App.Name);
-            if (isInstall && installed is null)
+            // Ticked In The Setup Window, No Update Makes Another
+            if (isInstall && Environment.GetCommandLineArgs().Contains(DesktopArgument))
             {
                 WriteShortcut(DesktopShortcutPath);
             }
@@ -109,6 +109,13 @@ public static partial class Updater
             // Whatever Stays Is Harmless Without The Exe, Uninstall Goes On
             s_logger.Warn($"Failed To Unregister From Windows: Error={exception.GetType().Name}");
         }
+    }
+
+    private static void RememberInstallDirectory()
+    {
+        // A Picked Folder Is Where The New Copy Finds Itself Installed
+        using var key = Registry.CurrentUser.CreateSubKey(UninstallKeyPath + App.Name);
+        key.SetValue("InstallLocation", App.InstallDirectory);
     }
 
     private static void WriteUninstallEntry()

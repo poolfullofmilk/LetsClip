@@ -42,29 +42,23 @@ public static partial class Updater
             return false;
         }
 
+        // A Person Started It, So The Window Asks First
+        if (!arguments.Contains(TrayArgument))
+        {
+            SetupWindow.Ask(arguments);
+            return true;
+        }
+
         try
         {
-            Directory.CreateDirectory(App.InstallDirectory);
-
-            // A Newer Download Takes Over From A Running Install
-            if (RunningInstall() is { } occupant)
-            {
-                using (occupant)
-                {
-                    return TakeOver(occupant, running, arguments);
-                }
-            }
-
             // An Older Download Starts The Newer Install Instead
             if (File.Exists(App.InstallPath) && VersionOf(App.InstallPath) > App.Version)
             {
-                Start(App.InstallPath, arguments);
+                StartProcess(App.InstallPath, arguments).Dispose();
                 return true;
             }
 
-            File.Copy(running, NewInstallPath, overwrite: true);
-            File.Move(NewInstallPath, App.InstallPath, overwrite: true);
-            Start(App.InstallPath, [.. arguments, InstalledFromArgument, running]);
+            Install(running, arguments, []).Dispose();
             return true;
         }
         catch (Exception exception)
@@ -75,14 +69,35 @@ public static partial class Updater
         }
     }
 
-    private static bool TakeOver(Process occupant, string running, string[] arguments)
+    internal static Process Install(string running, string[] arguments, string[] extra)
+    {
+        Directory.CreateDirectory(App.InstallDirectory);
+
+        // A Newer Download Takes Over From A Running Install
+        if (RunningInstall() is { } occupant)
+        {
+            using (occupant)
+            {
+                return TakeOver(occupant, running, [.. arguments, .. extra]);
+            }
+        }
+
+        File.Copy(running, NewInstallPath, overwrite: true);
+        File.Move(NewInstallPath, App.InstallPath, overwrite: true);
+        RememberInstallDirectory();
+        return StartProcess(
+            App.InstallPath,
+            [.. arguments, InstalledFromArgument, running, .. extra]
+        );
+    }
+
+    private static Process TakeOver(Process occupant, string running, string[] arguments)
     {
         // The Same Or A Newer Install Shows Its Own Window
         var installed = VersionOf(App.InstallPath);
         if (installed >= App.Version)
         {
-            Start(App.InstallPath, arguments);
-            return true;
+            return StartProcess(App.InstallPath, arguments);
         }
 
         // Copied Whole, Then The Running Install Is Set Aside
@@ -100,7 +115,7 @@ public static partial class Updater
         }
 
         SignalExit();
-        Start(
+        return StartProcess(
             App.InstallPath,
             [
                 .. arguments,
@@ -111,7 +126,6 @@ public static partial class Updater
                 running,
             ]
         );
-        return true;
     }
 
     private static Process? RunningInstall()
@@ -145,7 +159,7 @@ public static partial class Updater
         return found;
     }
 
-    private static Version VersionOf(string path)
+    internal static Version VersionOf(string path)
     {
         return Version.TryParse(FileVersionInfo.GetVersionInfo(path).FileVersion, out var version)
             ? version
@@ -183,7 +197,7 @@ public static partial class Updater
         }
     }
 
-    private static void Start(string executablePath, IEnumerable<string> arguments)
+    internal static Process StartProcess(string executablePath, IEnumerable<string> arguments)
     {
         var start = new ProcessStartInfo(executablePath) { UseShellExecute = false };
         foreach (var argument in arguments)
@@ -191,7 +205,19 @@ public static partial class Updater
             start.ArgumentList.Add(argument);
         }
 
-        Process.Start(start.WithoutWebView())?.Dispose();
+        return Process.Start(start.WithoutWebView()) ?? throw new Win32Exception();
+    }
+
+    public static void ShowSetup(string[] arguments)
+    {
+        // Started From The Setup Window, Its Twin Shows Where It Stood
+        SetupWindow.ShowHandedOver(arguments);
+    }
+
+    public static void EndSetup()
+    {
+        // The App's Own Window Shows, Or It Starts Without One
+        SetupWindow.CloseHandedOver();
     }
 
     public static string? DownloadOf(string[] arguments)
@@ -252,8 +278,11 @@ public static partial class Updater
         return await Task.Run(() => DownloadAsync(release, progress));
     }
 
-    public static void Launch(string executablePath, bool inTray = false)
+    public static void Launch(string executablePath, bool inTray = false, bool handsOver = false)
     {
+        // Read Before The Swap, After It Windows Answers For This Exe
+        var version = VersionOf(executablePath);
+
         // The Installed Exe Steps Aside Until The New One Starts
         var previous = Environment.ProcessPath!;
         var target = executablePath;
@@ -293,17 +322,28 @@ public static partial class Updater
         s_logger.Info(
             $"Started An Update: File={Path.GetFileName(target)}, Tray={(inTray ? "Yes" : "No")}"
         );
+        string[] arguments =
+        [
+            AfterUpdateArgument,
+            Environment.ProcessId.ToString(CultureInfo.InvariantCulture),
+            previous,
+            .. inTray ? [TrayArgument] : Array.Empty<string>(),
+        ];
         try
         {
-            Start(
-                target,
-                [
-                    AfterUpdateArgument,
-                    Environment.ProcessId.ToString(CultureInfo.InvariantCulture),
-                    previous,
-                    .. inTray ? [TrayArgument] : Array.Empty<string>(),
-                ]
-            );
+            // Pressed, A Window Shows Until The New Version's Twin Does
+            if (handsOver)
+            {
+                SetupWindow.Launching(
+                    $"Updating {App.Name}",
+                    $"To version {version.ToString(version.Build > 0 ? 3 : 2)}",
+                    extra => StartProcess(target, [.. arguments, .. extra])
+                );
+            }
+            else
+            {
+                StartProcess(target, arguments).Dispose();
+            }
         }
         catch (Win32Exception) when (swapped)
         {

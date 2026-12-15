@@ -20,6 +20,10 @@ public partial class ClipCard
     [Parameter]
     public string? Query { get; set; }
 
+    // Its Day And Time, The Time Alone Under Today Or Yesterday
+    [Parameter]
+    public required string Time { get; set; }
+
     [Parameter]
     public string? CardStyle { get; set; }
 
@@ -85,8 +89,6 @@ public partial class ClipCard
 
     [Inject]
     public required NavigationManager Navigation { get; set; }
-
-    private string Time => Formatter.FormatDateTime(Clip.RecordedAt);
 
     // Near 16 By 9 Fills The Card, Others Show Whole
     private bool FillsCard =>

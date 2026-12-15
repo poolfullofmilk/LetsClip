@@ -209,14 +209,12 @@ public sealed partial class ClipLibrary
 
     private static List<string> LeftDetails(string folder, HashSet<string> kept)
     {
-        // Unlisted, Not On Disk, Never A Cloud Card
+        // Unlisted And Not On Disk, A Cloud Card Too, Renamed In Explorer
         return
         [
             .. DetailsIn(folder)
                 .Where(clip =>
-                    !kept.Contains(FilePaths.KeyOf(clip.Path))
-                    && !File.Exists(clip.Path)
-                    && ReadJson(clip.File)?.CloudLink is null
+                    !kept.Contains(FilePaths.KeyOf(clip.Path)) && !File.Exists(clip.Path)
                 )
                 .Select(clip => clip.File),
         ];

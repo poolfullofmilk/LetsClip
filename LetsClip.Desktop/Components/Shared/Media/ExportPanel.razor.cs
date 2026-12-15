@@ -72,6 +72,14 @@ public partial class ExportPanel : IDisposable
     [Parameter]
     public EventCallback<bool> StreamsChanged { get; set; }
 
+    // The Editor's Own Steps, After The Sharing Ones Like A Card's Menu
+    [Parameter]
+    public IEnumerable<MenuStep> FileSteps { get; set; } = [];
+
+    // One Of Them Runs, A Spinner Holds The Menu's Place
+    [Parameter]
+    public bool FileWorking { get; set; }
+
     [Inject]
     public required CaptureController Controller { get; set; }
 
@@ -325,36 +333,63 @@ public partial class ExportPanel : IDisposable
         : NeedsUpload ? Icons.Material.Rounded.CloudUpload
         : Icons.Material.Rounded.Save;
 
-    // For Whoever Wants To Stop Sooner Or Share Elsewhere
-    private IEnumerable<(string Text, string Icon, Func<Task> Press)> OtherSteps
-    {
-        get
+    // One Item Of The More Menu, A Removal In Red Below The Rest
+    public sealed record MenuStep(
+        string Text,
+        string Icon,
+        Func<Task> Press,
+        bool Danger = false,
+        bool Disabled = false
+    );
+
+    // Sharing, Then The File's Steps, Then Removals, Each Group Apart
+    private IEnumerable<MenuStep[]> MenuGroups =>
+        new MenuStep[][]
         {
-            if (HasChannel && NeedsUpload)
-            {
-                var text = NeedsSave ? "Save and Upload" : "Upload to Cloud";
-                yield return (text, Icons.Material.Rounded.CloudUpload, () =>
-                    ShareAsync(text, upload: true, send: false)
-                );
-            }
+            [.. OtherSteps()],
+            [.. FileSteps.Where(step => !step.Danger)],
+            [.. FileSteps.Where(step => step.Danger)],
+        }.Where(group => group.Length > 0);
 
-            if (NeedsSave && (HasChannel || NeedsUpload))
-            {
-                yield return ("Save Only", Icons.Material.Rounded.Save, SaveCutAsync);
-            }
+    // For Whoever Wants To Stop Sooner Or Share Elsewhere
+    private IEnumerable<MenuStep> OtherSteps()
+    {
+        if (HasChannel && NeedsUpload)
+        {
+            var text = NeedsSave ? "Save and Upload" : "Upload to Cloud";
+            yield return new(
+                text,
+                Icons.Material.Rounded.CloudUpload,
+                () => ShareAsync(text, upload: true, send: false),
+                Disabled: !CanNext
+            );
+        }
 
-            if (HasChannel && IsInCloud)
-            {
-                yield return IsShared
-                    ? (SendText, Icons.Material.Rounded.Send, () =>
-                        ShareAsync(SendText, upload: false, send: true)
-                    )
-                    : ("Copy Link", Icons.Material.Rounded.Link, CopyLinkAsync);
-            }
+        if (NeedsSave && (HasChannel || NeedsUpload))
+        {
+            yield return new(
+                "Save Only",
+                Icons.Material.Rounded.Save,
+                SaveCutAsync,
+                Disabled: !CanNext
+            );
+        }
+
+        if (HasChannel && IsInCloud)
+        {
+            yield return IsShared
+                ? new(
+                    SendText,
+                    Icons.Material.Rounded.Send,
+                    () => ShareAsync(SendText, upload: false, send: true),
+                    Disabled: !CanNext
+                )
+                : new("Copy Link", Icons.Material.Rounded.Link, CopyLinkAsync, Disabled: !CanNext);
         }
     }
 
-    private bool OtherStepsLocked => _working is not null || !CanNext;
+    // A Press Works, Each Step Waits
+    private bool MenuLocked => _working is not null;
 
     private MudMenu? _menu;
 

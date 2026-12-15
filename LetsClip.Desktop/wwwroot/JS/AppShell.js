@@ -65,11 +65,12 @@ window.letsClip = (() => {
     };
 
     // The Old Page Blends Into The Next, Ready Once Taken
+    // The Whole Document Blends, Scoped To The Page It Flashed Stretched
     let turning = null;
     const turn = () =>
         new Promise((ready) => {
             const page = document.querySelector(".page");
-            if (!page?.startViewTransition || document.hidden) return ready();
+            if (!page || !document.startViewTransition || document.hidden) return ready();
             const change = () =>
                 new Promise((done) => {
                     const observer = new MutationObserver(() => {
@@ -81,7 +82,7 @@ window.letsClip = (() => {
                     setTimeout(done, 250);
                     ready();
                 });
-            turning = blend(page, change).then(ready);
+            turning = blend(document, change).then(ready);
         });
 
     // The Picture On Its Way Between Two Pages
@@ -195,6 +196,8 @@ window.letsClip = (() => {
     // A Dragged Card Hands Its File To Windows
     let dragger = null;
     const dragClips = (dotnet) => (dragger = dotnet);
+    // A Stalled Preview Asks Clips For A Copy Fetched Side By Side
+    const copyCloud = (link) => dragger?.invokeMethodAsync("CopyCloudClip", link).catch(() => null) ?? Promise.resolve(null);
     document.addEventListener("dragstart", (event) => {
         const card = event.target instanceof Element ? event.target.closest(".hover-card") : null;
         if (card?.dataset.link) {
@@ -249,5 +252,5 @@ window.letsClip = (() => {
         };
     };
 
-    return { transition, dragClips, watchEnd, stopEnd, restoreScroll, turn, lift, land, tint, watchKeys, stopKeys: () => stopKeys() };
+    return { transition, dragClips, copyCloud, watchEnd, stopEnd, restoreScroll, turn, lift, land, tint, watchKeys, stopKeys: () => stopKeys() };
 })();

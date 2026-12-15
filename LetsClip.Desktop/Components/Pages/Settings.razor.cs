@@ -21,9 +21,6 @@ public partial class Settings : IDisposable
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    private const string VoiceText =
-        "Say \"clip that\" to save, your microphone is only heard on this PC";
-
     // A Slid Volume Plays Once Settled, Restarts Cut The Chime
     private static readonly TimeSpan s_chimeDelay = TimeSpan.FromMilliseconds(300);
 
@@ -87,7 +84,7 @@ public partial class Settings : IDisposable
     // The Keys Reset Kept Because The Default Was Taken
     private static string? s_keptHotkey;
 
-    // A Blank Line While Measuring, So The Row Keeps Its Height
+    // Blank While Measuring, Its Value Appears Once Read
     private string SpaceText =>
         _space is var (used, free)
             ? $"{Formatter.FormatSize(used)} used, {Formatter.FormatSize(free)} free"
@@ -330,11 +327,6 @@ public partial class Settings : IDisposable
         Controller.UpdateSettings(settings => settings with { NoiseCancellation = enabled });
         await RestartMicrophoneTestAsync();
     }
-
-    private string SystemAudioText =>
-        PicksVoiceChat
-            ? "Your game and voice chat, without music or other apps"
-            : "Everything this output plays";
 
     // Only A Game Window Knows Its Game And Voice Apps
     private bool PicksVoiceChat =>

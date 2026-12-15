@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Desktop.Components.Shared.Common;
 using LetsClip.Desktop.Components.Shared.Media;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
@@ -179,7 +180,7 @@ public partial class ClipEditor : IAsyncDisposable
 
     private string MuteTip => _muted ? "Unmute Preview" : "Mute Preview";
 
-    private string VolumeText => _muted ? "Muted" : $"{_volume * 100:0}%";
+    private string VolumeText => VolumeButton.LevelText(_muted ? 0 : _volume);
 
     private double Duration => _media?.Duration ?? 0;
 
@@ -221,6 +222,7 @@ public partial class ClipEditor : IAsyncDisposable
         Controller.Exports.Changed += OnChanged;
         CloudAccount.DownloadsChanged += OnChanged;
         Clips.ClipsChanged += OnClipsChanged;
+        Controller.Library.Changed += OnClipsChanged;
         Shell.WindowClosed += OnWindowClosed;
         DialogService.DialogInstanceAddedAsync += OnDialogShown;
         _leaving = NavigationManager.RegisterLocationChangingHandler(LiftPicture);
@@ -263,11 +265,17 @@ public partial class ClipEditor : IAsyncDisposable
         _ = InvokeAsync(async () =>
         {
             // Moved Or Undone, The Same Clip Opens The Other Way
+            // Gone Outside LetsClip Or From Another PC's Cloud, It Says So
             if (
                 !_swapping
+                && _bringing is null
+                && !Renaming
                 && _path is { } path
-                && _clip?.CloudLink is not null
-                && IsCloudOnly(path) != _cloudOnly
+                && !Clips.IsDeleting(path)
+                && (
+                    (_clip?.CloudLink is not null && IsCloudOnly(path) != _cloudOnly)
+                    || (IsCloudOnly(path) && ClipLibrary.CloudCardAt(path) is null)
+                )
             )
             {
                 await LoadAsync(opening: false);
@@ -500,7 +508,11 @@ public partial class ClipEditor : IAsyncDisposable
         );
 
         // Fetched Here Before, A Copy Plays At Once
-        if (cloud.CloudLink is { } link && StreamCopyOf(link) is var copy && File.Exists(copy))
+        if (
+            cloud.CloudLink is { } link
+            && StreamCopies.PathOf(link) is var copy
+            && File.Exists(copy)
+        )
         {
             _streamCopy = (cloud.Path, DesktopShell.ThumbnailUrl(copy));
         }
@@ -520,6 +532,12 @@ public partial class ClipEditor : IAsyncDisposable
             ),
             seamless
         );
+
+        // Where Streams Stalled Before, The Copy Is Fetched At Once
+        if (_streamCopy?.Path != cloud.Path)
+        {
+            _ = CopyStreamAsync(stalled: false);
+        }
     }
 
     private async Task PresentAsync(
@@ -802,6 +820,46 @@ public partial class ClipEditor : IAsyncDisposable
         }
     }
 
+    // Beside The Sharing Steps In The More Menu, A Removal Last In Red
+    private IEnumerable<ExportPanel.MenuStep> FileSteps()
+    {
+        if (!_cloudOnly)
+        {
+            var locked = Exporting || _swapping || Duplicating;
+            yield return new(
+                "Duplicate",
+                Icons.Material.Rounded.FileCopy,
+                DuplicateAsync,
+                Disabled: locked
+            );
+            if (_wholeClip is not null && _clip is { CloudLink: null })
+            {
+                yield return new(
+                    "Restore Original",
+                    Icons.Material.Rounded.Restore,
+                    RestoreOriginalAsync,
+                    Disabled: locked
+                );
+            }
+        }
+
+        if (_clip?.CloudLink is not null && Controller.Settings.CloudToken is not null)
+        {
+            yield return new(
+                "Remove From Cloud",
+                Icons.Material.Rounded.CloudOff,
+                RemoveCloudAsync,
+                Danger: true,
+                Disabled: !CanRename
+            );
+        }
+    }
+
+    private bool FileWorking()
+    {
+        return Duplicating || _restoring || (_path is { } path && CloudAccount.IsRemoving(path));
+    }
+
     private async Task DuplicateAsync()
     {
         // The Copy Shows On Clips, This One Stays Open
@@ -836,6 +894,7 @@ public partial class ClipEditor : IAsyncDisposable
         Controller.Exports.Changed -= OnChanged;
         CloudAccount.DownloadsChanged -= OnChanged;
         Clips.ClipsChanged -= OnClipsChanged;
+        Controller.Library.Changed -= OnClipsChanged;
         Shell.WindowClosed -= OnWindowClosed;
         DialogService.DialogInstanceAddedAsync -= OnDialogShown;
         _saveTimer?.Dispose();

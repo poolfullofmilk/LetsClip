@@ -18,6 +18,10 @@ public static partial class Updater
     private const string AfterUpdateArgument = "--after-update";
     private const string InstalledFromArgument = "--installed-from";
 
+    // The Setup Window's Twin And The Desktop Shortcut Asked For
+    internal const string SetupArgument = "--setup";
+    internal const string DesktopArgument = "--desktop";
+
     // The Downloaded Copy Needs A Moment To Exit
     private const int DownloadDeleteAttempts = 10;
 
