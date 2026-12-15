@@ -8,7 +8,6 @@ using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using LetsClip.Data.ViewModels;
 using LetsShared.Look;
-using MudBlazor.Utilities;
 using Drawing = System.Drawing;
 
 namespace LetsClip.Desktop.Interop;

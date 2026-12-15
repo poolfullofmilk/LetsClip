@@ -55,11 +55,6 @@ public partial class GameSettingsButton
         _open = true;
     }
 
-    private void Close()
-    {
-        _open = false;
-    }
-
     private void Reset()
     {
         _draft = new GameCapture(Game.Key);

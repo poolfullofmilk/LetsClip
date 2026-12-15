@@ -29,7 +29,7 @@
             </MudButton>
             @* Connect Popover *@
             <FormPopover Open="_open"
-                         Closed="Close">
+                         Closed="@(() => _open = false)">
                 <ChildContent>
                     <MudStack Spacing="4"
                               Class="pa-3">

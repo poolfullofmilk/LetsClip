@@ -1,14 +1,3 @@
-@* Header Copy *@
-<SectionContent SectionName="@ShareSection">
-    @* Copy Button *@
-    <HeaderAction Icon="@Icons.Material.Rounded.ContentCopy"
-                  Label="Copy"
-                  Text="@ExportText"
-                  Disabled="@(!CanExport)"
-                  Busy="_copying"
-                  OnClick="ExportAsync" />
-</SectionContent>
-
 @* Details Panel *@
 <Panel Title="Details"
        Class="compact fade-in">
@@ -75,7 +64,7 @@
     }
     <MudStack Spacing="3"
               Class="pt-3 pb-4">
-        @if (OtherExporting)
+        @if (WaitsItsTurn)
         {
             <MudText Typo="Typo.caption"
                      Align="Align.Center"
@@ -86,32 +75,34 @@
 
         @if (ShownProgress is { } progress)
         {
-            <MudStack Spacing="2">
-                <ProgressRow Text="@progress.Phase"
-                             Detail="@ProgressText(progress)"
-                             Value="@(progress.Fraction * 100)" />
+            <ProgressRow Text="@progress.Phase"
+                         Detail="@ProgressText(progress)"
+                         Value="@(progress.Fraction * 100)" />
+        }
+
+        <MudStack Row
+                  AlignItems="AlignItems.Center"
+                  Spacing="1">
+            @if (ShownProgress is not null)
+            {
                 @* Cancel Button *@
                 <MudButton Variant="Variant.Text"
                            Color="Color.Error"
                            FullWidth
-                           Class="mt-2 appear"
+                           Class="fade-in"
                            OnClick="CancelAsync">
                     @(IsSending ? "Cancel Upload" : "Cancel")
                 </MudButton>
-            </MudStack>
-        }
-        else
-        {
-            <MudStack Row
-                      AlignItems="AlignItems.Center"
-                      Spacing="1"
-                      Class="fade-in">
+            }
+            else
+            {
                 @* Next Step Button *@
                 <MudButton Variant="Variant.Filled"
                            Color="Color.Info"
                            StartIcon="@(_working is null ? NextIcon : null)"
                            Disabled="@(_working is null && !CanNext)"
                            FullWidth
+                           Class="fade-in"
                            OnClick="NextAsync">
                     @if (_working is not null)
                     {
@@ -119,52 +110,48 @@
                     }
                     @(_working ?? NextText)
                 </MudButton>
-                @if (MenuGroups.Any())
+            }
+            @* More Menu *@
+            <Tooltip Text="More"
+                     Disabled="@(MenuLocked || FileWorking)">
+                @if (FileWorking)
                 {
-                    @* More Menu *@
-                    <Tooltip Text="More"
-                             Disabled="@(MenuLocked || FileWorking)">
-                        @if (FileWorking)
-                        {
-                            @* Working Spinner *@
-                            <MudProgressCircular Indeterminate
-                                                 Color="Color.Info"
-                                                 Size="Size.Small"
-                                                 Class="working-spinner"
-                                                 aria-label="Working" />
-                        }
-                        else
-                        {
-                            <MudMenu @ref="_menu"
-                                     Icon="@Icons.Material.Rounded.MoreVert"
-                                     AriaLabel="More"
-                                     Size="Size.Small"
-                                     Dense
-                                     Disabled="@MenuLocked"
-                                     AnchorOrigin="Origin.BottomRight"
-                                     TransformOrigin="Origin.TopRight">
-                                @foreach (var (group, index) in MenuGroups.Select((group, index) => (group, index)))
-                                {
-                                    @if (index > 0)
-                                    {
-                                        <MudDivider />
-                                    }
-                                    @foreach (var step in group)
-                                    {
-                                        @* Menu Step *@
-                                        <MudMenuItem Icon="@step.Icon"
-                                                     IconColor="@(step.Danger ? Color.Error : Color.Inherit)"
-                                                     Label="@step.Text"
-                                                     Disabled="@step.Disabled"
-                                                     OnClick="() => CloseMenuThenAsync(step.Press)" />
-                                    }
-                                }
-                            </MudMenu>
-                        }
-                    </Tooltip>
+                    @* Working Spinner *@
+                    <MudProgressCircular Indeterminate
+                                         Color="Color.Info"
+                                         Size="Size.Small"
+                                         Class="working-spinner"
+                                         aria-label="Working" />
                 }
-            </MudStack>
-        }
+                else
+                {
+                    <MudMenu @ref="_menu"
+                             Icon="@Icons.Material.Rounded.MoreVert"
+                             AriaLabel="More"
+                             Size="Size.Small"
+                             Dense
+                             Disabled="@MenuLocked"
+                             AnchorOrigin="Origin.BottomRight"
+                             TransformOrigin="Origin.TopRight">
+                        @foreach (var (group, index) in MenuGroups.Select((group, index) => (group, index)))
+                        {
+                            @if (index > 0)
+                            {
+                                <MudDivider />
+                            }
+                            @foreach (var step in group)
+                            {
+                                @* Menu Step *@
+                                <MudMenuItem Icon="@step.Icon"
+                                             IconColor="@(step.Danger ? Color.Error : Color.Inherit)"
+                                             Label="@step.Text"
+                                             Disabled="@step.Disabled"
+                                             OnClick="() => CloseMenuThenAsync(step.Press)" />
+                            }
+                        }
+                    </MudMenu>
+                }
+            </Tooltip>
+        </MudStack>
     </MudStack>
 </Panel>
-

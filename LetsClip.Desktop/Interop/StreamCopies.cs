@@ -22,7 +22,7 @@ public static class StreamCopies
     );
 
     // Once A Stream Stalled, This Network Fetches Each Opened Cloud Clip
-    public static bool Slow { get; private set; }
+    private static bool s_slow;
 
     public static bool IsFetching => !s_fetching.IsEmpty;
 
@@ -41,8 +41,8 @@ public static class StreamCopies
     public static async Task<string?> FetchAsync(string link, bool stalled)
     {
         // A Stall Fetches, Unstalled Only Once Streams Proved Slow
-        Slow |= stalled;
-        if (!Slow || !CloudUpload.IsOurs(link))
+        s_slow |= stalled;
+        if (!s_slow || !CloudUpload.IsOurs(link))
         {
             return null;
         }

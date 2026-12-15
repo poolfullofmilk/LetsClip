@@ -4,7 +4,6 @@ using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Shared.Common;
 using LetsClip.Desktop.Components.Shared.Media;
 using LetsClip.Desktop.Interop;
-using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
 using Microsoft.JSInterop;
 using MudBlazor;
@@ -71,11 +70,6 @@ public partial class ClipEditor
             (_cutting, _saving, _saveCancel) = (false, null, null);
             StateHasChanged();
         }
-    }
-
-    private void CancelSave()
-    {
-        _saveCancel?.Cancel();
     }
 
     private async Task OfferUndoAsync(string saved)
@@ -271,7 +265,7 @@ public partial class ClipEditor
             }
 
             // What Was Picked While Streaming Stays Picked
-            var (range, crop, cropping) = (_range, _crop, _cropping);
+            var (range, crop, cropping, trimming) = (_range, _crop, _cropping, _trimming);
             var picked = range == TrimRange.Whole(Duration) ? (TrimRange?)null : range;
             ClipLibrary.UpdateMetadata(path, metadata => metadata.WithBox(crop).WithRange(picked));
 
@@ -288,7 +282,8 @@ public partial class ClipEditor
             here = !_closed && _path == path && !_cloudOnly && !_swapping;
             if (here)
             {
-                // A Shown Crop Box Outlives The Swap
+                // A Shown Cut Or Crop Outlives The Swap
+                _trimming |= trimming;
                 if (cropping && !_cropping)
                 {
                     (_cropping, _placeCrop) = (true, true);

@@ -92,14 +92,7 @@ public partial class ShrinkDialog : IDisposable
 
     private void Pick(ClipInfo clip, bool on)
     {
-        if (on)
-        {
-            _picked.Add(clip.Path);
-        }
-        else
-        {
-            _picked.Remove(clip.Path);
-        }
+        _ = on ? _picked.Add(clip.Path) : _picked.Remove(clip.Path);
     }
 
     private void ToggleAll()

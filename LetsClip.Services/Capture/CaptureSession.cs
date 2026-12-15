@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using LetsClip.Data.Helpers;
 using LetsClip.Services.Media;
 using NLog;
 

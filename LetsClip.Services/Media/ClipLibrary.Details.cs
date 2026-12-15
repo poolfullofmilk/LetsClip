@@ -202,9 +202,7 @@ public sealed partial class ClipLibrary
 
     private static HashSet<string> KeysOf(string[] paths)
     {
-        return paths
-            .Select(path => FilePaths.KeyOf(path))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return paths.Select(FilePaths.KeyOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     private static List<string> LeftDetails(string folder, HashSet<string> kept)

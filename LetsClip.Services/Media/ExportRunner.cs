@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
-using LetsClip.Data.ViewModels;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Storage;
 using NLog;

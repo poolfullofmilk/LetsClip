@@ -66,8 +66,6 @@
             @* Clip Name *@
             <ClipName @ref="_title"
                       Clip="Clip"
-                      Typo="Typo.subtitle2"
-                      Class="ellipsis"
                       Query="@Query"
                       Disabled="@(Exporting || Working)"
                       Renamed="Rename" />
@@ -183,6 +181,13 @@
                                          Disabled="Exporting"
                                          OnClick="() => CloseMenuThenAsync(Duplicate)" />
                         }
+                        else
+                        {
+                            @* Download To PC *@
+                            <MudMenuItem Icon="@Icons.Material.Rounded.Download"
+                                         Label="Download to PC"
+                                         OnClick="() => Download.InvokeAsync()" />
+                        }
                         @* Details Menu *@
                         <MudMenu StartIcon="@AppTheme.InfoIcon"
                                  Label="Details"
@@ -199,7 +204,10 @@
                                 }
                             </MudElement>
                         </MudMenu>
-                        <MudDivider />
+                        @if (!Clip.IsCloudOnly || CanCloud)
+                        {
+                            <MudDivider />
+                        }
                         @if (Clip.CloudLink is not null && CanCloud)
                         {
                             @* Remove From Cloud *@
@@ -209,14 +217,7 @@
                                          Disabled="Exporting"
                                          OnClick="() => CloseMenuThenAsync(RemoveCloud)" />
                         }
-                        @if (Clip.IsCloudOnly)
-                        {
-                            @* Download To PC *@
-                            <MudMenuItem Icon="@Icons.Material.Rounded.Download"
-                                         Label="Download to PC"
-                                         OnClick="() => Download.InvokeAsync()" />
-                        }
-                        else
+                        @if (!Clip.IsCloudOnly)
                         {
                             @* Delete Clip *@
                             <MudMenuItem Icon="@Icons.Material.Rounded.Delete"

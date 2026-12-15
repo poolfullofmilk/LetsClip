@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Globalization;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
-using LetsClip.Desktop.Components.Shared.Common;
 using LetsClip.Desktop.Components.Shared.Media;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
@@ -111,8 +110,10 @@ public partial class ClipEditor : IAsyncDisposable
     private bool _autoPlay;
     private bool _muted;
     private double _volume;
-    private int _volumeShown;
     private TrimRange _range;
+
+    // The Cut Button Shows The Frame, Off Until Pressed
+    private bool _trimming;
 
     // The Export's Crop, Null Keeps The Whole Frame
     private CropBox? _crop;
@@ -179,8 +180,6 @@ public partial class ClipEditor : IAsyncDisposable
         : "Game";
 
     private string MuteTip => _muted ? "Unmute Preview" : "Mute Preview";
-
-    private string VolumeText => VolumeButton.LevelText(_muted ? 0 : _volume);
 
     private double Duration => _media?.Duration ?? 0;
 
@@ -600,6 +599,7 @@ public partial class ClipEditor : IAsyncDisposable
         (_stripUrl, _range) = (loaded.StripUrl, loaded.Range);
         (_crop, _cropping, _placeCrop) = (loaded.Crop, loaded.Crop is not null, true);
         (_wholeClip, _cloudOnly) = (loaded.WholeClip, loaded.CloudOnly);
+        _trimming = loaded.Range.WithoutGap() != TrimRange.Whole(loaded.Media.Duration);
         _keepsVideo = KeepsVideoOf(loaded.Path, loaded.Media);
         _waveFile = null;
         if (loaded.Media.HasAudio)
@@ -613,7 +613,7 @@ public partial class ClipEditor : IAsyncDisposable
         if (loaded.Opening)
         {
             var settings = Controller.Settings;
-            (_muted, _volume, _volumeShown) = (settings.PlayerMuted, settings.PlayerVolume, 0);
+            (_muted, _volume) = (settings.PlayerMuted, settings.PlayerVolume);
             _retried = false;
         }
 
@@ -781,9 +781,7 @@ public partial class ClipEditor : IAsyncDisposable
 
     private async Task ApplyVolumeAsync(bool muted, double volume)
     {
-        // Each Change Shows Its Level Over The Clip
         (_muted, _volume) = (muted, volume);
-        _volumeShown++;
         await JavaScript.CallAsync("letsClip.setVolume", volume, muted);
 
         // The Next Clip Opens At This Level
@@ -820,12 +818,31 @@ public partial class ClipEditor : IAsyncDisposable
         }
     }
 
-    // Beside The Sharing Steps In The More Menu, A Removal Last In Red
+    // Pressed In The Panel, Each Draws The Editor Too
+    private IEnumerable<ExportPanel.MenuStep> DrawnSteps =>
+        FileSteps()
+            .Select(step =>
+                step with
+                {
+                    Press = () => EventCallback.Factory.Create(this, step.Press).InvokeAsync(),
+                }
+            );
+
+    // After The Sharing Steps In The Menu, Removals Last
     private IEnumerable<ExportPanel.MenuStep> FileSteps()
     {
-        if (!_cloudOnly)
+        var locked = Exporting || _swapping || Duplicating || Fetching;
+        if (_cloudOnly)
         {
-            var locked = Exporting || _swapping || Duplicating;
+            yield return new(
+                "Download to PC",
+                Icons.Material.Rounded.Download,
+                DownloadAsync,
+                Disabled: locked
+            );
+        }
+        else
+        {
             yield return new(
                 "Duplicate",
                 Icons.Material.Rounded.FileCopy,
@@ -853,11 +870,25 @@ public partial class ClipEditor : IAsyncDisposable
                 Disabled: !CanRename
             );
         }
+
+        if (!_cloudOnly && _clip is { } clip)
+        {
+            yield return new(
+                clip.DeleteText,
+                Icons.Material.Rounded.Delete,
+                DeleteAsync,
+                Danger: true,
+                Disabled: locked
+            );
+        }
     }
 
     private bool FileWorking()
     {
-        return Duplicating || _restoring || (_path is { } path && CloudAccount.IsRemoving(path));
+        return Duplicating
+            || _restoring
+            || _downloading
+            || (_path is { } path && CloudAccount.IsRemoving(path));
     }
 
     private async Task DuplicateAsync()

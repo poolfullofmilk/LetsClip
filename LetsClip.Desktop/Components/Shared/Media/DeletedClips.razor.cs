@@ -51,11 +51,6 @@ public partial class DeletedClips
         (_listing, _open) = (false, true);
     }
 
-    private void Close()
-    {
-        _open = false;
-    }
-
     private async Task RestoreAllAsync()
     {
         // Many Clips Coming Back At Once Ask First

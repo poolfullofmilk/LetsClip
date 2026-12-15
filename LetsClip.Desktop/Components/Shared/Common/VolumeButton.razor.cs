@@ -41,26 +41,20 @@ public partial class VolumeButton
     public double Max { get; set; } = 1;
 
     private string Icon =>
-        OnIcon is null || OffIcon is null ? IconOf(Value)
-        : Value <= 0 ? OffIcon
-        : OnIcon;
+        Value <= 0
+            ? OffIcon ?? Icons.Material.Rounded.VolumeOff
+            : OnIcon
+                ?? (
+                    Value < 0.5
+                        ? Icons.Material.Rounded.VolumeDown
+                        : Icons.Material.Rounded.VolumeUp
+                );
+
+    private string LevelText => Value <= 0 ? "Muted" : $"{Value * 100:0}%";
 
     private async Task SlideAsync(double value)
     {
         // Every Caller Gets Whole Tenths
         await ValueChanged.InvokeAsync(Math.Round(value, 1));
-    }
-
-    // Every Volume Reads The Same, The Editor's Overlay Too
-    public static string LevelText(double volume)
-    {
-        return volume <= 0 ? "Muted" : $"{volume * 100:0}%";
-    }
-
-    public static string IconOf(double volume)
-    {
-        return volume <= 0 ? Icons.Material.Rounded.VolumeOff
-            : volume < 0.5 ? Icons.Material.Rounded.VolumeDown
-            : Icons.Material.Rounded.VolumeUp;
     }
 }

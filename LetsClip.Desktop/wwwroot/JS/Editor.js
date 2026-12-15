@@ -20,12 +20,12 @@ Object.assign(
             if (!state) return;
             state.frame = 0;
             const { video, playhead, dotnet } = state;
-            if (state.stopAt !== null && !video.paused && video.currentTime >= state.stopAt) {
+            const range = readRange();
+            if (state.stops && !video.paused && video.currentTime >= range.end) {
                 video.pause();
-                video.currentTime = Math.max(0, state.stopAt - inside);
+                video.currentTime = Math.max(0, range.end - inside);
             }
-            const gap = readRange();
-            if (!video.paused && inGap(gap, video.currentTime)) video.currentTime = gap.gapEnd + inside;
+            if (!video.paused && inGap(range, video.currentTime)) video.currentTime = range.gapEnd + inside;
             const time = video.currentTime;
             playhead.style.left = percent(time);
             const now = performance.now();
@@ -57,7 +57,7 @@ Object.assign(
             // One Signal Takes Every Listener Off On Detach
             const listening = new AbortController();
             const { signal } = listening;
-            state = { video, playhead, timeline, dotnet, separator, bounds, listening, duration: length, reported: 0, sent: -1, paused: true, stopAt: null, frame: 0, drag: null, timelineBox: null, live: { busy: false, next: null } };
+            state = { video, playhead, timeline, dotnet, separator, bounds, listening, duration: length, reported: 0, sent: -1, paused: true, stops: false, frame: 0, drag: null, timelineBox: null, live: { busy: false, next: null } };
             // Points Saved Before Snapping Move Onto Their Frames
             const saved = { start, end, gapStart, gapEnd };
             const range = snapped(saved);
@@ -213,16 +213,9 @@ Object.assign(
         // A Drag Paints The Handles, Blazor Hears Once It Settles
         const paint = (range) => {
             const { start, end } = range;
-            const [before, after] = state.timeline.querySelectorAll(".timeline-shade");
             const selection = state.timeline.querySelector(".timeline-selection");
-            before.style.width = percent(start);
-            after.style.left = percent(end);
             selection.style.left = percent(start);
             selection.style.width = `calc(${percent(end)} - ${percent(start)})`;
-            // Within Half A Pixel Of The Clip's End, Frame Colour
-            const half = duration() / (state.timelineBox?.width ?? state.timeline.clientWidth) / devicePixelRatio / 2;
-            state.timeline.toggleAttribute("data-at-start", start < half);
-            state.timeline.toggleAttribute("data-at-end", duration() - end < half);
             // The Handles Stay The One Truth Between Inputs
             for (const edge of edges) {
                 const handle = handleOf(edge);
@@ -235,8 +228,6 @@ Object.assign(
                 gap.style.left = percent(range.gapStart);
                 gap.style.width = `calc(${percent(range.gapEnd)} - ${percent(range.gapStart)})`;
             }
-            // Playing On Stops At The End Point As It Stands
-            if (state.stopAt !== null) state.stopAt = end;
             showTimes({ start, end });
         };
 
@@ -301,7 +292,7 @@ Object.assign(
 
         // A Seek Past The Stop Plays On From There
         const seek = (time) => {
-            if (state.stopAt !== null && time > state.stopAt) state.stopAt = null;
+            if (time > readRange().end) state.stops = false;
             state.video.currentTime = clamp(time);
         };
 
@@ -360,7 +351,7 @@ Object.assign(
             // Resting On Either End Starts Over From Cut Start
             const atEnd = Math.abs(time - end) < 0.05 || time >= duration() - 0.05;
             if (atEnd) video.currentTime = start + inside;
-            state.stopAt = !atEnd && time > end ? null : end;
+            state.stops = atEnd || time <= end;
             video.play().catch(() => {});
         };
 

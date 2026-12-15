@@ -142,6 +142,23 @@ public partial class ClipEditor
         ScheduleTrimSave();
     }
 
+    // Turned Off, The Frame Fades Out Where It Was
+    private TrimRange? _fadingTrim;
+
+    private TrimRange ShownTrim => _trimming ? _range : _fadingTrim ?? _range;
+
+    private void ToggleTrim()
+    {
+        // Turned Off, The Clip Keeps Its Whole Length Again
+        _trimming = !_trimming;
+        if (!_trimming)
+        {
+            _fadingTrim = _range;
+            SetRange(_range with { Start = 0, End = Duration });
+            _panel?.ShowLive(null, null);
+        }
+    }
+
     // A Part Of The Clip, With Something Kept Either Side
     private bool CanCutOut => _range.End - _range.Start >= 10 * TrimRange.Step;
 

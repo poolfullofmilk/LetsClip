@@ -6,7 +6,6 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using LetsClip.Data.Helpers;
 using LetsClip.Desktop.Components;
-using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;

@@ -718,7 +718,7 @@ public sealed partial class ReplayRecorder : IDisposable
         // A Nearly Full Disk Matters Only While Segments Spill
         if (
             ++_healthTicks % 10 == 0
-            && SegmentMemory.SpilledWithin(TimeSpan.FromMinutes(1))
+            && SegmentMemory.SpilledLastMinute()
             && (ClipSaver.FreeBytes(session.Folder) ?? 0) < StopFreeBytes
         )
         {

@@ -106,9 +106,6 @@ public partial class ExportPanel : IDisposable
     // A Shorter Selection, Crop Or Sound Change Rewrites The File
     private bool ChangesFile => IsCut || IsCropped || !IsAsRecorded;
 
-    // A Clip Always Keeps Its Picture
-    private bool CanSaveCut => CanCut && ChangesFile && KeepsVideo;
-
     private string[] Changes =>
         [
             .. IsCut ? ["Cut"] : Array.Empty<string>(),
@@ -117,10 +114,7 @@ public partial class ExportPanel : IDisposable
         ];
 
     // One Change Named, Several Together
-    private string SaveCutText =>
-        !KeepsVideo ? "Save Needs Video"
-        : Changes is [var change] ? $"Save {change}"
-        : "Save Changes";
+    private string SaveCutText => Changes is [var change] ? $"Save {change}" : "Save Changes";
 
     // Its Details: What Was Sent, And The Video And Sound Picks
     private ClipMetadata? _marks;
@@ -219,8 +213,12 @@ public partial class ExportPanel : IDisposable
 
     private bool IsExporting => Exports.IsExporting(Clip.Path);
 
-    // Another Clip's Export Runs, This One Would Wait Its Turn
-    private bool OtherExporting => Exports.Running is not null && !IsExporting;
+    // Another Clip's Export Runs, A Press Would Wait
+    private bool WaitsItsTurn =>
+        Exports.Running is not null
+        && !IsExporting
+        && !IsInCloud
+        && (IsDone ? !KeepsVideo : HasChannel || NeedsUpload);
 
     private ExportProgress? ShownProgress =>
         Saving is not null ? Saving
@@ -239,16 +237,16 @@ public partial class ExportPanel : IDisposable
     // Its Own Frames And Sound, The Clip Itself Is Copied
     private bool OnlyCopies => !IsCropped && IsAsRecorded;
 
-    // Copied Either Way, A Crop Or Muted Sound Made First
-    private string ExportText => SavesCut ? "Save and Copy" : "Copy File";
+    // Every Change Is Saved First, The Copy Matches The Clip
+    private string CopyText => NeedsSave ? "Save and Copy" : "Copy File";
 
-    // A Clip Keeps Its Picture, Sound Alone Is Only Copied
-    private bool SavesCut => IsCut && KeepsVideo;
-
-    private bool CanExport =>
-        SavesCut ? !Busy && CanSaveCut
+    // As Recorded At Once, Sound Alone Made First
+    private bool CanCopy =>
+        NeedsSave ? CanSave
         : OnlyCopies ? !Busy
         : CanSend;
+
+    private bool CanSave => CanCut && !Cutting;
 
     // Any Valid Selection Fits Discord Or Uploads
     private bool CanSend => !IsExporting && !Busy && Range.IsValidFor(Media.Duration);
@@ -286,11 +284,9 @@ public partial class ExportPanel : IDisposable
     // What The Pressed Button Does Now, Beside Its Spinner
     private string? _working;
 
-    private bool _copying;
-
     private bool HasChannel => Controller.Settings.DiscordWebhook is not null;
 
-    // A Clip Keeps Its Picture, Sound Alone Is Only Sent
+    // Sound Alone Is Only Copied Or Sent, Never Saved
     private bool NeedsSave => ChangesFile && KeepsVideo;
 
     // Signed In, It Fits, And It Is Not There Yet
@@ -301,34 +297,38 @@ public partial class ExportPanel : IDisposable
     private string? OverLimit =>
         KeepsVideo && !IsInCloud ? CloudUpload.LimitUnder(Range.Length, Controller.Settings) : null;
 
-    // All Done, Its Link Is What Is Left To Share
-    private bool IsShared => IsInCloud && (!HasChannel || IsSentToDiscord);
+    // All Done, Only Its Link Or File To Share
+    private bool IsDone => !NeedsSave && !NeedsUpload && (!HasChannel || IsSentToDiscord);
+
+    // The File Itself Is The Button's, Never Named Twice
+    private bool CopiesNext => IsDone && !IsInCloud;
 
     // A Link Goes At Once, An Upload Needs A Selection
     private bool CanNext =>
-        NeedsSave ? CanSaveCut && !Cutting
+        NeedsSave ? CanSave
         : IsInCloud ? !IsExporting && !Busy
-        : (HasChannel || NeedsUpload) && CanSend;
+        : CopiesNext ? CanCopy
+        : CanSend;
 
     // One Press Does All That Is Left
     private string NextText =>
-        IsShared ? "Copy Link"
+        CopiesNext ? CopyText
+        : IsDone ? "Copy Link"
         : HasChannel
             ? (NeedsSave, NeedsUpload) switch
             {
                 (true, true) => "Save, Upload and Send",
                 (true, false) => "Save and Send",
                 (false, true) => "Upload and Send",
-                _ => SendText,
+                _ => "Send to Discord",
             }
         : !NeedsUpload ? SaveCutText
         : NeedsSave ? "Save and Upload"
         : "Upload to Cloud";
 
-    private string SendText => IsSentToDiscord ? "Send to Discord Again" : "Send to Discord";
-
     private string NextIcon =>
-        IsShared ? Icons.Material.Rounded.Link
+        CopiesNext ? Icons.Material.Rounded.ContentCopy
+        : IsDone ? Icons.Material.Rounded.Link
         : HasChannel ? Icons.Material.Rounded.Send
         : NeedsUpload ? Icons.Material.Rounded.CloudUpload
         : Icons.Material.Rounded.Save;
@@ -354,6 +354,17 @@ public partial class ExportPanel : IDisposable
     // For Whoever Wants To Stop Sooner Or Share Elsewhere
     private IEnumerable<MenuStep> OtherSteps()
     {
+        // While It Is Sent Again, Cancel Holds The Button's Place
+        if (!CopiesNext || IsExporting)
+        {
+            yield return new(
+                CopyText,
+                Icons.Material.Rounded.ContentCopy,
+                CopyFileAsync,
+                Disabled: !CanCopy
+            );
+        }
+
         if (HasChannel && NeedsUpload)
         {
             var text = NeedsSave ? "Save and Upload" : "Upload to Cloud";
@@ -375,26 +386,32 @@ public partial class ExportPanel : IDisposable
             );
         }
 
-        if (HasChannel && IsInCloud)
+        if (IsInCloud && !IsDone)
         {
-            yield return IsShared
-                ? new(
-                    SendText,
-                    Icons.Material.Rounded.Send,
-                    () => ShareAsync(SendText, upload: false, send: true),
-                    Disabled: !CanNext
-                )
-                : new("Copy Link", Icons.Material.Rounded.Link, CopyLinkAsync, Disabled: !CanNext);
+            yield return new(
+                "Copy Link",
+                Icons.Material.Rounded.Link,
+                CopyLinkAsync,
+                Disabled: !CanNext
+            );
+        }
+
+        if (HasChannel && IsDone)
+        {
+            yield return new(
+                "Send to Discord Again",
+                Icons.Material.Rounded.Send,
+                DiscordAsync,
+                Disabled: !(IsInCloud ? CanNext : CanSend)
+            );
         }
     }
 
-    // A Press Works, Each Step Waits
-    private bool MenuLocked => _working is not null;
+    // A Press Works, Or No Step Can Run Now
+    private bool MenuLocked =>
+        _working is not null || MenuGroups.All(group => group.All(step => step.Disabled));
 
     private MudMenu? _menu;
-
-    // The Editor Header Shows Copy
-    public const string ShareSection = "EditorShare";
 
     private const string SavingText = "Saving";
 
@@ -597,7 +614,8 @@ public partial class ExportPanel : IDisposable
     {
         // A Press While It Works Does Nothing
         return _working is not null ? Task.CompletedTask
-            : IsShared ? CopyLinkAsync()
+            : CopiesNext ? CopyFileAsync()
+            : IsDone ? CopyLinkAsync()
             : HasChannel || NeedsUpload ? ShareAsync(NextText, NeedsUpload, HasChannel)
             : SaveCutAsync();
     }
@@ -694,24 +712,24 @@ public partial class ExportPanel : IDisposable
         _marks = ClipLibrary.DetailsOf(Clip.Path);
     }
 
-    private async Task ExportAsync()
+    private async Task CopyFileAsync()
     {
         // A Streamed Clip's File Comes Back First
-        _copying = true;
+        var saves = NeedsSave;
+        _working = saves ? SavingText : "Copying";
         try
         {
-            var (cut, copies) = (SavesCut, SavesCut || OnlyCopies);
             if (await SettledPath() is not { } path)
             {
                 return;
             }
 
-            if (!copies)
+            if (!KeepsVideo)
             {
-                // Made At Full Quality, Copied Once Ready, Even After Leaving
+                // Sound Alone Is Copied Once Made, Even After Leaving
                 _ = Exports.RunAsync(RequestOf(path));
             }
-            else if (!cut || await SaveAndSayAsync(path))
+            else if (!saves || await SaveAndSayAsync(path))
             {
                 // Saved As Shown First, Then The Clip Is Copied
                 DesktopShell.CopyFile(path, Snackbar);
@@ -719,7 +737,7 @@ public partial class ExportPanel : IDisposable
         }
         finally
         {
-            _copying = false;
+            _working = null;
         }
     }
 

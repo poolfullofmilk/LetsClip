@@ -10,12 +10,6 @@ public partial class ClipName
     [Parameter]
     public required ClipInfo Clip { get; set; }
 
-    [Parameter]
-    public Typo Typo { get; set; }
-
-    [Parameter]
-    public string? Class { get; set; }
-
     // Marked In The Name While Searching
     [Parameter]
     public string? Query { get; set; }

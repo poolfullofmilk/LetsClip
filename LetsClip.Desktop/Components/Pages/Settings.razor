@@ -32,7 +32,7 @@
                               Class="rounded-panel px-6 py-2">
                         <SettingRow Title="Games and Apps Only"
                                     Switch="Controller.Settings.GamesOnly"
-                                    SwitchChanged="SetGamesOnly">
+                                    SwitchChanged="@(enabled => Controller.UpdateSettings(settings => settings with { GamesOnly = enabled }))">
                             @* Edit Games Button *@
                             <EditGamesButton />
                         </SettingRow>
@@ -41,7 +41,7 @@
                         <MudDivider />
                         <SettingRow Title="Start with Windows"
                                     Switch="Controller.Settings.StartWithWindows"
-                                    SwitchChanged="SetStartWithWindows" />
+                                    SwitchChanged="@(enabled => Controller.UpdateSettings(settings => settings with { StartWithWindows = enabled }))" />
                     </MudPaper>
                 </MudTabPanel>
 
@@ -107,12 +107,12 @@
                         <MudDivider />
                         <SettingRow Title="Notifications"
                                     Switch="Controller.Settings.Notifications"
-                                    SwitchChanged="SetNotifications" />
+                                    SwitchChanged="@(enabled => Controller.UpdateSettings(settings => settings with { Notifications = enabled }))" />
                         <MudDivider />
                         <SettingRow Title="Clips Folder">
                             @* Space Text *@
                             <MudText Typo="Typo.body2"
-                                     Class="mud-text-secondary text-nowrap">
+                                     Class="mud-text-secondary">
                                 @SpaceText
                             </MudText>
                             @if (Controller.Library.IsUnavailable)
@@ -193,7 +193,7 @@
                                     <CostSelect T="int"
                                                 Label="Longest Cloud Clip"
                                                 Value="Controller.Settings.CloudSeconds"
-                                                ValueChanged="SetCloudSeconds"
+                                                ValueChanged="@(seconds => Controller.UpdateSettings(settings => settings with { CloudSeconds = seconds }))"
                                                 Choices="UserSettings.CloudChoices"
                                                 Format="@(seconds => Formatter.FormatDuration(seconds))"
                                                 Recommended="UserSettings.RecommendedCloudSeconds" />
@@ -211,7 +211,7 @@
                               Class="rounded-panel px-6 py-2">
                         <SettingRow Title="System Audio"
                                     Switch="Controller.Settings.SystemAudio"
-                                    SwitchChanged="SetSystemAudio"
+                                    SwitchChanged="@(enabled => Controller.UpdateSettings(settings => settings with { SystemAudio = enabled }))"
                                     SwitchDisabled="@(!Controller.Settings.SystemAudio && _playback is [])">
                             @* Voice Chat Volume *@
                             <VolumeButton Text="@(Controller.Settings.VoiceVolume > 0 ? "Mute Voice Chat" : "Unmute Voice Chat")"

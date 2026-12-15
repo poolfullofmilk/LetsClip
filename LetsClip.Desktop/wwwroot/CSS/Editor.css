@@ -48,30 +48,6 @@
     max-height: var(--clip-room);
 }
 
-/* A Volume Change Shows Its Level, Then Leaves Like Everything */
-.player-overlay {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 20px;
-    border-radius: var(--radius-inner);
-    box-shadow: var(--mud-elevation-4);
-    font-variant-numeric: tabular-nums;
-    pointer-events: none;
-    translate: -50% -50%;
-    animation: leave var(--fade) 1050ms forwards;
-}
-
-/* The Volume Overlay And Slider Frost Like A Menu */
-.player-overlay,
-.volume-paper {
-    background-color: color-mix(in srgb, var(--mud-palette-surface) var(--popover-opacity), transparent);
-    backdrop-filter: var(--glass-blur);
-}
-
 /* The Clip Lifts On The Theme Shadow, Edge To Edge */
 .player video {
     display: block;
@@ -331,32 +307,6 @@
     pointer-events: none;
 }
 
-.timeline-shade {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    background-color: var(--shade);
-    pointer-events: none;
-    transition: background-color var(--fade);
-}
-
-    /* Shades Stretch Under The Handles Like The Strip */
-    .timeline-shade.before {
-        box-sizing: content-box;
-        margin-left: calc(-1 * var(--handle-width));
-        padding-left: var(--handle-width);
-    }
-
-    .timeline-shade.after {
-        margin-right: calc(-1 * var(--handle-width));
-    }
-
-    /* A Handle At Its End Lies On Frame Colour */
-    .timeline-track[data-at-start] .timeline-shade.before,
-    .timeline-track[data-at-end] .timeline-shade.after {
-        background-color: var(--grabber);
-    }
-
 /* Handles And Bars Form One Frame, Shadowed Out And In */
 .timeline-selection,
 .timeline-gap {
@@ -373,6 +323,11 @@
     transition: opacity var(--fade), visibility var(--fade);
 }
 
+/* What The Cut Leaves Out, Shaded Like The Crop */
+.timeline-selection {
+    box-shadow: var(--edge-shadow), 0 0 0 200vmax var(--shade);
+}
+
     /* The Kept Part Lies Inside The Bars And Handles */
     .timeline-selection::before,
     .timeline-gap::before {
@@ -384,8 +339,8 @@
     --grabber: color-mix(in srgb, var(--mud-palette-error) 50%, var(--mud-palette-surface));
 }
 
-    /* A Crop Or A Cut Out Part Turned Off Fades, Never Caught Meanwhile */
-    :is(.crop-box, .timeline-gap, .timeline-handle)[data-hidden] {
+    /* What Is Turned Off Fades, Never Caught Meanwhile */
+    :is(.crop-box, .timeline-selection, .timeline-gap, .timeline-handle, .trim-fields)[data-hidden] {
         visibility: hidden;
         opacity: 0;
         pointer-events: none;
@@ -466,7 +421,7 @@
     pointer-events: none;
 }
 
-/* Trim, Cut And Crop Left, Clock, Play, Volume And Full Screen Right */
+/* Cutting And Cropping Left, The Player's Buttons Right */
 .player-controls {
     display: flex;
     flex-shrink: 0;
@@ -483,6 +438,13 @@
         gap: 8px;
         height: var(--field-height);
     }
+
+/* Cut Start And End Come With The Cut */
+.trim-fields {
+    display: flex;
+    gap: 8px;
+    transition: opacity var(--fade), visibility var(--fade);
+}
 
 .player-time {
     margin-inline-end: 8px;
@@ -568,6 +530,9 @@
     padding-top: 24px;
     /* It Fades Itself, Or Its Frost Shows Only Once Faded In */
     opacity: 0;
+    /* Frosts Like A Menu */
+    background-color: color-mix(in srgb, var(--mud-palette-surface) var(--popover-opacity), transparent);
+    backdrop-filter: var(--glass-blur);
     transition: opacity var(--fade);
 }
 
@@ -586,10 +551,3 @@
         width: 100px;
         height: auto;
     }
-
-/* With Windows' Animations Off The Level Leaves At Once */
-@media (prefers-reduced-motion: reduce) {
-    .player-overlay {
-        animation-duration: 1ms;
-    }
-}

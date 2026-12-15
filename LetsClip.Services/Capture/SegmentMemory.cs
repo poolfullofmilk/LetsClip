@@ -48,10 +48,10 @@ public static class SegmentMemory
         }
     }
 
-    public static bool SpilledWithin(TimeSpan span)
+    public static bool SpilledLastMinute()
     {
         var last = Interlocked.Read(ref s_lastSpill);
-        return last != 0 && Stopwatch.GetElapsedTime(last) < span;
+        return last != 0 && Stopwatch.GetElapsedTime(last) < TimeSpan.FromMinutes(1);
     }
 
     public static void SpillOver()
@@ -75,7 +75,7 @@ public static class SegmentMemory
                     break;
                 }
 
-                if (!SpilledWithin(TimeSpan.FromMinutes(1)))
+                if (!SpilledLastMinute())
                 {
                     s_logger.Info(
                         $"Began Moving Segments To Disk: Budget={Formatter.FormatSize(Budget)}"

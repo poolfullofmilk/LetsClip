@@ -75,11 +75,6 @@ public partial class DiscordChannel
         }
     }
 
-    private void Close()
-    {
-        _open = false;
-    }
-
     private async Task KeyAsync(KeyboardEventArgs key)
     {
         // The Pasted Link Lands Before Enter Reads It

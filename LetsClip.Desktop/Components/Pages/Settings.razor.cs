@@ -270,22 +270,7 @@ public partial class Settings : IDisposable
         StopTestIfUnheard();
     }
 
-    private void SetCloudSeconds(int seconds)
-    {
-        Controller.UpdateSettings(settings => settings with { CloudSeconds = seconds });
-    }
-
-    private void SetNotifications(bool enabled)
-    {
-        Controller.UpdateSettings(settings => settings with { Notifications = enabled });
-    }
-
     #region Audio Devices
-    private void SetSystemAudio(bool enabled)
-    {
-        Controller.UpdateSettings(settings => settings with { SystemAudio = enabled });
-    }
-
     private void SetPlaybackDevice(string id)
     {
         // Game And Voice Chat, Or Everything Through A Device
@@ -656,16 +641,6 @@ public partial class Settings : IDisposable
 
         // Written At Once, An Exit Right After Keeps It
         await Task.Run(Controller.FlushSettings);
-    }
-
-    private void SetGamesOnly(bool enabled)
-    {
-        Controller.UpdateSettings(settings => settings with { GamesOnly = enabled });
-    }
-
-    private void SetStartWithWindows(bool enabled)
-    {
-        Controller.UpdateSettings(settings => settings with { StartWithWindows = enabled });
     }
 
     private async Task PickFolderAsync()

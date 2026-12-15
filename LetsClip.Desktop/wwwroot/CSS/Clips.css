@@ -71,9 +71,10 @@
     cursor: auto;
 }
 
-    /* The Editor's Name, Always A Field As Wide As The Name */
+    /* The Editor's Name, Half The Row At Most */
     .clip-name-field.title-field {
         flex: 0 1 auto;
+        max-width: 50%;
     }
 
         .clip-name-field.title-field input {
@@ -383,15 +384,6 @@
     .clip-thumb:has(> .clip-preview[data-playing]) :is(.clip-chips, .clip-top-chips) {
         opacity: 0;
     }
-
-        /* A Long Source Ends In Dots, Its Line Centred */
-        .clip-thumb .source-chip .mud-chip-content {
-            display: block;
-            align-content: center;
-            min-width: 0;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
 
 /* A Hover Preview Plays Over The Picture, Under The Chips */
 .clip-preview {

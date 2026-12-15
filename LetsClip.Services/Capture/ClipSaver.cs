@@ -16,7 +16,7 @@ public static class ClipSaver
     private static readonly TimeSpan s_retryWait = TimeSpan.FromSeconds(1);
 
     // Windows Says A Write Hit A Full Disk Either Way
-    public const int DiskFullCode = unchecked((int)0x80070070);
+    private const int DiskFullCode = unchecked((int)0x80070070);
     private const int DiskHandleFullCode = unchecked((int)0x80070027);
     private const long DiskMargin = 50_000_000;
 

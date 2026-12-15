@@ -441,22 +441,12 @@ public partial class Clips : IDisposable
             || Formatter.Finds(Formatter.FormatDateTime(clip.RecordedAt), s_query);
     }
 
-    private Task SearchAsync(string? query)
-    {
-        return ChangeAsync(() => s_query = query, fromTop: true);
-    }
-
     private static string? CardStyle(ClipInfo clip)
     {
         // Its Own Name, So The Card Moves Rather Than Fades
         return s_cards > NamedCards
             ? null
             : $"view-transition-name:clip-{(uint)clip.Path.GetHashCode(StringComparison.OrdinalIgnoreCase)}";
-    }
-
-    private bool IsArriving(ClipInfo clip)
-    {
-        return clip.RecordedAt > _newestBefore;
     }
 
     private static string GroupOf(ClipInfo clip)
