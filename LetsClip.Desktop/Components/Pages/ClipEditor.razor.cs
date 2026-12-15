@@ -119,9 +119,6 @@ public partial class ClipEditor : IAsyncDisposable
     private double _volume;
     private TrimRange _range;
 
-    // The Cut Button Shows The Frame, Off Until Pressed
-    private bool _trimming;
-
     // The Export's Crop, Null Keeps The Whole Frame
     private CropBox? _crop;
 
@@ -616,7 +613,6 @@ public partial class ClipEditor : IAsyncDisposable
         (_stripUrl, _range) = (loaded.StripUrl, loaded.Range);
         (_crop, _cropping, _placeCrop) = (loaded.Crop, loaded.Crop is not null, true);
         (_wholeClip, _cloudOnly) = (loaded.WholeClip, loaded.CloudOnly);
-        _trimming = loaded.Range.WithoutGap() != TrimRange.Whole(loaded.Media.Duration);
         _keepsVideo = KeepsVideoOf(loaded.Path, loaded.Media);
         _waveFile = loaded.WaveFile;
         if (loaded.Media.HasAudio && _waveFile is null)

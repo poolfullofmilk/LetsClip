@@ -352,7 +352,7 @@
 }
 
     /* What Is Turned Off Fades, Never Caught Meanwhile */
-    :is(.crop-box, .timeline-selection, .timeline-gap, .timeline-handle, .trim-fields)[data-hidden] {
+    :is(.crop-box, .timeline-selection, .timeline-gap, .timeline-handle)[data-hidden] {
         visibility: hidden;
         opacity: 0;
         pointer-events: none;
@@ -452,11 +452,10 @@
         height: var(--field-height);
     }
 
-/* Cut Start And End Come With The Cut */
+/* Cut Start And End Side By Side */
 .trim-fields {
     display: flex;
     gap: 8px;
-    transition: opacity var(--fade), visibility var(--fade);
 }
 
 .player-time {

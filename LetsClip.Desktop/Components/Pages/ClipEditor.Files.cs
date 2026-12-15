@@ -265,7 +265,7 @@ public partial class ClipEditor
             }
 
             // What Was Picked While Streaming Stays Picked
-            var (range, crop, cropping, trimming) = (_range, _crop, _cropping, _trimming);
+            var (range, crop, cropping) = (_range, _crop, _cropping);
             var picked = range == TrimRange.Whole(Duration) ? (TrimRange?)null : range;
             ClipLibrary.UpdateMetadata(path, metadata => metadata.WithBox(crop).WithRange(picked));
 
@@ -282,8 +282,7 @@ public partial class ClipEditor
             here = !_closed && _path == path && !_cloudOnly && !_swapping;
             if (here)
             {
-                // A Shown Cut Or Crop Outlives The Swap
-                _trimming |= trimming;
+                // A Shown Crop Outlives The Swap
                 if (cropping && !_cropping)
                 {
                     (_cropping, _placeCrop) = (true, true);

@@ -96,12 +96,6 @@ else
                                 Class="player-controls">
                         <MudElement HtmlTag="div"
                                     Class="control-line">
-                            @* Cut Button *@
-                            <IconButton Icon="@Icons.Material.Rounded.ContentCut"
-                                        Text="@(_trimming ? "Remove Cut" : "Cut")"
-                                        Color="@(_trimming ? Color.Info : Color.Default)"
-                                        Disabled="@(!Changeable)"
-                                        OnClick="ToggleTrim" />
                             @* Cut Out Button *@
                             <IconButton Icon="@Icons.Material.Rounded.HorizontalDistribute"
                                         Text="@(_range.HasGap ? "Keep This Part" : "Cut Out a Part")"
@@ -116,8 +110,7 @@ else
                                         OnClick="ToggleCrop" />
                             @* Cut Start And End *@
                             <MudElement HtmlTag="div"
-                                        Class="trim-fields"
-                                        data-hidden="@(!_trimming)">
+                                        Class="trim-fields">
                                 <TrimField Edge="Start"
                                            Icon="@Icons.Material.Rounded.FirstPage"
                                            Value="_range.Start"
@@ -176,26 +169,23 @@ else
                                         aria-label="Trim Timeline">
                                 <MudElement HtmlTag="div"
                                             Class="timeline-selection"
-                                            Style="@($"left:{Percent(ShownTrim.Start)}; width:calc({Percent(ShownTrim.End)} - {Percent(ShownTrim.Start)})")"
-                                            data-hidden="@(!_trimming)" />
+                                            Style="@($"left:{Percent(_range.Start)}; width:calc({Percent(_range.End)} - {Percent(_range.Start)})")" />
                                 <MudElement @bind-Ref="_playhead"
                                             HtmlTag="div"
                                             Class="timeline-playhead" />
                                 @* Start Handle *@
                                 <MudElement HtmlTag="div"
                                             Class="timeline-handle"
-                                            Style="@HandleStyle(ShownTrim.Start)"
+                                            Style="@HandleStyle(_range.Start)"
                                             data-handle="start"
                                             data-time="@Exact(_range.Start)"
-                                            data-hidden="@(!_trimming)"
                                             aria-label="Cut Start" />
                                 @* End Handle *@
                                 <MudElement HtmlTag="div"
                                             Class="timeline-handle"
-                                            Style="@HandleStyle(ShownTrim.End)"
+                                            Style="@HandleStyle(_range.End)"
                                             data-handle="end"
                                             data-time="@Exact(_range.End)"
-                                            data-hidden="@(!_trimming)"
                                             aria-label="Cut End" />
                                 @* Cut Out Part *@
                                 <MudElement HtmlTag="div"
