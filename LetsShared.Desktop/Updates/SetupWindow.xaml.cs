@@ -429,8 +429,8 @@ public partial class SetupWindow : Window
     private static BitmapSource? IconOf(string executable)
     {
         // The Exe's Own Icon, Large Enough For 48 Px At 200%
-        var icons = new nint[1];
-        if (PrivateExtractIcons(executable, 0, 96, 96, icons, 0, 1, 0) != 1 || icons[0] == 0)
+        var icon = WindowIcon.Extract(executable, 96);
+        if (icon == 0)
         {
             return null;
         }
@@ -438,14 +438,14 @@ public partial class SetupWindow : Window
         try
         {
             return Imaging.CreateBitmapSourceFromHIcon(
-                icons[0],
+                icon,
                 Int32Rect.Empty,
                 BitmapSizeOptions.FromEmptyOptions()
             );
         }
         finally
         {
-            _ = DestroyIcon(icons[0]);
+            _ = DestroyIcon(icon);
         }
     }
 
@@ -489,22 +489,6 @@ public partial class SetupWindow : Window
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool AllowSetForegroundWindow(int processId);
-
-    [LibraryImport(
-        "user32.dll",
-        EntryPoint = "PrivateExtractIconsW",
-        StringMarshalling = StringMarshalling.Utf16
-    )]
-    private static partial uint PrivateExtractIcons(
-        string file,
-        int index,
-        int width,
-        int height,
-        [Out] nint[] icons,
-        nint ids,
-        uint count,
-        uint flags
-    );
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

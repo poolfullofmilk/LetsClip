@@ -11,6 +11,7 @@ using LetsClip.Services.Games;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
 using LetsShared.Desktop;
+using LetsShared.Desktop.Interop;
 using LetsShared.Desktop.Updates;
 using LetsShared.Look;
 using MudBlazor.Utilities;
@@ -92,7 +93,13 @@ public sealed class Tray
         _window = window;
         _controller = controller;
         _shell = shell;
-        _plainIcon = Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)!;
+        // At The Tray's Own Size, A Larger One Blurs
+        _plainIcon = Drawing.Icon.FromHandle(
+            WindowIcon.Extract(
+                Environment.ProcessPath!,
+                Forms.SystemInformation.SmallIconSize.Width
+            )
+        );
         _recordingIcon = WithDot(_plainIcon, ToDrawingColor(AppTheme.Custom.PaletteDark.Error));
         _untilStoppedIcon = Tinted(_plainIcon, ToDrawingColor(AppTheme.Custom.PaletteDark.Error));
         _problemIcon = WithDot(_plainIcon, ToDrawingColor(AppTheme.Custom.PaletteDark.Warning));

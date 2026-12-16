@@ -22,6 +22,7 @@ public static partial class WindowCaptionTheme
         // Title Bar Blends Into The App Bar
         var color = ChromeSurface;
         _ = DwmSetWindowAttribute(handle, CaptionColor, ref color, sizeof(int));
+        WindowIcon.Apply(handle);
     }
 
     [LibraryImport("dwmapi.dll")]

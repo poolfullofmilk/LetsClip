@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using LetsShared.Desktop.Interop;
 using Microsoft.Win32;
 
 namespace LetsShared.Desktop.Updates;
@@ -73,6 +74,10 @@ public static partial class Updater
             }
 
             WriteUninstallEntry();
+            if (isInstall || IsAfterUpdate)
+            {
+                WindowIcon.Refresh();
+            }
         }
         catch (Exception exception)
         {
