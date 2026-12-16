@@ -11,7 +11,7 @@
           data-link="@(Clip.IsCloudOnly ? Clip.CloudLink : null)"
           Style="@($"--picture:url({DesktopShell.ThumbnailUrl(Clip.ThumbnailPath)});{CardStyle}")"
           @onclick="Open"
-          @oncontextmenu="OpenMenuAsync">
+          @oncontextmenu="@(() => _menu?.OpenAsync() ?? Task.CompletedTask)">
     <MudElement HtmlTag="div"
                 Class="@(FillsCard ? "clip-thumb filled rounded-inner" : "clip-thumb rounded-inner")">
         @if (Clip.ThumbnailPath is not null)
@@ -98,145 +98,27 @@
         <MudElement HtmlTag="span"
                     Class="d-flex"
                     ClickPropagation="false">
-            <Tooltip Text="More"
-                     Disabled="Working">
-                @if (Working)
-                {
-                    @* Working Spinner *@
-                    <MudProgressCircular Indeterminate
-                                         Color="Color.Info"
-                                         Size="Size.Small"
-                                         Class="working-spinner"
-                                         aria-label="Working" />
-                }
-                else if (_menuBuilt)
-                {
-                    <MudMenu @ref="_menu"
-                             Icon="@Icons.Material.Rounded.MoreVert"
-                             AriaLabel="More"
-                             Size="Size.Small"
-                             Dense
-                             AnchorOrigin="Origin.BottomRight"
-                             TransformOrigin="Origin.TopRight"
-                             OpenChanged="ReadSentAsync">
-                        @if (Clip.IsCloudOnly)
+            <ClipMenu @ref="_menu"
+                      Steps="Steps()"
+                      Working="Working"
+                      OpenChanged="ReadSentAsync">
+                @* Details Menu *@
+                <MudMenu StartIcon="@AppTheme.InfoIcon"
+                         Label="Details"
+                         Dense>
+                    <MudElement HtmlTag="div"
+                                Class="info-facts">
+                        @foreach (var fact in Facts)
                         {
-                            @* Copy Link *@
-                            <MudMenuItem Icon="@Icons.Material.Rounded.Link"
-                                         Label="Copy Link"
-                                         OnClick="CopyLink" />
+                            <MudText Typo="Typo.body2"
+                                     Class="mud-text-secondary">
+                                @fact.Label
+                            </MudText>
+                            <MudText Typo="Typo.body2">@fact.Value</MudText>
                         }
-                        else
-                        {
-                            @* Copy File *@
-                            <MudMenuItem Icon="@Icons.Material.Rounded.ContentCopy"
-                                         Label="Copy File"
-                                         OnClick="() => DesktopShell.CopyFile(Clip.Path, Snackbar)" />
-                        }
-                        @if (HasChannel)
-                        {
-                            @* Discord Item *@
-                            <MudMenuItem Icon="@Icons.Material.Rounded.Send"
-                                         Label="@DiscordText"
-                                         Disabled="Exporting"
-                                         OnClick="() => CloseMenuThenAsync(Discord)" />
-                        }
-                        @if (OverLimit is { } limit)
-                        {
-                            @* Cloud Limit Item *@
-                            <MudMenuItem Icon="@Icons.Material.Rounded.Warning"
-                                         IconColor="Color.Warning"
-                                         Label="@($"Over {limit} Cloud Limit")"
-                                         OnClick="@(() => Navigation.NavigateTo(Settings.SharingRoute))" />
-                        }
-                        @if (!Clip.IsCloudOnly)
-                        {
-                            @if (Clip.CloudLink is not null)
-                            {
-                                @* Copy Link *@
-                                <MudMenuItem Icon="@Icons.Material.Rounded.Link"
-                                             Label="Copy Link"
-                                             OnClick="CopyLink" />
-                            }
-                            @if (Uploads)
-                            {
-                                @* Upload To Cloud *@
-                                <MudMenuItem Icon="@Icons.Material.Rounded.CloudUpload"
-                                             Label="Upload to Cloud"
-                                             Disabled="Exporting"
-                                             OnClick="() => CloseMenuThenAsync(Cloud)" />
-                            }
-                        }
-                        <MudDivider />
-                        @* Rename Clip *@
-                        <MudMenuItem Icon="@Icons.Material.Rounded.DriveFileRenameOutline"
-                                     Label="Rename"
-                                     Disabled="Exporting"
-                                     OnClick="RenameAsync" />
-                        @if (!Clip.IsCloudOnly)
-                        {
-                            @* Duplicate Clip *@
-                            <MudMenuItem Icon="@Icons.Material.Rounded.FileCopy"
-                                         Label="Duplicate"
-                                         Disabled="Exporting"
-                                         OnClick="() => CloseMenuThenAsync(Duplicate)" />
-                        }
-                        else
-                        {
-                            @* Download To PC *@
-                            <MudMenuItem Icon="@Icons.Material.Rounded.Download"
-                                         Label="Download to PC"
-                                         OnClick="() => Download.InvokeAsync()" />
-                        }
-                        @* Details Menu *@
-                        <MudMenu StartIcon="@AppTheme.InfoIcon"
-                                 Label="Details"
-                                 Dense>
-                            <MudElement HtmlTag="div"
-                                        Class="info-facts">
-                                @foreach (var fact in Facts)
-                                {
-                                    <MudText Typo="Typo.body2"
-                                             Class="mud-text-secondary">
-                                        @fact.Label
-                                    </MudText>
-                                    <MudText Typo="Typo.body2">@fact.Value</MudText>
-                                }
-                            </MudElement>
-                        </MudMenu>
-                        @if (!Clip.IsCloudOnly || CanCloud)
-                        {
-                            <MudDivider />
-                        }
-                        @if (Clip.CloudLink is not null && CanCloud)
-                        {
-                            @* Remove From Cloud *@
-                            <MudMenuItem Icon="@Icons.Material.Rounded.CloudOff"
-                                         IconColor="Color.Error"
-                                         Label="Remove From Cloud"
-                                         Disabled="Exporting"
-                                         OnClick="() => CloseMenuThenAsync(RemoveCloud)" />
-                        }
-                        @if (!Clip.IsCloudOnly)
-                        {
-                            @* Delete Clip *@
-                            <MudMenuItem Icon="@Icons.Material.Rounded.Delete"
-                                         IconColor="Color.Error"
-                                         Label="@Clip.DeleteText"
-                                         Disabled="Exporting"
-                                         OnClick="() => Delete.InvokeAsync()" />
-                        }
-                    </MudMenu>
-                }
-                else
-                {
-                    @* More Button *@
-                    <MudIconButton Icon="@Icons.Material.Rounded.MoreVert"
-                                   aria-label="More"
-                                   Size="Size.Small"
-                                   OnClick="BuildMenu" />
-                }
-            </Tooltip>
+                    </MudElement>
+                </MudMenu>
+            </ClipMenu>
         </MudElement>
     </MudStack>
 </MudPaper>

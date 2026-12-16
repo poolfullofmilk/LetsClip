@@ -18,8 +18,8 @@ public static partial class ClipExporter
         // Each Export Writes Its Own Temporary File And Work Folder
         try
         {
-            return request.Range.HasGap
-                ? await RunWithoutGapAsync(request, progress, token)
+            return request.Range.HasGap || request is { Crop: not null, Limit: null }
+                ? await RunRemadeAsync(request, progress, token)
                 : await RunAsync(request, progress, token);
         }
         catch (ExportException exception)
@@ -35,7 +35,7 @@ public static partial class ClipExporter
         catch (UnauthorizedAccessException)
         {
             s_logger.Warn("Failed To Export: Reason=Folder Refused Writing");
-            throw new ExportException("The new file could not be written, its folder refused it");
+            throw new ExportException("The folder refused the new file");
         }
         catch (IOException exception)
         {
@@ -43,12 +43,12 @@ public static partial class ClipExporter
             throw new ExportException(
                 ClipSaver.IsDiskFull(exception)
                     ? FullMessage
-                    : "The new file could not be written, try again"
+                    : "The new file could not be written this time"
             );
         }
     }
 
-    private static async Task<string> RunWithoutGapAsync(
+    private static async Task<string> RunRemadeAsync(
         ExportRequest request,
         IProgress<double> progress,
         CancellationToken token
@@ -77,7 +77,6 @@ public static partial class ClipExporter
                 SourcePath = kept,
                 Range = TrimRange.Whole(made.Duration),
                 Crop = null,
-                CropBytes = 0,
             };
             var rest = new Progress<double>(done => progress.Report(0.9 + (done * 0.1)));
             return await RunAsync(whole, rest, token);
@@ -95,7 +94,7 @@ public static partial class ClipExporter
         CancellationToken token
     )
     {
-        var source = await MediaProbe.ProbeAsync(request.SourcePath, token)
+        var source = await MediaProbe.ProbeAsync(request.SourcePath, token, withPackets: true)
             ?? throw new ExportException(GoneMessage);
         if (!source.HasVideo || !request.Range.IsValidFor(source.Duration))
         {
@@ -119,7 +118,7 @@ public static partial class ClipExporter
         // Video Off Keeps The Sound Alone, Never Nothing
         var video = request.Video || !withAudio;
 
-        // A Crop Always Encodes, Only The Part It Keeps
+        // A Crop Here Has A Limit
         var cropped = video && request.Crop is { } box && box.Changes(source.Width, source.Height);
         var (frameWidth, frameHeight, cropLeft, cropTop) = cropped
             ? request.Crop!.PixelsOf(source.Width, source.Height)
@@ -143,11 +142,8 @@ public static partial class ClipExporter
             return copied;
         }
 
-        // A Limit Fits Its Box, Unlimited Keeps The Frame
-        var limit = request.Limit;
-        var (fullWidth, fullHeight) = limit is null
-            ? (frameWidth, frameHeight)
-            : OutputSize(frameWidth, frameHeight);
+        // Only A Limit Comes This Far, Anything Else Was Copied
+        var (fullWidth, fullHeight) = OutputSize(frameWidth, frameHeight);
         var clip = new ExportShape(
             duration,
             fullWidth,
@@ -156,10 +152,7 @@ public static partial class ClipExporter
             withAudio,
             video
         );
-        // Unlimited Aims Where The Editor Showed, Weighed From Its Packets
-        var budget = limit is { } megabytes
-            ? SizeBudget.Plan(megabytes, clip)
-            : SizeBudget.Keep(request.CropBytes / 1e6, clip);
+        var budget = SizeBudget.Plan(request.Limit ?? UnlimitedMegabytes, clip);
         var (width, height) = OutputSize(frameWidth, frameHeight, budget.Lines);
         var frameRate = Math.Min(request.FrameRate, budget.FrameRate);
         var shown = video
@@ -168,8 +161,7 @@ public static partial class ClipExporter
         s_logger.Info(
             $"Began An Export: Clip={Path.GetFileName(request.SourcePath)}, From={Formatter.FormatDuration(request.Range.Start)}, To={Formatter.FormatDuration(request.Range.End)}, {shown}{(balanced ? $", Mixed={MixedParts(request, source)}" : "")}, Aim={Formatter.FormatSize(budget.TargetBytes)}, Verdict={budget.Verdict}"
         );
-        // Unlimited Never Refuses, It Keeps The Clip's Own Bits
-        if (budget.Verdict == BudgetVerdict.TooSmall && limit is not null)
+        if (budget.Verdict == BudgetVerdict.TooSmall)
         {
             throw new ExportException(TooSmallMessage);
         }
@@ -290,7 +282,7 @@ public static partial class ClipExporter
                 }
             }
 
-            throw new ExportException("Could not make it smaller, try again");
+            throw new ExportException("The clip could not be made smaller this time");
         }
         finally
         {
@@ -304,19 +296,25 @@ public static partial class ClipExporter
         {
             var range = request.Range;
             var rate = frameRate.ToString(CultureInfo.InvariantCulture);
+            var heldFor = range.Start - (source.Packets?.ShownSince(range.Start) ?? range.Start);
+
             // Frames Dropped First, So Fewer Are Scaled For Nothing
+            // A Held First Frame Lasts Until The Next One
             var thinned =
                 frameRate < FrameRateOf(source, planned: false) - 0.5
+                || heldFor > TrimRange.Tolerance
                     ? $"fps={rate}:round=up,"
                     : "";
+            var (shown, _) = ClipLibrary.KeptFilters(source.Packets, range);
             var filter = string.Create(
                 CultureInfo.InvariantCulture,
-                $"{thinned}{crop}scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos,pad={width}:{height}:-1:-1:color=black,setsar=1,format=yuv420p"
+                $"{shown},{thinned}{crop}scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos,pad={width}:{height}:-1:-1:color=black,setsar=1,format=yuv420p"
             );
 
-            // A Hair Early, So The Start Frame Itself Is Kept
+            // Read From The Keyframe Before, The Filters Keep What Shows
             List<string> input =
             [
+                "-noaccurate_seek",
                 "-ss",
                 FFmpeg.Seconds(range.SeekStart),
                 "-i",

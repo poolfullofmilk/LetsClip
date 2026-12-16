@@ -48,14 +48,17 @@ public partial class UpdateDialog
     // A Question The App Asks First Shows No Empty Download
     private bool IsDownloading => _progressText.Length > 0;
 
+    // The New Version Unpacks, So The Bar Slides
+    private bool IsStarting => _progressText == Starting;
+
     // The Button Reads What The Row Says, Starting Once Downloaded
     private string ButtonText =>
-        _progressText == Starting ? Starting
+        IsStarting ? Starting
         : IsDownloading ? "Downloading"
         : "Update Now";
 
     private string Text =>
-        $"You have {Updater.App.VersionText}, updating restarts {Updater.App.Name}{(RestartNote is null ? "" : " " + RestartNote)}";
+        $"Updating from {Updater.App.VersionText} restarts {Updater.App.Name}{(RestartNote is null ? "" : " " + RestartNote)}";
 
     public static async Task OfferAsync(
         IDialogService dialogs,
@@ -174,7 +177,7 @@ public partial class UpdateDialog
             // A Protected Folder Takes A Manual Download
             s_logger.Error(exception, "Failed To Update: Reason=App Folder Is Protected");
             Snackbar.Add(
-                $"{Updater.App.Name} cannot write to its own folder, download the update from the page that opened",
+                $"{Updater.App.Name} cannot write to its own folder so download the update from the page that opened",
                 Severity.Warning
             );
             OpenReleasePage();
@@ -190,7 +193,7 @@ public partial class UpdateDialog
         {
             // Passing Trouble, The Next Try May Work
             s_logger.Warn($"Failed To Update: Error={exception.GetType().Name}");
-            Snackbar.Add("The update failed, try again later", Severity.Warning);
+            Snackbar.Add("The update did not work this time", Severity.Warning);
         }
 
         return false;

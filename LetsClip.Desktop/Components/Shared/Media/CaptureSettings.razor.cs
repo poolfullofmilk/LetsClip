@@ -90,10 +90,10 @@ public partial class CaptureSettings
             var bytes = controller.ReplayBytes(to.Seconds);
             var held =
                 bytes > SegmentMemory.Budget
-                    ? $"{Formatter.FormatSize(SegmentMemory.Budget)} of it in memory and the rest on disk"
-                    : "all of it in memory";
+                    ? $" with {Formatter.FormatSize(SegmentMemory.Budget)} in memory and the rest on disk"
+                    : " in memory";
             snackbar.Add(
-                $"A {Formatter.FormatDuration(to.Seconds)} replay holds about {Formatter.FormatSize(bytes)} while recording, {held}, and each clip is about as big",
+                $"A {Formatter.FormatDuration(to.Seconds)} replay holds about {Formatter.FormatSize(bytes)}{held}",
                 Severity.Warning
             );
         }
@@ -104,7 +104,7 @@ public partial class CaptureSettings
             WarnOnCost(
                 controller,
                 snackbar,
-                $"Above {Formatter.FormatLines(lines)} looks a little sharper, costs more CPU and disk, and a clip fitted for Discord is 1080p anyway"
+                $"Above {Formatter.FormatLines(lines)} looks a little sharper but costs more CPU and disk"
             );
         }
 
@@ -114,7 +114,7 @@ public partial class CaptureSettings
             WarnOnCost(
                 controller,
                 snackbar,
-                $"Above {Formatter.FormatFrameRate(rate)} costs two to four times the CPU, and a clip fitted for Discord is 60 FPS anyway"
+                $"Above {Formatter.FormatFrameRate(rate)} costs two to four times the CPU"
             );
         }
     }

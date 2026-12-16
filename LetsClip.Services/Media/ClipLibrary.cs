@@ -130,20 +130,6 @@ public sealed partial class ClipLibrary : IDisposable
         }
     }
 
-    // Disconnected, Cloud Clips Hide Until Connected Again
-    public bool ShowsCloud
-    {
-        get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                Changed?.Invoke();
-            }
-        }
-    }
-
     // Videos No Probe Could Read, By Name
     public IReadOnlyList<string> Unreadable { get; private set; } = [];
 
@@ -225,10 +211,8 @@ public sealed partial class ClipLibrary : IDisposable
         var listed = clips
             .OfType<ClipInfo>()
             .Concat(
-                ShowsCloud
-                    ? CloudOnlyIn(folder, KeysOf(paths))
-                        .Select(clip => CloudCardOf(clip.Path, clip.Stored))
-                    : []
+                CloudOnlyIn(folder, KeysOf(paths))
+                    .Select(clip => CloudCardOf(clip.Path, clip.Stored))
             )
             .OrderByDescending(clip => clip.RecordedAt)
             .ToList();
@@ -368,8 +352,8 @@ public sealed partial class ClipLibrary : IDisposable
             file.LastWriteTimeUtc,
             metadata.IsEdited,
             metadata.Shrunk,
-            ShowsCloud ? metadata.CloudLink : null,
-            IsCloudBehind: ShowsCloud && metadata.CloudBehind
+            metadata.CloudLink,
+            IsCloudBehind: metadata.CloudBehind
         );
     }
 

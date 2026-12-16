@@ -19,6 +19,10 @@ public partial class FormPopover
     [Parameter]
     public bool Open { get; set; }
 
+    // Under The Middle Of What Opened It, Else Its Right Edge
+    [Parameter]
+    public bool Centered { get; set; }
+
     // An Outside Click Closes It
     [Parameter]
     public EventCallback Closed { get; set; }

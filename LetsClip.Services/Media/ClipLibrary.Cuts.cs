@@ -9,7 +9,7 @@ namespace LetsClip.Services.Media;
 public sealed partial class ClipLibrary
 {
     // What A Failed Save Says, Beside The Sentences Copies Use
-    private const string SavingTooLong = "Saving took too long, try again";
+    private const string SavingTooLong = "Saving took too long this time";
     private const string BinMessage = "The clip is no longer in the Recycle Bin";
 
     public static async Task CutAsync(
@@ -239,7 +239,7 @@ public sealed partial class ClipLibrary
                 .. soundCodec ?? [],
                 // A Still Window's Held Last Frame Ends At The Selection
                 "-bsf:v",
-                $"setts=duration=min(DURATION\\,max(1\\,{FFmpeg.Seconds(range.Length)}/TB-PTS))",
+                $"setts=duration=min(DURATION\\,{LeftAfter(range.Length)})",
                 "-movflags",
                 "+faststart",
                 "-f",
@@ -251,6 +251,12 @@ public sealed partial class ClipLibrary
         );
         ClipExporter.ThrowIfFull(result);
         return result.Succeeded ? await MediaProbe.ProbeAsync(output, token) : null;
+    }
+
+    private static string LeftAfter(double length)
+    {
+        // From A Frame's Start To The Selection's End
+        return $"max(1\\,{FFmpeg.Seconds(length)}/TB-PTS)";
     }
 
     internal static string PartialPathIn(string folder)

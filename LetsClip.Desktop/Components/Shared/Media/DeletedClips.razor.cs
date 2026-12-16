@@ -88,7 +88,7 @@ public partial class DeletedClips
             catch (Exception exception)
                 when (exception is IOException or UnauthorizedAccessException)
             {
-                Snackbar.Add("The clip could not be restored, it may be in use", Severity.Warning);
+                Snackbar.Add("The clip could not be restored and may be in use", Severity.Warning);
                 break;
             }
         }

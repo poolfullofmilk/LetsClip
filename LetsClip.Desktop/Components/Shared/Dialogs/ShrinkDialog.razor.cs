@@ -189,7 +189,7 @@ public partial class ShrinkDialog : IDisposable
             Snackbar.Add(
                 shrunk == 0
                     ? $"{failed} {(failed == 1 ? "clip" : "clips")} could not be shrunk"
-                    : $"Shrank {shrunk} {(shrunk == 1 ? "clip" : "clips")} by {Formatter.FormatSize(saved)}{(failed > 0 ? $", {failed} could not be shrunk" : "")}{(ClipLibrary.HasRecycleBin(Controller.Library.ShownFolder) ? ", empty the Recycle Bin to free it" : "")}",
+                    : $"Shrank {shrunk} {(shrunk == 1 ? "clip" : "clips")} by {Formatter.FormatSize(saved)}{(failed > 0 ? $" but {failed} could not be shrunk" : ClipLibrary.HasRecycleBin(Controller.Library.ShownFolder) ? " once the Recycle Bin is emptied" : "")}",
                 failed > 0 ? Severity.Warning : Severity.Success
             );
         }

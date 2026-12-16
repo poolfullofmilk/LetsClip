@@ -1,12 +1,9 @@
 using System.Diagnostics;
-using System.Net.Http;
-using System.Text.Json;
 using LetsClip.Data.Helpers;
 using LetsClip.Desktop.Components.Shared.Common;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Storage;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
@@ -23,14 +20,6 @@ public partial class DiscordChannel
 
     // As It Was Connected, For Undo
     private UserSettings? _before;
-    private bool _open;
-    private string? _link;
-
-    // Asking Discord, The Button Waits
-    private bool Connecting { get; set; }
-
-    // Any Text, A Wrong Link Is Answered, Never Asked Twice
-    private bool CanConnect => !Connecting && !string.IsNullOrWhiteSpace(_link);
 
     protected override async Task OnInitializedAsync()
     {
@@ -57,86 +46,23 @@ public partial class DiscordChannel
             return;
         }
 
-        if (signedIn is not var (webhook, channel))
+        if (signedIn is not var (webhook, server, channel))
         {
-            Snackbar.Add("Connecting did not finish, try again", Severity.Warning);
+            Snackbar.Add("Connecting did not finish this time", Severity.Warning);
             return;
         }
 
-        // Its Webhook Is Named LetsClip, No Channel's Name
-        Connect(webhook, "Connected", channel);
-    }
-
-    private void Open()
-    {
-        if (Stopwatch.GetElapsedTime(_disconnectedAt) >= s_doubleClick)
-        {
-            (_link, _open) = (null, true);
-        }
-    }
-
-    private async Task KeyAsync(KeyboardEventArgs key)
-    {
-        // The Pasted Link Lands Before Enter Reads It
-        await Task.Yield();
-        if (key.Key == "Enter" && CanConnect)
-        {
-            await ConnectAsync();
-        }
-    }
-
-    private async Task ConnectAsync()
-    {
-        // Discord Names The Webhook, Proving The Link Works
-        var webhook = DiscordPost.WebhookOf(_link);
-        Connecting = true;
-        (string Name, string? Channel)? named = null;
-        var reached = true;
-        try
-        {
-            named = webhook is null
-                ? null
-                : await Task.Run(() => DiscordPost.NameOfAsync(webhook, CancellationToken.None));
-        }
-        catch (Exception exception)
-            when (exception is HttpRequestException or TaskCanceledException or JsonException)
-        {
-            // Offline Or Discord Stumbling, Not The Link's Fault
-            reached = false;
-        }
-        finally
-        {
-            Connecting = false;
-        }
-
-        if (named is not var (name, channel))
-        {
-            Snackbar.Add(
-                reached
-                    ? "This link did not work, copy it again from Discord"
-                    : "Discord could not be reached, try again",
-                Severity.Warning
-            );
-            return;
-        }
-
-        _open = false;
-        Connect(webhook, name, channel);
-    }
-
-    private void Connect(string? webhook, string name, string? channel)
-    {
         Controller.UpdateSettings(settings =>
             settings with
             {
                 DiscordWebhook = webhook,
-                DiscordChannel = name,
+                DiscordChannel = server ?? "Connected",
                 DiscordChannelUrl = channel,
                 DiscordLimit = SizeBudget.ServerLimit,
                 DiscordRefused = null,
             }
         );
-        Snackbar.Add("Connected, clips can be sent there", Severity.Success);
+        Snackbar.Add("Clips can be sent to Discord now", Severity.Success);
     }
 
     // Refused By Discord, Never The Person's Own Disconnect
@@ -146,7 +72,8 @@ public partial class DiscordChannel
     private void Disconnect()
     {
         // Unlinked, So Nothing Waiting Or Running Goes There
-        if (Controller.Settings.DiscordWebhook is { } webhook)
+        var webhook = Controller.Settings.DiscordWebhook;
+        if (webhook is not null)
         {
             Controller.Exports.CancelSends(webhook, running: true);
         }
@@ -163,7 +90,20 @@ public partial class DiscordChannel
                 DiscordRefused = null,
             }
         );
-        Snackbar.AddUndo("Disconnected from Discord", Reconnect);
+        var undo = Snackbar.AddUndo("Disconnected from Discord", Reconnect);
+        if (webhook is null || undo is null)
+        {
+            return;
+        }
+
+        // Not Undone, Its Webhook Leaves The Channel Too
+        undo.OnClose += closed =>
+        {
+            if (Controller.Settings.DiscordWebhook != webhook)
+            {
+                _ = DiscordPost.RemoveAsync(webhook);
+            }
+        };
     }
 
     private Task Reconnect()

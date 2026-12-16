@@ -2,321 +2,176 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#141414">
 <meta name="robots" content="noindex">
 <meta name="format-detection" content="telephone=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="LetsClip">
 <title>LetsClip</title>
+<!-- The App's Own Styles, Filled In By LetsClip -->
+<style>__STYLES__</style>
+__THEME__
 <style>
-/* The App's Own Font, Carried In The Page */
-@font-face {
-    font-family: "Nunito";
-    font-weight: 200 1000;
-    font-display: swap;
-    src: url("data:font/woff2;base64,__FONT__") format("woff2");
-}
-
-/* LetsClip's Own Tokens */
-:root {
-    --chrome: #141414;
-    --page: #202020;
-    --raised: #2a2a2a;
-    --accent: #b1d1fe;
-    --text: rgb(255 255 255 / 85%);
-    --text-secondary: rgb(255 255 255 / 60%);
-    --radius-panel: 20px;
-    --radius-button: 15px;
-    --low: 0 2px 8px rgb(0 0 0 / 25%);
-    --high: 0 8px 24px -10px rgb(0 0 0 / 60%);
-    --icon-shadow: 0 2px 8px rgb(0 0 0 / 60%);
-    --chip-fill: color-mix(in srgb, var(--raised) 70%, transparent);
-    --fade: 150ms ease-out;
-    --quick: 120ms ease-out;
-    color-scheme: dark;
-    background: var(--page);
-    -webkit-text-size-adjust: 100%;
-    text-size-adjust: 100%;
+/* Only What A Browser And A Phone Need Besides */
+[hidden] {
+    display: none !important;
 }
 
 body {
     margin: 0;
-    color: var(--text);
-    font: 14px/1.43 "Nunito", system-ui, -apple-system, sans-serif;
     -webkit-tap-highlight-color: transparent;
-    -webkit-font-smoothing: antialiased;
 }
 
-button {
-    border: 0;
-    font: inherit;
-    cursor: pointer;
+/* A Phone's Address Bar Takes Its Part Of The Height */
+.page-fill {
+    height: calc(100dvh - var(--page-top) - var(--page-bottom));
 }
 
-/* The Bar, Glass Over The Clips */
-header {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: 55px;
-    padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
-    background: color-mix(in srgb, var(--chrome) 66%, transparent);
-    box-shadow: var(--high);
-    backdrop-filter: blur(12px);
+.clip-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
 }
 
-h1 {
-    margin: 0;
-    font-size: 20px;
-    font-weight: 700;
-}
-
-main {
-    padding: 16px max(16px, env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-}
-
-/* One Column On A Phone, More When Wider */
-.grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 12px;
-}
-
-/* A Header Per Group With Its Count, As On Clips */
-.day {
-    grid-column: 1 / -1;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin: 12px 8px -4px;
-    animation: fade-in var(--fade);
-}
-
-    .day:first-child {
-        margin-top: 0;
+/* Browsers Unaware Of Stuck Titles Keep Them Covered */
+@supports not (container-type: scroll-state) {
+    .clip-title.sticky::before {
+        opacity: 1;
     }
-
-    .day h2 {
-        margin: 0;
-        font-size: 20px;
-        font-weight: 700;
-    }
-
-    .day span {
-        color: var(--text-secondary);
-        font-size: 16px;
-    }
-
-.card {
-    overflow: hidden;
-    border-radius: var(--radius-panel);
-    background: var(--raised);
-    box-shadow: var(--low);
-    animation: fade-in var(--fade);
-    transition: scale var(--quick);
 }
 
-    /* A Press Answers At Once */
-    .card:has(.picture:active) {
+/* As Far From Both Edges On A Phone */
+#mud-snackbar-container {
+    max-width: calc(100% - 48px);
+}
+
+/* A Press Answers At Once */
+.clip-card {
+    transition: scale var(--quick), background-color var(--quick);
+}
+
+    .clip-card:active:not(:has(button:active, video[controls])) {
         scale: 0.98;
     }
 
-/* One Tile Shape For Stills And The Player */
-.picture {
-    position: relative;
-    display: block;
-    width: 100%;
-    max-height: 70vh;
-    aspect-ratio: 16 / 9;
-    overflow: hidden;
-    padding: 0;
-    background: var(--chrome);
-}
-
-    /* Laid Over The Tile, A Tall Clip Never Stretches It */
-    .picture img,
-    .picture video {
-        position: absolute;
-        inset: 0;
-        display: block;
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        animation: fade-in var(--fade);
-    }
-
-.chip {
-    position: absolute;
-    display: flex;
-    align-items: center;
-    height: 24px;
-    padding: 0 12px;
-    border-radius: 999px;
-    background: var(--chip-fill);
-    box-shadow: var(--icon-shadow);
-    color: var(--text);
-    font-size: 13px;
-    backdrop-filter: blur(12px);
-}
-
-.source {
-    top: 12px;
-    right: 12px;
-    max-width: calc(100% - 24px);
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.length {
-    bottom: 12px;
-    left: 12px;
-}
-
+/* Without A Pointer To Hover, Cards Show They Play */
 .play {
-    position: absolute;
-    inset: 0;
+    display: none;
+    place-items: center;
     width: 48px;
     height: 48px;
-    margin: auto;
-    border-radius: 50%;
-    background: var(--chip-fill);
-    box-shadow: var(--icon-shadow);
-    backdrop-filter: blur(12px);
+    border-radius: var(--radius-pill);
+    background: var(--picture-chip-fill);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--picture-chip-shadow);
 }
 
-    .play::after {
-        position: absolute;
-        top: 15px;
-        left: 19px;
-        border-width: 9px 0 9px 15px;
-        border-style: solid;
-        border-color: transparent transparent transparent var(--text);
-        content: "";
-    }
-
-.words {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 12px 12px 16px;
-}
-
-.text {
-    flex: 1;
-    min-width: 0;
-}
-
-    .text h3,
-    .text p {
-        margin: 0;
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-    }
-
-    .text h3 {
-        font-size: 16px;
-        font-weight: 700;
-    }
-
-    .text p {
-        color: var(--text-secondary);
-    }
-
-/* Small Text Buttons In The Accent */
-.text-button {
-    flex: none;
-    min-height: 40px;
-    padding: 6px 12px;
-    border-radius: var(--radius-button);
-    background: none;
-    color: var(--accent);
-    font-weight: 500;
-}
-
-    .text-button:active {
-        background: color-mix(in srgb, var(--accent) 12%, transparent);
-    }
-
-/* Signed Out, Waiting Or Failed, Said In The Middle */
-.state {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 16px;
-    padding: 96px 16px;
-    color: var(--text-secondary);
-    text-align: center;
-    animation: fade-in var(--fade);
-}
-
-    .state p {
-        margin: 0;
-    }
-
-.filled {
-    min-height: 44px;
-    padding: 8px 22px;
-    border-radius: var(--radius-button);
-    background: var(--accent);
-    box-shadow: var(--low);
-    color: rgb(0 0 0 / 87%);
-    font-weight: 500;
-}
-
-/* Quick Loads Show No Spinner */
-.spinner {
-    width: 40px;
-    height: 40px;
-    box-sizing: border-box;
-    border: 4px solid var(--accent);
-    border-right-color: transparent;
-    border-radius: 50%;
-    animation: spin 1s linear infinite, fade-in var(--fade) 300ms backwards;
-}
-
-@keyframes fade-in {
-    from {
-        opacity: 0;
+@media (hover: none) {
+    .play {
+        display: grid;
     }
 }
 
-@keyframes spin {
-    to {
-        rotate: 1turn;
-    }
-}
-
-@media (min-width: 600px) {
-    main {
-        padding: 24px max(28px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left));
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .card,
-    .day,
-    .state,
-    .picture img,
-    .picture video {
-        animation: none;
-    }
+/* The Player Takes The Picture's Place, A Tall Clip Whole */
+.clip-thumb > video {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: var(--mud-palette-appbar-background);
 }
 </style>
 </head>
 <body>
-<header>
-<h1>LetsClip</h1>
-<button id="sign-out" class="text-button" type="button" hidden>Sign Out</button>
+<svg hidden>
+<symbol id="game" viewBox="0 0 24 24">__GAME__</symbol>
+<symbol id="monitor" viewBox="0 0 24 24">__MONITOR__</symbol>
+<symbol id="share" viewBox="0 0 24 24">__SHARE__</symbol>
+<symbol id="link" viewBox="0 0 24 24">__LINK__</symbol>
+<symbol id="play" viewBox="0 0 24 24">__PLAY__</symbol>
+<symbol id="cloud" viewBox="0 0 24 24">__CLOUD__</symbol>
+<symbol id="offline" viewBox="0 0 24 24">__OFFLINE__</symbol>
+<symbol id="clips" viewBox="0 0 24 24">__CLIPS__</symbol>
+<symbol id="done" viewBox="0 0 24 24">__DONE__</symbol>
+<symbol id="warning" viewBox="0 0 24 24">__WARNING__</symbol>
+</svg>
+<header class="mud-appbar mud-appbar-fixed-top mud-elevation-4">
+<div class="mud-toolbar mud-toolbar-gutters mud-toolbar-appbar">
+<div class="app-bar mud-width-full">
+<h6 class="mud-typography mud-typography-h6 mud-typography-nowrap mx-2">LetsClip</h6>
+<button id="sign-out" class="mud-button-root mud-button mud-button-text mud-button-text-default mud-button-text-size-small" type="button" hidden><span class="mud-button-label">Sign Out</span></button>
+</div>
+</div>
 </header>
-<main></main>
+<main class="mud-main-content page-gutter">
+<div class="page-fill fill-column clips-page">
+<div id="page" class="page-scroll"></div>
+</div>
+</main>
+<div id="mud-snackbar-container" class="mud-snackbar-location-bottom-right" role="status"></div>
+
+<template id="wait-template">
+<div class="d-flex flex-column justify-center align-center loading-state page-loading">
+<div role="progressbar" class="mud-progress-circular mud-info-text mud-progress-large mud-progress-indeterminate"><svg class="mud-progress-circular-svg" viewBox="22.5 22.5 43 43"><circle class="mud-progress-circular-circle mud-progress-indeterminate" cx="44" cy="44" r="20" fill="none" stroke-width="3"></circle></svg></div>
+</div>
+</template>
+
+<template id="state-template">
+<div class="mud-paper mud-elevation-4 rounded-panel fade-in mt-6">
+<div class="d-flex flex-column justify-center align-center gap-4 pa-8 empty-state">
+<svg class="mud-icon-root mud-svg-icon mud-icon-size-large mud-text-secondary" aria-hidden="true"><use></use></svg>
+<p class="mud-typography mud-typography-subtitle1 mud-typography-align-center mud-text-secondary"></p>
+<button class="mud-button-root mud-button mud-button-text mud-button-text-info mud-button-text-size-small" type="button"><span class="mud-button-label"></span></button>
+</div>
+</div>
+</template>
+
+<template id="title-template">
+<div class="d-flex flex-row align-center gap-3 clip-title fade-in">
+<h5 class="mud-typography mud-typography-h5"></h5>
+<p class="mud-typography mud-typography-subtitle1 mud-text-secondary"></p>
+</div>
+</template>
+
+<template id="group-template">
+<section class="clip-group fade-in">
+<div class="clip-title-room"><div class="clip-title-cover"></div></div>
+<div class="clip-title-shadow"></div>
+<div class="clip-grid"></div>
+</section>
+</template>
+
+<template id="card-template">
+<article class="mud-paper mud-elevation-4 rounded-panel clip-card hover-card" role="button" tabindex="0">
+<div class="clip-thumb rounded-inner">
+<img class="mud-image object-center fade-in" alt="" loading="lazy" decoding="async" draggable="false">
+<div class="clip-preview"></div>
+<div role="progressbar" class="mud-progress-circular mud-info-text mud-progress-small mud-progress-indeterminate centred-spinner waiting-spinner"><svg class="mud-progress-circular-svg" viewBox="22.5 22.5 43 43"><circle class="mud-progress-circular-circle mud-progress-indeterminate" cx="44" cy="44" r="20" fill="none" stroke-width="3"></circle></svg></div>
+<div class="play centred-spinner"><svg class="mud-icon-root mud-svg-icon mud-icon-size-medium" aria-hidden="true"><use href="#play"></use></svg></div>
+<div class="clip-top-chips picture-chips"><div class="mud-chip mud-chip-filled mud-chip-size-small mud-chip-color-dark source-chip"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small mud-chip-icon" aria-hidden="true"><use></use></svg><span class="mud-chip-content"></span></div></div>
+<div class="clip-chips picture-chips"><div class="mud-chip mud-chip-filled mud-chip-size-small mud-chip-color-dark"><span class="mud-chip-content"></span></div></div>
+</div>
+<div class="d-flex flex-row align-center gap-1 clip-title-row">
+<div class="clip-text">
+<p class="mud-typography mud-typography-subtitle2 ellipsis"></p>
+<span class="mud-typography mud-typography-caption clip-time ellipsis mud-text-secondary"></span>
+</div>
+<button class="mud-button-root mud-icon-button mud-icon-button-size-small" type="button"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use></use></svg></span></button>
+</div>
+</article>
+</template>
+
+<template id="snackbar-template">
+<div class="mud-snackbar fade-in">
+<div class="mud-snackbar-icon"><svg class="mud-icon-root mud-svg-icon mud-icon-size-medium" aria-hidden="true"><use></use></svg></div>
+<div class="mud-snackbar-content-message"></div>
+</div>
+</template>
+
+<script>__PREVIEW__</script>
 <script>
 "use strict";
 
@@ -329,33 +184,36 @@ const login = "__LOGIN__";
 const here = location.origin + location.pathname;
 const container = here.slice(0, here.lastIndexOf("/"));
 const kept = "letsclip-gallery";
-const main = document.querySelector("main");
+const page = document.querySelector("#page");
 const signOut = document.querySelector("#sign-out");
+const snackbars = document.querySelector("#mud-snackbar-container");
 
-// Text Only, Never Markup
-const element = (tag, className, text) => {
-    const made = document.createElement(tag);
-    if (className) made.className = className;
-    if (text !== undefined) made.textContent = text;
-    return made;
+// A Part Of The Page, Its Words Set As Text, Never As Markup
+const made = (name, words = {}) => {
+    const part = document.querySelector(`#${name}-template`).content.firstElementChild.cloneNode(true);
+    for (const [place, text] of Object.entries(words)) part.querySelector(place).textContent = text;
+    return part;
+};
+const draw = (part, icon, place = "use") => part.querySelector(place).setAttribute("href", `#${icon}`);
+
+const say = (icon, text, label, action) => {
+    const state = made("state", { p: text });
+    draw(state, icon);
+    const press = state.querySelector("button");
+    press.hidden = !label;
+    press.firstElementChild.textContent = label ?? "";
+    press.onclick = action;
+    page.replaceChildren(state);
 };
 
-const say = (text, label, action) => {
-    const state = element("section", "state");
-    state.append(element("p", null, text));
-    if (label) {
-        const press = element("button", "filled", label);
-        press.type = "button";
-        press.onclick = action;
-        state.append(press);
-    }
-    main.replaceChildren(state);
-};
-
-const wait = () => {
-    const state = element("section", "state");
-    state.append(element("div", "spinner"));
-    main.replaceChildren(state);
+const tell = (text, worked) => {
+    // One At A Time, Gone After Its Moment
+    const snackbar = made("snackbar", { ".mud-snackbar-content-message": text });
+    snackbar.classList.add(worked ? "mud-alert-filled-success" : "mud-alert-filled-warning");
+    draw(snackbar, worked ? "done" : "warning");
+    snackbars.replaceChildren(snackbar);
+    setTimeout(() => snackbar.classList.replace("fade-in", "leave"), 5000);
+    setTimeout(() => snackbar.remove(), 5300);
 };
 
 // Signing In, Microsoft's Code Flow With PKCE
@@ -494,74 +352,84 @@ const cardOf = ({ name, details }) => {
         const named = sourceFrom(stem);
         const source = sourceOf(facts.Game ?? named.game ?? null, facts.Monitor ?? named.monitor ?? null);
         const title = typeof facts.Title === "string" ? facts.Title : named.stamped ? source : stem;
-        return { name, facts, recorded, source, title, ...when(recorded) };
+        // Filled Edge To Edge Near 16 To 9, As In LetsClip
+        const fills = facts.Height > 0 && Math.abs((facts.Width * 9) / (facts.Height * 16) - 1) < 0.12;
+        return { name, facts, recorded, source, title, fills, icon: source === sourceOf(null, facts.Monitor ?? named.monitor ?? null) ? "monitor" : "game", ...when(recorded) };
     } catch {
         return null;
     }
 };
 
-const copyLink = async (button, link) => {
-    // Said On The Button, Then It Reads As Before
+const shareLink = async (title, link) => {
+    // A Phone Shares In One Step, Elsewhere The Link Is Copied
+    if (navigator.share) return navigator.share({ title, url: link }).catch(() => {});
     try {
         await navigator.clipboard.writeText(link);
-        button.textContent = "Link Copied";
+        tell("__COPIED__", true);
     } catch {
-        button.textContent = "Copy Failed";
+        tell("The link could not be copied this time", false);
     }
-    setTimeout(() => (button.textContent = "Copy Link"), 2000);
 };
 
-const cardElement = ({ name, facts, source, title, date }) => {
+const play = (thumb, link) => {
+    // One Clip Plays At A Time, In Its Picture's Place
+    if (thumb.querySelector("video[controls]")) return;
+    for (const other of document.querySelectorAll("video[controls]")) other.pause();
+    const player = document.createElement("video");
+    player.controls = true;
+    player.playsInline = true;
+    player.preload = "auto";
+    player.poster = `${link}.jpg`;
+    player.src = `${link}.mp4`;
+    thumb.replaceChildren(player);
+    player.play().catch(() => {});
+};
+
+const cardElement = ({ name, facts, source, icon, title, date, fills }) => {
     // Every Link Is A Page, Its Video And Still Beside It
     const link = new URL(name, `${container}/`).href;
-    const card = element("article", "card");
-    const picture = element("button", "picture");
-    picture.type = "button";
-    picture.setAttribute("aria-label", `Play ${title}`);
-    const image = element("img");
-    image.alt = "";
-    image.loading = "lazy";
-    image.decoding = "async";
+    const card = made("card", { ".source-chip > span": source, ".clip-chips span": lengthText(facts.Duration), ".clip-text > p": title, ".clip-time": date });
+    card.setAttribute("aria-label", `Play ${title}`);
+    card.style.setProperty("--picture", `url("${link}.jpg")`);
+    draw(card, icon, ".source-chip use");
+    const thumb = card.querySelector(".clip-thumb");
+    thumb.classList.toggle("filled", fills);
+    const image = thumb.querySelector("img");
+    image.classList.add(fills ? "object-cover" : "object-contain");
     image.onerror = () => image.remove();
     image.src = `${link}.jpg`;
-    picture.append(image);
-    picture.append(element("span", "chip source", source), element("span", "chip length", lengthText(facts.Duration)), element("span", "play"));
-    picture.onclick = () => {
-        // One Clip Plays At A Time, Replacing Its Still
-        for (const other of document.querySelectorAll("video")) other.pause();
-        const player = element("video");
-        player.controls = true;
-        player.playsInline = true;
-        player.preload = "auto";
-        player.poster = `${link}.jpg`;
-        player.src = `${link}.mp4`;
-        const playing = element("div", "picture");
-        playing.append(player);
-        picture.replaceWith(playing);
-        player.play().catch(() => {});
+    thumb.querySelector(".clip-preview").dataset.clip = `${link}.mp4`;
+    const share = card.querySelector("button");
+    share.title = navigator.share ? "Share" : "Copy Link";
+    share.setAttribute("aria-label", share.title);
+    draw(share, navigator.share ? "share" : "link");
+    card.onclick = (event) => (event.target.closest("button") ? shareLink(title, link) : play(thumb, link));
+    card.onkeydown = (event) => {
+        if (event.target !== card || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        play(thumb, link);
     };
-    const words = element("div", "words");
-    const text = element("div", "text");
-    text.append(element("h3", null, title), element("p", null, date));
-
-    // A Phone Shares In One Step, Elsewhere The Link Is Copied
-    const share = element("button", "text-button", navigator.share ? "Share" : "Copy Link");
-    share.type = "button";
-    share.onclick = () => (navigator.share ? navigator.share({ title, url: link }).catch(() => {}) : copyLink(share, link));
-    words.append(text, share);
-    card.append(picture, words);
     return card;
 };
 
+const groupElement = (group, members) => {
+    const section = made("group");
+    const title = made("title", { h5: group, p: String(members.length) });
+    title.classList.replace("fade-in", "sticky");
+    section.firstElementChild.after(title);
+    section.querySelector(".clip-grid").append(...members.map(cardElement));
+    return section;
+};
+
 const show = async (renewed) => {
-    if (!renewed) wait();
+    if (!renewed) page.replaceChildren(made("wait"));
     try {
         // Back From Microsoft With A Code Or A Refusal
         if (location.hash.length > 1) {
             const answer = new URLSearchParams(location.hash.slice(1));
             history.replaceState(null, "", here);
             if ((answer.has("code") || answer.has("error")) && !(await returned(answer))) {
-                say("Signing in did not finish, try again", "Sign In", signIn);
+                say("cloud", "Signing in did not finish this time", "Sign In", signIn);
                 return;
             }
         }
@@ -569,22 +437,17 @@ const show = async (renewed) => {
         if (key === undefined) return;
         if (key === null) {
             signOut.hidden = true;
-            say("Sign in to see the clips in your cloud", "Sign In", signIn);
+            say("cloud", "Sign in to see the clips in your cloud", "Sign In", signIn);
             return;
         }
         signOut.hidden = false;
         const cards = (await list(key)).map(cardOf).filter(Boolean).sort((first, second) => second.recorded - first.recorded);
         if (!cards.length) {
-            say("No clips in the cloud yet");
+            say("clips", "No Clips in the Cloud Yet");
             return;
         }
-        const grid = element("section", "grid");
-        for (const [group, members] of Map.groupBy(cards, (card) => card.group)) {
-            const header = element("div", "day");
-            header.append(element("h2", null, group), element("span", null, String(members.length)));
-            grid.append(header, ...members.map(cardElement));
-        }
-        main.replaceChildren(grid);
+        const groups = [...Map.groupBy(cards, (card) => card.group)].map(([group, members]) => groupElement(group, members));
+        page.replaceChildren(made("title", { h5: "Clips", p: String(cards.length) }), ...groups);
     } catch (error) {
         // An Expired Key Renews Unnoticed, Once
         if (error.expired && !renewed) {
@@ -592,14 +455,14 @@ const show = async (renewed) => {
             await show(true);
             return;
         }
-        say("The clips could not be listed, check the connection", "Try Again", () => show());
+        say("offline", "The clips could not be listed this time", "Try Again", () => show());
     }
 };
 
 signOut.onclick = () => {
     localStorage.removeItem(kept);
     signOut.hidden = true;
-    say("Signed out", "Sign In", signIn);
+    say("cloud", "Signed Out", "Sign In", signIn);
 };
 
 show();

@@ -578,9 +578,8 @@ body {
         border-color: var(--lifted-surface) transparent transparent transparent;
     }
 
-/* Tooltips Step Aside While A Menu Or Form Is Open */
-.mud-popover-provider:has(.mud-popover-open .mud-menu-list, .mud-popover-open.form-popover)
-    .mud-tooltip {
+/* Tooltips Step Aside While A Menu Is Open, A Form Keeps Its Own */
+.mud-popover-provider:has(.mud-popover-open .mud-menu-list) .mud-tooltip {
     visibility: hidden;
 }
 

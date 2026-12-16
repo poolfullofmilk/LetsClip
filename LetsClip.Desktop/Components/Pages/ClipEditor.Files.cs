@@ -199,7 +199,7 @@ public partial class ClipEditor
             _copying = false;
         }
 
-        await LoadAsync(opening: false, play: !_paused || !_ready);
+        await LoadAsync(opening: false);
     }
 
     private async Task DownloadAsync()
@@ -384,8 +384,8 @@ public partial class ClipEditor
                 {
                     ExportException => exception.Message,
                     IOException or UnauthorizedAccessException =>
-                        "The clip could not be changed, it may be in use",
-                    _ => "The clip could not be changed, try again",
+                        "The clip could not be changed and may be in use",
+                    _ => "The clip could not be changed this time",
                 },
                 Severity.Warning
             );
@@ -396,7 +396,7 @@ public partial class ClipEditor
         {
             try
             {
-                await LoadAsync(opening: false);
+                await LoadAsync(opening: false, waits: true);
             }
             catch (OperationCanceledException)
             {

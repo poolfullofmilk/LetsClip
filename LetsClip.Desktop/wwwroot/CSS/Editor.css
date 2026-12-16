@@ -360,7 +360,7 @@
 
     .timeline-gap::before {
         background-color: var(--shade);
-        background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgb(0 0 0 / 0.45) 5px 10px);
+        background-image: repeating-linear-gradient(135deg, transparent 0 5px, var(--edge-dark) 5px 10px);
     }
 
 /* Each Handle's Inner Edge On The Frame Is The Time */
@@ -473,7 +473,7 @@
     .trim-spin {
         position: absolute;
         top: 0;
-        right: 6px;
+        right: 8px;
         bottom: 0;
         display: flex;
         flex-direction: column;
@@ -491,14 +491,14 @@
     .trim-set {
         position: absolute;
         top: 0;
-        right: 33px;
+        right: 32px;
         bottom: 0;
         align-items: center;
     }
 
     /* Typed Times Keep Their Digits In Place, Before The Icons */
     .trim-field .mud-input {
-        padding-right: 67px;
+        padding-right: 64px;
         font-variant-numeric: tabular-nums;
     }
 

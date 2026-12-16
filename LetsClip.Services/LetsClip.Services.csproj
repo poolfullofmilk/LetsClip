@@ -5,6 +5,7 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     </PropertyGroup>
     <ItemGroup>
+        <PackageReference Include="MudBlazor" Version="9.15.0" GeneratePathProperty="true" />
         <PackageReference Include="NAudio.Wasapi" Version="3.3.0" />
         <PackageReference Include="NLog" Version="6.2.2" />
         <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.4" />
@@ -17,8 +18,8 @@
     <ItemGroup>
         <EmbeddedResource Include="Integration\Gallery.html" LogicalName="Gallery.html" />
         <EmbeddedResource
-            Include="..\LetsShared.Look\wwwroot\Fonts\Nunito-Latin.woff2"
-            LogicalName="Nunito-Latin.woff2"
+            Include="$(PkgMudBlazor)\staticwebassets\MudBlazor.min.css;..\LetsShared.Look\wwwroot\CSS\Look.css;..\LetsShared.Look\wwwroot\Fonts\*.woff2;..\LetsClip.Desktop\wwwroot\CSS\LetsClip.css;..\LetsClip.Desktop\wwwroot\CSS\Clips.css;..\LetsClip.Desktop\wwwroot\JS\Preview.js"
+            LogicalName="%(Filename)%(Extension)"
         />
     </ItemGroup>
     <ItemGroup>

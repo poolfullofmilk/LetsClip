@@ -82,9 +82,9 @@ public partial class ExportChip : IDisposable
         // Moved To The Cloud, Link Copied, The Editor Follows
         if (outcome.Link is { } moved)
         {
-            var then = DesktopShell.TryCopy(moved) ? "link copied" : "Copy Link shares it";
+            var then = DesktopShell.TryCopy(moved) ? " and its link is copied" : "";
             var done = outcome.LinkSent ? "Sent to Discord" : "Uploaded to the cloud";
-            Clips.DeleteLater(request.SourcePath, Snackbar, $"{done} and removed here, {then}");
+            Clips.DeleteLater(request.SourcePath, Snackbar, $"{done}{then}");
             if (outcome.Problem is { } unsent)
             {
                 // The Cloud Has It, Only Discord Did Not Answer
@@ -95,7 +95,7 @@ public partial class ExportChip : IDisposable
 
             Shell.Announce(
                 outcome.LinkSent ? "Sent to Discord" : "Uploaded to Cloud",
-                $"Removed here, {then}",
+                $"Removed from this PC{then}",
                 false
             );
             return;

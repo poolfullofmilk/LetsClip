@@ -35,8 +35,8 @@ public sealed class ExportRunner
     private const string MakePhase = "Making the Copy";
 
     // A Stalled Run Says So In The Words Of What Was Pressed
-    private const string CopyTooLong = "The copy took too long, try again";
-    private const string SendingTooLong = "Sending took too long, try again";
+    private const string CopyTooLong = "The copy took too long this time";
+    private const string SendingTooLong = "Sending took too long this time";
 
     // Passing Trouble Is Posted Again, Up To This Many Times
     private const int PostAttempts = 3;
@@ -202,10 +202,10 @@ public sealed class ExportRunner
             outcome = outcome with
             {
                 Problem =
-                    !FFmpeg.IsAvailable ? "Part of LetsClip is missing, reinstall it"
-                    : request.Cloud is not null ? "The clip could not be uploaded, try again"
-                    : request.Send is not null ? "The clip could not be sent, try again"
-                    : "The copy could not be made, try again",
+                    !FFmpeg.IsAvailable ? "Reinstall LetsClip because part of it is missing"
+                    : request.Cloud is not null ? "The clip could not be uploaded this time"
+                    : request.Send is not null ? "The clip could not be sent this time"
+                    : "The copy could not be made this time",
             };
         }
         finally
@@ -259,7 +259,7 @@ public sealed class ExportRunner
 
         if (!CloudUpload.Fits(seconds, settings))
         {
-            return $"The cloud takes clips up to {Formatter.FormatDuration(settings.CloudSeconds)}, change it in Settings";
+            return $"The cloud takes clips up to {Formatter.FormatDuration(settings.CloudSeconds)} as set in Settings";
         }
 
         // One Copy Per Clip, Only A Changed Clip Uploads Again
@@ -700,8 +700,8 @@ public sealed class ExportRunner
         // What A Person Reads When Discord Said No
         return answer switch
         {
-            PostAnswer.Busy => "Discord could not be reached, try again",
-            PostAnswer.Gone => "The Discord link stopped working, connect it again in Settings",
+            PostAnswer.Busy => "Discord could not be reached this time",
+            PostAnswer.Gone => "The Discord link stopped working so connect it again in Settings",
             _ => "Discord did not take the clip",
         };
     }

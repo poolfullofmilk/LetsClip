@@ -505,7 +505,7 @@ public partial class Clips : IDisposable
 
         if (media is not { HasVideo: true, Duration: > 0 })
         {
-            snackbar.Add("The clip could not be read, it may be in use", Severity.Warning);
+            snackbar.Add("The clip could not be read and may be in use", Severity.Warning);
             return null;
         }
 
@@ -591,12 +591,24 @@ public partial class Clips : IDisposable
         }
     }
 
-    private async Task DownloadAsync(ClipInfo clip)
+    private async Task<bool> DownloadAsync(ClipInfo clip, bool quiet = false)
     {
         // Back On The PC, Its Card Redrawn At Once
-        if (await CloudAccount.DownloadAsync(Snackbar, clip))
+        if (!await CloudAccount.DownloadAsync(Snackbar, clip, quiet))
         {
-            await LoadAsync();
+            return false;
+        }
+
+        await LoadAsync();
+        return true;
+    }
+
+    private async Task CopyAsync(ClipInfo clip)
+    {
+        // Only In The Cloud, Its File Comes Back First
+        if (!clip.IsCloudOnly || await DownloadAsync(clip, quiet: true))
+        {
+            DesktopShell.CopyFile(clip.Path, Snackbar);
         }
     }
 
@@ -675,6 +687,12 @@ public partial class Clips : IDisposable
             .ToList();
     }
 
+    public static void ForgetList()
+    {
+        // Cards Gone Never Flash Back, The List Reads Anew
+        s_clips = null;
+    }
+
     public static string EditorOf(string path)
     {
         return $"{Route}/{Uri.EscapeDataString(Path.GetFileName(path))}";
@@ -710,7 +728,7 @@ public partial class Clips : IDisposable
         catch (Exception exception)
             when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            snackbar.Add("The clip could not be renamed, it may be in use", Severity.Warning);
+            snackbar.Add("The clip could not be renamed and may be in use", Severity.Warning);
             return null;
         }
 
@@ -773,10 +791,7 @@ public partial class Clips : IDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            snackbar.Add(
-                "The clip could not be duplicated, the disk may be full",
-                Severity.Warning
-            );
+            snackbar.Add("The disk may be too full to duplicate the clip", Severity.Warning);
             return false;
         }
         finally
@@ -796,10 +811,10 @@ public partial class Clips : IDisposable
     #region Deletes
     public static string DeletedText(ClipInfo clip)
     {
-        // As The Clip Shows, A Hidden Cloud Copy Goes Unsaid
+        // A Clip In The Cloud Only Leaves This PC
         return clip.CloudLink is null
             ? "Deleted the clip"
-            : "Removed from this PC, the cloud keeps it";
+            : "Removed from this PC but kept in the cloud";
     }
 
     public static void DeleteLater(string path, ISnackbar snackbar, string said)
@@ -890,7 +905,7 @@ public partial class Clips : IDisposable
         s_deleting.Remove(path);
         if (!recycled)
         {
-            snackbar?.Add("The clip could not be deleted, it may be in use", Severity.Warning);
+            snackbar?.Add("The clip could not be deleted and may be in use", Severity.Warning);
         }
 
         ClipsChanged?.Invoke();

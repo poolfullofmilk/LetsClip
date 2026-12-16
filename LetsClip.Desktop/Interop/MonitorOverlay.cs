@@ -154,7 +154,12 @@ public sealed partial class MonitorOverlay : Window
         }
     }
 
-    internal static void FadeTo(Window window, double opacity, Action? done = null)
+    internal static void FadeTo(
+        Window window,
+        double opacity,
+        Action? done = null,
+        TimeSpan wait = default
+    )
     {
         // None Without Windows' Animations, Done Either Way
         if (!SystemParameters.ClientAreaAnimation)
@@ -165,7 +170,11 @@ public sealed partial class MonitorOverlay : Window
             return;
         }
 
-        var fade = new DoubleAnimation(opacity, s_fade) { EasingFunction = s_easing };
+        var fade = new DoubleAnimation(opacity, s_fade)
+        {
+            EasingFunction = s_easing,
+            BeginTime = wait,
+        };
         if (done is not null)
         {
             fade.Completed += (_, _) => done();

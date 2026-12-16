@@ -1,21 +1,5 @@
 @inherits LiveComponent
 
-@if (Controller.RecordingSince is { } since)
-{
-    @* Stop Recording Button *@
-    <Tooltip Text="Stop and Save the Recording"
-             Placement="Placement.Bottom"
-             RootClass="d-flex fade-in">
-        <MudButton Variant="Variant.Text"
-                   Color="Color.Error"
-                   Size="Size.Small"
-                   StartIcon="@Icons.Material.Rounded.Stop"
-                   Class="tabular"
-                   OnClick="@(() => SaveAsync(Controller.StopRecordingAsync))">
-            @($"Stop {Formatter.FormatDuration(Math.Floor((DateTimeOffset.Now - since).TotalSeconds))}")
-        </MudButton>
-    </Tooltip>
-}
 @if (Controller.ShowsError)
 {
     @* Try Again Button *@
@@ -56,17 +40,17 @@
         @* Record Menu *@
         <Tooltip Text="More"
                  Placement="Placement.Bottom"
-                 Disabled="@(!CanRecord())">
+                 Disabled="@(!MenuOpens())">
             <MudMenu @ref="_menu"
                      Dense
-                     Disabled="@(!CanRecord())"
+                     Disabled="@(!MenuOpens())"
                      AnchorOrigin="Origin.BottomRight"
                      TransformOrigin="Origin.TopRight">
                 <ActivatorContent>
                     <MudButton Variant="Variant.Filled"
-                               Color="Color.Info"
+                               Color="@(Controller.RecordingSince is null ? Color.Info : Color.Error)"
                                Size="Size.Small"
-                               Disabled="@(!CanRecord())"
+                               Disabled="@(!MenuOpens())"
                                Class="save-arrow"
                                aria-label="More"
                                OnClick="ToggleMenuAsync">
@@ -81,11 +65,23 @@
                     </MudButton>
                 </ActivatorContent>
                 <ChildContent>
-                    @* Record Item *@
-                    <MudMenuItem Icon="@Icons.Material.Rounded.FiberManualRecord"
-                                 IconColor="Color.Error"
-                                 Label="Record Until Stopped"
-                                 OnClick="RecordAsync" />
+                    @if (Controller.RecordingSince is { } since)
+                    {
+                        @* Stop Item *@
+                        <MudMenuItem Icon="@Icons.Material.Rounded.Stop"
+                                     IconColor="Color.Error"
+                                     Label="@($"Stop and Save {Formatter.FormatDuration(Math.Floor((DateTimeOffset.Now - since).TotalSeconds))}")"
+                                     Class="tabular"
+                                     OnClick="@(() => SaveAsync(Controller.Recorder.StopRecordingAsync))" />
+                    }
+                    else
+                    {
+                        @* Record Item *@
+                        <MudMenuItem Icon="@Icons.Material.Rounded.FiberManualRecord"
+                                     IconColor="Color.Error"
+                                     Label="Record Until Stopped"
+                                     OnClick="RecordAsync" />
+                    }
                 </ChildContent>
             </MudMenu>
         </Tooltip>

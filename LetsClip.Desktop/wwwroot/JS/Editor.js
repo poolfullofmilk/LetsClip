@@ -9,6 +9,9 @@ Object.assign(
         const inside = 0.0005;
         let state = null;
 
+        // Where It Was Let Go, A Reload Goes On There
+        let left = null;
+
         // The Editor Attaches Only A Clip Longer Than Zero
         const duration = () => state.duration;
         const clamp = (time) => Math.min(duration(), Math.max(0, time));
@@ -50,16 +53,18 @@ Object.assign(
         // Frame Starts, Then The Clip's End
         const boundsOf = (frames, length) => [...new Set(frames.map((time) => Math.max(0, time)).filter((time) => time < length)), length].sort((first, second) => first - second);
 
-        // Opening A Clip Plays It, A Cut Or Restore Waits
-        const attach = (video, source, playhead, timeline, dotnet, length, start, end, gapStart, gapEnd, volume, muted, separator, frames, autoPlay) => {
+        // Opening Plays, A Cut Or Restore Waits, Reloads Go On
+        const attach = (video, source, playhead, timeline, dotnet, length, start, end, gapStart, gapEnd, volume, muted, separator, frames, opening, waits) => {
             detach();
+            const kept = opening ? null : left;
+            left = null;
             // Detach Removed The Source Behind Blazor's Back
             if (video.getAttribute("src") !== source) video.setAttribute("src", source);
             const bounds = boundsOf(frames, length);
             // One Signal Takes Every Listener Off On Detach
             const listening = new AbortController();
             const { signal } = listening;
-            state = { video, playhead, timeline, dotnet, separator, bounds, listening, duration: length, reported: 0, sent: -1, paused: true, stops: false, frame: 0, drag: null, timelineBox: null, live: { busy: false, next: null } };
+            state = { video, playhead, timeline, dotnet, separator, bounds, listening, duration: length, reported: 0, sent: -1, paused: true, stops: false, frame: 0, plays: opening || (!waits && kept?.playing), drag: null, timelineBox: null, live: { busy: false, next: null } };
             // Points Saved Before Snapping Move Onto Their Frames
             const saved = { start, end, gapStart, gapEnd };
             const range = snapped(saved);
@@ -67,7 +72,8 @@ Object.assign(
             if (edges.some((edge) => range[edge] !== saved[edge])) commit(range);
             // Read Before The Seek, Which Hides Data Already There
             const hadData = video.readyState >= 2;
-            video.currentTime = range.start + inside;
+            // Another Length Is Another Cut, Shown From Its Start
+            video.currentTime = kept && Math.abs(kept.duration - length) <= step / 2 ? kept.time : range.start + inside;
             setVolume(volume, muted);
             const failed = () => {
                 release(video);
@@ -75,7 +81,7 @@ Object.assign(
             };
             const loaded = () => {
                 dotnet.invokeMethodAsync("OnPlayerReady").catch(() => {});
-                if (autoPlay) play();
+                if (state.plays) play();
                 // The Held Frame Lets Go Once The Right One Shows
                 if (video.seeking) video.addEventListener("seeked", () => release(video), { signal, once: true });
                 else release(video);
@@ -97,6 +103,9 @@ Object.assign(
             timeline.addEventListener("pointerup", up, { signal });
             timeline.addEventListener("pointercancel", up, { signal });
             for (const name of wakers) video.addEventListener(name, kick, { signal });
+            // An Error Pauses Too, Its Reload Still Plays On
+            video.addEventListener("play", () => (state.plays = true), { signal });
+            video.addEventListener("pause", () => (state.plays &&= !!video.error), { signal });
             // The Browser's Own Play Starts Over At The End Too
             video.addEventListener("play", () => document.fullscreenElement && play(), { signal });
             // Waiting On Data Shows The Spinner, The Controls Stay Usable
@@ -144,6 +153,7 @@ Object.assign(
             cancelAnimationFrame(state.frame);
             state.listening.abort();
             const { video } = state;
+            left = { time: video.currentTime, duration: state.duration, playing: state.plays };
             delete video.parentElement.dataset.waiting;
             cropSizes.disconnect();
             // A Frame Held In Full Screen Takes The Monitor's Size
@@ -357,7 +367,11 @@ Object.assign(
             video.play().catch(() => {});
         };
 
-        const pause = () => state?.video.pause();
+        const pause = () => {
+            if (!state) return;
+            state.plays = false;
+            state.video.pause();
+        };
 
         // Whole Frames Across The Strip, Each The Moment Under It
         const paintStrip = (canvas) => {

@@ -89,6 +89,8 @@ new MutationObserver((records) => {
     const closing = new MutationObserver((records) => {
         for (const { target, attributeName, oldValue } of records) {
             if (attributeName !== "class" || !/\bmud-popover-open\b/.test(oldValue) || target.matches(".mud-popover-open") || !target.isConnected) continue;
+            // One Nobody Saw Leaves Unseen Too
+            if (getComputedStyle(target).visibility === "hidden") continue;
             const own = records.filter((record) => record.target === target);
             const copy = target.cloneNode(true);
             copy.removeAttribute("id");

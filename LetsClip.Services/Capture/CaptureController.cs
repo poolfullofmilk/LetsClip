@@ -93,10 +93,13 @@ public sealed class CaptureController : IDisposable
     public CaptureController()
     {
         Settings = UserSettings.Load();
-        Library = new ClipLibrary(Settings.ClipsDirectory)
+        Library = new ClipLibrary(Settings.ClipsDirectory);
+        if (Settings.CloudUser is null)
         {
-            ShowsCloud = Settings.CloudUser is not null,
-        };
+            // A Disconnect Cut Short Ends Here
+            _ = Task.Run(Library.DropCloud);
+        }
+
         Recorder = new ReplayRecorder(Library);
         Recorder.Failed += failure => _ = RetryAsync(failure);
         Games.GameChanged += name => _ = OnGameChangedAsync(name);
@@ -149,6 +152,24 @@ public sealed class CaptureController : IDisposable
         }
     }
 
+    public async Task<UserSettings> DisconnectCloudAsync()
+    {
+        // A Last Sync, The Cloud Must List All Again
+        await SyncCloudAsync();
+        await _syncing.WaitAsync();
+        try
+        {
+            var before = Settings;
+            UpdateSettings(settings => settings with { CloudToken = null, CloudUser = null });
+            await Task.Run(Library.DropCloud);
+            return before;
+        }
+        finally
+        {
+            _syncing.Release();
+        }
+    }
+
     private void KeepCloudKey(string used, string? renewed)
     {
         // Renewed It Lasts Longer, Refused The Account Waits Signed Out
@@ -177,8 +198,6 @@ public sealed class CaptureController : IDisposable
     }
 
     public event Action? Changed;
-
-    public event Action? SaveFailed;
 
     public UserSettings Settings { get; private set; }
 
@@ -328,7 +347,6 @@ public sealed class CaptureController : IDisposable
         }
 
         Library.SetFolder(updated.ClipsDirectory);
-        Library.ShowsCloud = updated.CloudUser is not null;
         if (before.StartWithWindows != updated.StartWithWindows)
         {
             RegisterWithWindows();
@@ -356,7 +374,6 @@ public sealed class CaptureController : IDisposable
             settings.AddedGames,
             settings.GameSettings,
             settings.SystemAudio,
-            settings.SystemAudioDeviceId,
             settings.OnlyGameAndDiscord,
             settings.VoiceVolume,
             settings.Microphone,
@@ -713,26 +730,18 @@ public sealed class CaptureController : IDisposable
                 : null;
 
         // Saving From The Press, A Start Still Under Way Waited Out
-        SaveOutcome outcome;
         Interlocked.Increment(ref _presses);
         Changed?.Invoke();
         try
         {
             await WaitForStartAsync();
-            outcome = await Recorder.SaveAsync(MonitorNumberOf, front);
+            return await Recorder.SaveAsync(MonitorNumberOf, front);
         }
         finally
         {
             Interlocked.Decrement(ref _presses);
             Changed?.Invoke();
         }
-
-        if (outcome.Error is not null)
-        {
-            SaveFailed?.Invoke();
-        }
-
-        return outcome;
     }
 
     // Recording, Or An Ended Session's Replay Still Kept
@@ -764,17 +773,6 @@ public sealed class CaptureController : IDisposable
         {
             await Task.Delay(100);
         }
-    }
-
-    public async Task<SaveOutcome> StopRecordingAsync()
-    {
-        var outcome = await Recorder.StopRecordingAsync();
-        if (outcome.Error is not null)
-        {
-            SaveFailed?.Invoke();
-        }
-
-        return outcome;
     }
 
     private int? MonitorNumberOf(CaptureOptions? recorded)
@@ -1074,7 +1072,7 @@ public sealed class CaptureController : IDisposable
             own?.Seconds ?? settings.ReplaySeconds,
             RatesFor(shown).Where(rate => rate <= (own?.FrameRate ?? settings.FrameRate)).Max(),
             own?.Resolution ?? settings.Resolution,
-            settings.SystemAudio ? settings.SystemAudioDeviceId : null,
+            settings.SystemAudio ? AudioDevices.AutomaticId : null,
             settings.Microphone ? settings.MicrophoneDeviceId : null,
             settings.Microphone && settings.NoiseCancellation,
             settings.Microphone ? settings.MicrophoneVolume : 1,

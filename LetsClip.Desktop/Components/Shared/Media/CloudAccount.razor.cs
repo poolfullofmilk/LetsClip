@@ -4,7 +4,7 @@ using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Components.Shared.Common;
-using LetsClip.Desktop.Components.Shared.Dialogs;
+using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
@@ -19,6 +19,9 @@ public partial class CloudAccount
 {
     // Disconnect Double Clicked Lands Its Second Click On Connect
     private static readonly TimeSpan s_doubleClick = TimeSpan.FromMilliseconds(600);
+
+    [Inject]
+    public required DesktopShell Shell { get; set; }
 
     [Inject]
     public required ISnackbar Snackbar { get; set; }
@@ -79,7 +82,7 @@ public partial class CloudAccount
 
         if (signedIn is not var (token, name))
         {
-            Snackbar.Add("Connecting did not finish, try again", Severity.Warning);
+            Snackbar.Add("Connecting did not finish this time", Severity.Warning);
             return;
         }
 
@@ -92,7 +95,7 @@ public partial class CloudAccount
             }
         );
         Snackbar.Add(
-            $"Connected, clips up to {Formatter.FormatDuration(Controller.Settings.CloudSeconds)} can be uploaded",
+            $"Clips up to {Formatter.FormatDuration(Controller.Settings.CloudSeconds)} can be uploaded now",
             Severity.Success
         );
 
@@ -157,7 +160,7 @@ public partial class CloudAccount
 
             if (!quiet)
             {
-                snackbar.Add("Downloaded, the clip is on this PC again", Severity.Success);
+                snackbar.Add("The clip is on this PC again", Severity.Success);
             }
 
             return true;
@@ -204,8 +207,8 @@ public partial class CloudAccount
                 dialogs,
                 "Remove From Cloud",
                 clip.IsCloudOnly
-                    ? "The clip is only in the cloud, so it is gone for good and shared links stop working"
-                    : "Links already shared stop working, the clip stays on this PC",
+                    ? "The only copy is gone for good and shared links stop working"
+                    : "Shared links stop working but the clip stays on this PC",
                 removes: true
             )
         )
@@ -236,7 +239,7 @@ public partial class CloudAccount
         snackbar.Add(
             clip.IsCloudOnly
                 ? "Removed from the cloud"
-                : "Removed from the cloud, the clip stays here",
+                : "Removed from the cloud but kept on this PC",
             Severity.Success
         );
         return true;
@@ -250,13 +253,13 @@ public partial class CloudAccount
 
     private async Task DisconnectAsync()
     {
-        // Clips Nowhere Else Are Offered Back First
+        // Clips Nowhere Else Leave This PC, Asked First
         _asking = true;
         try
         {
-            if (await DisconnectDialog.AskAsync(DialogService, Controller))
+            if (await MayDisconnectAsync())
             {
-                Disconnect();
+                await LeaveAsync();
             }
         }
         finally
@@ -265,9 +268,32 @@ public partial class CloudAccount
         }
     }
 
-    private void Disconnect()
+    private async Task<bool> MayDisconnectAsync()
     {
-        // Unlinked, So Nothing Goes There Any More
+        // Just Uploaded, Its File Is Still Leaving
+        var listed = await Task.Run(() => Controller.Library.ListAsync(CancellationToken.None));
+        var clips = listed
+            .Where(clip =>
+                clip.IsCloudOnly || (clip.CloudLink is not null && Clips.IsDeleting(clip.Path))
+            )
+            .ToList();
+        var size = Formatter.FormatSize(clips.Sum(clip => clip.SizeBytes));
+        return clips.Count == 0
+            || await ConfirmDialog.AskAsync(
+                DialogService,
+                "Disconnect Cloud",
+                clips.Count == 1
+                    ? $"1 clip ({size}) stays only in the cloud until you connect again"
+                    : $"{clips.Count} clips ({size}) stay only in the cloud until you connect again",
+                removes: true,
+                yesText: "Disconnect",
+                noText: "Cancel"
+            );
+    }
+
+    private async Task LeaveAsync()
+    {
+        // Uploads End, A Clip On Its Way Here Lands First
         foreach (
             var upload in Controller
                 .Exports.Waiting.Append(Controller.Exports.Running)
@@ -278,21 +304,22 @@ public partial class CloudAccount
             Controller.Exports.Cancel(upload!.SourcePath);
         }
 
+        while (CloudUpload.IsDownloading || Controller.Exports.Running?.Cloud is not null)
+        {
+            await Task.Delay(100);
+        }
+
+        _before = await Controller.DisconnectCloudAsync();
         _disconnectedAt = Stopwatch.GetTimestamp();
-        _before = Controller.Settings;
-        Controller.UpdateSettings(settings =>
-            settings with
-            {
-                CloudToken = null,
-                CloudUser = null,
-            }
-        );
-        Snackbar.AddUndo("Disconnected from the cloud, your clips stay there", Reconnect);
+        StreamCopies.Clear();
+        Shell.ReportCloudLeft();
+        Clips.ForgetList();
+        Snackbar.AddUndo("Disconnected from the cloud where your clips stay", Reconnect);
     }
 
     private Task Reconnect()
     {
-        // Another Sign In Meanwhile Stays
+        // Another Sign In Meanwhile Stays, The Clips List Again
         if (_before is { } before)
         {
             Controller.UpdateSettings(settings =>
@@ -304,6 +331,7 @@ public partial class CloudAccount
                         CloudUser = before.CloudUser,
                     }
             );
+            _ = Controller.SyncCloudAsync();
         }
 
         return Task.CompletedTask;

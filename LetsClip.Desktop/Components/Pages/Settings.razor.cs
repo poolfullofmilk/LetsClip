@@ -75,7 +75,7 @@ public partial class Settings : IDisposable
     private Hotkey? _pendingKey;
     private string? _keysHint;
     private (long Used, long Free)? _space;
-    private bool? _canShrink;
+    private bool _canShrink;
 
     // The Level A Press Gives Back, The Default Until One Was Muted
     private static double s_voiceLevel = new UserSettings().VoiceVolume;
@@ -83,12 +83,6 @@ public partial class Settings : IDisposable
 
     // The Keys Reset Kept Because The Default Was Taken
     private static string? s_keptHotkey;
-
-    // Blank While Measuring, Its Value Appears Once Read
-    private string SpaceText =>
-        _space is var (used, free)
-            ? $"{Formatter.FormatSize(used)} used, {Formatter.FormatSize(free)} free"
-            : " ";
 
     private bool IsAlmostFull =>
         _space is var (_, free)
@@ -256,7 +250,7 @@ public partial class Settings : IDisposable
         // The App Bar's Disk Chip Follows What Was Read Here
         ProblemChips.Remeasure();
 
-        // Shrink Clips Is Greyed While No Clip Would Be Listed
+        // Shrink Clips Shows Only While It Would List A Clip
         if (Controller.HasHardwareEncoder)
         {
             var clips = await Task.Run(() => Controller.Library.ListAsync(CancellationToken.None));
@@ -271,21 +265,14 @@ public partial class Settings : IDisposable
     }
 
     #region Audio Devices
-    private void SetPlaybackDevice(string id)
+    private const string GameAndVoiceText = "Game and Voice Chat";
+    private const string AllAudioText = "All Audio";
+
+    private string RecordedAudioText(bool onlyGameAndVoice)
     {
-        // Game And Voice Chat, Or Everything Through A Device
-        Controller.UpdateSettings(settings =>
-            id == DeviceSelect.FirstChoiceId
-                ? settings with
-                {
-                    OnlyGameAndDiscord = true,
-                }
-                : settings with
-                {
-                    OnlyGameAndDiscord = false,
-                    SystemAudioDeviceId = id,
-                }
-        );
+        return _playback is [] ? "No Output Device Detected"
+            : onlyGameAndVoice ? GameAndVoiceText
+            : AllAudioText;
     }
 
     private void SetMicrophone(bool enabled)
@@ -408,10 +395,7 @@ public partial class Settings : IDisposable
             (_meter, _testStarting) = (meter, false);
             if (pressed)
             {
-                Snackbar.Add(
-                    "You hear yourself as clips will, headphones avoid an echo",
-                    Severity.Info
-                );
+                Snackbar.Add("Wear headphones to hear yourself without an echo", Severity.Info);
             }
 
             _ = WarnIfSilentAsync(meter);
@@ -431,7 +415,7 @@ public partial class Settings : IDisposable
             {
                 _testStarting = false;
                 Snackbar.Add(
-                    "The microphone could not be opened, check it in Windows",
+                    "The microphone could not be opened so check it in Windows",
                     Severity.Warning
                 );
             }
@@ -446,7 +430,7 @@ public partial class Settings : IDisposable
         {
             s_logger.Warn("Failed To Test A Microphone: Reason=Heard Only Silence");
             Snackbar.Add(
-                "No sound reaches LetsClip from this microphone, check its mute key and Windows privacy settings",
+                "This microphone is silent so check its mute key and Windows privacy settings",
                 Severity.Warning
             );
         }
@@ -470,7 +454,7 @@ public partial class Settings : IDisposable
         {
             s_logger.Warn("Failed To Test A Microphone: Reason=Lost Its Device");
             Snackbar.Add(
-                "The test stopped, check your microphone and output in Windows",
+                "The test stopped so check your microphone and output in Windows",
                 Severity.Warning
             );
             StopMicrophoneTest();
@@ -520,7 +504,7 @@ public partial class Settings : IDisposable
 
     private void PlaySaveSound()
     {
-        SaveChime.Play(Controller.Recorder, Controller.Settings.SaveSoundVolume);
+        SaveChime.Play(Controller);
     }
 
     private async Task StartKeysAsync()
@@ -571,7 +555,7 @@ public partial class Settings : IDisposable
             // The New Keys Are Taken, The Old Ones Come Back
             RestoreHotkey();
             Snackbar.Add(
-                $"{chosen} is taken by another app, kept {Controller.Settings.Hotkey}",
+                $"{chosen} is taken by another app so {Controller.Settings.Hotkey} stays",
                 Severity.Warning
             );
         }
@@ -609,7 +593,7 @@ public partial class Settings : IDisposable
             !await ConfirmDialog.AskAsync(
                 DialogService,
                 "Reset to Default",
-                "Every setting goes back to its default, the clips folder, games, Discord and the cloud stay",
+                "Everything but the clips folder, games, Discord and the cloud goes back to its default",
                 removes: true
             )
         )
@@ -626,7 +610,7 @@ public partial class Settings : IDisposable
             // Taken Keys Leave The Saved Ones In Place
             RestoreHotkey();
             Snackbar.Add(
-                $"{Hotkey.Default} is taken by another app, kept {saved}",
+                $"{Hotkey.Default} is taken by another app so {saved} stays",
                 Severity.Warning
             );
         }
@@ -661,7 +645,7 @@ public partial class Settings : IDisposable
         {
             var work = busy.Cloud is not null || busy.Send is not null ? "upload" : "copy";
             Snackbar.Add(
-                $"Wait for the {work} to finish, then change the folder",
+                $"Wait for the {work} to finish before changing the folder",
                 Severity.Warning
             );
             return;
@@ -694,7 +678,7 @@ public partial class Settings : IDisposable
 
         if (!ClipLibrary.CanWriteTo(full))
         {
-            Snackbar.Add("LetsClip cannot write there, pick another folder", Severity.Warning);
+            Snackbar.Add("LetsClip cannot write there so pick another folder", Severity.Warning);
             return;
         }
 
@@ -738,7 +722,7 @@ public partial class Settings : IDisposable
                 if (await MoveDialog.MoveAsync(DialogService, from, to) is not var (moved, failed))
                 {
                     Snackbar.Add(
-                        $"The clips could not be moved, they stay in {FilePaths.ShownPath(from)}",
+                        $"The clips could not be moved and stay in {FilePaths.ShownPath(from)}",
                         Severity.Warning
                     );
                     return;
@@ -746,7 +730,7 @@ public partial class Settings : IDisposable
 
                 Snackbar.Add(
                     failed > 0
-                        ? $"Moved {Plural(moved, "clip")}, {Plural(failed, "file")} in use stayed in {FilePaths.ShownPath(from)}"
+                        ? $"Moved {Plural(moved, "clip")} but {Plural(failed, "file")} in use stayed in {FilePaths.ShownPath(from)}"
                         : $"Moved {Plural(moved, "clip")} to {FilePaths.ShownPath(to)}",
                     failed > 0 ? Severity.Warning : Severity.Success
                 );
@@ -764,7 +748,7 @@ public partial class Settings : IDisposable
                     when (exception is IOException or UnauthorizedAccessException)
                 {
                     Snackbar.Add(
-                        $"The clips could not be moved, they stay in {FilePaths.ShownPath(from)}",
+                        $"The clips could not be moved and stay in {FilePaths.ShownPath(from)}",
                         Severity.Warning
                     );
                     return;

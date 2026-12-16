@@ -240,16 +240,16 @@
         position: absolute;
         inset: -40px;
         display: none;
-        background: var(--picture) center / cover;
+        background: linear-gradient(var(--tint-grey) 0 0), var(--picture) center / cover;
         clip-path: inset(40px round var(--radius-panel));
-        filter: blur(40px) saturate(1.2);
+        filter: blur(40px);
         opacity: 0;
         transition: opacity var(--quick), display var(--quick) allow-discrete;
     }
 
     .clip-card:hover::before {
         display: block;
-        opacity: 0.28;
+        opacity: var(--tint-amount);
     }
 
     @starting-style {
@@ -317,6 +317,8 @@
 
 /* Thumbnails Keep The Clip's Shape, Portrait Ones Fit Inside */
 .clip-thumb {
+    /* Closer Than A Page's, For Its Chips And Preview Bar */
+    --picture-chip-shadow: var(--edge-shadow);
     position: relative;
     aspect-ratio: 16 / 9;
     background-color: var(--inset-fill);
@@ -370,9 +372,8 @@
         margin-left: auto;
     }
 
-        /* Chips On A Picture: Wider, A Closer Shadow */
+        /* Chips On A Picture Are Wider */
         .clip-thumb .mud-chip {
-            --picture-chip-shadow: 0 2px 8px rgb(0 0 0 / 60%);
             padding-inline: 12px;
         }
 
@@ -419,7 +420,7 @@
     height: 6px;
     overflow: hidden;
     background-color: var(--shade);
-    box-shadow: 0 2px 12px 1px rgb(0 0 0 / 80%);
+    box-shadow: var(--picture-chip-shadow);
     opacity: 0;
     transition: opacity var(--fade);
 }

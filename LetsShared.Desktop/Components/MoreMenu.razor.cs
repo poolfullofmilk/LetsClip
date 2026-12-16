@@ -99,11 +99,11 @@ public partial class MoreMenu
         catch (ExternalException)
         {
             // Another App Holds The Clipboard, No Issue Opens Without It
-            Snackbar.Add("The clipboard is busy, try again", Severity.Warning);
+            Snackbar.Add("The clipboard is busy right now", Severity.Warning);
             return;
         }
 
-        Snackbar.Add("The log is copied, paste it into the issue", Severity.Success);
+        Snackbar.Add("The log is copied and ready to paste into the issue", Severity.Success);
         Explorer.Open(ProblemReport.IssueUrl());
     }
 

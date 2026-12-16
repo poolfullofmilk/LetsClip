@@ -184,6 +184,7 @@
                                       MakingPicture="@(clip.ThumbnailPath is null && Controller.Library.IsMakingPictures)"
                                       Open="() => Open(clip)"
                                       Rename="@(title => RenameClipAsync(clip, title, Controller, Snackbar))"
+                                      Copy="() => CopyAsync(clip)"
                                       Duplicate="() => DuplicateAsync(clip.Path, Snackbar)"
                                       Delete="() => DeleteAsync(clip)"
                                       HasChannel="@(Controller.Settings.DiscordWebhook is not null)"

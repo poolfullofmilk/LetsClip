@@ -419,7 +419,7 @@ public sealed partial class ReplayRecorder : IDisposable
         if (!FFmpeg.IsAvailable)
         {
             throw new CaptureBlockedException(
-                "Part of LetsClip is missing, reinstall it",
+                "Reinstall LetsClip because part of it is missing",
                 CaptureFix.Reinstall
             );
         }
@@ -433,7 +433,7 @@ public sealed partial class ReplayRecorder : IDisposable
         if (monitor.IsHdr)
         {
             throw new CaptureBlockedException(
-                $"HDR is on for {monitor.FriendlyName}, turn it off in Display Settings to record in SDR",
+                $"Turn off HDR for {monitor.FriendlyName} in Display Settings to record it",
                 CaptureFix.Display
             );
         }
@@ -460,7 +460,7 @@ public sealed partial class ReplayRecorder : IDisposable
         if (spills > 0 && (ClipSaver.FreeBytes(AppInfo.CacheDirectory) ?? 0) < needed)
         {
             throw new CaptureBlockedException(
-                $"Less than {Formatter.FormatSize(needed)} free for a {Formatter.FormatDuration(options.Seconds)} replay, free some space or pick a shorter one",
+                $"A {Formatter.FormatDuration(options.Seconds)} replay needs {Formatter.FormatSize(needed)} of free space",
                 CaptureFix.Storage
             );
         }
@@ -547,7 +547,11 @@ public sealed partial class ReplayRecorder : IDisposable
             && MonitorCatalog.ClientSizeOf(session.Options.GameWindow) is null
         )
         {
-            await FailAsync(session, "Recording stopped, the window closed", windowClosed: true);
+            await FailAsync(
+                session,
+                "Recording stopped because the window closed",
+                windowClosed: true
+            );
             return;
         }
 
@@ -556,7 +560,7 @@ public sealed partial class ReplayRecorder : IDisposable
         s_logger.Warn(
             $"Found The Recorder Ended: Part={(exited == session.Video ? "Video" : "Audio")}, Code={exited?.ExitCode}, Error={session.Video?.LastError ?? session.Audio?.LastError ?? "None"}"
         );
-        await FailAsync(session, "Recording stopped, the recorder quit unexpectedly");
+        await FailAsync(session, "Recording stopped because the recorder quit unexpectedly");
     }
 
     private async Task FailAsync(
@@ -686,7 +690,7 @@ public sealed partial class ReplayRecorder : IDisposable
             _stalledOrigin = session.OriginTimestamp;
             _ = FailAsync(
                 session,
-                $"Recording stopped, nothing was recorded for {s_stallTimeout.TotalSeconds:0} seconds"
+                $"Recording stopped because nothing was recorded for {s_stallTimeout.TotalSeconds:0} seconds"
             );
             return;
         }
@@ -724,7 +728,7 @@ public sealed partial class ReplayRecorder : IDisposable
         {
             _ = FailAsync(
                 session,
-                "The disk is almost full, free some space and try again",
+                "The disk is almost full and needs some free space",
                 fix: CaptureFix.Storage
             );
             return;
@@ -754,8 +758,8 @@ public sealed partial class ReplayRecorder : IDisposable
             var target = session.Options.FrameRate;
             var slow = video is { SlowReports: >= SlowTicks, FramesPerSecond: { } measured }
                 ? target > 30
-                    ? $"Recording at {measured:0} FPS, below {target}, pick a lower frame rate"
-                    : $"Recording at {measured:0} FPS, below {target}"
+                    ? $"Recording at {measured:0} of {target} FPS so pick a lower frame rate"
+                    : $"Recording at {measured:0} of {target} FPS"
                 : null;
             return new CaptureStatus(
                 state ?? status.State,

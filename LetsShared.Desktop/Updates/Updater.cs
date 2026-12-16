@@ -18,6 +18,10 @@ public static partial class Updater
     private const string AfterUpdateArgument = "--after-update";
     private const string InstalledFromArgument = "--installed-from";
 
+    // The Event The Version Being Replaced Waits On
+    private const string StartedArgument = "--started";
+    private static readonly TimeSpan s_startWait = TimeSpan.FromMinutes(2);
+
     // The Setup Window's Twin And The Desktop Shortcut Asked For
     internal const string SetupArgument = "--setup";
     internal const string DesktopArgument = "--desktop";

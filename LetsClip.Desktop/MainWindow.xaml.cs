@@ -106,6 +106,8 @@ public partial class MainWindow : Window
         };
         controller.Changed += () => Dispatcher.InvokeAsync(MapClipsFolder);
         controller.Library.Changed += () => Dispatcher.InvokeAsync(MapClipsFolder);
+        shell.CloudLeft += () =>
+            _browser?.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
     }
 
     // Only The Tray's Exit Ends LetsClip, Closing Hides

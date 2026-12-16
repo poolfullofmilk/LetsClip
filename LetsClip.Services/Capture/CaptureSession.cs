@@ -403,9 +403,9 @@ public sealed class CaptureSession(
             "-map",
             "[video]",
             .. VideoEncoders.CaptureArguments(Encoder, Options.FrameRate, width, height),
-            // A Keyframe Each Second, Game Windows Send Frames Unevenly
+            // A Keyframe Each Second, A Still Window Skips Some
             "-force_key_frames",
-            "expr:gte(t,n_forced)",
+            "expr:isnan(prev_forced_t)+gte(t,floor(prev_forced_t)+1)",
             // A Second Frame In One Slot Drops, Never Doubles Up
             "-fps_mode",
             "vfr",

@@ -15,9 +15,9 @@
             {
                 @* Download Progress *@
                 <ProgressRow Text="@_progressText"
-                             Detail="@(_total > 0 ? $"{_percent}%" : null)"
+                             Detail="@(IsStarting || _total == 0 ? null : $"{_percent}%")"
                              Value="@_percent"
-                             Indeterminate="@(_total == 0)" />
+                             Indeterminate="@(IsStarting || _total == 0)" />
             }
         </MudStack>
     </DialogContent>

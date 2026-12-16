@@ -20,7 +20,7 @@ internal static partial class ProblemReport
         // Version And Windows Build Filled In, The Log Pasted Later
         var app = Updater.App;
         var body =
-            $"{app.Name} {app.VersionText} on Windows 11 Build {Environment.OSVersion.Version.Build}\n\nWhat happened:\n\n\nThe log is on your clipboard, paste it here:\n";
+            $"{app.Name} {app.VersionText} on Windows 11 Build {Environment.OSVersion.Version.Build}\n\nWhat happened:\n\n\nPaste the log from your clipboard here:\n";
         return $"{app.RepositoryUrl}/issues/new?body={Uri.EscapeDataString(body)}";
     }
 

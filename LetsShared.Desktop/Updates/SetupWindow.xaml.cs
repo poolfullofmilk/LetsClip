@@ -93,9 +93,8 @@ public partial class SetupWindow : Window
     {
         Heading.Text = $"Install {App.Name}";
         Subheading.Text = $"Version {Shown(App.Version)}";
-        Detail.Text = App.RunsInTray
-            ? $"{App.Name} starts with Windows, this download is removed once it runs from its folder"
-            : $"This download is removed once {App.Name} runs from its folder";
+        Detail.Text =
+            $"You open {App.Name} from Start{(App.RunsInTray ? " and it starts with Windows too" : "")}";
         FolderText.Text = Shown(App.InstallDirectory);
         MainButton.Content = "Install";
         _main = () => _ = InstallAsync(update: false);
@@ -106,7 +105,7 @@ public partial class SetupWindow : Window
     {
         Heading.Text = $"{App.Name} is Installed";
         Subheading.Text = $"Version {Shown(_installed!)}";
-        Detail.Text = $"In {Shown(App.InstallDirectory)}, open it from Start from now on";
+        Detail.Text = $"You find it in Start and in {Shown(App.InstallDirectory)}";
         MainButton.Content = $"Open {App.Name}";
         _main = () => _ = OpenAsync();
         Question(folder: false, uninstall: true, cancel: false);
@@ -116,8 +115,7 @@ public partial class SetupWindow : Window
     {
         Heading.Text = $"Update {App.Name}";
         Subheading.Text = $"From {Shown(_installed!)} to {Shown(App.Version)}";
-        Detail.Text =
-            $"In {Shown(App.InstallDirectory)}, this download is removed once the update runs";
+        Detail.Text = $"It stays in {Shown(App.InstallDirectory)} and this download goes away";
         MainButton.Content = "Update";
         _main = () => _ = InstallAsync(update: true);
         Question(folder: false, uninstall: true, cancel: true);
@@ -136,12 +134,14 @@ public partial class SetupWindow : Window
         Track.Visibility = Visibility.Collapsed;
     }
 
-    private void Work(string heading, string subheading)
+    private void Work(string heading, string subheading, bool opens = true)
     {
         // Working, Only What Happens And The Sliding Bar
         Heading.Text = heading;
         Subheading.Text = subheading;
-        foreach (var part in new UIElement[] { Detail, FolderRow, DesktopBox, Problem, Buttons })
+        Detail.Text = $"{App.Name} opens by itself in a moment";
+        Detail.Visibility = Shown(opens);
+        foreach (var part in new UIElement[] { FolderRow, DesktopBox, Problem, Buttons })
         {
             part.Visibility = Visibility.Collapsed;
         }
@@ -158,7 +158,7 @@ public partial class SetupWindow : Window
             )
         )
         {
-            Problem.Text = $"Windows refused to start {App.Name}, try again";
+            Problem.Text = $"Windows did not start {App.Name} this time";
             AskOpen();
         }
     }
@@ -189,8 +189,8 @@ public partial class SetupWindow : Window
         if (!done)
         {
             Problem.Text = update
-                ? $"Windows refused the update, close {App.Name} and try again"
-                : "Windows refused the install, pick another folder";
+                ? $"Close {App.Name} and try the update again"
+                : "Windows needs another folder for the install";
             if (update)
             {
                 AskUpdate();
@@ -256,27 +256,6 @@ public partial class SetupWindow : Window
         shown.Dispose();
     }
 
-    internal static void Launching(string heading, string subheading, Func<string[], Process> start)
-    {
-        // The Running App Shows It Until The New Version's Twin Shows
-        var window = new SetupWindow();
-        window.Work(heading, subheading);
-        window.Show();
-        window.UpdateLayout();
-        try
-        {
-            using var child = start(window.HandOverArguments());
-            PumpUntil(window.WaitForTwinAsync(child));
-        }
-        finally
-        {
-            if (window.IsLoaded)
-            {
-                window.Close();
-            }
-        }
-    }
-
     internal static void ShowHandedOver(string[] arguments)
     {
         // Started By A Window, Its Twin Shows Where It Stood
@@ -302,7 +281,7 @@ public partial class SetupWindow : Window
                 WindowStartupLocation = WindowStartupLocation.Manual,
                 _place = (x, y),
             };
-            window.Work(heading, subheading);
+            window.Work(heading, subheading, opens: !arguments.Contains(Updater.UninstallArgument));
 
             // Drawn, The Starter's Window Steps Aside
             window.ContentRendered += (_, _) => ReleaseStarter();
@@ -354,13 +333,6 @@ public partial class SetupWindow : Window
         }
     }
 
-    private static void PumpUntil(Task task)
-    {
-        var frame = new DispatcherFrame();
-        _ = task.ContinueWith(_ => frame.Continue = false, TaskScheduler.Default);
-        Dispatcher.PushFrame(frame);
-    }
-
     private void OnMain(object sender, RoutedEventArgs eventArgs)
     {
         _main?.Invoke();
@@ -369,7 +341,7 @@ public partial class SetupWindow : Window
     private void OnUninstall(object sender, RoutedEventArgs eventArgs)
     {
         // The Installed Copy Uninstalls, Showing The Twin Meanwhile
-        Work($"Uninstalling {App.Name}", $"From {Shown(App.InstallDirectory)}");
+        Work($"Uninstalling {App.Name}", $"From {Shown(App.InstallDirectory)}", opens: false);
         UpdateLayout();
         try
         {
@@ -422,7 +394,7 @@ public partial class SetupWindow : Window
                     )
             )
             {
-                return "This folder holds other files, pick another";
+                return "Pick an empty folder because this one holds other files";
             }
 
             // Written Once Now, Or The Copy Would Fail Midway
@@ -434,7 +406,7 @@ public partial class SetupWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return $"{App.Name} cannot write to this folder, pick another";
+            return $"{App.Name} cannot write to this folder so pick another";
         }
     }
 

@@ -39,9 +39,9 @@ public static class AppTheme
     private const string LineStrong = "rgba(255,255,255, 0.15)";
     private const string LineFaint = "rgba(255,255,255, 0.10)";
 
-    // One Soft Layer Each, Stacked Faint Ones Band
-    private const string SlightShadow = "0 2px 10px rgba(0,0,0, 0.2)";
-    private const string PanelShadow = "0 4px 20px rgba(0,0,0, 0.4)";
+    // One Soft Layer Each, Even All Around, Stacked Faint Ones Band
+    private const string SlightShadow = "0 0 10px rgba(0,0,0, 0.2)";
+    private const string PanelShadow = "0 0 20px rgba(0,0,0, 0.4)";
 
     // The Panel's, Grown Past The Window's Edges
     private const string BarShadow = "0 -16px 20px 20px rgba(0,0,0, 0.4)";

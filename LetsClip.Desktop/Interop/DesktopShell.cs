@@ -20,11 +20,11 @@ public sealed class DesktopShell
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    public const string FileCopied = "Copied, paste it anywhere with Ctrl+V";
+    public const string FileCopied = "Copied and ready to paste anywhere";
 
     // What A Copy Says When It Could Not Happen
-    private const string Moved = "The clip could not be copied, it may have moved";
-    private const string Busy = "The clipboard is busy, try again";
+    private const string Moved = "The clip could not be copied and may have moved";
+    private const string Busy = "The clipboard is busy right now";
 
     // A Picked Monitor Stays Outlined This Long
     private static readonly TimeSpan s_flashTime = TimeSpan.FromSeconds(1.5);
@@ -43,6 +43,9 @@ public sealed class DesktopShell
 
     // Closed To The Tray, The Editor Is Left
     public event Action? WindowClosed;
+
+    // Disconnected, The Page's Cache Drops What It Streamed
+    public event Action? CloudLeft;
 
     public string? HotkeyProblem { get; private set; }
 
@@ -100,6 +103,11 @@ public sealed class DesktopShell
         WindowClosed?.Invoke();
     }
 
+    public void ReportCloudLeft()
+    {
+        CloudLeft?.Invoke();
+    }
+
     public void Announce(string title, string? detail, bool isProblem)
     {
         Announced?.Invoke(title, detail, isProblem);
@@ -114,7 +122,7 @@ public sealed class DesktopShell
         // Another App Holding The Keys Is Said Plainly
         HotkeyProblem = registered
             ? null
-            : $"{HotkeyText} is taken by another app, pick other keys";
+            : $"{HotkeyText} is taken by another app so pick other keys";
         if (!registered)
         {
             s_logger.Warn($"Failed To Register A Hotkey: Hotkey={HotkeyText}, Reason=Taken");

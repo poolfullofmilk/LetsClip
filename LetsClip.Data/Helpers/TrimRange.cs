@@ -14,7 +14,7 @@ public readonly record struct TrimRange(
 
     // Points Sit On Frame Starts, FFmpeg Seeks This Much Earlier
     private const double EdgeMargin = 0.001;
-    private const double Tolerance = 0.0005;
+    public const double Tolerance = 0.0005;
 
     static TrimRange()
     {

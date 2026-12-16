@@ -114,7 +114,10 @@ public partial class ClipEditor : IAsyncDisposable
     // A Failed Play Was Tried Again, Since It Last Played
     private bool _retried;
     private bool _paused = true;
-    private bool _autoPlay;
+
+    // Opened It Plays, Replaced It Waits, Else It Goes On
+    private bool _opening;
+    private bool _waits;
     private bool _muted;
     private double _volume;
     private TrimRange _range;
@@ -142,15 +145,13 @@ public partial class ClipEditor : IAsyncDisposable
 
     private Timer? _saveTimer;
 
-    // No Disk Read, The Loaded Clip Knows Its Write Time
-    private string VideoUrl =>
-        _clip is null
-            ? Listed is { IsCloudOnly: false } listed
-                ? DesktopShell.ClipUrl(listed)
-                : ""
-            : _cloudOnly && _streamCopy is { } copy && copy.Path == _path
-                ? copy.Url
-                : DesktopShell.ClipUrl(_clip);
+    // Set Once A Load, A Change Starts The Clip Over
+    private string? VideoUrl
+    {
+        get =>
+            field ?? (Listed is { IsCloudOnly: false } listed ? DesktopShell.ClipUrl(listed) : "");
+        set;
+    }
 
     // A Cloud Clip's Copy Here, Fetched When Streaming Stalled
     private (string Path, string Url)? _streamCopy;
@@ -306,13 +307,13 @@ public partial class ClipEditor : IAsyncDisposable
                 ForgetUndo();
             }
 
-            // An Upload Just Done Shows Its Link Here, A Disconnect Hides It
+            // An Upload Just Done Shows Its Link Here
             if (!_cloudOnly && _clip is { } clip && _path is { } path)
             {
                 var stored = ClipLibrary.MetadataOf(path);
                 _clip = clip with
                 {
-                    CloudLink = Controller.Library.ShowsCloud ? stored?.CloudLink : null,
+                    CloudLink = stored?.CloudLink,
                     IsCloudBehind = stored?.CloudBehind == true,
                 };
             }
@@ -331,12 +332,12 @@ public partial class ClipEditor : IAsyncDisposable
         }
     }
 
-    private async Task LoadAsync(bool opening, bool play = false)
+    private async Task LoadAsync(bool opening, bool waits = false)
     {
         // The Clip On Screen Stays Until The Next Is Ready
         var seamless = _clip is not null;
         _swapping = seamless;
-        _autoPlay = opening || play;
+        (_opening, _waits) = (_opening || opening, waits);
         ForgetUndo();
         EndClip();
         var lifetime = new CancellationTokenSource();
@@ -416,7 +417,7 @@ public partial class ClipEditor : IAsyncDisposable
             s_logger.Warn(
                 $"Failed To Open A Clip: Clip={fileName}, Error={exception.GetType().Name}"
             );
-            Snackbar.Add("The clip could not be read, it may be in use", Severity.Warning);
+            Snackbar.Add("The clip could not be read and may be in use", Severity.Warning);
             Back();
             return;
         }
@@ -436,12 +437,10 @@ public partial class ClipEditor : IAsyncDisposable
         // Window Clips Keep Their Capture Rate, Probes Read Low
         var metadata = ClipLibrary.MetadataOf(path);
 
-        // A Cut's Whole Clip, Not Behind A Hidden Link
-        var wholeClip =
-            metadata is { Cut: true } or { Shrunk: true }
-            && (metadata.CloudLink is null || Controller.Library.ShowsCloud)
-                ? await Task.Run(() => ClipLibrary.WholeClipOf(path), token)
-                : null;
+        // A Cut's Whole Clip
+        var wholeClip = metadata is { Cut: true } or { Shrunk: true }
+            ? await Task.Run(() => ClipLibrary.WholeClipOf(path), token)
+            : null;
 
         await PresentAsync(
             new LoadedClip(
@@ -613,6 +612,10 @@ public partial class ClipEditor : IAsyncDisposable
         (_stripUrl, _range) = (loaded.StripUrl, loaded.Range);
         (_crop, _cropping, _placeCrop) = (loaded.Crop, loaded.Crop is not null, true);
         (_wholeClip, _cloudOnly) = (loaded.WholeClip, loaded.CloudOnly);
+        VideoUrl =
+            loaded.CloudOnly && _streamCopy is { } copy && copy.Path == loaded.Path
+                ? copy.Url
+                : DesktopShell.ClipUrl(loaded.Clip);
         _keepsVideo = KeepsVideoOf(loaded.Path, loaded.Media);
         _waveFile = loaded.WaveFile;
         if (loaded.Media.HasAudio && _waveFile is null)
@@ -644,7 +647,7 @@ public partial class ClipEditor : IAsyncDisposable
 
     private void ShowMissing()
     {
-        (_clip, _media, _path, _stripUrl) = (null, null, null, null);
+        (_clip, _media, _path, _stripUrl, VideoUrl) = (null, null, null, null, null);
         (_missing, _swapping) = (true, false);
     }
 
@@ -702,6 +705,8 @@ public partial class ClipEditor : IAsyncDisposable
         // A Reference Of This Clip's Own, Let Go On Detach
         _attached = true;
         _reference = DotNetObjectReference.Create(this);
+        var opening = _opening;
+        _opening = false;
         await JavaScript.CallAsync(
             "letsClip.attach",
             _video,
@@ -718,7 +723,8 @@ public partial class ClipEditor : IAsyncDisposable
             _muted,
             CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator,
             _media?.Packets?.Times ?? [],
-            _autoPlay
+            opening,
+            _waits
         );
     }
 
@@ -833,66 +839,49 @@ public partial class ClipEditor : IAsyncDisposable
     }
 
     // Pressed In The Panel, Each Draws The Editor Too
-    private IEnumerable<ExportPanel.MenuStep> DrawnSteps =>
-        FileSteps()
-            .Select(step =>
-                step with
-                {
-                    Press = () => EventCallback.Factory.Create(this, step.Press).InvokeAsync(),
-                }
-            );
-
-    // After The Sharing Steps In The Menu, Removals Last
-    private IEnumerable<ExportPanel.MenuStep> FileSteps()
+    private IEnumerable<ClipMenu.Step> FileSteps()
     {
         var locked = Exporting || _swapping || Duplicating || Fetching;
-        if (_cloudOnly)
-        {
-            yield return new(
+        yield return _cloudOnly
+            ? new(
+                ClipMenu.Place.Download,
                 "Download to PC",
-                Icons.Material.Rounded.Download,
-                DownloadAsync,
-                Disabled: locked
+                EventCallback.Factory.Create(this, DownloadAsync),
+                locked
+            )
+            : new(
+                ClipMenu.Place.Duplicate,
+                "Duplicate",
+                EventCallback.Factory.Create(this, DuplicateAsync),
+                locked
             );
-        }
-        else
+        if (!_cloudOnly && _wholeClip is not null && _clip is { CloudLink: null })
         {
             yield return new(
-                "Duplicate",
-                Icons.Material.Rounded.FileCopy,
-                DuplicateAsync,
-                Disabled: locked
+                ClipMenu.Place.Restore,
+                "Restore Original",
+                EventCallback.Factory.Create(this, RestoreOriginalAsync),
+                locked
             );
-            if (_wholeClip is not null && _clip is { CloudLink: null })
-            {
-                yield return new(
-                    "Restore Original",
-                    Icons.Material.Rounded.Restore,
-                    RestoreOriginalAsync,
-                    Disabled: locked
-                );
-            }
         }
 
         if (_clip?.CloudLink is not null && Controller.Settings.CloudToken is not null)
         {
             yield return new(
+                ClipMenu.Place.RemoveCloud,
                 "Remove From Cloud",
-                Icons.Material.Rounded.CloudOff,
-                RemoveCloudAsync,
-                Danger: true,
-                Disabled: !CanRename
+                EventCallback.Factory.Create(this, RemoveCloudAsync),
+                !CanRename
             );
         }
 
         if (!_cloudOnly && _clip is { } clip)
         {
             yield return new(
+                ClipMenu.Place.Delete,
                 clip.DeleteText,
-                Icons.Material.Rounded.Delete,
-                DeleteAsync,
-                Danger: true,
-                Disabled: locked
+                EventCallback.Factory.Create(this, DeleteAsync),
+                locked
             );
         }
     }
@@ -910,7 +899,7 @@ public partial class ClipEditor : IAsyncDisposable
         // The Copy Shows On Clips, This One Stays Open
         if (_path is { } path && await Clips.DuplicateAsync(path, Snackbar))
         {
-            Snackbar.Add("Duplicated, the copy is on the Clips page", Severity.Success);
+            Snackbar.Add("The copy is on the Clips page", Severity.Success);
         }
     }
 

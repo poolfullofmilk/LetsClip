@@ -1,12 +1,12 @@
 using System.ComponentModel;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
@@ -41,6 +41,10 @@ public partial class ClipCard
 
     [Parameter]
     public EventCallback<string?> Rename { get; set; }
+
+    // Only In The Cloud, It Comes Back First
+    [Parameter]
+    public EventCallback Copy { get; set; }
 
     [Parameter]
     public EventCallback Duplicate { get; set; }
@@ -95,11 +99,8 @@ public partial class ClipCard
 
     private object? _drawn;
 
-    // Built On First Use, Most Cards Never Open Their Menu
-    private MudMenu? _menu;
+    private ClipMenu? _menu;
     private ClipName? _title;
-    private bool _menuBuilt;
-    private MouseEventArgs? _opening;
 
     // Sent As The Card Sends It, Read As The Menu Opens
     private bool _sent;
@@ -140,7 +141,6 @@ public partial class ClipCard
             Uploads,
             OverLimit,
             Working,
-            _menuBuilt,
             _sent
         );
 
@@ -157,10 +157,63 @@ public partial class ClipCard
         }
     }
 
-    private Task CloseMenuAsync()
+    private IEnumerable<ClipMenu.Step> Steps()
     {
-        // What Follows Opens Over The Page, Not Over This Menu
-        return _menu?.CloseMenuAsync() ?? Task.CompletedTask;
+        // The Editor Names And Orders Them The Same
+        if (HasChannel)
+        {
+            yield return new(ClipMenu.Place.Send, DiscordText, Discord, Exporting);
+        }
+
+        if (Uploads)
+        {
+            yield return new(ClipMenu.Place.Upload, "Upload to Cloud", Cloud, Exporting);
+        }
+
+        if (OverLimit is { } limit)
+        {
+            yield return new(
+                ClipMenu.Place.OverLimit,
+                $"Over {limit} Cloud Limit",
+                EventCallback.Factory.Create(this, () =>
+                    Navigation.NavigateTo(Settings.SharingRoute)
+                )
+            );
+        }
+
+        yield return new(ClipMenu.Place.CopyFile, "Copy File", Copy);
+        if (Clip.SharesLink)
+        {
+            yield return new(
+                ClipMenu.Place.CopyLink,
+                "Copy Link",
+                EventCallback.Factory.Create(this, CopyLink)
+            );
+        }
+
+        yield return new(
+            ClipMenu.Place.Rename,
+            "Rename",
+            EventCallback.Factory.Create(this, () => _title?.Start()),
+            Exporting
+        );
+        yield return Clip.IsCloudOnly
+            ? new(ClipMenu.Place.Download, "Download to PC", Download)
+            : new(ClipMenu.Place.Duplicate, "Duplicate", Duplicate, Exporting);
+        if (Clip.CloudLink is not null && CanCloud)
+        {
+            yield return new(
+                ClipMenu.Place.RemoveCloud,
+                "Remove From Cloud",
+                RemoveCloud,
+                Exporting
+            );
+        }
+
+        if (!Clip.IsCloudOnly)
+        {
+            yield return new(ClipMenu.Place.Delete, Clip.DeleteText, Delete, Exporting);
+        }
     }
 
     private async Task ReadSentAsync(bool open)
@@ -211,52 +264,11 @@ public partial class ClipCard
         }
     }
 
-    private async Task CloseMenuThenAsync(EventCallback action)
-    {
-        await CloseMenuAsync();
-        await action.InvokeAsync();
-    }
-
-    private async Task RenameAsync()
-    {
-        await CloseMenuAsync();
-        _title?.Start();
-    }
-
-    private void BuildMenu(MouseEventArgs click)
-    {
-        (_menuBuilt, _opening) = (true, click);
-    }
-
-    private Task OpenMenuAsync()
-    {
-        if (Working)
-        {
-            return Task.CompletedTask;
-        }
-
-        // A Right Click Opens What The More Button Opens
-        if (_menu is not null)
-        {
-            return _menu.OpenMenuAsync(EventArgs.Empty);
-        }
-
-        BuildMenu(new MouseEventArgs());
-        return Task.CompletedTask;
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override void OnAfterRender(bool firstRender)
     {
         if (firstRender)
         {
             _drawn = Shown;
-        }
-
-        // The Click That Built The Menu Opens It
-        if (_opening is { } click && _menu is not null)
-        {
-            _opening = null;
-            await _menu.OpenMenuAsync(click);
         }
     }
 

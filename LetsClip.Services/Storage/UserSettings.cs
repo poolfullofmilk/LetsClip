@@ -24,12 +24,11 @@ public sealed record UserSettings(
     string[]? RemovedGames = null,
     AddedGame[]? AddedGames = null,
     GameCapture[]? GameSettings = null,
-    bool StartWithWindows = true,
+    bool StartWithWindows = false,
     bool SaveSound = true,
     double SaveSoundVolume = 1,
-    bool Notifications = false,
+    bool Notifications = true,
     bool SystemAudio = true,
-    string SystemAudioDeviceId = "",
     bool OnlyGameAndDiscord = true,
     double VoiceVolume = 1,
     bool Microphone = true,
@@ -59,7 +58,7 @@ public sealed record UserSettings(
 )
 {
     // Raised When New Defaults Reach Existing Users Once
-    private const int CurrentDefaults = 4;
+    private const int CurrentDefaults = 5;
 
     // First Clip At Half Volume, The Microphone Test Too
     public const double OpeningVolume = 0.5;
@@ -170,6 +169,12 @@ public sealed record UserSettings(
     {
         var settings = JsonSerializer.Deserialize<UserSettings>(File.ReadAllText(s_filePath))
             ?? new UserSettings(DefaultsVersion: CurrentDefaults);
+
+        // Version 5 Turns Notifications On For Everyone, Once
+        if (settings.DefaultsVersion < CurrentDefaults)
+        {
+            settings = settings with { Notifications = true, DefaultsVersion = CurrentDefaults };
+        }
 
         // Another PC's Or User's Secrets Read As Signed Out
         return (
@@ -449,7 +454,6 @@ public sealed record UserSettings(
             CloudSeconds = CloudChoices.Contains(CloudSeconds)
                 ? CloudSeconds
                 : defaults.CloudSeconds,
-            SystemAudioDeviceId = SystemAudioDeviceId ?? "",
             MicrophoneDeviceId = MicrophoneDeviceId ?? "",
             Hotkey = HotkeyGesture.Parse(Hotkey).ToString(),
             ClipsFolder = Path.IsPathFullyQualified(ClipsFolder ?? "") ? ClipsFolder : null,

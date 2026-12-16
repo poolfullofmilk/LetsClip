@@ -19,7 +19,6 @@ public sealed record ExportRequest(
     CropBox? Crop = null,
     bool Video = true,
     IReadOnlyList<SoundPick>? Balance = null,
-    long CropBytes = 0,
     DiscordSend? Send = null,
     string? Done = null,
     CloudSend? Cloud = null,
@@ -71,8 +70,17 @@ public static partial class ClipExporter
     // A Third Try Follows The Line The First Two Drew
     private const int AttemptsPerEncoder = 3;
 
-    // Single Pass AMF Overshot Its Average By 5 To 8%
+    // Single Pass AMF Overshot Its Average By 4 To 10%
     internal const double HardwareAim = 0.9;
+
+    // Where It Lands, Measured 88 To 98%
+    private const double UsualLanding = 0.95;
+
+    // A Keyframe's Most Over An Average Frame, Measured On AMF
+    private const double KeyframeShare = 6;
+
+    // A Fit's Keyframe Interval
+    private const double FitKeyframeSeconds = 2;
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private static readonly TimeSpan s_stall = TimeSpan.FromSeconds(15);
@@ -83,13 +91,13 @@ public static partial class ClipExporter
     // A Copy As It Is, Never Shrunk For A Limit
     private const double UnlimitedMegabytes = 1_000_000;
 
-    private const string BlurryWarning = "This is long for Discord, it will look very blurry";
+    private const string BlurryWarning = "This is long for Discord and will look very blurry";
 
-    private const string TooSmallMessage = "Too long for Discord's limit, pick a shorter selection";
+    private const string TooSmallMessage = "Pick a shorter selection to fit Discord's limit";
 
-    internal const string RejectedMessage = "The new file did not check out, nothing was kept";
-    internal const string GoneMessage = "The clip could not be read, it may have moved";
-    internal const string FullMessage = "The disk is full, free some space and try again";
+    internal const string RejectedMessage = "The new file did not check out so nothing was kept";
+    internal const string GoneMessage = "The clip could not be read and may have moved";
+    internal const string FullMessage = "The disk is full and needs some free space";
 
     // Encoded Sound Lands Near Streaming Loudness, Peaks Kept Under
     private const double TargetLoudness = -14;
@@ -147,25 +155,43 @@ public static partial class ClipExporter
         return Math.Clamp(aimed, Math.Min(bitrate / 2, proportional), proportional);
     }
 
-    public static long CropBytes(
+    public static (double VideoBits, long Bytes) WeighEncode(
         long clipBytes,
         MediaInfo media,
         TrimRange range,
-        CropBox crop,
-        bool withAudio
+        CropBox? crop,
+        IReadOnlyList<int> tracks
     )
     {
-        // Unlimited Keeps The Selection's Bits Per Pixel Over The Crop
-        var (width, height, _, _) = crop.PixelsOf(media.Width, media.Height);
-        var kept = width * height / (double)(media.Width * media.Height);
-        var soundBytesPerSecond = media.AudioTrackCount * SizeBudget.AudioBitsPerSecond / 8;
-        var pictureBytes = media.Packets is { } packets
-            ? SizeBudget.PictureBytes(packets, range)
-            : Math.Max(0, (clipBytes / media.Duration) - soundBytesPerSecond) * range.Length;
+        // The Selection's Bits Per Pixel Over The Crop
+        // Ponytail: Kept Part Counted As Busy As The Whole
+        var (width, height, _, _) = (crop ?? CropBox.Whole).PixelsOf(media.Width, media.Height);
+        var share = width * height / (media.Width * (double)media.Height);
+        var frameRate = FrameRateOf(media, planned: false);
+        const double usualSound = SizeBudget.AudioBitsPerSecond / 8;
+        double Pictures(double mostPerKey = double.MaxValue) =>
+            share
+            * (
+                media.Packets is { } packets
+                    ? SizeBudget.EncodedPictureBytes(packets, range, frameRate, mostPerKey)
+                    : Math.Max(
+                        0,
+                        (clipBytes / media.Duration) - (media.AudioTrackCount * usualSound)
+                    ) * range.Length
+            );
+        var sound = tracks.Sum(track =>
+            media.Packets is { } listed ? SizeBudget.SoundBytesPerSecond(listed, track) : usualSound
+        );
 
-        // One Sound Track Encoded Beside It, Or None
-        var soundBytes = withAudio ? SizeBudget.AudioBitsPerSecond / 8 * range.Length : 0;
-        return (long)((pictureBytes * kept) + soundBytes);
+        // Never Aimed Under A Good Picture
+        var bits = Math.Max(
+            SizeBudget.LeastGoodBits(width, height, frameRate),
+            Pictures() * 8 / range.Length
+        );
+
+        // A Still Picture's Keyframes Shrink To What The Aim Allows
+        var mostPerKey = KeyframeShare * bits * HardwareAim / 8 / frameRate / share;
+        return (bits, (long)((Pictures(mostPerKey) * UsualLanding) + (sound * range.Length)));
     }
 
     public static double FrameRateOf(MediaInfo media, bool planned)
@@ -271,32 +297,33 @@ public static partial class ClipExporter
         var keepsVideo = KeepsVideo(media, video, mix);
         var cropped = keepsVideo && crop is { } box && box.Changes(media.Width, media.Height);
         var balanced = balance is not null;
-        var copied = CopyBytes(
-            clip.SizeBytes,
-            media,
-            range,
-            track is { } kept ? [kept] : [],
-            keepsVideo
-        );
-
         var (frameWidth, frameHeight, _, _) = cropped
             ? crop!.PixelsOf(media.Width, media.Height)
             : (media.Width, media.Height, 0, 0);
-        var cropBytes = cropped
-            ? CropBytes(clip.SizeBytes, media, range, crop!, track is not null)
-            : 0;
 
-        // A Crop Fitting The Limit Exports Like Unlimited, Floor Included
-        var unlimitedShape = new ExportShape(
-            range.Length,
-            frameWidth,
-            frameHeight,
-            FrameRateOf(media, planned: false),
-            track is not null
-        );
-        var weighed = cropped
-            ? SizeBudget.Keep(cropBytes / 1e6, unlimitedShape).TargetBytes
-            : copied;
+        // An Encode Weighs Its Aim, A Copy Its Packets
+        var weighed =
+            cropped || (range.HasGap && keepsVideo)
+                ? (long)(
+                    (
+                        WeighEncode(
+                            clip.SizeBytes,
+                            media,
+                            range,
+                            cropped ? crop : null,
+                            []
+                        ).VideoBits + (track is null ? 0 : SizeBudget.AudioBitsPerSecond)
+                    )
+                    / 8
+                    * range.Length
+                )
+                : CopyBytes(
+                    clip.SizeBytes,
+                    media,
+                    range,
+                    track is { } kept ? [kept] : [],
+                    keepsVideo
+                );
 
         // Sound Alone Becomes Opus, Which Discord Plays Inline
         var planned = !keepsVideo || weighed > limit * 1e6;
@@ -326,7 +353,7 @@ public static partial class ClipExporter
             // Whole Minutes Past A Minute, Whole Seconds Under One
             var longest = SizeBudget.LongestSeconds(limit, shape);
             var shown = longest >= 60 ? Math.Floor(longest / 60) * 60 : Math.Floor(longest);
-            return new(null, $"Too long for Discord, about {Formatter.FormatDuration(shown)} fit");
+            return new(null, $"Only about {Formatter.FormatDuration(shown)} fit on Discord");
         }
 
         return new(
@@ -339,8 +366,7 @@ public static partial class ClipExporter
                 folder,
                 Crop: cropped ? crop : null,
                 Video: keepsVideo,
-                Balance: balance,
-                CropBytes: cropBytes
+                Balance: balance
             ),
             null,
             itself,
@@ -501,8 +527,6 @@ public static partial class ClipExporter
             && FrameRateOf(new MediaInfo(5, "h264", null, 0, 0, 239.9, null, null), true) == 60
             && FrameRateOf(new MediaInfo(5, "h264", null, 0, 0, 0, null, null), false) == 60
             && FrameRateOf(new MediaInfo(5, "h264", null, 0, 0, 143.9, null, null), false) == 144
-            && OutputSize(2550, 1434, SizeBudget.Keep(30, new(3, 2550, 1434, 144, true)).Lines)
-                == (2550, 1434)
             && OutputSize(2550, 1434) == (1920, 1080)
             && Rounded(0.2) == 1
             && Rounded(7.4) == 7

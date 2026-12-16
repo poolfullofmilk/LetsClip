@@ -215,8 +215,12 @@ window.letsClip = (() => {
             backdrop.className = "backdrop";
             [backdrop.width, backdrop.height] = [160, 90];
             const pen = backdrop.getContext("2d");
-            pen.filter = "blur(12px) saturate(1.2)";
+            pen.filter = "blur(12px)";
             pen.drawImage(still, -24, -14, 208, 118);
+            // Half Grey, So It Never Glares Or Darkens The Page
+            pen.fillStyle = getComputedStyle(document.body).getPropertyValue("--tint-grey");
+            pen.filter = "none";
+            pen.fillRect(0, 0, 160, 90);
             document.body.prepend(backdrop);
         }
         last.forEach(letsFade);

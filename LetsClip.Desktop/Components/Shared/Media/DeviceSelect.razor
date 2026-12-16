@@ -5,22 +5,10 @@
                   Value="@Shown"
                   ValueChanged="ValueChanged"
                   ToStringFunc="LabelOf"
-                  Label="@Label"
+                  Label="Device"
                   Disabled="@(Disabled || Devices is [])">
-        @if (FirstChoice is { } first)
-        {
-            <MudSelectItem T="string"
-                           Value="@FirstChoiceId"
-                           Disabled="@(FirstChoiceNeeds is not null)"
-                           Class="divided">
-                <ItemLabel Text="@first"
-                           Detail="@FirstChoiceNeeds"
-                           Checked="@IsChecked(FirstChoiceId)" />
-            </MudSelectItem>
-        }
         <MudSelectItem T="string"
-                       Value="@AudioDevices.AutomaticId"
-                       Class="divided">
+                       Value="@AudioDevices.AutomaticId">
             <ItemLabel Text="Automatic"
                        Checked="@IsChecked(AudioDevices.AutomaticId)" />
         </MudSelectItem>

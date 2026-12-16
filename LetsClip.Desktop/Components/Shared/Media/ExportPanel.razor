@@ -111,47 +111,10 @@
                     @(_working ?? NextText)
                 </MudButton>
             }
-            @* More Menu *@
-            <Tooltip Text="More"
-                     Disabled="@(MenuLocked || FileWorking)">
-                @if (FileWorking)
-                {
-                    @* Working Spinner *@
-                    <MudProgressCircular Indeterminate
-                                         Color="Color.Info"
-                                         Size="Size.Small"
-                                         Class="working-spinner"
-                                         aria-label="Working" />
-                }
-                else
-                {
-                    <MudMenu @ref="_menu"
-                             Icon="@Icons.Material.Rounded.MoreVert"
-                             AriaLabel="More"
-                             Size="Size.Small"
-                             Dense
-                             Disabled="@MenuLocked"
-                             AnchorOrigin="Origin.BottomRight"
-                             TransformOrigin="Origin.TopRight">
-                        @foreach (var (group, index) in MenuGroups.Select((group, index) => (group, index)))
-                        {
-                            @if (index > 0)
-                            {
-                                <MudDivider />
-                            }
-                            @foreach (var step in group)
-                            {
-                                @* Menu Step *@
-                                <MudMenuItem Icon="@step.Icon"
-                                             IconColor="@(step.Danger ? Color.Error : Color.Inherit)"
-                                             Label="@step.Text"
-                                             Disabled="@step.Disabled"
-                                             OnClick="() => CloseMenuThenAsync(step.Press)" />
-                            }
-                        }
-                    </MudMenu>
-                }
-            </Tooltip>
+            @* Clip Menu *@
+            <ClipMenu Steps="MenuSteps"
+                      Working="FileWorking"
+                      Disabled="MenuLocked" />
         </MudStack>
     </MudStack>
 </Panel>

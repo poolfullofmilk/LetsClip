@@ -14,7 +14,7 @@ public static partial class DiscordPost
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    // Names, Sign In, Links And Cards, All Small Answers
+    // Sign In, Links And Cards, All Small Answers
     private static readonly HttpClient s_client = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     // An Upload Has No Fixed Limit, A Stall Ends It
@@ -31,12 +31,13 @@ public static partial class DiscordPost
         ?? "https://discord.com/api";
 
     // Its Page Asks The Channel, Back Through These Ports
-    public static BrowserSignIn<(string Webhook, string? Channel)> SignIn { get; } =
+    // Discord Names No Channel, Guilds Names Its Server
+    public static BrowserSignIn<(string Webhook, string? Server, string? Channel)> SignIn { get; } =
         new(
             "Discord",
             [47611, 47612, 47613],
             query =>
-                $"{s_api}/oauth2/authorize?client_id={ClientId}&{query}&scope=webhook.incoming",
+                $"{s_api}/oauth2/authorize?client_id={ClientId}&{query}&scope=webhook.incoming%20guilds",
             TradeAsync
         );
 
@@ -58,47 +59,71 @@ public static partial class DiscordPost
         return WebhookLink().IsMatch(trimmed) ? trimmed : null;
     }
 
-    public static async Task<(string Name, string? Channel)?> NameOfAsync(
-        string webhook,
-        CancellationToken token
-    )
+    public static async Task RemoveAsync(string webhook)
     {
-        // The Webhook's Own Name, Null When Discord Refuses The Link
-        using var response = await s_client.GetAsync(webhook, token);
-        if (!response.IsSuccessStatusCode)
+        // Each Sign In Makes A New One, The Last Goes
+        try
         {
-            s_logger.Warn(
-                $"Failed To Connect A Discord Webhook: Status={(int)response.StatusCode}"
-            );
-
-            // Passing Trouble Throws, Said As Not Reached
-            if (response.StatusCode is not (HttpStatusCode.NotFound or HttpStatusCode.Unauthorized))
+            // Only One Made By LetsClip, A Link Once Pasted Stays
+            using var found = JsonDocument.Parse(await s_client.GetStringAsync(webhook));
+            if (TextOf(found.RootElement, "application_id") != ClientId)
             {
-                throw new HttpRequestException(null, null, response.StatusCode);
+                return;
             }
 
+            using var answer = await s_client.DeleteAsync(webhook);
+            s_logger.Info($"Removed A Discord Webhook: Status={(int)answer.StatusCode}");
+        }
+        catch (Exception exception)
+            when (exception is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            // Offline It Stays In The Channel's Settings
+            s_logger.Warn($"Failed To Remove A Discord Webhook: Error={exception.GetType().Name}");
+        }
+    }
+
+    private static string? TextOf(JsonElement json, string name)
+    {
+        return
+            json.ValueKind == JsonValueKind.Object
+            && json.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+    }
+
+    private static async Task<string?> ServerNameAsync(
+        string access,
+        string server,
+        CancellationToken cancel
+    )
+    {
+        // Unnamed It Still Connects
+        try
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                $"{s_api}/v10/users/@me/guilds"
+            );
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", access);
+            using var answer = await s_client.SendAsync(request, cancel);
+            using var json = JsonDocument.Parse(await answer.Content.ReadAsStringAsync(cancel));
+            return json.RootElement.ValueKind == JsonValueKind.Array
+                ? json
+                    .RootElement.EnumerateArray()
+                    .Where(guild => TextOf(guild, "id") == server)
+                    .Select(guild => TextOf(guild, "name"))
+                    .FirstOrDefault()
+                : null;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException)
+        {
+            s_logger.Warn($"Failed To Name A Discord Server: Error={exception.GetType().Name}");
             return null;
         }
-
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
-        return NameOf(json.RootElement);
     }
 
-    private static (string Name, string? Channel) NameOf(JsonElement webhook)
-    {
-        // Discord Names No Channel, Its Link Opens It Instead
-        var name = webhook.TryGetProperty("name", out var named) ? named.GetString() : null;
-        var channel =
-            webhook.TryGetProperty("guild_id", out var guild)
-            && webhook.TryGetProperty("channel_id", out var room)
-            && guild.GetString() is { } guildId
-            && room.GetString() is { } roomId
-                ? $"https://discord.com/channels/{guildId}/{roomId}"
-                : null;
-        return (name ?? "Discord", channel);
-    }
-
-    private static async Task<(string Webhook, string? Channel)?> TradeAsync(
+    private static async Task<(string Webhook, string? Server, string? Channel)?> TradeAsync(
         KeyValuePair<string, string>[] form,
         CancellationToken cancel
     )
@@ -109,15 +134,22 @@ public static partial class DiscordPost
         using var json = JsonDocument.Parse(await answer.Content.ReadAsStringAsync(cancel));
         if (
             !json.RootElement.TryGetProperty("webhook", out var made)
-            || !made.TryGetProperty("url", out var url)
-            || WebhookOf(url.GetString()) is not { } webhook
+            || WebhookOf(TextOf(made, "url")) is not { } webhook
         )
         {
             s_logger.Warn($"Failed To Make A Discord Webhook: Status={(int)answer.StatusCode}");
             return null;
         }
 
-        return (webhook, NameOf(made).Channel);
+        return TextOf(made, "guild_id") is { } server && TextOf(made, "channel_id") is { } channel
+            ? (
+                webhook,
+                TextOf(json.RootElement, "access_token") is { } access
+                    ? await ServerNameAsync(access, server, cancel)
+                    : null,
+                $"https://discord.com/channels/{server}/{channel}"
+            )
+            : (webhook, null, null);
     }
 
     public static async Task<(PostAnswer Answer, TimeSpan? Wait)> PostAsync(

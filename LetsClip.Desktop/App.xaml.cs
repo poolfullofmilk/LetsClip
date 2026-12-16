@@ -150,7 +150,7 @@ public partial class App : Application
             Updater.EndSetup();
             if (
                 MessageBox.Show(
-                    "LetsClip needs the Microsoft Edge WebView2 Runtime: OK opens Microsoft's download, install it and start LetsClip again",
+                    "LetsClip needs the Microsoft Edge WebView2 Runtime and OK opens its download",
                     AppInfo.DisplayName,
                     MessageBoxButton.OKCancel,
                     MessageBoxImage.Error
@@ -215,8 +215,15 @@ public partial class App : Application
         services.AddBlazorWebViewDeveloperTools();
 #endif
         services.AddMudServices(configuration =>
-            AppTheme.SetSnackbars(configuration.SnackbarConfiguration)
-        );
+        {
+            AppTheme.SetSnackbars(configuration.SnackbarConfiguration);
+
+            // A Menu Short Of Room Opens Upward, Never Scrolls
+            (
+                configuration.PopoverOptions.FlipMargin,
+                configuration.PopoverOptions.OverflowPadding
+            ) = (8, 8);
+        });
 
         services.AddSingleton(controller);
         services.AddSingleton(shell);
@@ -324,7 +331,7 @@ public partial class App : Application
         if (!uninstalled)
         {
             MessageBox.Show(
-                $"Close {AppInfo.DisplayName} first, then uninstall it",
+                $"Close {AppInfo.DisplayName} before you uninstall it",
                 AppInfo.DisplayName,
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning
@@ -369,7 +376,7 @@ public partial class App : Application
                 or SessionSwitchReason.RemoteConnect
                 or SessionSwitchReason.SessionLogoff => controller.HoldAsync(
                     CaptureHolds.Locked,
-                    "Stopped because Windows was locked, history was cleared"
+                    "Stopped and cleared because Windows was locked"
                 ),
                 SessionSwitchReason.SessionUnlock
                 or SessionSwitchReason.ConsoleConnect
@@ -385,7 +392,7 @@ public partial class App : Application
             {
                 PowerModes.Suspend => controller.HoldAsync(
                     CaptureHolds.Asleep,
-                    "Stopped because the PC went to sleep, history was cleared"
+                    "Stopped and cleared because the PC went to sleep"
                 ),
                 PowerModes.Resume => controller.ReleaseAsync(CaptureHolds.Asleep),
                 _ => Task.CompletedTask,

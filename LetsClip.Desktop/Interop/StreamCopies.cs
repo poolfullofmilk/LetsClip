@@ -78,6 +78,19 @@ public static class StreamCopies
         return true;
     }
 
+    public static void Clear()
+    {
+        // Disconnected, No Cloud Clip Stays On This PC
+        s_copied.Clear();
+        if (Directory.Exists(AppInfo.ThumbnailsDirectory))
+        {
+            foreach (var copy in Directory.GetFiles(AppInfo.ThumbnailsDirectory, "cloud-*.mp4"))
+            {
+                ClipLibrary.TryDelete(copy);
+            }
+        }
+    }
+
     private static void KeepNewest()
     {
         // The One Just Used Stays, Even Alone Over The Budget

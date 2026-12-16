@@ -111,7 +111,6 @@ public partial class ClipEditor
         }
 
         // Tried Again Once By Itself, A Cloud Clip First From A Copy
-        var play = !_paused || !_ready;
         if (_retried || _path is not { } path)
         {
             (_playError, _ready) = (true, false);
@@ -124,7 +123,7 @@ public partial class ClipEditor
         await CopyStreamAsync(stalled: true);
         if (!_closed && _path == path && !_swapping && _streamCopy?.Path != path)
         {
-            await LoadAsync(opening: false, play: play);
+            await LoadAsync(opening: false);
         }
     }
     #endregion

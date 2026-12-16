@@ -2,10 +2,13 @@ using System.Buffers.Text;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using LetsClip.Data.Helpers;
@@ -13,6 +16,14 @@ using LetsClip.Data.ViewModels;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Media;
 using LetsClip.Services.Storage;
+using LetsShared.Look;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.JSInterop;
+using MudBlazor;
 using NLog;
 
 namespace LetsClip.Services.Integration;
@@ -28,14 +39,13 @@ public sealed record CloudPage(
 
 public sealed record CloudBlob(string? Details, int Version);
 
-public static class CloudUpload
+public static partial class CloudUpload
 {
-    public const string CopiedText = "Link copied, paste it anywhere with Ctrl+V";
+    public const string CopiedText = "Link copied and ready to paste anywhere";
 
-    public const string AlreadyThere = "This clip is in the cloud already, Copy Link shares it";
+    public const string AlreadyThere = "This clip is already in the cloud";
 
-    public const string ReplacesText =
-        "The cloud copy is replaced, links already shared stop working";
+    public const string ReplacesText = "Replacing the cloud copy stops the links already shared";
 
     public static bool Fits(double seconds, UserSettings settings)
     {
@@ -64,7 +74,7 @@ public static class CloudUpload
 
     private const string SignInAgain = "Sign in to the cloud again in Settings";
 
-    private const string Unreachable = "The cloud could not be reached, try again";
+    private const string Unreachable = "The cloud could not be reached this time";
 
     private const string Removed = "The clip was removed from the cloud";
 
@@ -75,7 +85,7 @@ public static class CloudUpload
     // 6.1 MB/s With 16, 8.9 With 32 And 9.9 With 64 On The Laptop
     private const int DownloadParts = 32;
 
-    private const string Refused = "The cloud refused, check the account in Settings";
+    private const string Refused = "The cloud refused so check the account in Settings";
 
     // The Storage Answers In This Version's Words
     private const string StorageVersion = "2021-08-06";
@@ -85,7 +95,7 @@ public static class CloudUpload
     private const string VersionName = "version";
 
     // The Phone Gallery's Page, Raised Whenever It Changes
-    private const int GalleryVersion = 5;
+    private const int GalleryVersion = 7;
 
     // A Clip's Page, Older Ones Written Again By A Sync
     public const int PageVersion = 3;
@@ -300,7 +310,7 @@ public static class CloudUpload
             );
             if (!keep(link))
             {
-                return (null, "The clip's details could not be saved, try again");
+                return (null, "The clip's details could not be saved this time");
             }
 
             CloudLeftovers.Clear(link);
@@ -774,10 +784,11 @@ public static class CloudUpload
                 return;
             }
 
+            var page = GalleryPage(await ThemeAsync());
             var refused = await PutAsync(
                 access,
                 GalleryUrl,
-                () => new StringContent(GalleryPage()),
+                () => Packed(page),
                 "text/html; charset=utf-8",
                 Changing,
                 cancel,
@@ -799,22 +810,114 @@ public static class CloudUpload
         }
     }
 
-    private static string GalleryPage()
+    private static string GalleryPage(string theme)
     {
-        // The Page In The App, Sign In And The App's Font Filled Here
-        var assembly = typeof(CloudUpload).Assembly;
-        using var stream = assembly.GetManifestResourceStream("Gallery.html");
-        using var reader = new StreamReader(stream!);
-        using var woff = assembly.GetManifestResourceStream("Nunito-Latin.woff2");
-        using var font = new MemoryStream();
-        woff!.CopyTo(font);
-        return reader
-            .ReadToEnd()
-            .Replace("__FONT__", Convert.ToBase64String(font.ToArray()), StringComparison.Ordinal)
-            .Replace("__TENANT__", Tenant, StringComparison.Ordinal)
-            .Replace("__CLIENT__", ClientId, StringComparison.Ordinal)
-            .Replace("__SCOPE__", Scope, StringComparison.Ordinal)
-            .Replace("__LOGIN__", s_login, StringComparison.Ordinal);
+        // Built From The App's Own Styles, Icons And Preview
+        static string FontOf(string name) =>
+            $"data:font/woff2;base64,{Convert.ToBase64String(Embedded(name))}";
+        var look = TextOf("Look.css")
+            .Replace(
+                "../Fonts/Nunito-Latin.woff2",
+                FontOf("Nunito-Latin.woff2"),
+                StringComparison.Ordinal
+            )
+            .Replace(
+                "../Fonts/Nunito-LatinExt.woff2",
+                FontOf("Nunito-LatinExt.woff2"),
+                StringComparison.Ordinal
+            );
+        (string Place, string Text)[] parts =
+        [
+            (
+                "__STYLES__",
+                TextOf("MudBlazor.min.css") + look + TextOf("LetsClip.css") + TextOf("Clips.css")
+            ),
+            ("__THEME__", theme),
+            ("__PREVIEW__", TextOf("Preview.js")),
+            ("__COPIED__", CopiedText),
+            ("__GAME__", Icons.Material.Rounded.SportsEsports),
+            ("__MONITOR__", Icons.Material.Rounded.Monitor),
+            ("__SHARE__", Icons.Material.Rounded.Share),
+            ("__LINK__", Icons.Material.Rounded.Link),
+            ("__PLAY__", Icons.Material.Rounded.PlayArrow),
+            ("__CLOUD__", Icons.Material.Rounded.Cloud),
+            ("__OFFLINE__", Icons.Material.Rounded.CloudOff),
+            ("__CLIPS__", Icons.Material.Rounded.VideoLibrary),
+            ("__DONE__", Icons.Material.Rounded.CheckCircle),
+            ("__WARNING__", Icons.Material.Rounded.Warning),
+            ("__TENANT__", Tenant),
+            ("__CLIENT__", ClientId),
+            ("__SCOPE__", Scope),
+            ("__LOGIN__", s_login),
+        ];
+        return parts.Aggregate(TextOf("Gallery.html"), (page, part) =>
+            page.Replace(part.Place, part.Text, StringComparison.Ordinal)
+        );
+    }
+
+    private static string TextOf(string name)
+    {
+        return Encoding.UTF8.GetString(Embedded(name));
+    }
+
+    private static byte[] Embedded(string name)
+    {
+        using var stream = typeof(CloudUpload).Assembly.GetManifestResourceStream(name)!;
+        var bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        return bytes;
+    }
+
+    private static async Task<string> ThemeAsync()
+    {
+        // The Theme's Colours And Sizes As The App Gets Them
+        await using var services = new ServiceCollection()
+            .AddSingleton<IJSRuntime, NoScript>()
+            .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
+            .BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, NullLoggerFactory.Instance);
+        var theme = ParameterView.FromDictionary(
+            new Dictionary<string, object?>
+            {
+                [nameof(MudThemeProvider.Theme)] = AppTheme.Custom,
+                [nameof(MudThemeProvider.IsDarkMode)] = true,
+                [nameof(MudThemeProvider.DefaultScrollbar)] = true,
+            }
+        );
+        return await renderer.Dispatcher.InvokeAsync(async () =>
+            (await renderer.RenderComponentAsync<MudThemeProvider>(theme)).ToHtmlString()
+        );
+    }
+
+    private sealed class NoScript : IJSRuntime
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? arguments)
+        {
+            return default;
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(
+            string identifier,
+            CancellationToken cancellationToken,
+            object?[]? arguments
+        )
+        {
+            return default;
+        }
+    }
+
+    private static ByteArrayContent Packed(string page)
+    {
+        // Kept Packed, Browsers Unpack It, A Fifth Of The Size
+        using var packed = new MemoryStream();
+        using (var zip = new GZipStream(packed, CompressionLevel.SmallestSize))
+        {
+            zip.Write(Encoding.UTF8.GetBytes(page));
+        }
+
+        var content = new ByteArrayContent(packed.ToArray());
+        content.Headers.ContentEncoding.Add("gzip");
+        return content;
     }
 
     public static async Task DescribeAsync(
@@ -1229,6 +1332,10 @@ public static class CloudUpload
             """;
     }
 
+    // What GalleryPage Must Fill, Every One
+    [GeneratedRegex("__[A-Z]+__")]
+    private static partial Regex Placeholder();
+
     private static bool SelfTestPasses()
     {
         // {"name":"Pool"} In An ID Token's Middle
@@ -1273,9 +1380,10 @@ public static class CloudUpload
             && listed[$"{Storage}/clips/Q"] == new CloudBlob("e30=", 0)
             && listed[$"{Storage}/clips/Q.mp4"] == new CloudBlob(null, 0)
             && listed[GalleryUrl] == new CloudBlob(null, 2)
-            && GalleryPage() is var gallery
+            && GalleryPage("") is var gallery
             && gallery.Contains(ClientId, StringComparison.Ordinal)
-            && !gallery.Contains("__", StringComparison.Ordinal)
+            && !Placeholder().IsMatch(gallery)
+            && !gallery.Contains("../Fonts", StringComparison.Ordinal)
             && ListedIn(XDocument.Parse("<EnumerationResults><Blobs /></EnumerationResults>"), [])
                 == ""
             && ListedIn(XDocument.Parse("<Error><Code>AuthenticationFailed</Code></Error>"), [])

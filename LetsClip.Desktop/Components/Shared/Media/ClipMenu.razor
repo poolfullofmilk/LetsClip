@@ -1,0 +1,55 @@
+@* More Menu *@
+<Tooltip Text="More"
+         Disabled="@(Working || Disabled)">
+    @if (Working)
+    {
+        @* Working Spinner *@
+        <MudProgressCircular Indeterminate
+                             Color="Color.Info"
+                             Size="Size.Small"
+                             Class="working-spinner"
+                             aria-label="Working" />
+    }
+    else if (_built)
+    {
+        <MudMenu @ref="_menu"
+                 Icon="@Icons.Material.Rounded.MoreVert"
+                 AriaLabel="More"
+                 Size="Size.Small"
+                 Dense
+                 Disabled="Disabled"
+                 AnchorOrigin="Origin.BottomRight"
+                 TransformOrigin="Origin.TopRight"
+                 OpenChanged="OpenChanged">
+            @foreach (var (index, part) in Parts.Index())
+            {
+                @if (index > 0)
+                {
+                    <MudDivider />
+                }
+                @foreach (var step in part)
+                {
+                    @* Menu Step *@
+                    <MudMenuItem Icon="@IconOf(step.Place)"
+                                 IconColor="@ColorOf(step.Place)"
+                                 Label="@step.Text"
+                                 Disabled="step.Disabled"
+                                 OnClick="() => PressAsync(step)" />
+                }
+                @if (part.Key == Place.Save)
+                {
+                    @ChildContent
+                }
+            }
+        </MudMenu>
+    }
+    else
+    {
+        @* More Button *@
+        <MudIconButton Icon="@Icons.Material.Rounded.MoreVert"
+                       aria-label="More"
+                       Size="Size.Small"
+                       Disabled="Disabled"
+                       OnClick="Build" />
+    }
+</Tooltip>

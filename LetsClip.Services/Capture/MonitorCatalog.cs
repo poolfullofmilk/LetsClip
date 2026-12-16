@@ -113,6 +113,28 @@ public static unsafe partial class MonitorCatalog
         );
     }
 
+    public static MonitorInfo? PartHolding(IEnumerable<MonitorInfo> monitors, nint window)
+    {
+        // Its Monitor, Narrowed To What The Window Draws There
+        var corner = default(ScreenPoint);
+        if (
+            MonitorOf(monitors, window) is not { } monitor
+            || ClientSizeOf(window) is not { } size
+            || !ClientToScreen(window, ref corner)
+        )
+        {
+            return null;
+        }
+
+        var left = Math.Max(monitor.Left, corner.X);
+        return monitor with
+        {
+            Left = left,
+            Top = Math.Max(monitor.Top, corner.Y),
+            Width = Math.Min(monitor.Left + monitor.Width, corner.X + size.Width) - left,
+        };
+    }
+
     public static MonitorInfo? UnderPointer(IEnumerable<MonitorInfo> monitors)
     {
         return GetCursorPos(out var point) ? MonitorAt(monitors, point.X, point.Y) : null;
@@ -464,6 +486,10 @@ public static unsafe partial class MonitorCatalog
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetCursorPos(out ScreenPoint point);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ClientToScreen(nint window, ref ScreenPoint point);
 
     private struct ScreenPoint
     {

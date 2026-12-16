@@ -6,10 +6,10 @@
     @if (Controller.Settings.DiscordChannel is { } channel)
     {
         @* Channel Chip *@
-        <AccountChip Icon="@Icons.Material.Rounded.Tag"
+        <AccountChip Icon="@Icons.Material.Rounded.Forum"
                      Text="@channel"
                      Link="@Controller.Settings.DiscordChannelUrl"
-                     Tip="Open in Discord" />
+                     Tip="Open Channel in Discord" />
     }
     @if (Controller.Settings.DiscordWebhook is null)
     {
@@ -18,52 +18,6 @@
             @* Link Gone Chip *@
             <ProblemChip Text="Link Stopped Working" />
         }
-        @* Webhook Box *@
-        <MudElement HtmlTag="div"
-                    Class="fade-in">
-            @* Webhook Button *@
-            <MudButton Variant="Variant.Text"
-                       Size="Size.Small"
-                       OnClick="Open">
-                Use a Link
-            </MudButton>
-            @* Connect Popover *@
-            <FormPopover Open="_open"
-                         Closed="@(() => _open = false)">
-                <ChildContent>
-                    <MudStack Spacing="4"
-                              Class="pa-3">
-                        <MudText Typo="Typo.subtitle2">Discord Channel</MudText>
-                        @* Webhook Field *@
-                        <MudTextField T="string"
-                                      @bind-Value="_link"
-                                      Label="Webhook Link"
-                                      Variant="Variant.Outlined"
-                                      Margin="Margin.Dense"
-                                      Immediate
-                                      AutoFocus
-                                      OnKeyDown="KeyAsync"
-                                      aria-label="Webhook Link"
-                                      Class="my-0" />
-                        <MudText Typo="Typo.caption"
-                                 Class="mud-text-secondary">
-                            Edit Channel › Integrations › Webhooks
-                        </MudText>
-                    </MudStack>
-                </ChildContent>
-                <Footer>
-                    <MudSpacer />
-                    @* Connect Link Button *@
-                    <MudButton Variant="Variant.Filled"
-                               Color="Color.Info"
-                               Size="Size.Small"
-                               Disabled="@(!CanConnect)"
-                               OnClick="ConnectAsync">
-                        Connect
-                    </MudButton>
-                </Footer>
-            </FormPopover>
-        </MudElement>
         @* Connect Button *@
         <MudButton Variant="Variant.Filled"
                    Color="Color.Info"

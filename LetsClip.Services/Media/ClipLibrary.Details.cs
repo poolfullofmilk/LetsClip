@@ -47,19 +47,22 @@ public sealed partial class ClipLibrary
 
     private static void Forget(string path, string reason)
     {
-        // A Clip Gone Takes Its Pictures, Its Details Wait In The Bin
+        // Its Details Wait In The Bin For A Restore
+        DeletePictures(path);
+        if (MetadataPathOf(path) is var details && File.Exists(details))
+        {
+            _ = Recycle(details, reason);
+        }
+    }
+
+    private static void DeletePictures(string path)
+    {
         if (Directory.Exists(AppInfo.ThumbnailsDirectory))
         {
             foreach (var picture in PicturesOf(FilePaths.KeyOf(path)))
             {
                 TryDelete(picture);
             }
-        }
-
-        // So A Restore Brings Them Back With The Clip
-        if (MetadataPathOf(path) is var details && File.Exists(details))
-        {
-            _ = Recycle(details, reason);
         }
     }
 

@@ -82,6 +82,8 @@ public sealed class Tray
     // Games Whose Silent Clips Were Said Already
     private readonly HashSet<string> _saidSilent = [];
 
+    private CaptureOptions? _lastRecorded;
+
     // Done Once The Pill Of A Recording Stopped For Exit Closes
     private TaskCompletionSource? _endingSaid;
 
@@ -118,19 +120,16 @@ public sealed class Tray
         controller.Recorder.StatusChanged += () => _window.Dispatcher.InvokeAsync(UpdateIcon);
 
         // A Chime At The Press, A Falling One On Failure
-        controller.Recorder.SaveStarted += () =>
-        {
-            Chime(failed: false);
-            _window.Dispatcher.InvokeAsync(NotifySaving);
-        };
-        controller.SaveFailed += () => Chime(failed: true);
+        controller.Recorder.SaveStarted += () => _window.Dispatcher.InvokeAsync(NotifySaving);
         controller.Recorder.RecordingNotSaved += error =>
-        {
-            Chime(failed: true);
             _window.Dispatcher.InvokeAsync(() =>
-                NotifyRecordingEndedAsync(RecordingNotSaved, error, isProblem: true)
+                NotifyRecordingEndedAsync(
+                    RecordingNotSaved,
+                    error,
+                    isProblem: true,
+                    SaveChime.Play(controller, failed: true)
+                )
             );
-        };
         controller.Recorder.RecordingEnded += clip =>
             _window.Dispatcher.InvokeAsync(() =>
             {
@@ -158,7 +157,7 @@ public sealed class Tray
                 ? _controller.ReleaseAsync(CaptureHolds.DisplayOff)
                 : _controller.HoldAsync(
                     CaptureHolds.DisplayOff,
-                    "Stopped because the display turned off, history was cleared"
+                    "Stopped and cleared because the display turned off"
                 );
 
         // A Link Discord No Longer Knows Is Dropped, Its Channel Named
@@ -370,9 +369,8 @@ public sealed class Tray
             _controller.FlushSettings();
             try
             {
-                // Shown, A Window Follows The Update Until The New One Shows
-                var inTray = !_window.IsVisible;
-                Updater.Launch(path, inTray, handsOver: !inTray);
+                // The Dialog Stays Until The New Version Runs
+                await Updater.LaunchAsync(path, inTray: !_window.IsVisible);
             }
             catch
             {
@@ -536,42 +534,31 @@ public sealed class Tray
         var found = front is not null && await FindsAsync(front);
         await _window.Dispatcher.InvokeAsync(() =>
         {
-            const string title = "Clip Not Saved";
+            var wait = SaveChime.Play(_controller, failed: true);
+            void Say(string why) => Notify("Clip Not Saved", why, isProblem: true, wait: wait);
             if (found)
             {
-                Notify(
-                    title,
-                    $"{front!.Name} was just found, it is recorded from now on",
-                    isProblem: true
-                );
+                Say($"{front!.Name} was just found and is recorded from now on");
             }
             else if (front is not { } app || _controller.Games.GameName is not null)
             {
-                Notify(title, error, isProblem: true);
+                Say(error);
             }
             else if (GameWatcher.MayBeGame(app) && !IsListed(app) && FillingMonitor() is not null)
             {
                 // Filling A Monitor, The Press Was The Yes
                 s_logger.Info($"Added An App: App={app.Name}, Reason=Filled A Monitor On A Press");
                 _controller.SetRecorded([app], true);
-                Notify(title, $"{app.Name} was added, it is recorded from now on", isProblem: true);
+                Say($"{app.Name} is recorded from now on");
             }
             else if (EntryOf(app) is { } listed)
             {
                 // Listed Already, Switched Off Or Not The One Picked
-                Notify(
-                    title,
-                    listed.IsRemoved ? $"{app.Name} is switched off in Games and Apps" : error,
-                    isProblem: true
-                );
+                Say(listed.IsRemoved ? $"{app.Name} is switched off in Games and Apps" : error);
             }
             else
             {
-                Notify(
-                    title,
-                    $"{app.Name} is not recorded, add it in Games and Apps",
-                    isProblem: true
-                );
+                Say($"Add {app.Name} in Games and Apps to record it");
             }
         });
     }
@@ -663,27 +650,33 @@ public sealed class Tray
         );
     }
 
-    private void Chime(bool failed)
-    {
-        // Every Sound Is Ours, Under The One Save Sound Setting
-        if (_controller.Settings.SaveSound)
-        {
-            SaveChime.Play(_controller.Recorder, _controller.Settings.SaveSoundVolume, failed);
-        }
-    }
-
     private MonitorInfo? FillingMonitor()
     {
         return MonitorCatalog.FilledBy(_controller.Monitors, GameWatcher.ForegroundWindow());
     }
 
-    private Task Notify(string title, string? detail, bool isProblem = false, bool isLong = false)
+    private Task Notify(
+        string title,
+        string? detail,
+        bool isProblem = false,
+        bool isLong = false,
+        TimeSpan wait = default
+    )
     {
-        // One Pill For Every Notice, On The Monitor In Use
+        // One Pill For Every Notice, Where It Records
         var monitors = _controller.Monitors;
+        var recorded = _controller.Recorder.Options ?? (_controller.CanSave ? _lastRecorded : null);
+
+        // Nothing Recorded Takes The Monitor In Use
         if (
             (
-                FillingMonitor()
+                (
+                    recorded is null
+                        ? null
+                        : MonitorCatalog.PartHolding(monitors, recorded.GameWindow)
+                            ?? MonitorCatalog.Find(monitors, recorded.Monitor.DevicePath)
+                )
+                ?? FillingMonitor()
                 ?? MonitorCatalog.UnderPointer(monitors)
                 ?? monitors.FirstOrDefault(monitor => monitor.IsPrimary)
                 ?? (monitors.Count > 0 ? monitors[0] : null)
@@ -701,19 +694,21 @@ public sealed class Tray
             detail,
             isProblem,
             isLong || isProblem,
-            hideFromCapture: _controller.Recorder.Options is { GameWindow: 0 }
+            hideFromCapture: _controller.Recorder.Options is { GameWindow: 0 },
+            wait
         );
     }
 
-    // Off By Default, A Window In Front Says It Itself
+    // A Window In Front Says It Itself
     private bool SaysSaves => _controller.Settings.Notifications && !_window.IsActive;
 
     private void NotifySaving()
     {
-        // At The Press, It Stays Until The Clip Is Saved
+        // With Its Chime, Until The Clip Is Saved
+        var wait = SaveChime.Play(_controller);
         if (SaysSaves)
         {
-            Notify("Saving Clip", _controller.Games.GameName, isLong: true);
+            Notify("Saving Clip", _controller.Games.GameName, isLong: true, wait: wait);
         }
     }
 
@@ -743,7 +738,7 @@ public sealed class Tray
         if (_controller.Settings.Notifications && _controller.IsRecording)
         {
             Notify(
-                $"Recording {recorded}, Not {waiting}",
+                $"Recording {recorded} Instead of {waiting}",
                 $"{waiting} is recorded once {recorded} closes"
             );
         }
@@ -752,11 +747,12 @@ public sealed class Tray
     private async Task NotifyRecordingEndedAsync(
         string title,
         string detail,
-        bool isProblem = false
+        bool isProblem = false,
+        TimeSpan wait = default
     )
     {
         // Nobody Pressed Stop, So It Is Always Said, Exit Waits Until Read
-        await Notify(title, detail, isProblem);
+        await Notify(title, detail, isProblem, wait: wait);
         _endingSaid?.TrySetResult();
     }
 
@@ -785,7 +781,7 @@ public sealed class Tray
                     "Clip is Black",
                     clip.Game is not { } source ? $"An app on {clip.Source} may hide its picture"
                         : _controller.IsApp(source) ? $"{source} may hide its picture"
-                        : $"{source} may hide its picture, try borderless or windowed mode",
+                        : $"{source} may hide its picture outside borderless or windowed mode",
                     isProblem: true
                 );
             }
@@ -855,6 +851,9 @@ public sealed class Tray
 
     private void UpdateIcon()
     {
+        // Where A Recording Just Ended Says So
+        _lastRecorded = _controller.Recorder.Options ?? _lastRecorded;
+
         // A Recording Until Stopped Turns The Whole Tile Red
         _icon.Icon =
             _controller.ShowsError ? _problemIcon

@@ -22,9 +22,6 @@ public static class SizeBudget
     // A Copy Starts Up To A Second Earlier
     private const double KeyframeSeconds = 1;
 
-    // An Encode's Keyframe Interval
-    public const double EncodeKeyframeSeconds = 2;
-
     // MP4 Index And Headers, Measured On Copies
     private const int IndexBytesPerPacket = 12;
     private const int HeaderBytes = 1000;
@@ -78,7 +75,7 @@ public static class SizeBudget
         return 8 * IndexBytesPerPacket * (frameRate + (hasAudio ? AudioPacketsPerSecond : 0));
     }
 
-    public static double TrackBytesPerSecond(PacketMap packets, int track)
+    private static double TrackBytesPerSecond(PacketMap packets, int track)
     {
         // The Mix First, Each Part At Its Own Measured Rate
         return track > 0 && packets.PartBytesPerSecond is { } parts && track <= parts.Length
@@ -86,7 +83,7 @@ public static class SizeBudget
             : packets.AudioBytesPerSecond;
     }
 
-    private static double SoundBytesPerSecond(PacketMap packets, int track, bool video)
+    public static double SoundBytesPerSecond(PacketMap packets, int track, bool video = true)
     {
         // The Sound's Packets And Their Index Entries
         var index = video ? IndexBytesPerPacket : SoundOnlyIndexBytesPerPacket;
@@ -127,38 +124,41 @@ public static class SizeBudget
         return pictures + (long)Math.Round(sound, MidpointRounding.AwayFromZero) + HeaderBytes;
     }
 
-    public static long PictureBytes(PacketMap packets, TrimRange range)
+    public static double EncodedPictureBytes(
+        PacketMap packets,
+        TrimRange range,
+        double frameRate,
+        double mostPerKey = double.MaxValue
+    )
     {
-        return ShownFrames(packets, range).Sum(index => packets.Sizes[index]);
-    }
-
-    public static long EncodedPictureBytes(PacketMap packets, TrimRange range)
-    {
-        // Keyframes Kept Two Seconds Apart, Dropped Ones Become Average Frames
-        long all = 0;
+        // A Keyframe Each Second, Dropped Ones Become Average Frames
         long keys = 0;
-        var count = 0;
+        long others = 0;
         var keyCount = 0;
+        var otherCount = 0;
         foreach (var index in ShownFrames(packets, range))
         {
-            all += packets.Sizes[index];
-            count++;
             if (Array.BinarySearch(packets.Keys, index) >= 0)
             {
                 keys += packets.Sizes[index];
                 keyCount++;
             }
+            else
+            {
+                others += packets.Sizes[index];
+                otherCount++;
+            }
         }
 
-        var dropped =
-            keyCount - Math.Min(keyCount, (int)Math.Ceiling(range.Length / EncodeKeyframeSeconds));
-        if (dropped == 0 || count == keyCount)
+        if (keyCount == 0)
         {
-            return all;
+            return others;
         }
 
-        var saving = ((double)keys / keyCount) - ((double)(all - keys) / (count - keyCount));
-        return all - (long)(dropped * Math.Max(0, saving));
+        var key = (double)keys / keyCount;
+        var other = otherCount == 0 ? key : Math.Min(key, (double)others / otherCount);
+        var kept = Math.Min(keyCount, Math.Ceiling((keyCount + otherCount) / frameRate));
+        return others + (kept * Math.Min(key, mostPerKey)) + ((keyCount - kept) * other);
     }
 
     private static IEnumerable<int> ShownFrames(PacketMap packets, TrimRange range)
@@ -198,14 +198,10 @@ public static class SizeBudget
             * Math.Min(rung.FrameRate, frameRate);
     }
 
-    private static double KeepingMegabytes(ExportShape clip)
+    public static double LeastGoodBits(int width, int height, double frameRate)
     {
-        // The Smallest Rung Holding The Frame, And A Good Picture
-        var frameRate = clip.HasVideo ? clip.FrameRate : 0;
-        var (shortSide, longSide) = (
-            Math.Min(clip.Width, clip.Height),
-            Math.Max(clip.Width, clip.Height)
-        );
+        // A Good Picture, Over The Smallest Rung Holding The Frame
+        var (shortSide, longSide) = (Math.Min(width, height), Math.Max(width, height));
         var holding = s_rungs.Last(rung =>
             rung == s_rungs[0]
             || (
@@ -214,15 +210,10 @@ public static class SizeBudget
                 && longSide <= rung.Lines * 16 / 9.0
             )
         );
-        var video = clip.HasVideo
-            ? Math.Max(
-                GoodBitsPerPixel * clip.Width * clip.Height * frameRate,
-                LeastVideoOf(holding, frameRate)
-            )
-            : 0;
-        var audio = clip.HasAudio ? AudioBitsPerSecond : 0;
-        var bits = (video + audio + IndexBitsPerSecond(frameRate, clip.HasAudio)) * clip.Seconds;
-        return Math.Ceiling(((bits / 8) + ReservedHeaderBytes) / (1 - SafetyMargin)) / 1_000_000;
+        return Math.Max(
+            GoodBitsPerPixel * width * height * frameRate,
+            LeastVideoOf(holding, frameRate)
+        );
     }
 
     public static double LongestSeconds(double megabytes, ExportShape clip)
@@ -287,29 +278,6 @@ public static class SizeBudget
         );
     }
 
-    public static ExportBudget Keep(double megabytes, ExportShape clip)
-    {
-        // Unlimited Keeps Frame, Rate And Full Sound, Bits Are Planned
-        var lines = Math.Max(
-            Math.Min(clip.Width, clip.Height),
-            (int)Math.Ceiling(Math.Max(clip.Width, clip.Height) * 9 / 16.0)
-        );
-
-        // A Still Window's Few Bits Still Get A Good Picture
-        var plan = Plan(Math.Max(megabytes, KeepingMegabytes(clip)), clip);
-        var audio = clip.HasAudio ? AudioBitsPerSecond : 0;
-        return plan with
-        {
-            Lines = lines,
-            FrameRate = clip.FrameRate,
-            VideoBitsPerSecond = Math.Max(
-                0,
-                plan.VideoBitsPerSecond + plan.AudioBitsPerSecond - audio
-            ),
-            AudioBitsPerSecond = audio,
-        };
-    }
-
     private static bool SelfTestPasses()
     {
         // Ten 100 Byte Frames, Keyframes At 0 And 0.5
@@ -333,13 +301,16 @@ public static class SizeBudget
                 == 1000 + (10 * 12) + 50 + 24 + 10 + 24 + HeaderBytes
             && CopyBytes(packets, new TrimRange(0.6, 0.8), [0]) == 300 + (3 * 12) + 22 + HeaderBytes
             && CopyBytes(packets, new TrimRange(0.6, 0.8), [0], video: false) == 17 + HeaderBytes
-            && PictureBytes(packets, new TrimRange(0.6, 0.8)) == 200
-            && PictureBytes(packets, new TrimRange(0, 1)) == 1000
-            && PictureBytes(packets, new TrimRange(0.92, 0.98)) == 100
-            && EncodedPictureBytes(packets, new TrimRange(0, 1)) == 1000
-            && EncodedPictureBytes(packets, new TrimRange(0.6, 0.8)) == 200
-            && PictureBytes(packets, new TrimRange(0, 1, 0.3, 0.7)) == 600
-            && EncodedPictureBytes(keyed, new TrimRange(0, 1)) == 800;
+            && EncodedPictureBytes(packets, new TrimRange(0, 1), 10) == 1000
+            && EncodedPictureBytes(packets, new TrimRange(0.6, 0.8), 10) == 200
+            && EncodedPictureBytes(packets, new TrimRange(0.92, 0.98), 10) == 100
+            && EncodedPictureBytes(packets, new TrimRange(0, 1, 0.3, 0.7), 10) == 600
+            && EncodedPictureBytes(keyed, new TrimRange(0, 1), 2) == 1200
+            && EncodedPictureBytes(keyed, new TrimRange(0, 1), 4) == 800
+            && EncodedPictureBytes(keyed, new TrimRange(0, 1), 2, 300) == 800
+            && packets.ShownSince(0.35) == 0.3
+            && packets.ShownSince(0.3) == 0.3
+            && packets.ShownSince(40) == 0.9;
 
         // 20 MB Over A Minute Leaves About 2.4 Mbps
         var clip = new ExportShape(30, 1920, 1080, 60, true);
@@ -358,25 +329,10 @@ public static class SizeBudget
         var silent = Plan(20, clip with { Seconds = 60, HasAudio = false });
         var totalBits = (minute.VideoBitsPerSecond + minute.AudioBitsPerSecond) * 60;
         var tenMinutes = Plan(20, clip with { Seconds = 600 });
-        var small = new ExportShape(30, 600, 400, 60, true);
-        var kept = Plan(KeepingMegabytes(small), small);
-        var square = new ExportShape(30, 1080, 1080, 60, true);
-        var wide = new ExportShape(30, 2550, 1434, 144, true);
-        var tall = new ExportShape(30, 810, 1440, 60, true);
         return copies
-            && kept is { Verdict: BudgetVerdict.Good, Lines: 540, FrameRate: 60 }
-            && Keep(KeepingMegabytes(wide), wide)
-                is { Verdict: BudgetVerdict.Good, Lines: 1435, FrameRate: 144 }
-            && Keep(0.001, wide).Verdict == BudgetVerdict.Good
-            && Keep(KeepingMegabytes(tall), tall)
-                is {
-                    Verdict: BudgetVerdict.Good,
-                    Lines: 810,
-                    AudioBitsPerSecond: AudioBitsPerSecond
-                }
-            && Plan(KeepingMegabytes(square), square)
-                is { Verdict: BudgetVerdict.Good, Lines: FullLines }
-            && KeepingMegabytes(new ExportShape(30, 192, 166, 60, true)) < 2
+            && LeastGoodBits(1920, 1080, 60) is > 2_400_000 and < 2_600_000
+            && LeastGoodBits(2550, 1434, 144) is > 10_000_000 and < 11_000_000
+            && LeastGoodBits(192, 166, 60) is > 100_000 and < 400_000
             && longestHolds
             && soundHolds
             && longest > 1200
@@ -387,7 +343,6 @@ public static class SizeBudget
             && minute.AudioBitsPerSecond == AudioBitsPerSecond
             && silent.VideoBitsPerSecond - minute.VideoBitsPerSecond is > 128_000 and < 136_000
             && silent.Verdict == BudgetVerdict.Good
-            && Keep(0.001, wide with { HasAudio = false }).Verdict == BudgetVerdict.Good
             && Plan(20, sound with { Seconds = 60 }).TargetBytes is > 960_000 and < 1_040_000
             && tenMinutes.Verdict == BudgetVerdict.Good
             && tenMinutes.Lines < 540

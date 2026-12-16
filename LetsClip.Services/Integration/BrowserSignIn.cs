@@ -30,7 +30,7 @@ public sealed class BrowserSignIn<T>(
     private static readonly TimeSpan s_linger = TimeSpan.FromMinutes(5);
 
     // The Browser Tab And LetsClip Say It Alike, The Reason Is Logged
-    private const string Unfinished = "Connecting did not finish, try again";
+    private const string Unfinished = "Connecting did not finish this time";
 
     static BrowserSignIn()
     {
@@ -137,7 +137,7 @@ public sealed class BrowserSignIn<T>(
                     : null;
                 ended = signedIn is null
                     ? Unfinished
-                    : "LetsClip is connected, you can close this tab";
+                    : "LetsClip is connected and you can close this tab";
                 await AnswerAsync(stream, ended, waiting.Token);
                 s_logger.Info(
                     signedIn is null

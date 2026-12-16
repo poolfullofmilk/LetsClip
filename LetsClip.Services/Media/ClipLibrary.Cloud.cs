@@ -90,6 +90,7 @@ public sealed partial class ClipLibrary
             }
         }
 
+        var unlinked = new Lazy<List<(string Path, ClipMetadata Stored)>>(() => UnlinkedIn(folder));
         foreach (var (link, blob) in cloud)
         {
             if (
@@ -99,6 +100,22 @@ public sealed partial class ClipLibrary
                 || CardOf(details) is not { } card
             )
             {
+                continue;
+            }
+
+            // Kept Through A Disconnect, It Gets Its Link Back
+            if (TwinOf(card, unlinked.Value) is { } twin)
+            {
+                unlinked.Value.Remove(twin);
+                UpdateMetadata(twin.Path, metadata =>
+                    metadata with
+                    {
+                        CloudLink = link,
+                        CloudBehind = metadata.FileSize != card.Details.FileSize,
+                        CloudRenamed = metadata.Title != card.Details.Title,
+                    }
+                );
+                changed = true;
                 continue;
             }
 
@@ -114,6 +131,74 @@ public sealed partial class ClipLibrary
 
         if (changed)
         {
+            Changed?.Invoke();
+        }
+    }
+
+    private static List<(string Path, ClipMetadata Stored)> UnlinkedIn(string folder)
+    {
+        // Clips Here Without A Link To The Cloud
+        return
+        [
+            .. DetailsIn(folder)
+                .Where(clip => File.Exists(clip.Path))
+                .Select(clip => (clip.Path, Stored: ReadJson(clip.File)))
+                .Where(clip => clip.Stored is { CloudLink: null })
+                .Select(clip => (clip.Path, clip.Stored!)),
+        ];
+    }
+
+    private static (string Path, ClipMetadata Stored)? TwinOf(
+        CloudCard card,
+        List<(string Path, ClipMetadata Stored)> clips
+    )
+    {
+        // Recorded Together, Its Name Kept, Or Its Size Once Renamed
+        var twins = clips.Where(clip => clip.Stored.RecordedAt == card.Details.RecordedAt).ToList();
+        var named = twins.FindIndex(clip =>
+            Path.GetFileName(clip.Path).Equals(card.Name, StringComparison.OrdinalIgnoreCase)
+        );
+        var index =
+            named >= 0
+                ? named
+                : twins.FindIndex(clip => clip.Stored.FileSize == card.Details.FileSize);
+        return index < 0 ? null : twins[index];
+    }
+
+    public void DropCloud()
+    {
+        // Disconnected, Nothing Of The Cloud Stays On This PC
+        var dropped = 0;
+        foreach (var (file, path) in DetailsIn(Folder).ToList())
+        {
+            if (ReadJson(file) is not { CloudLink: not null })
+            {
+                continue;
+            }
+
+            // A Clip Here Loses Its Link, A Card Goes Whole
+            dropped++;
+            if (File.Exists(path))
+            {
+                UpdateMetadata(path, metadata =>
+                    metadata with
+                    {
+                        CloudLink = null,
+                        CloudBehind = false,
+                        CloudRenamed = false,
+                    }
+                );
+            }
+            else
+            {
+                DeletePictures(path);
+                TryDelete(file);
+            }
+        }
+
+        if (dropped > 0)
+        {
+            s_logger.Info($"Dropped The Cloud's Clips: Count={dropped}, Reason=Disconnected");
             Changed?.Invoke();
         }
     }
@@ -245,7 +330,24 @@ public sealed partial class ClipLibrary
                     new { Name = name, Details = details ?? new { } }
                 )
             );
-        return CardOf(EncodedCardOf(@"C:\Clips\Overwatch 2026-12-03 21-05-33.mp4", stored))
+        var card = new CloudCard("Kept.mp4", stored);
+        (string, ClipMetadata) Here(string name, long size, double recorded = 0) =>
+            (
+                @"C:\Clips\" + name,
+                stored with
+                {
+                    FileSize = size,
+                    RecordedAt = stored.RecordedAt.AddSeconds(recorded),
+                }
+            );
+        return
+            // Its Name First, Then Its Size, Never Another Recording
+            TwinOf(card, [Here("Kept (2).mp4", 5), Here("kept.mp4", 4)])
+                is (@"C:\Clips\kept.mp4", _)
+            && TwinOf(card, [Here("Cut.mp4", 4), Here("Renamed.mp4", 5)])
+                is (@"C:\Clips\Renamed.mp4", _)
+            && TwinOf(card, [Here("Cut.mp4", 4), Here("Kept.mp4", 5, recorded: 1)]) is null
+            && CardOf(EncodedCardOf(@"C:\Clips\Overwatch 2026-12-03 21-05-33.mp4", stored))
                 is { Name: "Overwatch 2026-12-03 21-05-33.mp4", Details: var read }
             && read == stored with { Export = null }
             && CardOf(Named("Clip.mp4", stored with { WholeClip = @"C:\Elsewhere.mp4" }))

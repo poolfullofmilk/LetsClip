@@ -80,7 +80,8 @@ public sealed partial class OverlayNotice : Window
         string? detail,
         bool isProblem,
         bool isLong,
-        bool hideFromCapture
+        bool hideFromCapture,
+        TimeSpan wait
     )
     {
         // Takes Over At The Last One's Opacity, Without A Blink
@@ -93,11 +94,11 @@ public sealed partial class OverlayNotice : Window
         var closed = new TaskCompletionSource();
         notice.Closed += (_, _) => closed.TrySetResult();
         notice.Show();
-        MonitorOverlay.FadeTo(notice, Shown);
+        MonitorOverlay.FadeTo(notice, Shown, wait: wait);
         last?.CloseNow();
 
         // On Top Again Each Quarter Second, Then It Fades
-        var shownFor = isLong ? s_longTime : s_plainTime;
+        var shownFor = wait + (isLong ? s_longTime : s_plainTime);
         var raised = 0;
         notice._raiser.Tick += (_, _) =>
         {

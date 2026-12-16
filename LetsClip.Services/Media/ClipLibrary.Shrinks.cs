@@ -81,25 +81,37 @@ public sealed partial class ClipLibrary
         }
     }
 
-    private static (string Pictures, string Sounds) GapFilters(TrimRange range)
+    internal static (string Pictures, string Sounds) KeptFilters(
+        PacketMap? packets,
+        TrimRange range
+    )
     {
-        // Times Count From The Seek, Half A Millisecond Absorbs Rounding
-        // Ponytail: A Held Frame Inside The Gap Goes
-        var from = range.GapStart - range.SeekStart - 0.0005;
-        var to = range.GapEnd - range.SeekStart - 0.0005;
-        var kept = string.Create(
+        // Times Count From The Seek, The Pre-Roll Runs Before Zero
+        double From(double time) => time - range.SeekStart - TrimRange.Tolerance;
+        double Shown(double time) => From(packets?.ShownSince(time) ?? time);
+
+        // What Shows At The Start And After The Gap Stays
+        var (first, gap, resumes) = (Shown(range.Start), From(range.GapStart), From(range.GapEnd));
+        var after = Math.Max(gap, Shown(range.GapEnd));
+        var pictures = string.Create(
             CultureInfo.InvariantCulture,
-            $"lt(t,{from:0.0000})+gte(t,{to:0.0000})"
+            $"select='gte(t,{first:0.0000})',setpts='max(PTS,0)'"
         );
-        var moved = string.Create(
-            CultureInfo.InvariantCulture,
-            $"PTS-gte(T,{to:0.0000})*{range.Gap:0.000000}/TB"
-        );
+        if (!range.HasGap)
+        {
+            return (pictures, "");
+        }
 
         // Sound In Blocks Of A Millisecond, So Both Cut Alike
         return (
-            $"select='{kept}',setpts='{moved}'",
-            $"asetnsamples=n=48:p=0,aselect='{kept}',asetpts='{moved}'"
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"select='gte(t,{first:0.0000})*(lt(t,{gap:0.0000})+gte(t,{after:0.0000}))',setpts='if(gte(T,{after:0.0000}),max(PTS-{range.Gap:0.000000}/TB,{range.GapStart - range.SeekStart:0.000000}/TB),max(PTS,0))'"
+            ),
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"asetnsamples=n=48:p=0,aselect='gte(t,0)*(lt(t,{gap:0.0000})+gte(t,{resumes:0.0000}))',asetpts='PTS-gte(T,{resumes:0.0000})*{range.Gap:0.000000}/TB'"
+            )
         );
     }
 
@@ -124,17 +136,16 @@ public sealed partial class ClipLibrary
         var bitrate = Math.Max(1_000_000, picture * ShrinkShare);
         if (!shrinks)
         {
-            // Aims At The Details Panel's Number, Like Exports
-            var selection = range ?? TrimRange.Whole(media.Duration);
-            var bytes = ClipExporter.CropBytes(
-                new FileInfo(path).Length,
-                media,
-                selection,
-                crop ?? CropBox.Whole,
-                media.HasAudio
-            );
-            var shape = new ExportShape(selection.Length, width, height, rate, media.HasAudio);
-            bitrate = SizeBudget.Keep(bytes / 1e6, shape).VideoBitsPerSecond;
+            // Aims At The Details Panel's Number
+            bitrate = ClipExporter
+                .WeighEncode(
+                    new FileInfo(path).Length,
+                    media,
+                    range ?? TrimRange.Whole(media.Duration),
+                    crop,
+                    []
+                )
+                .VideoBits;
         }
 
         // The Card's HEVC For HEVC, Else Its H.264, x264 Last
@@ -177,6 +188,7 @@ public sealed partial class ClipLibrary
             string[] part = range is { } kept
                 ?
                 [
+                    "-noaccurate_seek",
                     "-ss",
                     FFmpeg.Seconds(kept.SeekStart),
                     "-i",
@@ -185,23 +197,18 @@ public sealed partial class ClipLibrary
                     FFmpeg.Seconds(kept.Length),
                 ]
                 : ["-i", path];
-            var (pictures, sounds) = range is { HasGap: true } gapped
-                ? GapFilters(gapped)
-                : (null, null);
-            string?[] changes =
-            [
-                pictures,
-                crop is null
-                    ? null
-                    : string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"crop={width}:{height}:{left}:{top}"
-                    ),
-            ];
-            string[] filter = shrinks ? [] : ["-vf", string.Join(',', changes.OfType<string>())];
+            var (pictures, sounds) = KeptFilters(
+                media.Packets,
+                range ?? TrimRange.Whole(media.Duration)
+            );
+            var cropping = string.Create(
+                CultureInfo.InvariantCulture,
+                $",crop={width}:{height}:{left}:{top}"
+            );
+            string[] filter = shrinks ? [] : ["-vf", pictures + (crop is null ? "" : cropping)];
 
             // Sound Cut Out Too Is Made Anew, Track By Track
-            string[] sound = sounds is null
+            string[] sound = sounds is ""
                 ? ["-c:a", "copy"]
                 :
                 [
@@ -247,6 +254,9 @@ public sealed partial class ClipLibrary
                     .. profile,
                     .. VideoEncoders.ColourTags,
                     .. sound,
+                    // The Last Frame Holds To The End
+                    "-bsf:v",
+                    $"setts=duration={LeftAfter(range?.Length ?? media.Duration)}",
                     "-movflags",
                     "+faststart",
                     "-f",

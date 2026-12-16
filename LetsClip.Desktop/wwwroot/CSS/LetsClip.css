@@ -2,11 +2,16 @@
 :root {
     --shade: var(--mud-palette-overlay-dark);
     /* Frames And Grips: A Contact Under A Soft Shadow */
-    --edge-shadow: 0 0 2px rgb(0 0 0 / 45%), 0 0 10px rgb(0 0 0 / 20%);
-    --edge-shadow-inset: inset 0 0 2px rgb(0 0 0 / 45%), inset 0 0 10px rgb(0 0 0 / 20%);
-    --edge-filter: drop-shadow(0 0 1px rgb(0 0 0 / 45%)) drop-shadow(0 0 5px rgb(0 0 0 / 20%));
+    --edge-dark: rgb(0 0 0 / 45%);
+    --edge-soft: rgb(0 0 0 / 20%);
+    --edge-shadow: 0 0 2px var(--edge-dark), 0 0 10px var(--edge-soft);
+    --edge-shadow-inset: inset 0 0 2px var(--edge-dark), inset 0 0 10px var(--edge-soft);
+    --edge-filter: drop-shadow(0 0 1px var(--edge-dark)) drop-shadow(0 0 5px var(--edge-soft));
     /* Cut And Crop Frames Are Nearly The Panel's Grey */
     --grabber: rgb(52 52 52 / 88%);
+    /* A Clip's Tint Is Half Grey, It Never Glares */
+    --tint-grey: rgb(64 64 64 / 50%);
+    --tint-amount: 0.28;
     /* What Crosses The Page, A Picture Or A New Clip */
     --travel-time: 420ms;
 }
@@ -22,7 +27,7 @@ body {
     inset: 0;
     width: 100%;
     height: 100%;
-    opacity: 0.28;
+    opacity: var(--tint-amount);
     pointer-events: none;
     animation: fade-in var(--travel-time) var(--ease);
 }
@@ -138,6 +143,19 @@ body {
     }
 }
 
+/* Settings Keep To One Centred Column */
+.settings-page {
+    --column-inset: max(var(--page-gutter), calc(50% + var(--page-gutter) - 480px));
+}
+
+    .settings-page .header-row {
+        padding-inline: var(--column-inset);
+    }
+
+    .settings-page .page-scroll {
+        padding-inline: var(--column-inset) calc(var(--column-inset) - var(--scrollbar-width));
+    }
+
 /* Editor Panels Sit Closer, Rows As Tall As Fields */
 .compact {
     --row-height: var(--field-height);
@@ -233,7 +251,7 @@ body {
     .save-group .save-arrow {
         min-width: 0;
         padding-inline: 0;
-        border-left: 1px solid rgb(0 0 0 / 20%);
+        border-left: 1px solid var(--edge-soft);
     }
 
 /* Page Links Lighten On The Dark App Bar */
@@ -266,7 +284,7 @@ body {
     right: 12px;
     bottom: 4px;
     left: 12px;
-    height: 3px;
+    height: 4px;
     overflow: hidden;
     border-radius: var(--radius-pill);
     pointer-events: none;
@@ -315,8 +333,8 @@ body {
 .info-facts {
     display: grid;
     grid-template-columns: auto auto;
-    gap: 2px 16px;
-    padding: 6px 12px;
+    gap: 4px 16px;
+    padding: 8px 12px;
     text-align: start;
     white-space: nowrap;
 }
@@ -330,7 +348,7 @@ body {
 .status-still {
     width: min(240px, calc(160px * var(--still-aspect)));
     aspect-ratio: var(--still-aspect);
-    margin: 4px auto 6px;
+    margin: 4px auto 8px;
     overflow: hidden;
     border-radius: var(--radius-inner);
     background-color: var(--inset-fill);

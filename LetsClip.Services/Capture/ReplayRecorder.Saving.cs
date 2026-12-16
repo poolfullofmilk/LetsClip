@@ -483,7 +483,7 @@ public sealed partial class ReplayRecorder
         }
     }
 
-    private const string RecorderBroken = "The recorder could not start, reinstall LetsClip";
+    private const string RecorderBroken = "Reinstall LetsClip because the recorder could not start";
 
     private static string SaveErrorOf(Exception exception)
     {
@@ -493,7 +493,7 @@ public sealed partial class ReplayRecorder
             _ when ClipSaver.IsDiskFull(exception) => ClipExporter.FullMessage,
             UnauthorizedAccessException => "Cannot write to the clips folder",
             DirectoryNotFoundException => "The clips folder is not available",
-            TimeoutException => "Saving took too long, try again",
+            TimeoutException => "Saving took too long this time",
             Win32Exception => RecorderBroken,
             InvalidDataException => exception.Message,
             _ => "The clip could not be written",

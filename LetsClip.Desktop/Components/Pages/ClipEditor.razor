@@ -77,7 +77,7 @@ else
                         <MudStack Row
                                   AlignItems="AlignItems.Center"
                                   Spacing="2">
-                            <Notice Text="@(_cloudOnly ? "This clip could not be streamed, check your connection" : "This clip could not play, it may be in use or damaged")"
+                            <Notice Text="@(_cloudOnly ? "This clip needs a working connection to stream" : "This clip could not play and may be in use or damaged")"
                                     Class="flex-grow-1" />
                             @* Try Again Button *@
                             <MudButton Variant="Variant.Filled"
@@ -85,7 +85,7 @@ else
                                        Size="Size.Small"
                                        StartIcon="@Icons.Material.Rounded.Refresh"
                                        Disabled="_swapping"
-                                       OnClick="@(() => LoadAsync(opening: false, play: true))">
+                                       OnClick="@(() => LoadAsync(opening: false))">
                                 Try Again
                             </MudButton>
                         </MudStack>
@@ -97,7 +97,7 @@ else
                         <MudElement HtmlTag="div"
                                     Class="control-line">
                             @* Cut Out Button *@
-                            <IconButton Icon="@Icons.Material.Rounded.HorizontalDistribute"
+                            <IconButton Icon="@Icons.Material.Rounded.ContentCut"
                                         Text="@(_range.HasGap ? "Keep This Part" : "Cut Out a Part")"
                                         Color="@(_range.HasGap ? Color.Info : Color.Default)"
                                         Disabled="@(!Changeable || (!_range.HasGap && !CanCutOut))"
@@ -261,7 +261,7 @@ else
                              KeptRange="_range"
                              KeptCrop="_crop"
                              StreamsChanged="OnStreamsChanged"
-                             FileSteps="DrawnSteps"
+                             FileSteps="FileSteps()"
                              FileWorking="FileWorking()"
                              Media="media">
                     <SettingRow Title="@SourceKind">

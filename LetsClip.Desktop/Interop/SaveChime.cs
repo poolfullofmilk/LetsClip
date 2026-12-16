@@ -40,12 +40,18 @@ public static partial class SaveChime
     private const int Tenths = 11;
     private static readonly byte[]?[] s_waves = new byte[Tenths * 4][];
 
-    public static void Play(ReplayRecorder recorder, double volume, bool failed = false)
+    public static TimeSpan Play(CaptureController controller, bool failed = false)
     {
+        // Every Sound Is Ours, Under The One Save Sound Setting
+        if (!controller.Settings.SaveSound)
+        {
+            return default;
+        }
+
         // The Loopback Hears Silence, So No Clip Holds The Chime
         var lead = AudioDevices.IsOutputPlaying() ? 0 : WakeLength;
-        recorder.MuteSystemAudio(TimeSpan.FromSeconds(lead + Length + MuteMargin));
-        var tenth = (int)Math.Round(Math.Clamp(volume, 0, 1) * 10);
+        controller.Recorder.MuteSystemAudio(TimeSpan.FromSeconds(lead + Length + MuteMargin));
+        var tenth = (int)Math.Round(Math.Clamp(controller.Settings.SaveSoundVolume, 0, 1) * 10);
         var slot = tenth + (lead > 0 ? Tenths : 0) + (failed ? Tenths * 2 : 0);
         var wave = Volatile.Read(ref s_waves[slot])
             ?? Interlocked.CompareExchange(
@@ -61,6 +67,9 @@ public static partial class SaveChime
             0,
             FromMemory | PlayAsync | NoDefault
         );
+
+        // Its Pill Waits Until It Is Heard
+        return TimeSpan.FromSeconds(lead);
     }
 
     private static byte[] Render(

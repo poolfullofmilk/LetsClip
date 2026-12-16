@@ -11,14 +11,14 @@ public static partial class ClipExporter
         // One Track, Or Its Parts Mixed At Their Levels
         if (!balanced || request.Balance is not { } picks)
         {
-            return string.Create(CultureInfo.InvariantCulture, $"[0:a:{track}]anull");
+            return string.Create(CultureInfo.InvariantCulture, $"[0:a:{track}]atrim=start=0");
         }
 
         var parts = picks.Select(
             (pick, index) =>
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"[0:a:{pick.Track}]volume={pick.Volume}[part{index}];"
+                    $"[0:a:{pick.Track}]atrim=start=0,volume={pick.Volume}[part{index}];"
                 )
         );
         var inputs = string.Concat(picks.Select((_, index) => $"[part{index}]"));
@@ -180,9 +180,7 @@ public static partial class ClipExporter
             ((int)Math.Max(1, bitrate * share / 1000)).ToString(CultureInfo.InvariantCulture) + "k";
 
         // Peaks Stay Near The Average, So One Pass Lands Close
-        var group = (SizeBudget.EncodeKeyframeSeconds * frameRate).ToString(
-            CultureInfo.InvariantCulture
-        );
+        var group = (FitKeyframeSeconds * frameRate).ToString(CultureInfo.InvariantCulture);
         List<string> rate =
         [
             "-b:v",
@@ -309,7 +307,7 @@ public static partial class ClipExporter
             // The Exit Code Tells A Crash From A Refusal
             s_logger.Warn($"Failed An Encoding Pass: Code=0x{result.ExitCode:X8}");
             ThrowIfFull(result);
-            throw new ExportException("The new file could not be made, try again");
+            throw new ExportException("The new file could not be made this time");
         }
     }
 

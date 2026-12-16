@@ -25,9 +25,9 @@ public partial class SaveClipButton
     // A Record Press Waiting For Capture To Start
     private bool _starting;
 
-    // Something Records And No Record Runs Or Waits Yet
-    private bool CanRecord() =>
-        Controller.IsRecording && Controller.RecordingSince is null && !_starting;
+    // While Recording, A Record Can Start Or Stop
+    private bool MenuOpens() =>
+        Controller.RecordingSince is not null || (Controller.IsRecording && !_starting);
 
     private async Task TryAgainAsync()
     {
@@ -78,7 +78,7 @@ public partial class SaveClipButton
             if (!Paths.IsInside(clip.Path, Controller.Library.Folder))
             {
                 Snackbar.Add(
-                    $"Saved in {FilePaths.ShownPath(Path.GetDirectoryName(clip.Path) ?? clip.Path)}, the clips folder is not available",
+                    $"Saved in {FilePaths.ShownPath(Path.GetDirectoryName(clip.Path) ?? clip.Path)} because the clips folder is not available",
                     Severity.Warning
                 );
                 return;
@@ -137,6 +137,7 @@ public partial class SaveClipButton
         var outcome = await Task.Run(save);
         if (outcome.Error is { } error)
         {
+            SaveChime.Play(Controller, failed: true);
             Snackbar.Add(error, Severity.Warning);
         }
     }

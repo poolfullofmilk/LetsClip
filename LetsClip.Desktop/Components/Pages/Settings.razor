@@ -4,7 +4,7 @@
 <PageTitle>Settings</PageTitle>
 
 <MudElement HtmlTag="div"
-            Class="page-fill fill-column">
+            Class="page-fill fill-column settings-page">
     <Header Title="Settings">
         <TitleContent>
             <MudSpacer />
@@ -110,36 +110,12 @@
                                     SwitchChanged="@(enabled => Controller.UpdateSettings(settings => settings with { Notifications = enabled }))" />
                         <MudDivider />
                         <SettingRow Title="Clips Folder">
-                            @* Space Text *@
-                            <MudText Typo="Typo.body2"
-                                     Class="mud-text-secondary">
-                                @SpaceText
-                            </MudText>
                             @if (Controller.Library.IsUnavailable)
                             {
                                 @* Folder Problem Chip *@
                                 <ProblemChip Text="Not Available"
                                              Tip="Change Clips Folder"
                                              OnClick="PickFolderAsync" />
-                            }
-                            @if (IsAlmostFull)
-                            {
-                                @* Disk Problem Chip *@
-                                <ProblemChip Text="Almost Full"
-                                             Tip="Open Storage Settings"
-                                             OnClick="OpenStorageSettings" />
-                            }
-                            @if (Controller.HasHardwareEncoder)
-                            {
-                                @* Shrink Clips Button *@
-                                <MudButton Variant="Variant.Filled"
-                                           Color="Color.Info"
-                                           Size="Size.Small"
-                                           StartIcon="@Icons.Material.Rounded.Compress"
-                                           Disabled="@(_canShrink != true)"
-                                           OnClick="ShrinkClipsAsync">
-                                    @(_canShrink == false ? "Nothing to Shrink" : "Shrink Clips")
-                                </MudButton>
                             }
                             @* Open Folder Button *@
                             <Tooltip Text="Open Clips Folder"
@@ -163,6 +139,38 @@
                                 Change
                             </MudButton>
                         </SettingRow>
+                        <MudDivider />
+                        <SettingRow Title="Storage">
+                            @if (IsAlmostFull)
+                            {
+                                @* Disk Problem Chip *@
+                                <ProblemChip Text="Almost Full"
+                                             Tip="Open Storage Settings"
+                                             OnClick="OpenStorageSettings" />
+                            }
+                            @if (_canShrink)
+                            {
+                                @* Shrink Clips Button *@
+                                <MudButton Variant="Variant.Filled"
+                                           Color="Color.Info"
+                                           Size="Size.Small"
+                                           StartIcon="@Icons.Material.Rounded.Compress"
+                                           Class="fade-in"
+                                           OnClick="ShrinkClipsAsync">
+                                    Shrink Clips
+                                </MudButton>
+                            }
+                            @* Space Bar *@
+                            <MudElement HtmlTag="div"
+                                        Class="fixed-width">
+                                @if (_space is var (used, free))
+                                {
+                                    <ProgressRow Text="@($"{Formatter.FormatSize(used)} Used")"
+                                                 Detail="@($"{Formatter.FormatSize(free)} Free")"
+                                                 Value="@(100.0 * used / Math.Max(used + free, 1))" />
+                                }
+                            </MudElement>
+                        </SettingRow>
                     </MudPaper>
                 </MudTabPanel>
 
@@ -172,7 +180,7 @@
                              IconColor="Color.Tertiary">
                     <MudPaper Elevation="4"
                               Class="rounded-panel px-6 py-2">
-                        <SettingRow Title="Discord Channel">
+                        <SettingRow Title="Discord">
                             @* Discord Channel *@
                             <DiscordChannel />
                         </SettingRow>
@@ -222,16 +230,28 @@
                                           Value="Controller.Settings.VoiceVolume"
                                           ValueChanged="SetVoiceVolume"
                                           Disabled="@(!RecordsVoiceChat)" />
-                            @* Playback Device Select *@
-                            <DeviceSelect Devices="_playback"
-                                          SavedId="@Controller.Settings.SystemAudioDeviceId"
-                                          ValueChanged="SetPlaybackDevice"
-                                          Label="Records"
-                                          Missing="No Output Device Detected"
-                                          FirstChoice="Game and Voice Chat"
-                                          FirstChoicePicked="PicksVoiceChat"
-                                          FirstChoiceNeeds="@(Controller.Settings.GamesOnly ? null : "Needs Games and Apps Only")"
-                                          Disabled="@(!Controller.Settings.SystemAudio)" />
+                            @* Recorded Audio Select *@
+                            <FieldDetail Class="fixed-width">
+                                <ChoiceSelect T="bool"
+                                              Value="PicksVoiceChat"
+                                              ValueChanged="@(only => Controller.UpdateSettings(settings => settings with { OnlyGameAndDiscord = only }))"
+                                              ToStringFunc="RecordedAudioText"
+                                              Label="Records"
+                                              Disabled="@(!Controller.Settings.SystemAudio || _playback is [])">
+                                    <MudSelectItem T="bool"
+                                                   Value="true"
+                                                   Disabled="@(!Controller.Settings.GamesOnly)">
+                                        <ItemLabel Text="@GameAndVoiceText"
+                                                   Detail="@(Controller.Settings.GamesOnly ? null : "Needs Games and Apps Only")"
+                                                   Checked="PicksVoiceChat" />
+                                    </MudSelectItem>
+                                    <MudSelectItem T="bool"
+                                                   Value="false">
+                                        <ItemLabel Text="@AllAudioText"
+                                                   Checked="@(!PicksVoiceChat)" />
+                                    </MudSelectItem>
+                                </ChoiceSelect>
+                            </FieldDetail>
                         </SettingRow>
                         <MudDivider />
                         <SettingRow Title="Microphone"
