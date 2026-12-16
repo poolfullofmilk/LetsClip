@@ -73,8 +73,8 @@ public static partial class ClipExporter
     // Single Pass AMF Overshot Its Average By 4 To 10%
     internal const double HardwareAim = 0.9;
 
-    // Where It Lands, Measured 88 To 98%
-    private const double UsualLanding = 0.95;
+    // Middle Of Where It Lands, Measured 88 To 98%
+    private const double UsualLanding = 0.93;
 
     // A Keyframe's Most Over An Average Frame, Measured On AMF
     private const double KeyframeShare = 6;

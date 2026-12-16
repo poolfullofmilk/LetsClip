@@ -63,7 +63,7 @@ Only when the updater or the install code changed; otherwise the signature verif
 - Build the test copy with the previous release's version and commit, or it shows What Changed itself and the real update then shows none: `dotnet publish LetsClip.Desktop -c Release -p:Version=<old> -p:SourceRevisionId=<old release commit> -p:BaseOutputPath=<scratch>\`.
 - Place it without the installer: close his copy through `LetsClip.Exit` or the tray, copy the build to `LetsClip.exe.new`, move that over `LetsClip.exe` and start `LetsClip.exe` directly. A Release exe started elsewhere counts as an install. Starting at the install path deletes older unpacked folders, the lone exe test's included.
 - Drive Update Now over CDP until the restart; after it there is no debug port, so read the new version's log and capture the screen (`CopyFromScreen` of the `DwmGetWindowAttribute` 9 rect after `SetProcessDPIAware`; `PrintWindow` gives WebView2 black).
-- Expected on v2.1.21: the 102 MB download in 2.3 s in whole MB steps, Starting… for about 3 s, the new copy up 2.2 s after the old one exited, `LetsClip_v<old>.exe` deleted, `AttemptedUpdate` cleared and What Changed shown, which uses up the owner's own. The dialog's main button keeps reading Downloading during Starting…, a known cosmetic flaw of the shared dialog.
+- Expected on v2.1.21: the 102 MB download in 2.3 s in whole MB steps, Starting… for about 3 s, the new copy up 2.2 s after the old one exited, `LetsClip_v<old>.exe` deleted, `AttemptedUpdate` cleared and What Changed shown, which uses up the owner's own.
 - End by starting his copy again outside the Claude app's container, through a `.cmd` that `explorer.exe` opens running `LetsClip.exe --tray`, and check his Run value and shortcuts.
 
 ## The Screenshots

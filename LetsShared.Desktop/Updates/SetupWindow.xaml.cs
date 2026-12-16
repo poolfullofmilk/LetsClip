@@ -93,8 +93,7 @@ public partial class SetupWindow : Window
     {
         Heading.Text = $"Install {App.Name}";
         Subheading.Text = $"Version {Shown(App.Version)}";
-        Detail.Text =
-            $"You open {App.Name} from Start{(App.RunsInTray ? " and it starts with Windows too" : "")}";
+        Detail.Text = $"You open {App.Name} from Start";
         FolderText.Text = Shown(App.InstallDirectory);
         MainButton.Content = "Install";
         _main = () => _ = InstallAsync(update: false);

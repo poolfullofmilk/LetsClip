@@ -331,14 +331,11 @@ public sealed class Tray
                 release = latest;
             }
 
-            var path = await Task.Run(() =>
-                Updater.DownloadAsync(
-                    release,
-                    new Progress<(long Received, long Total)>(value =>
-                        _installProgress?.Report(value)
-                    )
-                )
+            // Made Off The Pool, Reports Stay In Order
+            var progress = new Progress<(long Received, long Total)>(value =>
+                _installProgress?.Report(value)
             );
+            var path = await Task.Run(() => Updater.DownloadAsync(release, progress));
 
             // Pressed, Copies, Uploads And Sends End, Unasked It Waits For Idle
             while (

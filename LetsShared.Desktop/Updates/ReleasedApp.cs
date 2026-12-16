@@ -25,7 +25,7 @@ public sealed record ReleasedApp
     // Tests Never Install, Update Or Register
     public bool IsSandboxed { get; init; }
 
-    // Starts With Windows And Comes Back In The Tray
+    // Can Start With Windows And Comes Back In The Tray
     public bool RunsInTray { get; init; }
 
     // Waits For A Replaced Copy, Then For Copies At Uninstall
