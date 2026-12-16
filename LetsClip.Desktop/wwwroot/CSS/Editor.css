@@ -21,10 +21,10 @@
     .split.editor > .side-panel {
         --side-content: clamp(300px, calc(100cqw - var(--split-gap) - 48px - max(var(--clip-room) * var(--clip-aspect), var(--controls-min-width))), 50cqw);
         flex-shrink: 0;
-        width: calc(var(--side-content) + 16px + var(--page-gutter));
+        width: calc(var(--side-content) + 24px + var(--page-gutter));
         align-self: stretch;
-        margin: -8px calc(-1 * var(--page-gutter)) calc(-1 * var(--page-bottom)) -16px;
-        padding: 8px calc(var(--page-gutter) - var(--scrollbar-width)) var(--page-bottom) 16px;
+        margin: -8px calc(-1 * var(--page-gutter)) calc(-1 * var(--page-bottom)) -24px;
+        padding: 8px calc(var(--page-gutter) - var(--scrollbar-width)) var(--page-bottom) 24px;
         overflow-y: auto;
         scrollbar-gutter: stable;
     }

@@ -267,6 +267,12 @@ body {
     scrollbar-gutter: stable;
 }
 
+/* Until It Scrolls, Its First Panel's Shadow Has Room Above */
+.scroll-header:not([data-scrolled]) > .page-scroll {
+    margin-top: -24px;
+    padding-top: 24px;
+}
+
 /* Into Both Gutters, With Room Under Its Buttons */
     .scroll-header > .header-row {
         position: relative;
