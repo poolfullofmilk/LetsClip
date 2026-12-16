@@ -19,7 +19,7 @@ public partial class FormPopover
     [Parameter]
     public bool Open { get; set; }
 
-    // Under The Middle Of What Opened It, Else Its Right Edge
+    // Under Its Opener's Middle, Else Its Right Edge
     [Parameter]
     public bool Centered { get; set; }
 

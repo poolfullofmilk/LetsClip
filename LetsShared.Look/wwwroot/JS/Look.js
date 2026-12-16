@@ -101,11 +101,15 @@ new MutationObserver((records) => {
         }
     });
     // Only The Popovers Are Watched, Never The Busy Player
+    let provider = null;
     const watch = () => {
-        const provider = document.querySelector(".mud-popover-provider");
-        if (!provider) return void setTimeout(watch, 500);
+        // A Prerendered Page Is Drawn Again By Its Circuit
+        if (provider?.isConnected) return;
+        provider = document.querySelector(".mud-popover-provider");
+        if (!provider) return;
         observer.observe(provider, { subtree: true, attributes: true, attributeFilter: ["class", "style"] });
         closing.observe(provider, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style"], attributeOldValue: true });
     };
     watch();
+    new MutationObserver(watch).observe(document.body, { subtree: true, childList: true });
 })();

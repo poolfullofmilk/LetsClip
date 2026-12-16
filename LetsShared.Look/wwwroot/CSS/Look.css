@@ -584,7 +584,7 @@ body {
         border-color: var(--lifted-surface) transparent transparent transparent;
     }
 
-/* Tooltips Step Aside While A Menu Is Open, A Form Keeps Its Own */
+/* Tooltips Step Aside For A Menu, Not A Form */
 .mud-popover-provider:has(.mud-popover-open .mud-menu-list) .mud-tooltip {
     visibility: hidden;
 }
@@ -1052,7 +1052,7 @@ body {
     min-width: initial !important;
 }
 
-/* A Tab Bar Is A Panel, Its End Tabs And Line Round With It */
+/* A Tab Bar Rounds Like A Panel, End Tabs Too */
 .mud-tabs-tabbar.mud-tabs-rounded {
     overflow: hidden;
     border-radius: var(--radius-panel);
