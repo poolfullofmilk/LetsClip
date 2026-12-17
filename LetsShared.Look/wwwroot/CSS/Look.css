@@ -920,6 +920,12 @@ body {
         animation-delay: 0ms;
     }
 
+/* MudBlazor's Wave Is Black And Late, Unseen On Dark */
+.mud-skeleton-wave::after {
+    background: linear-gradient(90deg, transparent, var(--mud-palette-skeleton), transparent);
+    animation-delay: 0s;
+}
+
 /* When Windows Shows No Animations, Neither Does The App */
 @media (prefers-reduced-motion: reduce) {
     .appear,
@@ -931,7 +937,8 @@ body {
     .leave,
     .fade-in,
     .page > *,
-    .mud-tab-panel-active > * {
+    .mud-tab-panel-active > *,
+    .mud-skeleton-wave::after {
         animation: none;
     }
 

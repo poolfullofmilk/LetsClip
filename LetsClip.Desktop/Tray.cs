@@ -52,9 +52,9 @@ public sealed class Tray
     private const ConfigureAwaitOptions Waited =
         ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext;
 
-    // The App Icon's Light Tile And Black Glyph
-    private const int TileGrey = 0xDB;
-    private const int GlyphGrey = 0x00;
+    // The App Icon's Dark Tile And Light Glyph
+    private const int TileGrey = 0x44;
+    private const int GlyphGrey = 0xF2;
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
     private readonly MainWindow _window;
