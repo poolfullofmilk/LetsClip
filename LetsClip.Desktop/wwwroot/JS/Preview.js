@@ -30,7 +30,6 @@
         entry.timer = setTimeout(() => {
             const video = document.createElement("video");
             video.muted = true;
-            video.loop = true;
             const { link, file } = holder.closest(".hover-card")?.dataset ?? {};
             window.letsClip?.prepare(file);
             video.src = copies.get(link) ?? holder.dataset.clip;
@@ -41,6 +40,12 @@
             Object.assign(entry, { video, bar });
             // Left Before It Played, The Picture Stays
             video.addEventListener("playing", () => previewed === entry && (holder.dataset.playing = ""), { once: true });
+            // Played Once, The Picture Returns Until The Next Hover
+            video.addEventListener("ended", () => {
+                if (previewed !== entry) return;
+                stopPreview();
+                previewed = { holder };
+            });
             // Waiting On Data Shows The Spinner, Delayed To Never Flash
             const wait = (on) => previewed === entry && holder.parentElement?.toggleAttribute("data-waiting", on);
             // Waiting A Second, A Cloud Clip Plays From A Copy

@@ -95,7 +95,7 @@ public static partial class CloudUpload
     private const string VersionName = "version";
 
     // The Phone Gallery's Page, Raised Whenever It Changes
-    private const int GalleryVersion = 7;
+    private const int GalleryVersion = 8;
 
     // A Clip's Page, Older Ones Written Again By A Sync
     public const int PageVersion = 3;
