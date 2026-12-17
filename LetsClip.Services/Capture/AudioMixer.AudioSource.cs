@@ -239,6 +239,10 @@ public sealed partial class AudioMixer
             var format = WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, Channels);
             if (processId != 0)
             {
+                // Named First, An Ended Process Builds No Recorder
+                using var process = Process.GetProcessById(processId);
+                var name = process.ProcessName;
+
                 // Any Device They Play On, Activation Waited For Here
                 var recorder = new WasapiRecorderBuilder()
                     .WithProcessLoopback(
@@ -251,8 +255,7 @@ public sealed partial class AudioMixer
                     .BuildAsync()
                     .GetAwaiter()
                     .GetResult();
-                using var process = Process.GetProcessById(processId);
-                return (recorder, $"{process.ProcessName} ({processId}) And Its Children");
+                return (recorder, $"{name} ({processId}) And Its Children");
             }
 
             var builder = new WasapiRecorderBuilder()

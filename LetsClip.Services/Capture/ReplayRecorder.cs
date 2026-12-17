@@ -584,6 +584,8 @@ public sealed partial class ReplayRecorder : IDisposable
                 _session = null;
             }
 
+            // A Press Meanwhile Waits For The Kept Replay
+            UpdateStatus(session, CaptureState.Stopping);
             await Task.Run(() => session.Shutdown(keepReplay: true));
             _health.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             FinishRecordingOf(session);
