@@ -533,7 +533,7 @@ public partial class Settings : IDisposable
     [JSInvokable]
     public async Task OnKeysDone(bool keep)
     {
-        // Enter Keeps The Keys, Escape Or Hiding The Window Cancels
+        // Enter Keeps The Keys, Escape Or Leaving The Window Cancels
         await (keep ? ConfirmKeysAsync() : CancelKeysAsync());
         StateHasChanged();
     }

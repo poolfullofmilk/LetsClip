@@ -169,7 +169,7 @@ public partial class ShrinkDialog : IDisposable
                 {
                     // A Failing Clip Stays As It Was, Others Go On
                     s_logger.Warn(
-                        $"Failed To Shrink A Clip: Clip={Path.GetFileName(clip.Path)}, Error={exception.GetType().Name}, Reason={exception.Message}"
+                        $"Failed To Shrink A Clip: Clip={Path.GetFileName(clip.Path)}, Error={exception.GetType().Name}"
                     );
                     failed++;
                 }

@@ -281,6 +281,8 @@ window.letsClip = (() => {
         const { signal } = listening;
         window.addEventListener("keydown", listener, { signal, capture: true });
         document.addEventListener("visibilitychange", () => document.hidden && done(false), { signal });
+        // Another App In Front Gets The Hotkey Back
+        window.addEventListener("blur", () => done(false), { signal });
         stopKeys = () => {
             listening.abort();
             stopKeys = () => {};
