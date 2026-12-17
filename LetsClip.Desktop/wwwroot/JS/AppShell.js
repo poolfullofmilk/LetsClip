@@ -97,12 +97,15 @@ window.letsClip = (() => {
     };
     const putAt = (picture, { x, y, width, height }) => Object.assign(picture.style, { inset: `${y}px auto auto ${x}px`, width: `${width}px`, height: `${height}px`, translate: "none" });
 
+    // It Passes Under The App Bar And The Title
+    const edgeOf = () => (document.querySelector(".clips-page > .header-row") ?? document.querySelector(".mud-appbar"))?.getBoundingClientRect().bottom ?? 0;
+
     // It Covers Its Own Place Until The Next Page Stands
     const lift = (path) => {
-        lifted?.picture.remove();
+        lifted?.layer.remove();
         lifted = null;
         // Turned Round Mid Way, It Goes On From There
-        const flying = document.querySelector(".flying-picture:popover-open:not([data-landed])");
+        const flying = document.querySelector(".flying-layer:not([data-landed]) > .flying-picture");
         path ??= flying?.dataset.path;
         const thumb = thumbOf(path);
         const source = flying ?? (thumb ? thumb.querySelector("img") : document.querySelector(".player video"));
@@ -124,20 +127,24 @@ window.letsClip = (() => {
             pen.drawImage(preview, 0, 0, picture.width, picture.height);
         }
         // The Top Layer, No Panel Clips Or Fades It
-        picture.popover = "manual";
+        const layer = document.createElement("div");
+        layer.className = "flying-layer";
+        layer.popover = "manual";
+        layer.style.maskPosition = flying ? getComputedStyle(flying.parentElement).maskPosition : `0 ${edgeOf()}px`;
+        layer.append(picture);
         picture.style.boxShadow = thumb ? "none" : "var(--mud-elevation-4)";
         putAt(picture, from);
-        document.body.append(picture);
-        picture.showPopover();
-        flying?.remove();
+        document.body.append(layer);
+        layer.showPopover();
+        flying?.parentElement.remove();
         (thumb ?? document.querySelector(".player")).dataset.landing = "";
-        const entry = { path, picture, from };
+        const entry = { path, layer, picture, from };
         lifted = entry;
         // No Page Took It
         setTimeout(() => {
             if (lifted !== entry) return;
             lifted = null;
-            letsFade(picture);
+            letsFade(layer);
         }, 1000);
     };
 
@@ -161,13 +168,14 @@ window.letsClip = (() => {
     };
 
     // It Grows Into The Player Or Shrinks Into Its Card
+    let anchored = null;
     const land = async () => {
         if (!lifted) return;
-        const { path, picture, from } = lifted;
+        const { path, layer, picture, from } = lifted;
         lifted = null;
         const video = document.querySelector(".player video");
         const holder = video ? video.parentElement : thumbOf(path);
-        if (!holder) return void letsFade(picture);
+        if (!holder) return void letsFade(layer);
         holder.dataset.landing = "";
         // Off Once The Page Is Drawn, Or Frames Drop
         await turning;
@@ -178,27 +186,36 @@ window.letsClip = (() => {
         const timing = { duration: parseFloat(look.getPropertyValue("--travel-time")), easing: look.getPropertyValue("--ease") };
         const radius = parseFloat(look.borderRadius);
         const shadow = [picture.style.boxShadow, video ? "var(--mud-elevation-4)" : "none"];
+        // Anchored Where It Lands, So It Follows A Scroll
+        const box = holder.getBoundingClientRect();
+        anchored?.style.removeProperty("anchor-name");
+        anchored = holder;
+        holder.style.anchorName = picture.style.positionAnchor = "--landing";
         putAt(picture, to);
+        picture.style.inset = `calc(anchor(top) + ${to.y - box.y}px) auto auto calc(anchor(left) + ${to.x - box.x}px)`;
         picture.style.boxShadow = shadow[1];
         const still = holder.querySelector("img");
         const ready = () => (video ? video.readyState > 1 && video.offsetWidth > 0 : still?.complete && still.naturalWidth > 0);
         dissolve(picture, video ?? still, ready, timing.duration);
+        const edges = [layer.style.maskPosition, `0 ${edgeOf()}px`];
+        layer.style.maskPosition = edges[1];
+        layer.animate({ maskPosition: edges }, timing);
         // Apart, So The Way Itself Never Waits On The Page
         picture.animate({ borderRadius: [`${(radius * to.width) / from.width}px`, `${radius}px`], boxShadow: shadow }, timing);
         await picture.animate({ transform: [`translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.width / to.width}, ${from.height / to.height})`, "none"] }, timing).finished;
         if (!picture.isConnected) return;
         // A Clip Still Loading Keeps Its Picture Under The Spinner
         if (video && !video.error && !ready()) {
-            picture.popover = null;
             picture.style.inset = picture.style.translate = "";
             holder.prepend(picture);
+            layer.remove();
             delete holder.dataset.landing;
             while (video.isConnected && !video.error && !ready()) await new Promise((next) => setTimeout(next, 50));
             return void setTimeout(() => picture.remove(), 500);
         }
         delete holder.dataset.landing;
-        picture.dataset.landed = "";
-        letsFade(picture);
+        layer.dataset.landed = "";
+        letsFade(layer);
     };
 
     // The Window Takes An Open Clip's Colours, Blurred Once

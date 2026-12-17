@@ -109,8 +109,26 @@ body {
     translate: -50% -50%;
 }
 
+/* Its Top Edge Fades Under The Bars */
+.flying-layer {
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    pointer-events: none;
+    mask: linear-gradient(transparent, black 16px) no-repeat;
+}
+
+    /* Fixed, Or It Finds No Anchor Outside Its Layer */
+    .flying-layer > .flying-picture {
+        position: fixed;
+    }
+
 /* Apart From The Blending Pages, Or It Leaves A Ghost */
-.flying-picture:popover-open:not([data-landed]) {
+.flying-layer:not([data-landed]) {
     view-transition-name: flying-picture;
 }
 
