@@ -43,7 +43,7 @@ MIT License, Copyright (c) Mark Heath
 
 ----------------------------------------------------------------------
 
-MudBlazor 9.15.0
+MudBlazor 9.16.0
 https://github.com/MudBlazor/MudBlazor
 
 MIT License, Copyright (c) MudBlazor
@@ -75,7 +75,7 @@ MIT License, Copyright (c) .NET Foundation and Contributors
 
 ----------------------------------------------------------------------
 
-Microsoft Edge WebView2 SDK 1.0.4370.26
+Microsoft Edge WebView2 SDK 1.0.4402.50
 https://www.nuget.org/packages/Microsoft.Web.WebView2
 
 Copyright (C) Microsoft Corporation. All rights reserved.

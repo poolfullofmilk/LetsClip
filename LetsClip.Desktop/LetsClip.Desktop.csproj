@@ -91,8 +91,8 @@
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="11.0.20" />
-        <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
-        <PackageReference Include="MudBlazor" Version="9.15.0" />
+        <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+        <PackageReference Include="MudBlazor" Version="9.16.0" />
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\LetsClip.Data\LetsClip.Data.csproj" />

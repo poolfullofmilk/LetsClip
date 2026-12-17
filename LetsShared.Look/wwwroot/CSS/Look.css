@@ -273,7 +273,7 @@ body {
     padding-top: 24px;
 }
 
-/* Into Both Gutters, With Room Under Its Buttons */
+    /* Into Both Gutters, With Room Under Its Buttons */
     .scroll-header > .header-row {
         position: relative;
         margin-inline: calc(-1 * var(--page-gutter));

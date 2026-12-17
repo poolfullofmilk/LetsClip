@@ -29,10 +29,6 @@ public partial class IconButton
     [Parameter]
     public bool Disabled { get; set; }
 
-    // A Colour No Palette Colour Covers
-    [Parameter]
-    public string? Style { get; set; }
-
     // A Spinner In The Icon's Place While Its Work Runs
     [Parameter]
     public bool Busy { get; set; }
