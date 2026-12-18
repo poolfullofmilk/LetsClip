@@ -57,9 +57,11 @@
     /* Every Crossfade, Popover And Card Move Takes This Long */
     --fade-time: 220ms;
     --fade: var(--fade-time) var(--ease);
-    /* Chips On A Picture Sit On Dark Glass, Shadowed Deep */
+    /* Quick Loads Finish Before Anything Waiting Shows */
+    --wait-time: 300ms;
+    /* Chips On A Picture Sit On Dark Glass, Panel Deep */
     --picture-chip-fill: color-mix(in srgb, var(--mud-palette-dark) 70%, transparent);
-    --picture-chip-shadow: 0 12px 40px rgb(0 0 0 / 50%);
+    --picture-chip-shadow: var(--mud-elevation-4);
 }
 
 /* Page Colours And Font Come From The Theme */
@@ -548,8 +550,8 @@ body {
 .update-dot .mud-menu-item-text::after {
     content: "";
     display: inline-block;
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     margin-left: 4px;
     border-radius: var(--radius-pill);
     background-color: var(--mud-palette-error);
@@ -587,7 +589,8 @@ body {
 .mud-tooltip.mud-tooltip-default {
     width: max-content;
     max-width: 320px !important;
-    padding: 6px 10px;
+    /* Six Above And Below Makes A Small Button's 32 */
+    padding: 6px 12px;
     border-radius: var(--radius-inner);
     background-color: var(--lifted-surface);
     color: var(--mud-palette-text-primary);
@@ -718,7 +721,7 @@ body {
     }
 
     .mud-chip .mud-chip-icon {
-        margin-inline-end: 6px;
+        margin-inline-end: 8px;
     }
 
     /* The Record Dot Pulses Every Two Seconds, Stepped */
@@ -858,7 +861,7 @@ body {
 
 /* A Quick Step Shows No Notice, Like Quick Loads */
 .mud-alert.delayed {
-    animation: appear var(--fade) 300ms backwards;
+    animation: appear var(--fade) var(--wait-time) backwards;
 }
 
 /* What Goes Fades Out The Way It Came */
@@ -929,7 +932,7 @@ body {
 
 /* Quick Loads Show No Spinner, A Pressed Button's Fades In At Once */
 .mud-progress-circular .mud-progress-circular-svg {
-    animation: fade-in var(--fade) 300ms backwards;
+    animation: fade-in var(--fade) var(--wait-time) backwards;
 }
 
     .mud-button-root .mud-progress-circular .mud-progress-circular-svg {
@@ -988,7 +991,7 @@ body {
 /* Alerts Read At Body Size, Centred Like The Save Button */
 .mud-alert .mud-alert-message {
     flex: 1;
-    padding-inline: 28px;
+    padding-inline: calc(var(--icon-size) + 8px);
     font-size: var(--mud-typography-body2-size);
     line-height: var(--mud-typography-body2-lineheight);
     text-align: center;
