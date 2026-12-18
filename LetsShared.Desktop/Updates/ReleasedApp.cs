@@ -40,7 +40,7 @@ public sealed record ReleasedApp
     // Redirects To The Newest Release, How Updates Are Found
     public string ReleasePage => $"{RepositoryUrl}/releases/latest";
 
-    // Where It Was Installed, A Picked Folder Too, Else Under Programs
+    // The Picked Install Folder, Else Under Programs
     public string InstallDirectory
     {
         get => field ??= InstalledDirectory() ?? DefaultInstallDirectory;

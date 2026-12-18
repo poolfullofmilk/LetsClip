@@ -118,7 +118,7 @@ public static partial class Updater
 
     private static void RememberInstallDirectory()
     {
-        // A Picked Folder Is Where The New Copy Finds Itself Installed
+        // The New Copy Finds Its Picked Folder Here
         using var key = Registry.CurrentUser.CreateSubKey(UninstallKeyPath + App.Name);
         key.SetValue("InstallLocation", App.InstallDirectory);
     }

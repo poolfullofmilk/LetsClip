@@ -267,7 +267,7 @@ public static partial class Updater
 
     public static void ShowSetup(string[] arguments)
     {
-        // Started From The Setup Window, Its Twin Shows Where It Stood
+        // From The Setup Window, Its Twin Shows Where It Stood
         SetupWindow.ShowHandedOver(arguments);
     }
 

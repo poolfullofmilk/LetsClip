@@ -11,19 +11,17 @@ using Microsoft.Win32;
 
 namespace LetsShared.Desktop.Updates;
 
-// One Window From The First Press Until The App's Own Shows: A New
-// Copy Shows Its Twin On The Same Spot, Then This One Steps Aside
 public partial class SetupWindow : Window
 {
-    // A New Copy Shows Its Twin Within This, Else The Window Closes
+    // The New Copy's Twin Shows Within This, Else It Closes
     private static readonly TimeSpan s_handOverWait = TimeSpan.FromMinutes(2);
 
-    // The Twin A New Copy Shows, Closed Once The App's Window Shows
+    // The Twin, Closed Once The App's Window Shows
     private static readonly Lock s_twin = new();
     private static SetupWindow? s_handedOver;
     private static bool s_twinEnded;
 
-    // The Starter's Event, Set Once The Twin Drew Or Was Not Needed
+    // The Starter's Event, Set Once The Twin Drew
     private static string? s_starter;
 
     private readonly string _running = Environment.ProcessPath!;
@@ -55,7 +53,7 @@ public partial class SetupWindow : Window
             WindowCaptionTheme.Apply(this);
             var handle = new WindowInteropHelper(this).Handle;
 
-            // No Fade In Or Out, So Twins Swap Without A Flicker
+            // No Fades, So Twins Swap Without A Flicker
             var disabled = 1;
             _ = DwmSetWindowAttribute(handle, TransitionsForceDisabled, ref disabled, sizeof(int));
             if (_place is var (left, top))
@@ -271,7 +269,7 @@ public partial class SetupWindow : Window
             return;
         }
 
-        // Its Own Thread, So It Draws And Moves While The App Starts
+        // Its Own Thread, So It Draws While The App Starts
         s_starter = name;
         var thread = new Thread(() =>
         {
@@ -314,7 +312,7 @@ public partial class SetupWindow : Window
             (s_twinEnded, window, s_handedOver) = (true, s_handedOver, null);
         }
 
-        // Queued On Its Thread, So Even One Not Yet Shown Closes
+        // Queued On Its Thread, So Even An Unshown One Closes
         _ = window?.Dispatcher.InvokeAsync(window.Close);
 
         // The App's Window Shows, So The Starter's Goes Even Undrawn
@@ -354,7 +352,7 @@ public partial class SetupWindow : Window
             // Gone Meanwhile, Nothing Left To Uninstall
         }
 
-        // Never Waited On, The Uninstall Waits For Every Copy To Exit
+        // Never Waited On, The Uninstall Waits For Every Copy
         _shown?.Dispose();
         Close();
     }
@@ -382,7 +380,7 @@ public partial class SetupWindow : Window
     {
         try
         {
-            // Only Its Own Exes May Wait There, Nothing Of Anyone Else's
+            // Only Its Own Exes May Wait There
             if (
                 Directory.Exists(folder)
                 && Directory
@@ -428,7 +426,7 @@ public partial class SetupWindow : Window
 
     private static BitmapSource? IconOf(string executable)
     {
-        // The Exe's Own Icon, Large Enough For 48 Px At 200%
+        // The Exe's Own Icon, Sharp For 48 Px At 200%
         var icon = WindowIcon.Extract(executable, 96);
         if (icon == 0)
         {

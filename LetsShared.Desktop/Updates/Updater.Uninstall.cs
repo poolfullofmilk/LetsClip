@@ -8,7 +8,7 @@ public static partial class Updater
 {
     public static bool Uninstall(IReadOnlyList<string> folders, string? keptFolder = null)
     {
-        // A Picked Folder Is Known Only Through The Entry Removed Below
+        // A Picked Folder Is Known Only Through This Entry
         _ = App.InstallDirectory;
 
         // Every Running Copy Exits First, So Its Files Let Go

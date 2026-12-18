@@ -397,6 +397,7 @@ body {
         height: 32px;
         padding: 0 12px;
         font-size: var(--mud-typography-button-size);
+        white-space: nowrap;
     }
 
         .bar-navigation .mud-nav-link .mud-nav-link-text {
@@ -413,6 +414,21 @@ body {
     transition-duration: var(--fade-time);
     animation: fade-in var(--fade);
 }
+
+/* Icons And Spinners Lift Softly, Even All Around */
+.mud-icon-root.mud-svg-icon,
+.mud-progress-circular-svg {
+    filter: drop-shadow(0 0 3px rgb(0 0 0 / 50%));
+}
+
+/* A Thicker Spinner Ring, Never Cut At Its Edge */
+.mud-progress-circular-svg {
+    overflow: visible;
+}
+
+    .mud-progress-circular-svg .mud-progress-circular-circle {
+        stroke-width: 4;
+    }
 
 /* A Real Size Thumb, A Scaled One Rasterizes Lopsided */
 .mud-slider.mud-slider-medium .mud-slider-input::-webkit-slider-thumb {
