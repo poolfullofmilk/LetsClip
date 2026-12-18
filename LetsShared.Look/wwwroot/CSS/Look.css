@@ -410,7 +410,7 @@ body {
             min-width: 0;
         }
 
-/* Badges Lift Off Their Surface Like Chips, Fading In As They Come */
+/* Badges Lift Off Like Chips, Fading In As They Come */
 .mud-badge {
     box-shadow: var(--mud-elevation-1);
     transition-duration: var(--fade-time);
@@ -715,7 +715,7 @@ body {
     transition: background-color var(--quick);
 }
 
-    /* One Coming Alone Fades In, One On A Picture Comes With It */
+    /* Lone Chips Fade In, Those On A Picture Come Along */
     .mud-chip:not(.picture-chips .mud-chip) {
         animation: fade-in var(--fade);
     }
@@ -739,7 +739,7 @@ body {
     background-color: var(--grip);
 }
 
-/* The Thumb Slides And Recolours, Its Ring Takes The Hover's Time */
+/* Thumb Slides And Recolours, Its Ring Takes The Hover's Time */
 .mud-button-root.mud-switch-base {
     transition: transform var(--fade), background-color var(--quick);
 }
@@ -919,7 +919,7 @@ body {
     animation: fade-in var(--fade);
 }
 
-    /* A Picked Tab's Panel Holds No Box, So Its Children Fade */
+    /* A Picked Tab's Panel Has No Box, Its Children Fade */
     .mud-tab-panel-active > * {
         animation: fade-in var(--fade);
     }
@@ -930,7 +930,7 @@ body {
     }
 }
 
-/* Quick Loads Show No Spinner, A Pressed Button's Fades In At Once */
+/* Quick Loads Hide Spinners, Pressed Buttons Show Theirs At Once */
 .mud-progress-circular .mud-progress-circular-svg {
     animation: fade-in var(--fade) var(--wait-time) backwards;
 }
