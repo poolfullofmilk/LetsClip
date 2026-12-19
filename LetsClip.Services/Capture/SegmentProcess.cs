@@ -16,6 +16,9 @@ public sealed class SegmentProcess
 
     private const int PipeBuffer = 8 << 20;
 
+    private static readonly TimeSpan s_killLimit = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan s_drainLimit = TimeSpan.FromSeconds(2);
+
     private readonly TaskCompletionSource _firstSegment = new(
         TaskCreationOptions.RunContinuationsAsynchronously
     );
@@ -32,6 +35,7 @@ public sealed class SegmentProcess
     private readonly Task _readers;
     private readonly long _startedTimestamp = Stopwatch.GetTimestamp();
     private long _lastSegmentTimestamp = Stopwatch.GetTimestamp();
+    private long _askedTimestamp;
     private string? _lastLine;
     private int _lineRepeats;
     private long _lastFrameTimestamp;
@@ -47,7 +51,6 @@ public sealed class SegmentProcess
         string name,
         string prefix,
         IReadOnlyList<string> arguments,
-        bool takesInput,
         string folder,
         Action<SegmentProcess, Segment> added
     )
@@ -64,7 +67,7 @@ public sealed class SegmentProcess
                 FFmpeg.FFmpegPath,
                 name,
                 [.. arguments, $"//./pipe/{PipeName("%06d")}"],
-                takesInput,
+                redirectInput: true,
                 folder
             );
         }
@@ -118,13 +121,32 @@ public sealed class SegmentProcess
 
     public bool WindowRefused { get; private set; }
 
+    public void AskToEnd(string lastInput)
+    {
+        _askedTimestamp = Stopwatch.GetTimestamp();
+        try
+        {
+            Process.StandardInput.Write(lastInput);
+            Process.StandardInput.Close();
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException) { }
+    }
+
     public void Stop()
     {
         try
         {
-            FFmpeg.Kill(Process);
+            if (!HasExited)
+            {
+                s_logger.Warn(
+                    $"Killed FFmpeg: Purpose={_name}, Id={Process.Id}, Reason=Did Not End By Itself"
+                );
+                FFmpeg.Kill(Process);
+            }
+
+            var ended = _exited.Task.Wait(s_killLimit + s_drainLimit);
             ClosePipes();
-            if (_exited.Task.Wait(5000) && _readers.Wait(2000))
+            if (ended && _readers.IsCompleted)
             {
                 FFmpeg.Release(Process);
             }
@@ -440,8 +462,9 @@ public sealed class SegmentProcess
             await Process.WaitForExitAsync();
             ExitCode = Process.ExitCode;
             s_logger.Debug(
-                $"Exited FFmpeg: Purpose={_name}, Id={Process.Id}, Code={ExitCode}, Ran={Formatter.FormatDuration(Stopwatch.GetElapsedTime(_startedTimestamp).TotalSeconds)}"
+                $"Exited FFmpeg: Purpose={_name}, Id={Process.Id}, Code={ExitCode}, Ran={Formatter.FormatDuration(Stopwatch.GetElapsedTime(_startedTimestamp).TotalSeconds)}{(_askedTimestamp == 0 ? "" : $", Ended={Stopwatch.GetElapsedTime(_askedTimestamp).TotalMilliseconds:0} ms")}"
             );
+            await CaptureSession.WaitAtMostAsync(_readers, s_drainLimit);
         }
         finally
         {

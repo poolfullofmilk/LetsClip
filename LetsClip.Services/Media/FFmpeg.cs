@@ -35,6 +35,7 @@ public static partial class FFmpeg
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
     private static readonly TimeSpan s_drainLimit = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan s_killLimit = TimeSpan.FromSeconds(10);
 
     private const uint KillOnJobClose = 0x2000;
     private const int ExtendedLimitInformation = 9;
@@ -175,9 +176,13 @@ public static partial class FFmpeg
             {
                 var killed = Stopwatch.GetTimestamp();
                 Kill(process);
-                await process.WaitForExitAsync(CancellationToken.None);
-                s_logger.Debug(
-                    $"Killed {NameOf(executable)}: Purpose={purpose}, Id={process.Id}, Died={Stopwatch.GetElapsedTime(killed).TotalMilliseconds:0} ms"
+                await CaptureSession.WaitAtMostAsync(
+                    process.WaitForExitAsync(CancellationToken.None),
+                    s_killLimit
+                );
+                s_logger.Log(
+                    process.HasExited ? LogLevel.Debug : LogLevel.Warn,
+                    $"Killed {NameOf(executable)}: Purpose={purpose}, Id={process.Id}, {(process.HasExited ? "Died" : "StillAlive")}={Stopwatch.GetElapsedTime(killed).TotalMilliseconds:0} ms"
                 );
                 token.ThrowIfCancellationRequested();
 

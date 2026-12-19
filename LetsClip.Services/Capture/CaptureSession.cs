@@ -24,6 +24,7 @@ public sealed class CaptureSession(
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private static readonly TimeSpan s_startTimeout = TimeSpan.FromSeconds(12);
+    private static readonly TimeSpan s_endLimit = TimeSpan.FromSeconds(3);
 
     private readonly Lock _pinGate = new();
     private TaskCompletionSource _segmentAdded = new(
@@ -130,7 +131,6 @@ public sealed class CaptureSession(
                 "Audio",
                 "aud",
                 AudioArguments(Options),
-                true,
                 Folder,
                 OnSegmentAdded
             );
@@ -141,7 +141,6 @@ public sealed class CaptureSession(
             "Video",
             "seg",
             VideoArguments(baseMicroseconds),
-            false,
             Folder,
             OnSegmentAdded
         );
@@ -163,7 +162,15 @@ public sealed class CaptureSession(
     public void Shutdown(bool keepReplay = false)
     {
         Stopping = true;
+        var asked = Stopwatch.GetTimestamp();
+        Video?.AskToEnd("q");
         StopSafely("Audio Devices", () => Mixer?.Dispose());
+        Audio?.AskToEnd("");
+        var left = s_endLimit - Stopwatch.GetElapsedTime(asked);
+        Task.WaitAll(
+            [Video?.Exited ?? Task.CompletedTask, Audio?.Exited ?? Task.CompletedTask],
+            left > TimeSpan.Zero ? left : TimeSpan.Zero
+        );
         StopSafely("Video Capture", () => Video?.Stop());
         StopSafely("Audio Capture", () => Audio?.Stop());
         if (!keepReplay)
@@ -358,7 +365,6 @@ public sealed class CaptureSession(
         return
         [
             "-hide_banner",
-            "-nostdin",
             "-loglevel",
             "level+warning",
             "-nostats",
