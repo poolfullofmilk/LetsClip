@@ -56,6 +56,12 @@
     object-fit: cover;
 }
 
+    .player video:fullscreen {
+        border-radius: 0;
+        box-shadow: none;
+        object-fit: contain;
+    }
+
     .player video::-webkit-media-controls-mute-button,
     .player video::-webkit-media-controls-volume-slider {
         display: none;

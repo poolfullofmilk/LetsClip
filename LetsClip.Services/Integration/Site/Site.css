@@ -201,6 +201,7 @@ body.owner .guest {
 
         .player video:fullscreen {
             border-radius: 0;
+            box-shadow: none;
             object-fit: contain;
         }
 
