@@ -49,7 +49,7 @@
         />
         <VerifyFileHash
             File="FFmpeg\avfilter-12.dll"
-            Hash="23CEE4FEADCA07F47E43FE3C2999EAD0CD5D4FFCA9376B93745C7187237BAC78"
+            Hash="6920B2E53EEB7C237C77C4438F345A16B1FB6D1E94D18635595106E99A34D1A6"
         />
     </Target>
     <Target

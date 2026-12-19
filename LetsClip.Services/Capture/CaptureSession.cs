@@ -315,25 +315,25 @@ public sealed class CaptureSession(
                 + "st(2,ld(1)+N/(FR*TB));if(gt(abs(PTS-ld(2)),1.5/(FR*TB)),st(1,PTS-N/(FR*TB));st(2,PTS));ld(2)+ld(0)";
         var scaledWidth = rotated ? height : width;
         var scaledHeight = rotated ? width : height;
+        var turn = rotation switch
+        {
+            90 => ":transpose=clock",
+            270 => ":transpose=cclock",
+            180 => ":transpose=reversal",
+            _ => "",
+        };
         var chain = new List<string> { source, $"setpts='{clock}'" };
         if (Encoder.GpuFrames && !Encoder.IsQuickSync)
         {
             chain.Add(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"scale_d3d11=width={width}:height={height}:format=nv12"
+                    $"scale_d3d11=width={width}:height={height}{turn}:format=nv12"
                 )
             );
         }
         else if (Encoder.GpuFrames)
         {
-            var turn = rotation switch
-            {
-                90 => ":transpose=clock",
-                270 => ":transpose=cclock",
-                180 => ":transpose=reversal",
-                _ => "",
-            };
             chain.AddRange([
                 "hwmap=derive_device=qsv",
                 string.Create(

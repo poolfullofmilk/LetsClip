@@ -421,10 +421,7 @@ public sealed partial class ReplayRecorder : IDisposable
         var skipped = new List<string>();
 
         var encoders = VideoEncoders
-            .CaptureCandidates(
-                ConvertsOnGpu(options with { Monitor = monitor }, width, height),
-                monitor.AdapterIndex
-            )
+            .CaptureCandidates(monitor.AdapterIndex)
             .SelectMany(encoder =>
                 Enumerable.Repeat(encoder, encoder.IsHardware && !encoder.GpuFrames ? 2 : 1)
             );

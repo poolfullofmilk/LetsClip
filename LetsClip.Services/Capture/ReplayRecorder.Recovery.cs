@@ -4,20 +4,10 @@ namespace LetsClip.Services.Capture;
 
 public sealed partial class ReplayRecorder
 {
-    private static bool ConvertsOnGpu(CaptureOptions options, int width, int height)
-    {
-        var monitor = options.Monitor;
-        return options.GameWindow != 0
-            || (monitor.Rotation == 0 && width == monitor.Width && height == monitor.Height);
-    }
-
     private async Task UpgradeAsync(CaptureSession current)
     {
         var better = VideoEncoders
-            .CaptureCandidates(
-                ConvertsOnGpu(current.Options, current.Size.Width, current.Size.Height),
-                current.Options.Monitor.AdapterIndex
-            )
+            .CaptureCandidates(current.Options.Monitor.AdapterIndex)
             .TakeWhile(encoder => encoder != current.Encoder)
             .ToList();
         for (var attempt = 0; better.Count > 0; attempt++)

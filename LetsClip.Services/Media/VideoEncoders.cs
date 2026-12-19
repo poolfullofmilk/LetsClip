@@ -59,19 +59,14 @@ public static class VideoEncoders
         return candidates;
     }
 
-    public static IReadOnlyList<VideoEncoder> CaptureCandidates(bool convertsOnGpu, int adapter)
+    public static IEnumerable<VideoEncoder> CaptureCandidates(int adapter)
     {
-        return convertsOnGpu
-            ?
-            [
-                .. Candidates(adapter)
-                    .SelectMany(encoder =>
-                        encoder.IsHardware && !encoder.GpuFrames && !encoder.IsQuickSync
-                            ? new[] { encoder with { GpuFrames = true }, encoder }
-                            : [encoder]
-                    ),
-            ]
-            : Candidates(adapter);
+        return Candidates(adapter)
+            .SelectMany(encoder =>
+                encoder.IsHardware && !encoder.GpuFrames && !encoder.IsQuickSync
+                    ? new[] { encoder with { GpuFrames = true }, encoder }
+                    : [encoder]
+            );
     }
 
     public static VideoEncoder HevcOf(VideoEncoder encoder)

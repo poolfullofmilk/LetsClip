@@ -1,6 +1,216 @@
 --- a/libavfilter/vf_scale_d3d11.c
 +++ b/libavfilter/vf_scale_d3d11.c
-@@ -266,6 +266,17 @@
+@@ -26,6 +26,7 @@
+ #include "compat/w32dlfcn.h"
+ 
+ #include <initguid.h>
++#include <d3dcompiler.h>
+ #include "libavutil/hwcontext.h"
+ #include "libavutil/hwcontext_d3d11va.h"
+ 
+@@ -48,6 +49,14 @@
+     ID3D11VideoProcessorOutputView *outputView;
+     ID3D11VideoProcessorInputView *inputView;
+ 
++    ///< The shader pass of a scaled or turned picture
++    int transpose;
++    ID3D11VertexShader *vertexShader;
++    ID3D11PixelShader *pixelShader;
++    ID3D11Buffer *constants;
++    ID3D11Texture2D *upright;
++    ID3D11RenderTargetView *uprightTarget;
++
+     ///< Buffer references
+     AVBufferRef *hw_device_ctx;
+     AVBufferRef *hw_frames_ctx_out;
+@@ -64,7 +73,148 @@
+     return 0;
+ }
+ 
++///< Lanczos-2 whose reach grows with the shrink, turning the picture upright on the way
++static const char lanczos_shader[] =
++    "cbuffer constants : register(b0) {\n"
++    "    float2 origin;\n"
++    "    float2 across;\n"
++    "    float2 down;\n"
++    "    float2 size;\n"
++    "};\n"
++    "Texture2D picture : register(t0);\n"
++    "float4 main_vs(uint id : SV_VertexID) : SV_Position {\n"
++    "    return float4(id == 2 ? 3.0 : -1.0, id == 1 ? 3.0 : -1.0, 0.0, 1.0);\n"
++    "}\n"
++    "float lanczos2(float x) {\n"
++    "    x = abs(x);\n"
++    "    if (x < 1e-5)\n"
++    "        return 1.0;\n"
++    "    if (x >= 2.0)\n"
++    "        return 0.0;\n"
++    "    float px = 3.14159265 * x;\n"
++    "    return 2.0 * sin(px) * sin(px * 0.5) / (px * px);\n"
++    "}\n"
++    "float4 main_ps(float4 at : SV_Position) : SV_Target {\n"
++    "    float2 centre = origin + at.x * across + at.y * down - 0.5;\n"
++    "    float2 stretch = clamp(abs(across) + abs(down), 1.0, 8.0);\n"
++    "    float2 reach = 2.0 * stretch;\n"
++    "    int2 first = max(int2(ceil(centre - reach)), int2(0, 0));\n"
++    "    int2 last = min(int2(floor(centre + reach)), int2(size) - 1);\n"
++    "    float4 sum = float4(0.0, 0.0, 0.0, 0.0);\n"
++    "    float total = 0.0;\n"
++    "    [loop] for (int y = first.y; y <= last.y; y++) {\n"
++    "        float wy = lanczos2((y - centre.y) / stretch.y);\n"
++    "        [loop] for (int x = first.x; x <= last.x; x++) {\n"
++    "            float w = wy * lanczos2((x - centre.x) / stretch.x);\n"
++    "            sum += w * picture.Load(int3(x, y, 0));\n"
++    "            total += w;\n"
++    "        }\n"
++    "    }\n"
++    "    return saturate(sum / total);\n"
++    "}\n";
++
++static void release_resource(void *resource) {
++    IUnknown **unknown = resource;
++    if (*unknown) {
++        (*unknown)->lpVtbl->Release(*unknown);
++        *unknown = NULL;
++    }
++}
++
++static int init_lanczos(AVFilterContext *ctx, float w, float h) {
++    ScaleD3D11Context *s = ctx->priv;
++    const float x = 1.0f / s->width, y = 1.0f / s->height;
++    ///< Where the first output pixel sits in the input, then the steps across and down, then the input's size
++    const float constants[][8] = {
++        { 0, 0,  w * x,      0,      0,  h * y, w, h },
++        { 0, h,      0, -h * x,  w * y,      0, w, h },
++        { w, 0,      0,  h * x, -w * y,      0, w, h },
++        { w, h, -w * x,      0,      0, -h * y, w, h },
++    };
++    const D3D11_SUBRESOURCE_DATA data = { .pSysMem = constants[s->transpose] };
++    const D3D11_BUFFER_DESC buffer = {
++        .ByteWidth = sizeof(constants[0]),
++        .Usage     = D3D11_USAGE_IMMUTABLE,
++        .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
++    };
++    const D3D11_TEXTURE2D_DESC texture = {
++        .Width      = s->width,
++        .Height     = s->height,
++        .MipLevels  = 1,
++        .ArraySize  = 1,
++        .Format     = DXGI_FORMAT_B8G8R8A8_UNORM,
++        .SampleDesc = { .Count = 1 },
++        .BindFlags  = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
++    };
++    ID3D11Device *device = s->device;
++    ID3DBlob *vertex = NULL, *pixel = NULL;
++    void *library = dlopen("d3dcompiler_47.dll", 0);
++    pD3DCompile compile = library ? (pD3DCompile)dlsym(library, "D3DCompile") : NULL;
++    HRESULT hr = compile ? S_OK : E_NOTIMPL;
++
++#define COMPILE(entry, target, blob) compile(lanczos_shader, sizeof(lanczos_shader) - 1, NULL, NULL, NULL, entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, blob, NULL)
++#define CODE(blob) (blob)->lpVtbl->GetBufferPointer(blob), (blob)->lpVtbl->GetBufferSize(blob)
++    if (SUCCEEDED(hr))
++        hr = COMPILE("main_vs", "vs_4_0", &vertex);
++    if (SUCCEEDED(hr))
++        hr = COMPILE("main_ps", "ps_4_0", &pixel);
++    if (SUCCEEDED(hr))
++        hr = device->lpVtbl->CreateVertexShader(device, CODE(vertex), NULL, &s->vertexShader);
++    if (SUCCEEDED(hr))
++        hr = device->lpVtbl->CreatePixelShader(device, CODE(pixel), NULL, &s->pixelShader);
++    if (SUCCEEDED(hr))
++        hr = device->lpVtbl->CreateBuffer(device, &buffer, &data, &s->constants);
++    if (SUCCEEDED(hr))
++        hr = device->lpVtbl->CreateTexture2D(device, &texture, NULL, &s->upright);
++    if (SUCCEEDED(hr))
++        hr = device->lpVtbl->CreateRenderTargetView(device, (ID3D11Resource *)s->upright, NULL, &s->uprightTarget);
++    release_resource(&vertex);
++    release_resource(&pixel);
++    if (library)
++        dlclose(library);
++
++    if (FAILED(hr)) {
++        av_log(ctx, AV_LOG_ERROR, "Failed to prepare the Lanczos shader: HRESULT 0x%lX\n", hr);
++        return AVERROR_EXTERNAL;
++    }
++    return 0;
++}
++
++static int draw_lanczos(AVFilterContext *ctx, ID3D11Texture2D *picture) {
++    ScaleD3D11Context *s = ctx->priv;
++    AVD3D11VADeviceContext *device = ((AVHWDeviceContext *)s->hw_device_ctx->data)->hwctx;
++    ID3D11DeviceContext *context = s->context;
++    const D3D11_VIEWPORT viewport = { .Width = s->width, .Height = s->height, .MaxDepth = 1.0f };
++    ID3D11ShaderResourceView *view = NULL;
++    HRESULT hr = s->device->lpVtbl->CreateShaderResourceView(s->device, (ID3D11Resource *)picture, NULL, &view);
++    if (FAILED(hr)) {
++        av_log(ctx, AV_LOG_ERROR, "Failed to read the picture in a shader: HRESULT 0x%lX\n", hr);
++        return AVERROR_EXTERNAL;
++    }
++
++    device->lock(device->lock_ctx);
++    context->lpVtbl->ClearState(context);
++    context->lpVtbl->IASetPrimitiveTopology(context, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
++    context->lpVtbl->VSSetShader(context, s->vertexShader, NULL, 0);
++    context->lpVtbl->RSSetViewports(context, 1, &viewport);
++    context->lpVtbl->PSSetShader(context, s->pixelShader, NULL, 0);
++    context->lpVtbl->PSSetConstantBuffers(context, 0, 1, &s->constants);
++    context->lpVtbl->PSSetShaderResources(context, 0, 1, &view);
++    context->lpVtbl->OMSetRenderTargets(context, 1, &s->uprightTarget, NULL);
++    context->lpVtbl->Draw(context, 3, 0);
++    context->lpVtbl->ClearState(context);
++    device->unlock(device->lock_ctx);
++    view->lpVtbl->Release(view);
++    return 0;
++}
++
+ static void release_d3d11_resources(ScaleD3D11Context *s) {
++    release_resource(&s->uprightTarget);
++    release_resource(&s->upright);
++    release_resource(&s->constants);
++    release_resource(&s->pixelShader);
++    release_resource(&s->vertexShader);
++
+     if (s->outputView) {
+         s->outputView->lpVtbl->Release(s->outputView);
+         s->outputView = NULL;
+@@ -200,12 +350,23 @@
+         goto fail;
+     }
+ 
++    ///< Get input texture
++    ID3D11Texture2D *d3d11_texture = (ID3D11Texture2D *)in->data[0];
++    int subIdx = (int)(intptr_t)in->data[1];
++
++    if (s->upright) {
++        ret = draw_lanczos(ctx, d3d11_texture);
++        if (ret < 0)
++            goto fail;
++        d3d11_texture = s->upright;
++        subIdx = 0;
++    }
++
+     ///< Configure the D3D11 video processor if not already configured
+     if (!s->processor) {
+         ///< Get info from input texture
+         D3D11_TEXTURE2D_DESC textureDesc;
+-        ID3D11Texture2D *input_texture = (ID3D11Texture2D *)in->data[0];
+-        input_texture->lpVtbl->GetDesc(input_texture, &textureDesc);
++        d3d11_texture->lpVtbl->GetDesc(d3d11_texture, &textureDesc);
+ 
+         s->inputWidth = textureDesc.Width;
+         s->inputHeight = textureDesc.Height;
+@@ -218,10 +379,7 @@
+         }
+     }
+ 
+-    ///< Get input texture and prepare input view
+-    ID3D11Texture2D *d3d11_texture = (ID3D11Texture2D *)in->data[0];
+-    int subIdx = (int)(intptr_t)in->data[1];
+-
++    ///< Prepare input view
+     D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC inputViewDesc = {
+         .FourCC = s->input_format,
+         .ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D,
+@@ -266,6 +424,17 @@
          goto fail;
      }
  
@@ -18,7 +228,7 @@
      ///< Process the frame
      hr = videoContext->lpVtbl->VideoProcessorBlt(videoContext, s->processor, s->outputView, 0, 1, &stream);
      if (FAILED(hr)) {
-@@ -286,6 +297,10 @@
+@@ -286,6 +455,10 @@
      out->width = s->width;
      out->height = s->height;
      out->format = AV_PIX_FMT_D3D11;
@@ -29,7 +239,20 @@
  
      ///< Clean up resources
      inputView->lpVtbl->Release(inputView);
-@@ -373,10 +388,8 @@
+@@ -363,6 +536,12 @@
+         return AVERROR(EINVAL);
+     }
+ 
++    if (s->transpose || s->width != inlink->w || s->height != inlink->h) {
++        ret = init_lanczos(ctx, inlink->w, inlink->h);
++        if (ret < 0)
++            return ret;
++    }
++
+     ///< Create new hardware frames context for output
+     s->hw_frames_ctx_out = av_hwframe_ctx_alloc(s->hw_device_ctx);
+     if (!s->hw_frames_ctx_out)
+@@ -373,10 +552,8 @@
      frames_ctx->sw_format = s->format;
      frames_ctx->width = s->width;
      frames_ctx->height = s->height;
@@ -42,3 +265,26 @@
  
      AVD3D11VAFramesContext *frames_hwctx = frames_ctx->hwctx;
      frames_hwctx->MiscFlags = 0;
+@@ -436,6 +613,11 @@
+     { "width",  "Output video width",  OFFSET(w_expr), AV_OPT_TYPE_STRING, {.str = "iw"}, .flags = FLAGS },
+     { "height", "Output video height", OFFSET(h_expr), AV_OPT_TYPE_STRING, {.str = "ih"}, .flags = FLAGS },
+     { "format", "Output video pixel format", OFFSET(format), AV_OPT_TYPE_PIXEL_FMT, { .i64 = AV_PIX_FMT_NONE }, INT_MIN, INT_MAX, .flags=FLAGS },
++    { "transpose", "Turn the picture", OFFSET(transpose), AV_OPT_TYPE_INT, { .i64 = 0 }, 0, 3, FLAGS, .unit = "transpose" },
++    { "none",     "leave it as it is",          0, AV_OPT_TYPE_CONST, { .i64 = 0 }, .flags = FLAGS, .unit = "transpose" },
++    { "clock",    "a quarter clockwise",        0, AV_OPT_TYPE_CONST, { .i64 = 1 }, .flags = FLAGS, .unit = "transpose" },
++    { "cclock",   "a quarter counterclockwise", 0, AV_OPT_TYPE_CONST, { .i64 = 2 }, .flags = FLAGS, .unit = "transpose" },
++    { "reversal", "a half turn",                0, AV_OPT_TYPE_CONST, { .i64 = 3 }, .flags = FLAGS, .unit = "transpose" },
+     { NULL }
+ };
+ 
+--- a/libavfilter/vsrc_ddagrab.c
++++ b/libavfilter/vsrc_ddagrab.c
+@@ -916,6 +916,8 @@
+         return AVERROR_BUG;
+     }
+ 
++    /* scale_d3d11 reads them in a shader */
++    dda->frames_hwctx->BindFlags |= D3D11_BIND_SHADER_RESOURCE;
+     if (dda->draw_mouse)
+         dda->frames_hwctx->BindFlags |= D3D11_BIND_RENDER_TARGET;
+ 
