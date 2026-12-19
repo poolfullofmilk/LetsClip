@@ -538,15 +538,15 @@ const showClip = (card, video = playerOf(card)) => {
     const filled = part.querySelector(".seek .mud-slider-filled");
     const now = part.querySelector(".now");
     const play = () => (video.paused ? video.play().catch(() => {}) : video.pause());
-    let frame = 0;
+    let rest = null;
     const follow = () => {
         const passed = video.currentTime / (video.duration || card.length);
         const text = lengthText(video.currentTime);
         seek.value = passed;
         filled.style.width = `${passed * 100}%`;
         if (now.textContent !== text) now.textContent = text;
-        cancelAnimationFrame(frame);
-        if (!video.paused && video.isConnected) frame = requestAnimationFrame(follow);
+        rest?.();
+        rest = !video.paused && video.isConnected ? letsClip.nextFrame(video, follow) : null;
     };
     const turned = () => {
         draw(toggle, video.paused ? "#PlayArrow" : "#Pause");

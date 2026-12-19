@@ -9,7 +9,7 @@ paths:
 # Clips And Page Scripts
 
 - Cards: 10 px round the picture, source and length on it, name, then time. A clip within 12% of 16 by 9 fills the card (`FillsCard`).
-- `Shared.js` holds what the app and the website share (the hover preview, the level of every player, `tint`) and loads before `AppShell.js` and `Editor.js`, which add to its `window.letsClip`. It must run without them.
+- `Shared.js` holds what the app and the website share (the hover preview, the level of every player, `nextFrame`, `tint`) and loads before `AppShell.js` and `Editor.js`, which add to its `window.letsClip`. It must run without them.
 - The preview starts 250 ms after the pointer itself moves onto a card and plays once at the level `letsClip.setVolume` got last, muted where a browser refuses sound. A clip never cut starts 10 s before its end (`data-start`), where the press was. Leaving hushes it over its fade, and opening a clip ends a playing or waiting one first (`letsClip.leave`), so two sounds never play at once and no file loads twice. The volume button is drawn on a card's first hover, replaces the length chip while it plays, never ends the preview, and a slide on it never drags the card.
 - Pages blend with a view transition of the whole document (`MainLayout.TurnPageAsync`, `letsClip.turn`); a press ends the blend and is passed on.
 - A picture flies between its card and the player (`lift`, `land`): one canvas in the top layer, started only once the next page is drawn, hidden targets (`data-landing`), its frame dissolving into what it lands on, anchored (`--landing`) so it follows a scroll, masked under the app bar and title. It has its own `view-transition-name`, or the blend shows it twice. `lift` is never awaited.

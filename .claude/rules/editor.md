@@ -34,6 +34,6 @@ paths:
 - Save Crop takes seconds, Save Cut is instant. Restore Original hides while a cloud copy exists.
 - Thumbnails use `-noaccurate_seek` without `-skip_frame nokey`, which left short cuts bare.
 - The player's address is set once per load (`VideoUrl`), since a changed `src` starts over; a reload goes on where it was (`left` in `Editor.js`).
-- The player is `object-fit: cover` with no background, or a hairline shows, except in full screen, where it is `contain`, like the website; its frame loop runs only while playing or seeking.
+- The player is `object-fit: cover` with no background, or a hairline shows, except in full screen, where it is `contain`, like the website. The playhead, the stop at the selection's end and the jump over a cut out part follow the video's own frames while it plays (`letsClip.nextFrame`), also every 100 ms where a still part shows none and at the very moment the selection ends; `requestAnimationFrame` serves only seeks and pauses.
 - The trim frame is padding and a spread on `--device-pixel`, never borders; `--grabber` is nearly the panel's grey on purpose.
 - Shrink Clips skips clips under 4 Mbps and cloud copies. A file the Recycle Bin cannot hold is deleted for good without a dialog, the owner's pick.

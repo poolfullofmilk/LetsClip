@@ -14,7 +14,7 @@ Object.assign(
 
         const loop = () => {
             if (!state) return;
-            state.frame = 0;
+            state.rest = null;
             const { video, playhead, dotnet } = state;
             const range = readRange();
             if (state.stops && !video.paused && video.currentTime >= range.end) {
@@ -26,18 +26,23 @@ Object.assign(
             const place = `${(time / duration()) * 100}cqw`;
             playhead.style.translate = video.paused ? `round(${place}, var(--device-pixel))` : place;
             const now = performance.now();
-            if (video.paused !== state.paused || (time !== state.sent && now - state.reported > 100)) {
+            if (video.paused !== state.paused || (time !== state.sent && now - state.reported > 95)) {
                 state.reported = now;
                 state.sent = time;
                 state.paused = video.paused;
                 dotnet.invokeMethodAsync("OnPlayerTime", time, video.paused).catch(() => {});
             }
-            if (!video.paused || time !== state.sent) state.frame = requestAnimationFrame(loop);
+            if (video.paused) return void (time !== state.sent && kick());
+            const ahead = [range.gapStart, range.end].filter((bound) => bound > time).map((bound) => ((bound - time) / video.playbackRate) * 1000);
+            state.rest = window.letsClip.nextFrame(video, loop, Math.min(100, ...ahead));
         };
 
         const wakers = ["play", "pause", "seeking", "seeked"];
         const kick = () => {
-            if (state && !state.frame) state.frame = requestAnimationFrame(loop);
+            if (!state) return;
+            state.rest?.();
+            const frame = requestAnimationFrame(loop);
+            state.rest = () => cancelAnimationFrame(frame);
         };
 
         const boundsOf = (frames, length) => [...new Set(frames.map((time) => Math.max(0, time)).filter((time) => time < length)), length].sort((first, second) => first - second);
@@ -50,7 +55,7 @@ Object.assign(
             const bounds = boundsOf(frames, length);
             const listening = new AbortController();
             const { signal } = listening;
-            state = { video, playhead, timeline, dotnet, separator, bounds, listening, duration: length, reported: 0, sent: -1, paused: true, stops: false, frame: 0, plays: opening || (!waits && kept?.playing), drag: null, timelineBox: null, live: { busy: false, next: null } };
+            state = { video, playhead, timeline, dotnet, separator, bounds, listening, duration: length, reported: 0, sent: -1, paused: true, stops: false, rest: null, plays: opening || (!waits && kept?.playing), drag: null, timelineBox: null, live: { busy: false, next: null } };
             const saved = { start, end, gapStart, gapEnd };
             const range = snapped(saved);
             paint(range);
@@ -123,7 +128,7 @@ Object.assign(
 
         const detach = (holdFrame) => {
             if (!state) return;
-            cancelAnimationFrame(state.frame);
+            state.rest?.();
             state.listening.abort();
             const { video } = state;
             left = { time: video.currentTime, duration: state.duration, playing: state.plays };

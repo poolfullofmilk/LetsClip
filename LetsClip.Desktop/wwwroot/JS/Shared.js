@@ -22,6 +22,20 @@ window.letsClip = (() => {
             .catch((error) => error.name === "NotAllowedError" && Object.assign(video, { muted: true }).play())
             .catch(() => {});
 
+    const nextFrame = (video, act, wait = 100) => {
+        const run = () => {
+            stop();
+            act();
+        };
+        const frame = video.requestVideoFrameCallback?.(run);
+        const timer = setTimeout(run, frame === undefined ? 16 : wait);
+        const stop = () => {
+            clearTimeout(timer);
+            video.cancelVideoFrameCallback?.(frame);
+        };
+        return stop;
+    };
+
     let tinted = null;
     const tint = async (url) => {
         tinted = url;
@@ -50,11 +64,11 @@ window.letsClip = (() => {
 
     const stopPreview = () => {
         if (!previewed) return;
-        const { holder, timer, frame, video, bar, slow } = previewed;
+        const { holder, timer, rest, video, bar, slow } = previewed;
         previewed = null;
         clearTimeout(timer);
         clearTimeout(slow);
-        cancelAnimationFrame(frame);
+        rest?.();
         delete holder.dataset.playing;
         holder.parentElement?.removeAttribute("data-waiting");
         if (!video) return;
@@ -70,7 +84,7 @@ window.letsClip = (() => {
     const leave = () => (previewed?.video ? hush(previewed.video) : stopPreview());
 
     const startPreview = (holder) => {
-        const entry = { holder, frame: 0 };
+        const entry = { holder };
         previewed = entry;
         entry.timer = setTimeout(() => {
             if (!holder.isConnected) return;
@@ -118,9 +132,9 @@ window.letsClip = (() => {
                 if (previewed !== entry) return;
                 if (!holder.isConnected) return stopPreview();
                 if (video.duration) fill.style.translate = `${(video.currentTime / video.duration - 1) * 100}%`;
-                entry.frame = requestAnimationFrame(follow);
+                entry.rest = nextFrame(video, follow);
             };
-            entry.frame = requestAnimationFrame(follow);
+            follow();
         }, 250);
     };
 
@@ -156,5 +170,5 @@ window.letsClip = (() => {
     document.addEventListener("visibilitychange", stopPreview);
     document.documentElement.addEventListener("pointerleave", stopPreview);
 
-    return { applySound, setVolume, leave, tint };
+    return { applySound, setVolume, leave, tint, nextFrame };
 })();
