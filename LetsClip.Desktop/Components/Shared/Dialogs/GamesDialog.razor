@@ -12,10 +12,8 @@
         <MudStack Spacing="3">
             <MudStack Row
                       Spacing="3">
-                @* Games Or Apps Group *@
                 <SegmentedButtonGroup Options="s_kinds"
                                       @bind-Value="_showApps" />
-                @* Game Search *@
                 <SearchField @bind-Value="_search"
                              @bind-Value:after="ShowMatches"
                              aria-label="Search Games and Apps" />
@@ -34,30 +32,20 @@
             }
             else
             {
-                @* Games Table *@
                 <MudTable T="AddedGame"
                           Items="shown"
                           Dense
                           Hover
                           Outlined
                           Elevation="0"
+                          RowClassFunc="@((row, _) => IsAdded(row) ? "added-row" : "")"
                           Class="fit games-table fade-in">
 
                     <RowTemplate>
                         <MudTd Class="game-icon">
-                            @if (_icons.GetValueOrDefault(context.Key) is { Length: > 0 } icon)
-                            {
-                                <MudImage Src="@icon"
-                                          Alt=""
-                                          Width="24"
-                                          Height="24"
-                                          Class="rounded-thumb fade-in" />
-                            }
-                            else
-                            {
-                                <MudIcon Icon="@(_showApps ? Icons.Material.Rounded.Apps : Icons.Material.Rounded.SportsEsports)"
-                                         Class="mud-text-secondary" />
-                            }
+                            <GameIcon Path="@context.Path"
+                                      Fallback="@(_showApps ? Icons.Material.Rounded.Apps : Icons.Material.Rounded.SportsEsports)"
+                                      Class="mud-text-secondary" />
                         </MudTd>
                         <MudTd Class="title-cell">
                             <MudText Typo="Typo.body2"
@@ -72,7 +60,6 @@
                         <MudTd Class="game-remove">
                             @if (IsAddedByHand(context))
                             {
-                                @* Remove Button *@
                                 <IconButton Icon="@Icons.Material.Rounded.Delete"
                                             Text="@($"Remove {context.Name}")"
                                             Color="Color.Error"
@@ -80,7 +67,6 @@
                             }
                         </MudTd>
                         <MudTd Class="game-switch">
-                            @* Record Switch *@
                             <MudSwitch T="bool"
                                        Value="IsRecorded(context)"
                                        ValueChanged="on => SetRecorded(context, on)"
@@ -95,7 +81,6 @@
         </MudStack>
     </DialogContent>
     <DialogActions>
-        @* All Chip *@
         <MudChip T="string"
                  Icon="@AllIcon(shown)"
                  IconColor="@(shown.Any(IsRecorded) ? Color.Info : Color.Default)"
@@ -106,7 +91,6 @@
             All
         </MudChip>
         <MudSpacer />
-        @* Browse Menu *@
         <MudMenu @ref="_browseMenu"
                  Label="Browse for an Exe"
                  Variant="Variant.Filled"
@@ -116,11 +100,9 @@
                  Dense
                  AnchorOrigin="Origin.TopRight"
                  TransformOrigin="Origin.BottomRight">
-            @* Add Game Item *@
             <MudMenuItem Icon="@Icons.Material.Rounded.SportsEsports"
                          Label="Add a Game"
                          OnClick="() => BrowseAsync(asGame: true)" />
-            @* Add App Item *@
             <MudMenuItem Icon="@Icons.Material.Rounded.Apps"
                          Label="Add an App"
                          OnClick="() => BrowseAsync(asGame: false)" />

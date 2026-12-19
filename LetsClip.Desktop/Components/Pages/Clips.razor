@@ -7,19 +7,16 @@
     var shown = _shown = ShownClips;
     var counts = GroupCounts(shown);
 
-    // A Sort Already Picked Can Always Be Changed Back
     var sortLocked = shown.Count < 2 && Controller.Settings.ClipSort == ClipSort.Newest;
 }
 
 <MudElement HtmlTag="div"
             Class="page-fill fill-column clips-page">
-    @* Clip Tools *@
     <MudStack Row
               AlignItems="AlignItems.Center"
               Justify="Justify.FlexEnd"
               Spacing="1"
               Class="header-row">
-        @* Sort Menu *@
         <Tooltip Text="Sort Clips"
                  Disabled="sortLocked">
             <MudBadge Dot
@@ -36,7 +33,6 @@
                          TransformOrigin="Origin.TopRight">
                     @foreach (var sort in Enum.GetValues<ClipSort>())
                     {
-                        @* Sort Item *@
                         <MudMenuItem OnClick="() => SetSortAsync(sort)">
                             <ItemLabel Text="@($"{sort} First")"
                                        Checked="@(sort == Controller.Settings.ClipSort)" />
@@ -45,7 +41,6 @@
                 </MudMenu>
             </MudBadge>
         </Tooltip>
-        @* Filter Button *@
         <FilterButton Text="Filter by Source"
                       Count="FilterCount"
                       Disabled="@(s_clips is not { Count: > 0 } && !IsFiltered)"
@@ -53,7 +48,6 @@
                       Reset="ResetFilterAsync">
             <MudElement HtmlTag="div"
                         Class="filter-option">
-                @* Unedited Checkbox *@
                 <FilterRow Text="Only Unedited Clips"
                            Count="UneditedCount"
                            Value="_draftUnedited"
@@ -62,25 +56,18 @@
             </MudElement>
             <MudElement HtmlTag="div"
                         Class="filter-list">
-                @foreach (var game in Games)
+                @foreach (var clip in Sources)
                 {
-                    @* Game Checkbox *@
-                    <FilterRow Text="@game"
-                               Count="CountOf(game)"
-                               Value="@_draft.Contains(game)"
-                               ValueChanged="@(on => SetGameAsync(game, on))"
-                               Disabled="OneSource" />
+                    <FilterRow Text="@clip.Source"
+                               Count="CountOf(clip.Source)"
+                               Value="@_draft.Contains(clip.Source)"
+                               ValueChanged="@(on => SetGameAsync(clip.Source, on))"
+                               Disabled="OneSource">
+                        <SourceIcon Clip="clip" />
+                    </FilterRow>
                 }
             </MudElement>
         </FilterButton>
-        @* Open Folder *@
-        <IconButton Icon="@Icons.Material.Rounded.FolderOpen"
-                    Text="Open Clips Folder"
-                    Disabled="@(Controller.Library.IsUnavailable && !Controller.Library.IsFallback)"
-                    OnClick="OpenFolder" />
-        @* Recently Deleted *@
-        <DeletedClips />
-        @* Clip Search *@
         <SearchField Value="@s_query"
                      ValueChanged="@(query => ChangeAsync(() => s_query = query, fromTop: true))"
                      DebounceInterval="250"
@@ -89,10 +76,8 @@
                      Class="clip-search my-0" />
     </MudStack>
 
-    @* Page Scroll *@
     <MudElement HtmlTag="div"
                 Class="page-scroll">
-        @* Clips Title *@
         <MudStack Row
                   AlignItems="AlignItems.Center"
                   Spacing="3"
@@ -104,7 +89,6 @@
             </MudText>
             @if (Controller.Library.Unreadable is [_, ..] unreadable)
             {
-                @* Unreadable Chip *@
                 <ProblemChip Text="@($"{unreadable.Count} Unreadable")"
                              Tip="@($"Not listed: {string.Join(", ", unreadable)}")"
                              OnClick="OpenFolder" />
@@ -128,7 +112,6 @@
         {
             <EmptyState Icon="@Icons.Material.Rounded.FilterList"
                         Text="@(IsFiltered ? "No Clips Match This Filter" : "No Clips Found")">
-                @* Show All Button *@
                 <MudButton Variant="Variant.Text"
                            Color="Color.Info"
                            Size="Size.Small"
@@ -141,19 +124,16 @@
         {
             foreach (var cards in GroupsOf(shown))
             {
-                @* Clip Group *@
                 <MudElement @key="cards.Key"
                             HtmlTag="section"
                             Class="clip-group">
                     @if (cards.Key.Length > 0)
                     {
-                        @* Title Cover *@
                         <MudElement HtmlTag="div"
                                     Class="clip-title-room">
                             <MudElement HtmlTag="div"
                                         Class="clip-title-cover" />
                         </MudElement>
-                        @* Group Title *@
                         <MudStack Row
                                   AlignItems="AlignItems.Center"
                                   Spacing="3"
@@ -165,15 +145,12 @@
                             </MudText>
                         </MudStack>
                     }
-                    @* Title Shadow *@
                     <MudElement HtmlTag="div"
                                 Class="clip-title-shadow" />
-                    @* Clip Cards *@
                     <MudElement HtmlTag="div"
                                 Class="clip-grid">
                         @foreach (var clip in cards)
                         {
-                            @* Clip Card *@
                             <ClipCard @key="clip.Path"
                                       Clip="clip"
                                       Query="@s_query"

@@ -14,7 +14,6 @@ namespace LetsClip.Desktop.Interop;
 
 public sealed class DesktopShell
 {
-    // Virtual Hosts For Local Media, .example Never Reaches The Web
     public const string ClipsHost = "clips.letsclip.example";
     public const string ThumbnailsHost = "thumbs.letsclip.example";
 
@@ -22,11 +21,9 @@ public sealed class DesktopShell
 
     public const string FileCopied = "Copied and ready to paste anywhere";
 
-    // What A Copy Says When It Could Not Happen
     private const string Moved = "The clip could not be copied and may have moved";
     private const string Busy = "The clipboard is busy right now";
 
-    // A Picked Monitor Stays Outlined This Long
     private static readonly TimeSpan s_flashTime = TimeSpan.FromSeconds(1.5);
 
     private readonly List<MonitorOverlay> _overlays = [];
@@ -36,34 +33,27 @@ public sealed class DesktopShell
 
     public event Action? HotkeyChanged;
 
-    // Tray Tells How A Hidden Copy Or Upload Ended
     public event Action<string, string?, bool>? Announced;
 
     public event Action? UpdatesChanged;
 
-    // Closed To The Tray, The Editor Is Left
     public event Action? WindowClosed;
 
-    // Disconnected, The Page's Cache Drops What It Streamed
     public event Action? CloudLeft;
 
     public string? HotkeyProblem { get; private set; }
 
     public string HotkeyText { get; private set; } = Hotkey.Default.ToString();
 
-    // Newest Release Found, Its Red Dot Stays Until Restart
     public ReleaseInfo? AvailableUpdate { get; private set; }
 
-    // Its Own Plain Window For The Hotkey, A Tray Start Builds None
     public WindowMessages Messages { get; } = new();
 
-    // What The Last Update Brought, Shown Once The Window Opens
     private IReadOnlyList<string>? _changes;
 
     #region Updates
     public void ReportUpdate(ReleaseInfo release, bool offered = false)
     {
-        // A Newer Release Replaces The Known One, Offered Again
         if (AvailableUpdate is null || release.Version > AvailableUpdate.Version)
         {
             (AvailableUpdate, _updateOffered) = (release, false);
@@ -81,13 +71,11 @@ public sealed class DesktopShell
 
     public IReadOnlyList<string>? TakeChanges()
     {
-        // Once, However Often The Page Rebuilds
         return Interlocked.Exchange(ref _changes, null);
     }
 
     public ReleaseInfo? TakeUnofferedUpdate()
     {
-        // One Dialog Per Release, However Often The Page Rebuilds
         if (AvailableUpdate is not { } release || _updateOffered)
         {
             return null;
@@ -119,7 +107,6 @@ public sealed class DesktopShell
         HotkeyText = hotkey.ToString();
         var registered = Messages.RegisterHotkey(hotkey);
 
-        // Another App Holding The Keys Is Said Plainly
         HotkeyProblem = registered
             ? null
             : $"{HotkeyText} is taken by another app so pick other keys";
@@ -134,7 +121,6 @@ public sealed class DesktopShell
 
     public void PauseHotkey()
     {
-        // New Keys Pressed In Settings Must Reach The Page
         Messages.UnregisterHotkey();
     }
     #endregion
@@ -142,12 +128,10 @@ public sealed class DesktopShell
     #region Monitors
     public void ShowMonitors(IEnumerable<MonitorInfo> monitors, MonitorInfo? chosen)
     {
-        // While The List Is Open, Every Monitor Shows Its Name
         HideMonitors();
         CloseFlash();
         foreach (var monitor in monitors)
         {
-            // Drawn Unseen, So No Monitor Lights Up Before Another
             var overlay = new MonitorOverlay(monitor, monitor.DevicePath == chosen?.DevicePath);
             overlay.Show();
             _overlays.Add(overlay);
@@ -175,7 +159,6 @@ public sealed class DesktopShell
 
     public void FlashMonitor(MonitorInfo monitor)
     {
-        // The Pick Stays Outlined A Moment After The List Closes
         HideMonitors();
         CloseFlash();
         _flash = new MonitorOverlay(monitor, true);
@@ -201,7 +184,6 @@ public sealed class DesktopShell
     #region Files
     public static string ClipUrl(ClipInfo clip)
     {
-        // Stamped Against Cache, A Cloud Card From Its Copy Or Streamed
         return clip is { IsCloudOnly: true, CloudLink: { } link }
             ? StreamCopies.UrlOf(link) ?? $"{link}.mp4"
             : $"{UrlOf(ClipsHost, clip.Path)}?v={clip.WrittenUtc.Ticks}";
@@ -209,7 +191,6 @@ public sealed class DesktopShell
 
     public static string ThumbnailUrl(string? path)
     {
-        // Named By Their Clip's Generation, Pictures Never Change In Place
         return path is null ? "" : UrlOf(ThumbnailsHost, path);
     }
 
@@ -218,28 +199,31 @@ public sealed class DesktopShell
         return $"https://{host}/{Uri.EscapeDataString(Path.GetFileName(path))}";
     }
 
-    public static string IconUrl(string? executablePath)
+    public static string? IconFile(string? executablePath)
     {
         if (executablePath is null || !File.Exists(executablePath))
         {
-            return "";
+            return null;
         }
 
-        var name = $"icon-{FilePaths.KeyOf(executablePath)}.png";
-        var file = Path.Combine(AppInfo.ThumbnailsDirectory, name);
+        var file = Path.Combine(
+            AppInfo.ThumbnailsDirectory,
+            $"icon-{FilePaths.KeyOf(executablePath)}.png"
+        );
         try
         {
             if (!File.Exists(file))
             {
-                // 48 Px Stays Sharp At 24 Px Up To 200%
                 using var icon = Drawing.Icon.ExtractIcon(executablePath, 0, 48);
                 if (icon is null)
                 {
-                    return "";
+                    return null;
                 }
 
                 using var bitmap = icon.ToBitmap();
-                bitmap.Save(file, Drawing.Imaging.ImageFormat.Png);
+                var temporary = $"{file}.{Guid.NewGuid():N}.tmp";
+                bitmap.Save(temporary, Drawing.Imaging.ImageFormat.Png);
+                File.Move(temporary, file, overwrite: true);
             }
         }
         catch (Exception exception)
@@ -250,11 +234,10 @@ public sealed class DesktopShell
                         or ArgumentException
             )
         {
-            // An Exe Without A Readable Icon Shows The Plain One
-            return "";
+            return null;
         }
 
-        return $"https://{ThumbnailsHost}/{name}";
+        return file;
     }
 
     public static string CopyFile(string path, ISnackbar snackbar)
@@ -268,7 +251,6 @@ public sealed class DesktopShell
             return Moved;
         }
 
-        // The File Itself Like Explorer's Copy, Pasting Copies It
         var data = new Forms.DataObject();
         data.SetFileDropList([path]);
         data.SetData("Preferred DropEffect", new MemoryStream(BitConverter.GetBytes(1)));
@@ -289,7 +271,6 @@ public sealed class DesktopShell
 
     public static string Copy(object data, string copied, ISnackbar snackbar)
     {
-        // Said In A Snackbar, Its Words Returned For A Pill
         if (TryCopy(data))
         {
             snackbar.Add(copied, Severity.Success);
@@ -304,7 +285,6 @@ public sealed class DesktopShell
     {
         try
         {
-            // Five Tries 50 ms Apart, Another App May Hold It
             Forms.Clipboard.SetDataObject(data, true, 5, 50);
             return true;
         }
@@ -316,10 +296,8 @@ public sealed class DesktopShell
 
     public static void DragFile(string path)
     {
-        // After The Page's Call Returns, WebView2 Never Waits
         Application.Current.Dispatcher.BeginInvoke(() =>
         {
-            // A Released Button Would Drop It Wherever The Pointer Rests
             if (!Forms.Control.MouseButtons.HasFlag(Forms.MouseButtons.Left))
             {
                 s_logger.Debug(
@@ -328,7 +306,6 @@ public sealed class DesktopShell
                 return;
             }
 
-            // Copied, A Drop On A Folder Never Moves It
             var effect = DragDrop.DoDragDrop(
                 Application.Current.MainWindow,
                 new DataObject(DataFormats.FileDrop, new[] { path }),

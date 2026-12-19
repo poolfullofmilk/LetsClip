@@ -1,10 +1,14 @@
-@* Source Chip *@
 <MudChip T="string"
-         Icon="@Icon"
          Size="Size.Small"
          Variant="@(OnPicture ? Variant.Filled : Variant.Text)"
          Color="@(OnPicture ? Color.Dark : Color.Default)"
          Class="@(OnClick.HasDelegate ? "source-chip action-chip" : "source-chip")"
          OnClick="OnClick">
-    @Clip.Source
+    <SourceIcon Clip="Clip"
+                Size="18"
+                Class="mud-chip-icon" />
+    <MudElement HtmlTag="span"
+                Class="ellipsis">
+        @Clip.Source
+    </MudElement>
 </MudChip>

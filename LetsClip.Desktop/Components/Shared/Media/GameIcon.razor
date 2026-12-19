@@ -1,0 +1,15 @@
+@if (_url.Length > 0)
+{
+    <MudImage Src="@_url"
+              Alt=""
+              Width="Size"
+              Height="Size"
+              Class="@($"game-picture fade-in {Class}")"
+              draggable="false" />
+}
+else
+{
+    <MudIcon Icon="@Fallback"
+             Class="@Class"
+             Style="@($"font-size:{Size}px")" />
+}
