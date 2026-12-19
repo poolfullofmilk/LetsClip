@@ -15,10 +15,8 @@ public partial class CaptureSettings
     [Inject]
     public required ISnackbar Snackbar { get; set; }
 
-    // Games Pick Their Monitor, A Lone Monitor Offers No Choice
     private bool MonitorDisabled => Controller.Settings.GamesOnly || Controller.Monitors.Count < 2;
 
-    // What Records Now, Each Setting Applied To The Monitor
     private (int Seconds, int Lines, int Rate) Current =>
         (Controller.Settings.ReplaySeconds, Controller.Resolution, Controller.FrameRate);
 
@@ -29,7 +27,6 @@ public partial class CaptureSettings
 
     private string? MonitorDetail(MonitorInfo? monitor)
     {
-        // Its Item's Detail, Or Why Nothing Uses It
         return Controller.Settings.GamesOnly ? "Not Used"
             : monitor is null ? null
             : $"{Formatter.FormatResolution(monitor.Width, monitor.Height)} · {monitor.RefreshRate} Hz";
@@ -76,7 +73,6 @@ public partial class CaptureSettings
         Controller.UpdateSettings(settings => settings with { FrameRate = rate });
     }
 
-    // Raised Past The Recommended Pick, For All Or For One Game
     public static void WarnOnRaise(
         CaptureController controller,
         ISnackbar snackbar,
@@ -86,7 +82,6 @@ public partial class CaptureSettings
     {
         if (to.Seconds > from.Seconds && to.Seconds > 120)
         {
-            // Memory, Then Disk Past The Budget, Grow With The Length
             var bytes = controller.ReplayBytes(to.Seconds);
             var held =
                 bytes > SegmentMemory.Budget
@@ -121,7 +116,6 @@ public partial class CaptureSettings
 
     private static void WarnOnCost(CaptureController controller, ISnackbar snackbar, string cost)
     {
-        // Without A Card Encoder The CPU Pays, Which Matters Most
         snackbar.Add(
             controller.HasHardwareEncoder
                 ? cost

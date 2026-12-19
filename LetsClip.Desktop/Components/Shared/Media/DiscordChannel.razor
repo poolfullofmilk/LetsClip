@@ -1,11 +1,9 @@
 @inherits LiveComponent
 
-@* Discord Channel *@
 <MudElement HtmlTag="div"
             Class="d-flex align-center justify-end gap-2">
     @if (Controller.Settings.DiscordChannel is { } channel)
     {
-        @* Channel Chip *@
         <AccountChip Icon="@Icons.Material.Rounded.Forum"
                      Text="@channel"
                      Link="@Controller.Settings.DiscordChannelUrl"
@@ -15,10 +13,8 @@
     {
         @if (IsGone)
         {
-            @* Link Gone Chip *@
             <ProblemChip Text="Link Stopped Working" />
         }
-        @* Connect Button *@
         <MudButton Variant="Variant.Filled"
                    Color="Color.Info"
                    Size="Size.Small"
@@ -30,7 +26,6 @@
     }
     @if (Controller.Settings.DiscordChannel is not null)
     {
-        @* Disconnect Button *@
         <IconButton Icon="@Icons.Material.Rounded.LinkOff"
                     Text="Disconnect Discord"
                     Color="Color.Error"

@@ -23,13 +23,10 @@ public partial class ExportChip : IDisposable
 
     private ExportRunner Exports => Controller.Exports;
 
-    // How Far And How Long, Waiting Exports Follow
     private string Text =>
-        (
-            Exports.LeftText is { } left
-                ? $"{Exports.Progress.Phase} {Exports.Progress.Fraction * 100:0}% · {left}"
-                : $"{Exports.Progress.Phase} {Exports.Progress.Fraction * 100:0}%"
-        ) + (Exports.Waiting.Count > 0 ? $", {Exports.Waiting.Count} Waiting" : "");
+        $"{Exports.Progress.Phase} {Exports.Progress.Fraction * 100:0}%"
+        + (Exports.LeftText is { } left ? $" · {left}" : "")
+        + (Exports.Waiting.Count > 0 ? $", {Exports.Waiting.Count} Waiting" : "");
 
     protected override void OnInitialized()
     {
@@ -55,7 +52,6 @@ public partial class ExportChip : IDisposable
         var unsaid = outcome.Link is null && (outcome.File is null || sending);
         if (outcome.Problem is { } problem && unsaid)
         {
-            // Said As What Did Not Happen, Like Clip Not Saved
             Snackbar.Add(problem, Severity.Warning);
             Shell.Announce(
                 request.Cloud is not null ? "Not Uploaded to Cloud"
@@ -67,7 +63,6 @@ public partial class ExportChip : IDisposable
             return;
         }
 
-        // Uploaded, Whichever Page Shows, Named Like Its Card
         if (outcome.SentLimit is not null)
         {
             Snackbar.Add("Sent to Discord", Severity.Success);
@@ -79,7 +74,6 @@ public partial class ExportChip : IDisposable
             return;
         }
 
-        // Moved To The Cloud, Link Copied, The Editor Follows
         if (outcome.Link is { } moved)
         {
             var then = DesktopShell.TryCopy(moved) ? " and its link is copied" : "";
@@ -87,7 +81,6 @@ public partial class ExportChip : IDisposable
             Clips.DeleteLater(request.SourcePath, Snackbar, $"{done}{then}");
             if (outcome.Problem is { } unsent)
             {
-                // The Cloud Has It, Only Discord Did Not Answer
                 Snackbar.Add(unsent, Severity.Warning);
                 Shell.Announce("Not Sent to Discord", unsent, true);
                 return;
@@ -112,7 +105,6 @@ public partial class ExportChip : IDisposable
             return;
         }
 
-        // Copies Land On The Clipboard
         var said = DesktopShell.CopyFile(file, Snackbar);
         Shell.Announce("Copy Ready", said, said != DesktopShell.FileCopied);
     }

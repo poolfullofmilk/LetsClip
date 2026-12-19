@@ -22,13 +22,11 @@ public partial class ShrinkDialog : IDisposable
     [Inject]
     public required ISnackbar Snackbar { get; set; }
 
-    // Rows Keep Their Order, Oldest First
     private List<ClipInfo>? _rows;
     private readonly HashSet<string> _picked = [];
     private Shrinking? _running;
     private CancellationTokenSource? _cancel;
 
-    // A Run Keeps The Page And Holds Back An Update
     public static bool IsRunning { get; private set; }
 
     public static Task<IDialogReference> ShowAsync(IDialogService dialogService)
@@ -68,7 +66,6 @@ public partial class ShrinkDialog : IDisposable
 
     protected override async Task OnInitializedAsync()
     {
-        // Clips Worth Shrinking, Oldest First, Past A Week Picked
         var clips = await Task.Run(() => Controller.Library.ListAsync(CancellationToken.None));
         var weekAgo = DateTimeOffset.Now - ClipLibrary.ShrinkAge;
         _rows =
@@ -85,7 +82,6 @@ public partial class ShrinkDialog : IDisposable
 
     private static string FactsOf(ClipInfo clip)
     {
-        // Its Date, Then Its Size Now And After
         var after = ClipLibrary.ShrunkBytesOf(clip) ?? clip.SizeBytes;
         return $"{Formatter.FormatDateTime(clip.RecordedAt)} · {Formatter.FormatSize(clip.SizeBytes)} to About {Formatter.FormatSize(after)}";
     }
@@ -97,7 +93,6 @@ public partial class ShrinkDialog : IDisposable
 
     private void ToggleAll()
     {
-        // All On, Or All Off Once They All Are
         if (_rows is null)
         {
             return;
@@ -113,7 +108,6 @@ public partial class ShrinkDialog : IDisposable
 
     private async Task ShrinkAsync()
     {
-        // One Clip At A Time, Until Done Or Cancelled
         if (_cancel is not null)
         {
             return;
@@ -149,14 +143,10 @@ public partial class ShrinkDialog : IDisposable
                         token
                     );
 
-                    // Only A Real Saving Counts, An HEVC Clip Is Just Marked
                     saved += bytes;
                     shrunk += bytes > 0 ? 1 : 0;
                 }
-                catch (OperationCanceledException)
-                {
-                    // Cancelled, The Clip Being Shrunk Stays As It Was
-                }
+                catch (OperationCanceledException) { }
                 catch (Exception exception)
                     when (exception
                             is IOException
@@ -167,7 +157,6 @@ public partial class ShrinkDialog : IDisposable
                                 or ExportException
                     )
                 {
-                    // A Failing Clip Stays As It Was, Others Go On
                     s_logger.Warn(
                         $"Failed To Shrink A Clip: Clip={Path.GetFileName(clip.Path)}, Error={exception.GetType().Name}"
                     );
@@ -177,13 +166,11 @@ public partial class ShrinkDialog : IDisposable
         }
         finally
         {
-            // Even An Unforeseen Failure Closes It And Frees Updates
             _running = null;
             IsRunning = false;
             MudDialog.Close();
         }
 
-        // A Cancel That Changed Nothing Says Nothing
         if (shrunk > 0 || failed > 0)
         {
             Snackbar.Add(

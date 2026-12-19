@@ -5,13 +5,10 @@ namespace LetsClip.Data.Helpers;
 
 public readonly record struct Hotkey(HotkeyModifiers Modifiers, int VirtualKey)
 {
-    // F10 Alone, The Owner's Pick
     public static readonly Hotkey Default = new(HotkeyModifiers.None, 0x79);
 
-    // Virtual Key Codes By The Name Shown For Them
     private static readonly Dictionary<string, int> s_keys = BuildKeys();
 
-    // Modifiers In Windows' Own Order, Ctrl+Alt+Shift+Win
     private static readonly (HotkeyModifiers Flag, string Name)[] s_modifierNames =
     [
         (HotkeyModifiers.Control, "Ctrl"),
@@ -20,7 +17,6 @@ public readonly record struct Hotkey(HotkeyModifiers Modifiers, int VirtualKey)
         (HotkeyModifiers.Windows, "Win"),
     ];
 
-    // Keys That Never Type Text, Safe Without Modifiers
     private static readonly HashSet<int> s_quietKeys = [.. Enumerable.Range(0x70, 24), 0x13, 0x91];
 
     static Hotkey()
@@ -53,7 +49,6 @@ public readonly record struct Hotkey(HotkeyModifiers Modifiers, int VirtualKey)
 
     public static Hotkey Parse(string? text)
     {
-        // Anything Unreadable Or Unusable Falls Back To The Default
         if (string.IsNullOrWhiteSpace(text))
         {
             return Default;
@@ -91,7 +86,6 @@ public readonly record struct Hotkey(HotkeyModifiers Modifiers, int VirtualKey)
         bool meta
     )
     {
-        // Letters Follow The Layout, The Rest Their Physical Key
         var name = code switch
         {
             _ when code.StartsWith("Key", StringComparison.Ordinal) && code.Length == 4 => key

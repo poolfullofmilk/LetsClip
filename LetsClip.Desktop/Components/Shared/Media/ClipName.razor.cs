@@ -10,19 +10,15 @@ public partial class ClipName
     [Parameter]
     public required ClipInfo Clip { get; set; }
 
-    // Marked In The Name While Searching
     [Parameter]
     public string? Query { get; set; }
 
-    // Exporting Or Busy, The Name Waits
     [Parameter]
     public bool Disabled { get; set; }
 
-    // The Editor's Name Is A Field Throughout, A Card's While Typed
     [Parameter]
     public bool AsField { get; set; }
 
-    // The New Name, Null For The Default
     [Parameter]
     public EventCallback<string?> Renamed { get; set; }
 
@@ -33,7 +29,6 @@ public partial class ClipName
 
     protected override void OnParametersSet()
     {
-        // Untouched, The Field Shows The Name As It Is Now
         if (AsField && !_editing)
         {
             _name = Clip.Title;
@@ -42,7 +37,6 @@ public partial class ClipName
 
     public void Start()
     {
-        // The Name It Shows, Selected To Type Over
         if (!Disabled)
         {
             (_name, _editing, _focus) = (Clip.Title, true, true);
@@ -67,7 +61,6 @@ public partial class ClipName
 
     private async Task KeyAsync(KeyboardEventArgs key)
     {
-        // Enter Saves Once The Last Letter Landed, Escape Cancels
         if (key.Key == "Enter")
         {
             await Task.Yield();
@@ -83,7 +76,6 @@ public partial class ClipName
 
     private async Task LeaveAsync()
     {
-        // A Field Kept On Screen Lets Go, Saved Or Not
         if (AsField && _field is { } field)
         {
             await field.BlurAsync();
@@ -92,7 +84,6 @@ public partial class ClipName
 
     private async Task SaveAsync()
     {
-        // Leaving The Field Saves Too, Only Once
         if (!_editing)
         {
             return;
@@ -106,7 +97,6 @@ public partial class ClipName
             return;
         }
 
-        // Unchanged, Spaces Typed Around It Go
         _name = Clip.Title;
     }
 }

@@ -6,13 +6,10 @@ namespace LetsClip.Data.Helpers;
 
 public static partial class ClipNames
 {
-    // Saved Names Keep The Sortable Date
     private const string DateFormat = "yyyy-MM-dd HH-mm-ss";
 
-    // Long Enough To Read, Short Enough For Any Folder
     private const int MaximumNameLength = 120;
 
-    // Read Once, Windows Builds A New Array Each Ask
     private static readonly char[] s_refused = Path.GetInvalidFileNameChars();
 
     static ClipNames()
@@ -22,19 +19,16 @@ public static partial class ClipNames
 
     public static string SourceOf(string? game, int? monitor)
     {
-        // The Game, Else The Monitor By Its Place
         return game ?? (monitor is { } number ? $"Monitor {number}" : "Monitor");
     }
 
     public static string For(string source, DateTimeOffset recordedAt)
     {
-        // What Was Recorded, Then When, A Shared File Says Both
         return $"{FileSafe(source) ?? AppInfo.DisplayName} {recordedAt.ToLocalTime().ToString(DateFormat, CultureInfo.InvariantCulture)}";
     }
 
     public static DateTimeOffset? DateOf(string name)
     {
-        // Saved Names Read As Their Date, Renamed Ones Give None
         var match = GeneratedName().Match(name);
         return
             match.Success
@@ -51,7 +45,6 @@ public static partial class ClipNames
 
     public static (string? Game, int? Monitor) SourceFrom(string name)
     {
-        // A Saved Name Says What It Recorded, Before Its Date
         if (DateOf(name) is null)
         {
             return (null, null);
@@ -70,7 +63,6 @@ public static partial class ClipNames
 
     public static string? FileSafe(string? title)
     {
-        // A Typed Title As A File Name, Refused Characters Dropped
         var cleaned = string.Concat(
                 (title ?? "").Where(character => !s_refused.Contains(character))
             )
@@ -82,7 +74,6 @@ public static partial class ClipNames
             cleaned = cleaned[..(MaximumNameLength - cut)].TrimEnd(' ', '.');
         }
 
-        // Windows Keeps Device Names For Itself
         return cleaned.Length == 0 ? null
             : ReservedName().IsMatch(cleaned) ? $"Clip {cleaned}"
             : cleaned;

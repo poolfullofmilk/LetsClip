@@ -2,7 +2,6 @@
 
 @if (Controller.ShowsError)
 {
-    @* Try Again Button *@
     <MudButton Variant="Variant.Filled"
                Color="Color.Info"
                Size="Size.Small"
@@ -18,10 +17,8 @@
 }
 @if (Controller.CanSave)
 {
-    @* Save Button Group *@
     <MudButtonGroup OverrideStyles="false"
                     Class="save-group fade-in">
-        @* Save Button *@
         <Tooltip Text="@($"Or Press {Controller.Settings.Hotkey}")"
                  Placement="Placement.Bottom"
                  Disabled="@(Shell.HotkeyProblem is not null)">
@@ -37,7 +34,6 @@
                 @Controller.SaveText
             </MudButton>
         </Tooltip>
-        @* Record Menu *@
         <Tooltip Text="More"
                  Placement="Placement.Bottom"
                  Disabled="@(!MenuOpens())">
@@ -67,7 +63,6 @@
                 <ChildContent>
                     @if (Controller.RecordingSince is { } since)
                     {
-                        @* Stop Item *@
                         <MudMenuItem Icon="@Icons.Material.Rounded.Stop"
                                      IconColor="Color.Error"
                                      Label="@($"Stop and Save {Formatter.FormatDuration(Math.Floor((DateTimeOffset.Now - since).TotalSeconds))}")"
@@ -76,7 +71,6 @@
                     }
                     else
                     {
-                        @* Record Item *@
                         <MudMenuItem Icon="@Icons.Material.Rounded.FiberManualRecord"
                                      IconColor="Color.Error"
                                      Label="Record Until Stopped"

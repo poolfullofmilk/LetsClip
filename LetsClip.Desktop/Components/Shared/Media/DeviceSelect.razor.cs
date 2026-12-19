@@ -6,7 +6,6 @@ namespace LetsClip.Desktop.Components.Shared.Media;
 
 public partial class DeviceSelect
 {
-    // Null While Windows Is Asked, Empty When It Has None
     [Parameter]
     public required IReadOnlyList<AudioDeviceInfo>? Devices { get; set; }
 
@@ -19,21 +18,17 @@ public partial class DeviceSelect
     [Parameter]
     public bool Disabled { get; set; }
 
-    // Shown In The Field When Windows Has No Such Device
     [Parameter]
     public required string Missing { get; set; }
 
-    // The Microphone's Level Runs Along The Field
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
     private IReadOnlyList<AudioDeviceInfo> Listed => Devices ?? [];
 
-    // A Gone Device Records Through Automatic Until It Returns
     private string Shown =>
         Listed.Any(device => device.Id == SavedId) ? SavedId : AudioDevices.AutomaticId;
 
-    // The Closed Field Reads Like Its Item
     private string? Detail => Listed.FirstOrDefault(device => device.Id == SavedId)?.Adapter;
 
     private string LabelOf(string? id)
@@ -45,7 +40,6 @@ public partial class DeviceSelect
 
     private bool IsChecked(string id)
     {
-        // Automatic Also Checks The Device It Follows
         return id == Shown
             || (
                 Shown == AudioDevices.AutomaticId

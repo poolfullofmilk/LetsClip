@@ -9,10 +9,8 @@ public readonly record struct TrimRange(
     double GapEnd = 0
 )
 {
-    // One Start Or End Arrow Step, Also The Shortest Selection
     public const double Step = 0.1;
 
-    // Points Sit On Frame Starts, FFmpeg Seeks This Much Earlier
     private const double EdgeMargin = 0.001;
     public const double Tolerance = 0.0005;
 
@@ -21,22 +19,18 @@ public readonly record struct TrimRange(
         Debug.Assert(SelfTestPasses());
     }
 
-    // One Part Cut Out Between Start And End
     public bool HasGap => GapEnd > GapStart;
 
     public double Gap => HasGap ? GapEnd - GapStart : 0;
 
-    // What Is Kept, Without The Part Cut Out
     public double Length => End - Start - Gap;
 
-    // Where A Frame Stops Counting, As FFmpeg Seeks It
     public double SeekEnd => SeekStart + (End - Start);
 
     public double SeekStart => Math.Max(0, Start - EdgeMargin);
 
     public bool IsValidFor(double duration)
     {
-        // Start Before End Inside The Clip, One Step Or All
         return double.IsFinite(Start)
             && double.IsFinite(End)
             && duration > 0
@@ -46,7 +40,6 @@ public readonly record struct TrimRange(
             && (!HasGap || GapFits);
     }
 
-    // A Step Cut Out, And One Kept On Either Side
     private bool GapFits =>
         Gap >= Step - Tolerance
         && GapStart >= Start + Step - Tolerance
@@ -54,7 +47,6 @@ public readonly record struct TrimRange(
 
     public bool Shows(double time)
     {
-        // Points Sit On Frame Starts, Half A Millisecond Absorbs Rounding
         return !HasGap || time < GapStart - Tolerance || time >= GapEnd - Tolerance;
     }
 
@@ -65,7 +57,6 @@ public readonly record struct TrimRange(
 
     public bool CutsShort(double duration)
     {
-        // Shorter Than The Clip By More Than Half A Step
         return Length < duration - (Step / 2);
     }
 
@@ -82,7 +73,6 @@ public readonly record struct TrimRange(
         double gapEnd = 0
     )
     {
-        // Ranges From Metadata Land Inside The Real File
         var length = Math.Max(0, duration);
         var range = new TrimRange(
             Math.Clamp(start, 0, length),
@@ -112,7 +102,6 @@ public readonly record struct TrimRange(
             && !new TrimRange(0, 0.04).IsValidFor(0.05)
             && new TrimRange(3, 5).SeekStart == 2.999
             && Whole(5).SeekStart == 0
-            // Four Of Eight Seconds Cut Out, Both Sides Kept
             && Fit(2, 10, 10, 4, 8) is { HasGap: true, Length: 4, Gap: 4 } gapped
             && gapped.CutsShort(10)
             && gapped.Shows(3.9)

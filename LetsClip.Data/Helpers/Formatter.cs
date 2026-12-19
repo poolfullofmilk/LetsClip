@@ -13,20 +13,17 @@ public static partial class Formatter
         Debug.Assert(SelfTestPasses());
     }
 
-    // Shown Numbers Follow The Windows Format
     private static CultureInfo Shown => CultureInfo.CurrentCulture;
 
     private static string Point => Shown.NumberFormat.NumberDecimalSeparator;
 
     public static string FormatSize(long bytes)
     {
-        // Decimal Units Like The Size Target, Never A ,0
         return bytes switch
         {
-            // Just Under A Unit Rounds Up Into It, Never 1000
+            >= 999_995_000_000 => (bytes / 1e12).ToString("0.##", Shown) + " TB",
             >= 999_950_000 => (bytes / 1e9).ToString("0.##", Shown) + " GB",
             >= 999_500 => (bytes / 1e6).ToString("0.#", Shown) + " MB",
-            // Empty Reads 0 KB, Anything Else At Least 1
             _ => (bytes > 0 ? Math.Max(1, (long)Math.Round(bytes / 1e3)) : 0).ToString(Shown)
                 + " KB",
         };
@@ -34,7 +31,6 @@ public static partial class Formatter
 
     public static string FormatDuration(double seconds)
     {
-        // Zero Parts Left Out, 8m30,5s Or 1h2m
         var tenths = (long)TenthsOf(seconds);
         var hours = tenths / 36000;
         var minutes = tenths / 600 % 60;
@@ -45,19 +41,16 @@ public static partial class Formatter
 
     public static string FormatSeconds(double seconds)
     {
-        // Plain Seconds To A Tenth, 90,5 For 1m30,5s
         return (TenthsOf(seconds) / 10).ToString("0.#", Shown);
     }
 
     private static double TenthsOf(double seconds)
     {
-        // Float Noise Absorbed, Then Halves Go Up Like The Page
         return Math.Round(Math.Round(Math.Max(0, seconds) * 10, 6), MidpointRounding.AwayFromZero);
     }
 
     public static double? ParseDuration(string? text)
     {
-        // The Shown Form Or Plain Seconds Read Back
         var match = DurationText()
             .Match((text ?? "").Replace(Point, ".").Replace(" ", "").ToLowerInvariant());
         if (!match.Success || match.Length == 0)
@@ -79,7 +72,6 @@ public static partial class Formatter
 
     public static bool Finds(string text, string? query)
     {
-        // Capitals And Accents Never Hide A Match
         return CultureInfo.CurrentCulture.CompareInfo.IndexOf(
                 text,
                 query?.Trim() ?? "",
@@ -89,7 +81,6 @@ public static partial class Formatter
 
     public static string? CleanName(string? name)
     {
-        // Trademark Marks Go, Their Spaces With Them
         var cleaned = Spaces().Replace(Trademarks().Replace(name ?? "", ""), " ").Trim();
         return cleaned.Length > 0 ? cleaned : null;
     }
@@ -102,7 +93,6 @@ public static partial class Formatter
 
     private static string FormatDay(DateTimeOffset time, DateTime? today)
     {
-        // The Day And Month, Other Years Named
         var day = time.ToLocalTime().Date;
         var ordinal = day.Day % 100 is 11 or 12 or 13
             ? "th"
@@ -123,7 +113,6 @@ public static partial class Formatter
 
     public static string FormatGroup(DateTimeOffset time, DateTime today)
     {
-        // Today, Yesterday, This Week, Last Week, Then Each Month
         var day = time.ToLocalTime().Date;
         var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
         return day >= today ? "Today"
@@ -133,7 +122,6 @@ public static partial class Formatter
             : MonthOf(day, today);
     }
 
-    // The Time Alone, Where The Day Is Said Already
     public static string FormatTime(DateTimeOffset time)
     {
         return $"at {time.ToLocalTime().ToString("H'h'mm", s_invariant)}";
@@ -202,6 +190,7 @@ public static partial class Formatter
             && FormatSize(0) == "0 KB"
             && FormatSize(200) == "1 KB"
             && FormatSize(1_250_000_000) == $"1{Point}25 GB"
+            && FormatSize(999_996_000_000) == "1 TB"
             && FormatResolution(1920, 1080) == "1920 × 1080"
             && FormatFrameRate(59.94) == "60 FPS"
             && FormatDuration(0) == "0s"

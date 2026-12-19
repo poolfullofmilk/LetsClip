@@ -52,15 +52,11 @@ public partial class MainLayout : IDisposable
         {
             await JavaScript.CallAsync("letsClip.turn").WaitAsync(s_turnWait);
         }
-        catch (TimeoutException)
-        {
-            // A Resting Page Never Answers, The Way Stays Free
-        }
+        catch (TimeoutException) { }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // Found While Hidden, Offered Once The Page Is Up
         if (firstRender)
         {
             await OfferUpdatesAsync();
@@ -78,7 +74,6 @@ public partial class MainLayout : IDisposable
 
     private async Task OfferUpdatesAsync()
     {
-        // The Last Update's Changes, Then Any Newer One Once Closed
         if (Shell.TakeChanges() is { } changes)
         {
             _changesClosed = ChangesDialog.ShowAsync(DialogService, changes);
@@ -103,7 +98,6 @@ public partial class MainLayout : IDisposable
 
     private async Task OfferByHandAsync(ReleaseInfo release)
     {
-        // Asked By Hand, The Dialog Opens Even If Offered Before
         Shell.ReportUpdate(release, offered: true);
         await OfferAsync(release);
     }
@@ -113,7 +107,6 @@ public partial class MainLayout : IDisposable
         IProgress<(long Received, long Total)> progress
     )
     {
-        // The Tray Downloads, Starts The New Exe And Exits
         if (Application.Current is App { Tray: { } tray })
         {
             await tray.InstallUpdateAsync(release, progress);
@@ -124,7 +117,6 @@ public partial class MainLayout : IDisposable
 
     private string? EncoderText()
     {
-        // What Records Now Or Last, Graphics Card Or CPU
         return Controller.Recorder.Encoder is { } encoder
             ? $"Records with {encoder.Name}{(encoder.GpuFrames ? " on the GPU" : "")}"
             : null;

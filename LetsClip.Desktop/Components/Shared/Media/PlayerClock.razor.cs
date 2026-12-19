@@ -19,7 +19,6 @@ public partial class PlayerClock
 
     public void Show(double time)
     {
-        // Only This Label Renders Ten Times A Second
         _time = time;
         StateHasChanged();
     }

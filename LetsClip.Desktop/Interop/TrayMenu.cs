@@ -4,7 +4,6 @@ namespace LetsClip.Desktop.Interop;
 
 public static partial class TrayMenu
 {
-    // Win32 Menu Flags
     private const uint ItemFlag = 0x0;
     private const uint ReturnCommand = 0x100;
     private const uint RightButton = 0x2;
@@ -13,7 +12,6 @@ public static partial class TrayMenu
 
     static TrayMenu()
     {
-        // Ponytail: Undocumented Uxtheme Ordinals, Same As Explorer Uses
         _ = SetPreferredAppMode(ForceDarkMode);
         FlushMenuThemes();
     }
@@ -26,7 +24,6 @@ public static partial class TrayMenu
             _ = AppendMenuW(menu, ItemFlag, (nuint)(index + 1), items[index]);
         }
 
-        // The Owner Must Be Foreground Or The Menu Never Closes
         _ = GetCursorPos(out var cursor);
         _ = SetForegroundWindow(ownerWindow);
         var picked = TrackPopupMenuEx(
@@ -40,7 +37,6 @@ public static partial class TrayMenu
         _ = PostMessageW(ownerWindow, 0, 0, 0);
         _ = DestroyMenu(menu);
 
-        // The Picked Item's Place, Null When Dismissed
         return picked > 0 ? picked - 1 : null;
     }
 

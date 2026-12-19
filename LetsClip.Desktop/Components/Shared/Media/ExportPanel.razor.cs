@@ -24,59 +24,45 @@ public partial class ExportPanel : IDisposable
     [Parameter]
     public required MediaInfo Media { get; set; }
 
-    // The Clip's Own Rows, Source And Recorded, Above The Export's
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
-    // A Shorter Selection Or Crop Is Saved Into The Clip
     [Parameter]
     public required Func<string, TrimRange, CropBox?, Task<bool>> SaveCut { get; set; }
 
-    // Sound Or Picture Left Out, Made Anew Into The Clip
     [Parameter]
     public required Func<ExportRequest, Task<bool>> SaveSelection { get; set; }
 
-    // The Clip's File, Fetched First When Only In The Cloud
     [Parameter]
     public required Func<Task<string?>> SettledPath { get; set; }
 
-    // The Clip Is Being Replaced, Nothing May Read It
     [Parameter]
     public bool Busy { get; set; }
 
-    // A Ready Player And No Export Running
     [Parameter]
     public bool CanCut { get; set; }
 
-    // The File Is Written, Fetched Or Renamed, Saves Wait
     [Parameter]
     public bool Cutting { get; set; }
 
-    // Says What Was Saved, Beside Its Undo
     [Parameter]
     public EventCallback<string> Saved { get; set; }
 
-    // A Crop Being Saved, Shown Like An Export
     [Parameter]
     public ExportProgress? Saving { get; set; }
 
-    // Pressed In That Save's Progress, The Clip Stays As It Was
     [Parameter]
     public EventCallback CancelSaving { get; set; }
 
-    // The Crop's Place And Size, Null Keeps The Whole Frame
     [Parameter]
     public CropBox? KeptCrop { get; set; }
 
-    // Video, Game, Voice Chat Or Microphone Kept Or Left Out
     [Parameter]
     public EventCallback<bool> StreamsChanged { get; set; }
 
-    // The Editor's Own Steps, Beside The Sharing Ones
     [Parameter]
     public IEnumerable<ClipMenu.Step> FileSteps { get; set; } = [];
 
-    // One Of Them Runs, A Spinner Holds The Menu's Place
     [Parameter]
     public bool FileWorking { get; set; }
 
@@ -92,7 +78,6 @@ public partial class ExportPanel : IDisposable
     [Inject]
     public required NavigationManager Navigation { get; set; }
 
-    // Mid Drag The Page's Range Or Box, Drawn Here Alone
     private TrimRange? _liveRange;
 
     private TrimRange Range => _liveRange ?? KeptRange;
@@ -103,7 +88,6 @@ public partial class ExportPanel : IDisposable
         set;
     }
 
-    // A Shorter Selection, Crop Or Sound Change Rewrites The File
     private bool ChangesFile => IsCut || IsCropped || !IsAsRecorded;
 
     private string[] Changes =>
@@ -113,24 +97,19 @@ public partial class ExportPanel : IDisposable
             .. IsAsRecorded ? Array.Empty<string>() : ["Sound"],
         ];
 
-    // One Change Named, Several Together
     private string SaveCutText => Changes is [var change] ? $"Save {change}" : "Save Changes";
 
-    // Its Details: What Was Sent, And The Video And Sound Picks
     private ClipMetadata? _marks;
 
     private ExportRunner Exports => Controller.Exports;
 
-    // A Crop That Changes The Frame, While A Picture Stays
     private bool IsCropped =>
         Crop is { } crop && KeepsVideo && crop.Changes(Media.Width, Media.Height);
 
     private bool KeepsVideo => ClipExporter.KeepsVideo(Media, VideoPicked, Sound);
 
-    // This Clip's Own Picks, As Recorded Until Changed
     private bool VideoPicked => _marks?.NoVideo != true;
 
-    // The Frame An Export Starts From, Cropped Or Whole
     private (int Width, int Height) Frame =>
         IsCropped && Crop!.PixelsOf(Media.Width, Media.Height) is var (width, height, _, _)
             ? (width, height)
@@ -140,7 +119,6 @@ public partial class ExportPanel : IDisposable
 
     private static readonly SoundMix s_asRecorded = new();
 
-    // One Track Copied, Or Parts Mixed Anew At Their Levels
     private (int? Track, IReadOnlyList<SoundPick>? Balance) Picked =>
         ClipExporter.SoundOf(Media, Sound);
 
@@ -148,7 +126,6 @@ public partial class ExportPanel : IDisposable
 
     private int? Track => Picked.Track;
 
-    // Game, Voice Chat Then Microphone, The Order The Row Shows
     private static readonly string[] s_partOrder =
     [
         AudioTracks.Game,
@@ -156,7 +133,6 @@ public partial class ExportPanel : IDisposable
         AudioTracks.Microphone,
     ];
 
-    // Only Parts That Hold Sound, Silent Voice Chat Hidden
     private IEnumerable<string> ShownParts =>
         s_partOrder.Where(part => Media.HeardParts.Contains(part));
 
@@ -164,20 +140,17 @@ public partial class ExportPanel : IDisposable
 
     private IReadOnlyList<int> AllTracks => [.. Enumerable.Range(0, Media.AudioTrackCount)];
 
-    // A Save As Recorded Keeps Every Track, Another Pick One
     private IReadOnlyList<int> CopiedTracks =>
         IsBalanced ? []
         : IsAsRecorded ? AllTracks
         : Track is { } track ? [track]
         : [];
 
-    // A Copy's Packets, Weighed Once Per Range, Sound And Picture
     private readonly Dictionary<(string Tracks, bool Video), long> _copies = [];
     private (TrimRange Range, MediaInfo Media)? _copiedFrom;
 
     private long CopyBytesOf(IReadOnlyList<int> tracks)
     {
-        // Weighed Once Per Range, Streams And File
         if (
             _copiedFrom is not ({ } range, { } media)
             || range != Range
@@ -200,14 +173,12 @@ public partial class ExportPanel : IDisposable
 
     public void ShowLive(TrimRange? range, CropBox? crop)
     {
-        // Only The Numbers Follow A Drag, Never The Whole Editor
         (_liveRange, Crop) = (range, crop);
         StateHasChanged();
     }
 
     private bool IsExporting => Exports.IsExporting(Clip.Path);
 
-    // Another Clip's Export Runs, A Press Would Wait
     private bool WaitsItsTurn =>
         Exports.Running is not null
         && !IsExporting
@@ -222,19 +193,15 @@ public partial class ExportPanel : IDisposable
 
     private bool IsCut => Range.CutsShort(Media.Duration);
 
-    // The Picture Kept And Every Sound Part As Recorded
     private bool IsAsRecorded =>
         KeepsVideo
         && !IsBalanced
         && (Media.HasSeparateTracks ? Track == 0 : WithAudio == Media.HasAudio);
 
-    // Its Own Frames And Sound, The Clip Itself Is Copied
     private bool OnlyCopies => !IsCropped && IsAsRecorded;
 
-    // Every Change Is Saved First, The Copy Matches The Clip
     private string CopyText => NeedsSave ? "Save and Copy" : "Copy File";
 
-    // As Recorded At Once, Sound Alone Made First
     private bool CanCopy =>
         NeedsSave ? CanSave
         : OnlyCopies ? !Busy
@@ -242,30 +209,17 @@ public partial class ExportPanel : IDisposable
 
     private bool CanSave => CanCut && !Cutting;
 
-    // Any Valid Selection Fits Discord Or Uploads
     private bool CanSend => !IsExporting && !Busy && Range.IsValidFor(Media.Duration);
 
     private ExportChoice CurrentChoice()
     {
-        // The Selection As Exports Read It, Keyed When Done
-        return new(
-            Clip,
-            Media,
-            Range,
-            Sound,
-            VideoPicked,
-            IsCropped ? Crop : null,
-            Controller.Settings.ExportsDirectory
-        );
+        return new(Clip, Media, Range, Sound, VideoPicked, IsCropped ? Crop : null);
     }
 
-    // A Crop Or Cut Out Part Encodes Anew
     private bool Encodes => IsCropped || (Range.HasGap && KeepsVideo);
 
-    // The Cloud Holds It As Shown, Its Link Is Shared
     private bool IsInCloud => Clip.SharesLink && !ChangesFile;
 
-    // The Channel Gets The Link, Or The Clip Fitted
     private bool IsSentToDiscord =>
         Controller.Settings.DiscordWebhook is { } webhook
         && _marks?.Uploaded
@@ -275,36 +229,28 @@ public partial class ExportPanel : IDisposable
                     : ClipExporter.KeyOf(CurrentChoice(), webhook)
             );
 
-    // What The Pressed Button Does Now, Beside Its Spinner
     private string? _working;
 
     private bool HasChannel => Controller.Settings.DiscordWebhook is not null;
 
-    // Sound Alone Is Only Copied Or Sent, Never Saved
     private bool NeedsSave => ChangesFile && KeepsVideo;
 
-    // Signed In, It Fits, And It Is Not There Yet
     private bool NeedsUpload =>
         CloudUpload.Fits(Range.Length, Controller.Settings) && KeepsVideo && !IsInCloud;
 
-    // Why The Upload Is Not Offered, Gone Once Cut Shorter
     private string? OverLimit =>
         KeepsVideo && !IsInCloud ? CloudUpload.LimitUnder(Range.Length, Controller.Settings) : null;
 
-    // All Done, Only Its Link Or File To Share
     private bool IsDone => !NeedsSave && !NeedsUpload && (!HasChannel || IsSentToDiscord);
 
-    // The File Itself Is The Button's, Never Named Twice
     private bool CopiesNext => IsDone && !IsInCloud;
 
-    // A Link Goes At Once, An Upload Needs A Selection
     private bool CanNext =>
         NeedsSave ? CanSave
         : IsInCloud ? !IsExporting && !Busy
         : CopiesNext ? CanCopy
         : CanSend;
 
-    // One Press Does All That Is Left
     private string NextText =>
         CopiesNext ? CopyText
         : IsDone ? "Copy Link"
@@ -331,7 +277,6 @@ public partial class ExportPanel : IDisposable
 
     private IEnumerable<ClipMenu.Step> MenuSteps => SharingSteps().Concat(FileSteps);
 
-    // For Whoever Wants To Stop Sooner Or Share Elsewhere
     private IEnumerable<ClipMenu.Step> SharingSteps()
     {
         if (HasChannel && IsDone)
@@ -357,7 +302,6 @@ public partial class ExportPanel : IDisposable
             );
         }
 
-        // While It Is Sent Again, Cancel Holds The Button's Place
         if (!CopiesNext || IsExporting)
         {
             yield return new(
@@ -389,19 +333,16 @@ public partial class ExportPanel : IDisposable
         }
     }
 
-    // A Press Works, Or No Step Can Run Now
     private bool MenuLocked => _working is not null || MenuSteps.All(step => step.Disabled);
 
     private const string SavingText = "Saving";
 
-    // This Clip's Job Is A Send, Exported Or Waiting
     private bool IsSending =>
         Exports.RequestOf(Clip.Path) is { } request
         && (request.Send is not null || request.Cloud is not null);
 
     private double ClipFrameRate => ClipExporter.FrameRateOf(Media, planned: false);
 
-    // What The File Weighs, Mixed Sound At The Usual Rate
     private long ExportBytes =>
         (
             Encodes
@@ -417,13 +358,11 @@ public partial class ExportPanel : IDisposable
                 : CopyBytesOf(CopiedTracks)
         ) + (IsBalanced ? (long)(SizeBudget.AudioBitsPerSecond / 8 * Range.Length) : 0);
 
-    // Sound Alone Has No Picture To Size
     private string ExportResolutionText =>
         !KeepsVideo ? "None" : Formatter.FormatResolution(Frame.Width, Frame.Height);
 
     private string ProgressText(ExportProgress progress)
     {
-        // The Percent, Then The Time Left Once Its Pace Shows
         var percent = $"{progress.Fraction * 100:0}%";
         return Exports.LeftText is { } left && IsExporting && !Exports.IsWaiting(Clip.Path)
             ? $"{percent} · {left}"
@@ -432,16 +371,17 @@ public partial class ExportPanel : IDisposable
 
     private async Task SetPicksAsync(SoundMix sound, bool video)
     {
-        // Kept With This Clip, And The Player's Crop Box Follows
         sound = Effective(sound);
-        ClipLibrary.UpdateMetadata(Clip.Path, metadata => metadata.WithPicks(sound, video));
         _marks = _marks?.WithPicks(sound, video);
+        var path = Clip.Path;
+        _ = Task.Run(() =>
+            ClipLibrary.UpdateMetadata(path, metadata => metadata.WithPicks(Sound, VideoPicked))
+        );
         await StreamsChanged.InvokeAsync(KeepsVideo);
     }
 
     private SoundMix Effective(SoundMix sound)
     {
-        // Once Listed, Picks On Silent Parts Are As Recorded
         return
             Media.Packets is not null
             && ClipExporter.SoundOf(Media, sound) == ClipExporter.SoundOf(Media, s_asRecorded)
@@ -449,12 +389,10 @@ public partial class ExportPanel : IDisposable
             : sound;
     }
 
-    // Leaving Out The Video Needs Sound To Keep
     private bool VideoLocked => IsExporting || Busy || (KeepsVideo && !WithAudio);
 
     private bool SoundLocked(string part)
     {
-        // Without Video, The Last Sound Part Stays
         return IsExporting
             || Busy
             || (!KeepsVideo && ClipExporter.SoundOf(Media, Toggled(part)).Track is null);
@@ -467,17 +405,14 @@ public partial class ExportPanel : IDisposable
 
     private bool Slides(string part)
     {
-        // A Slider Rises Only While Another Part Is Kept
         return ShownParts.Any(other => other != part && Sound.Keeps(other));
     }
 
     private string VolumeText(string part)
     {
-        // Named For What It Holds, Game, App Or Whole Windows
         var name = part switch
         {
             AudioTracks.Voice => "Discord and Other Voice Chat",
-            // Without Voice Chat Apart, Its Track Holds All Of Windows
             AudioTracks.Game
                 when Media.Parts.Contains(AudioTracks.Voice) && Clip.Game is { } game => game,
             AudioTracks.Game => "System Audio",
@@ -488,7 +423,6 @@ public partial class ExportPanel : IDisposable
 
     private static string? PartIcon(string part, bool on)
     {
-        // The Game Keeps The Speaker, Its Level Drawn In It
         return part switch
         {
             AudioTracks.Microphone => on
@@ -503,21 +437,18 @@ public partial class ExportPanel : IDisposable
 
     private Task ToggleVideo() => SetPicksAsync(Sound, !KeepsVideo);
 
-    private Task TogglePartAsync(string part) =>
-        SetPicksAsync(WithPart(Sound, part, !Sound.Keeps(part), null), VideoPicked);
+    private Task TogglePartAsync(string part) => SetPicksAsync(Toggled(part), VideoPicked);
 
     private Task SetLevelAsync(string part, double level) =>
         SetPicksAsync(WithPart(Sound, part, level > 0, level > 0 ? level : null), VideoPicked);
 
     private SoundMix WithPart(SoundMix sound, string part, bool kept, double? level)
     {
-        // One Button Without Separate Tracks, Every Part Follows
         if (!Media.HasSeparateTracks)
         {
             return sound with { Game = kept, Voice = kept, Microphone = kept };
         }
 
-        // Sliding To Zero Mutes, The Last Level Stays For Unmuting
         return part switch
         {
             AudioTracks.Microphone => sound with
@@ -536,7 +467,6 @@ public partial class ExportPanel : IDisposable
 
     private Task NextAsync()
     {
-        // A Press While It Works Does Nothing
         return _working is not null ? Task.CompletedTask
             : CopiesNext ? CopyFileAsync()
             : IsDone ? CopyLinkAsync()
@@ -546,7 +476,6 @@ public partial class ExportPanel : IDisposable
 
     private async Task SaveCutAsync()
     {
-        // A Streamed Clip's File Comes Back First
         _working = SavingText;
         try
         {
@@ -563,7 +492,6 @@ public partial class ExportPanel : IDisposable
 
     private async Task<bool> SaveAndSayAsync(string path)
     {
-        // Named Before The Save Clears What Changed
         var saved = $"Saved the {SaveCutText["Save ".Length..].ToLowerInvariant()}";
         if (!await SaveFileAsync(path))
         {
@@ -576,7 +504,6 @@ public partial class ExportPanel : IDisposable
 
     private Task<bool> SaveFileAsync(string path)
     {
-        // Cuts And Crops Keep Every Track, Sound Is Made Anew
         return IsAsRecorded
             ? SaveCut(path, Range, IsCropped ? Crop : null)
             : SaveSelection(RequestOf(path));
@@ -599,7 +526,6 @@ public partial class ExportPanel : IDisposable
     {
         _ = InvokeAsync(() =>
         {
-            // What Finished Shows Done Here
             ReadMarks();
             StateHasChanged();
         });
@@ -607,13 +533,11 @@ public partial class ExportPanel : IDisposable
 
     protected override void OnParametersSet()
     {
-        // Another Clip Or A Cut, Its Own Marks
         if (_marks is null || _markedPath != Clip.Path || _markedWrite != Clip.WrittenUtc)
         {
             ReadMarks();
         }
 
-        // Packets Arrived, A Pick That Changes Nothing Goes
         if (_marks?.Sound is not null && Effective(Sound) == s_asRecorded)
         {
             _ = SetPicksAsync(s_asRecorded, VideoPicked);
@@ -631,7 +555,6 @@ public partial class ExportPanel : IDisposable
 
     private async Task CopyFileAsync()
     {
-        // A Streamed Clip's File Comes Back First
         var saves = NeedsSave;
         _working = saves ? SavingText : "Copying";
         try
@@ -643,12 +566,10 @@ public partial class ExportPanel : IDisposable
 
             if (!KeepsVideo)
             {
-                // Sound Alone Is Copied Once Made, Even After Leaving
                 _ = Exports.RunAsync(RequestOf(path));
             }
             else if (!saves || await SaveAndSayAsync(path))
             {
-                // Saved As Shown First, Then The Clip Is Copied
                 DesktopShell.CopyFile(path, Snackbar);
             }
         }
@@ -660,14 +581,13 @@ public partial class ExportPanel : IDisposable
 
     private ExportRequest RequestOf(string path)
     {
-        // The Selection As Shown, Its Crop And Sound
         return new ExportRequest(
             path,
             Range,
             null,
             ClipFrameRate,
             Track,
-            Controller.Settings.ExportsDirectory,
+            ClipLibrary.ExportsOf(path),
             Crop: IsCropped ? Crop : null,
             Video: KeepsVideo,
             Balance: Picked.Balance
@@ -676,7 +596,6 @@ public partial class ExportPanel : IDisposable
 
     private async Task DiscordAsync()
     {
-        // The Cloud's Link Needs No File Back
         if (IsInCloud && Clip.CloudLink is { } link)
         {
             _working = "Sending";
@@ -694,7 +613,6 @@ public partial class ExportPanel : IDisposable
             return;
         }
 
-        // A Streamed Clip's File Comes Back First
         if (await SettledPath() is not null)
         {
             SendToDiscord(Exports, CurrentChoice(), Controller.Settings, Snackbar);
@@ -708,7 +626,6 @@ public partial class ExportPanel : IDisposable
         ISnackbar snackbar
     )
     {
-        // Posted As A Message, Remembered Like An Upload
         if (settings.DiscordWebhook is not { } webhook)
         {
             return;
@@ -737,7 +654,6 @@ public partial class ExportPanel : IDisposable
         ISnackbar snackbar
     )
     {
-        // As It Is Or Fitted, Any Warning Said At Once
         if (exports.Discord(choice, settings) is { } say)
         {
             snackbar.Add(say, Severity.Warning);
@@ -756,7 +672,6 @@ public partial class ExportPanel : IDisposable
 
     private async Task ShareAsync(string title, bool upload, bool send)
     {
-        // Links Already Shared Would Break, Only That Is Asked
         if (
             upload
             && Clip.CloudLink is not null
@@ -777,12 +692,10 @@ public partial class ExportPanel : IDisposable
             return;
         }
 
-        // Saved First, Then On From The File, Left Or Not
         _working = SavingText;
         var length = Range.Length;
         try
         {
-            // Another Clip Opened Meanwhile, The Press Does Nothing
             if (
                 await SettledPath() is not { } path
                 || path != Clip.Path
@@ -802,7 +715,6 @@ public partial class ExportPanel : IDisposable
 
     private async Task PassOnAsync(bool upload, bool send)
     {
-        // Through The Cloud Discord Gets The Link, Else The File
         if (!upload)
         {
             await DiscordAsync();
@@ -818,7 +730,6 @@ public partial class ExportPanel : IDisposable
 
     private async Task PassOnSavedAsync(string path, double length, bool upload, bool send)
     {
-        // Read From The File, The Editor May Be Gone
         if (upload)
         {
             Upload(path, length, send);
@@ -830,7 +741,7 @@ public partial class ExportPanel : IDisposable
             SizeBytes = new FileInfo(path).Length,
             WrittenUtc = File.GetLastWriteTimeUtc(path),
         };
-        if (await Clips.ChoiceOfAsync(saved, Controller, Snackbar) is { } choice)
+        if (await Clips.ChoiceOfAsync(saved, Snackbar) is { } choice)
         {
             SendToDiscord(Exports, choice, Controller.Settings, Snackbar);
         }
@@ -849,7 +760,6 @@ public partial class ExportPanel : IDisposable
 
     private async Task CancelAsync()
     {
-        // A Save Into The Clip Stops In The Editor, A Copy In Its Runner
         if (Saving is not null)
         {
             await CancelSaving.InvokeAsync();

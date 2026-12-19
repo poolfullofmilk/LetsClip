@@ -17,15 +17,12 @@ public sealed record MediaInfo(
 
     public bool HasAudio => AudioCodec is not null;
 
-    // Game, Microphone Or Voice Chat Apart, Each Beside The Mix
     public IReadOnlyList<string> Parts => Stems ?? [];
 
     public bool HasSeparateTracks => Parts.Count > 0;
 
-    // Silent AAC Spends About 290 Bytes A Second
     private const double QuietBytesPerSecond = 750;
 
-    // Parts That Hold Sound, A Silent Voice Chat Left Out
     public IReadOnlyList<string> HeardParts =>
         Packets?.PartBytesPerSecond is { } rates
         && rates.Length == Parts.Count
@@ -36,7 +33,6 @@ public sealed record MediaInfo(
 
     public bool IsSilent(string stem)
     {
-        // A Part Alone, Or The One Track There Is
         return HasSeparateTracks
             ? TrackOf(stem) is { } track
                 && Packets?.PartBytesPerSecond?.ElementAtOrDefault(track - 1) < QuietBytesPerSecond
@@ -45,7 +41,6 @@ public sealed record MediaInfo(
 
     public int? TrackOf(string stem)
     {
-        // The Mix Plays First, Each Part Follows In Its Order
         var index = Parts.ToList().IndexOf(stem);
         return index < 0 ? null : index + 1;
     }

@@ -1,8 +1,6 @@
 @inherits LiveComponent
 
-@* Monitor Row *@
 <SettingRow Title="Monitor">
-    @* Monitor Select *@
     <FieldDetail Class="fixed-width"
                  Detail="@MonitorDetail(Controller.SelectedMonitor)">
         <ChoiceSelect T="MonitorInfo"
@@ -39,11 +37,8 @@
     </FieldDetail>
 </SettingRow>
 <MudDivider />
-@* Replay Length Row *@
 <SettingRow Title="Replay Length">
-    @* Replay Length Select *@
-    <CostSelect T="int"
-                Label="Replay Length"
+    <CostSelect Label="Replay Length"
                 Value="Controller.Settings.ReplaySeconds"
                 ValueChanged="SetReplay"
                 Choices="UserSettings.ReplayChoices"
@@ -52,11 +47,8 @@
                 Recommended="UserSettings.RecommendedReplaySeconds" />
 </SettingRow>
 <MudDivider />
-@* Resolution Row *@
 <SettingRow Title="Resolution">
-    @* Resolution Select *@
-    <CostSelect T="int"
-                Label="Resolution"
+    <CostSelect Label="Resolution"
                 Value="Controller.Resolution"
                 ValueChanged="SetResolution"
                 Choices="Controller.ResolutionChoices"
@@ -65,11 +57,8 @@
                 Recommended="Controller.RecommendedResolution" />
 </SettingRow>
 <MudDivider />
-@* Frame Rate Row *@
 <SettingRow Title="Frame Rate">
-    @* Frame Rate Select *@
-    <CostSelect T="int"
-                Label="Frame Rate"
+    <CostSelect Label="Frame Rate"
                 Value="Controller.FrameRate"
                 ValueChanged="SetFrameRate"
                 Choices="Controller.FrameRateChoices"
@@ -78,7 +67,6 @@
                 Recommended="Controller.RecommendedFrameRate" />
 </SettingRow>
 <MudDivider />
-@* Replay Size Row *@
 <SettingRow Title="Replay Size">
     <MudText Typo="Typo.body2"
              Class="mud-text-secondary">

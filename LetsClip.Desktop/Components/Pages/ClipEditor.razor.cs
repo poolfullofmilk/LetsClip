@@ -17,10 +17,8 @@ namespace LetsClip.Desktop.Components.Pages;
 
 public partial class ClipEditor : IAsyncDisposable
 {
-    // Writes Wait For Dragging Or Typing To Settle
     private static readonly TimeSpan s_saveDelay = TimeSpan.FromMilliseconds(400);
 
-    // A Usual Clip Lists Within This And Shows Whole
     private static readonly TimeSpan s_listingWait = TimeSpan.FromMilliseconds(300);
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
@@ -45,11 +43,9 @@ public partial class ClipEditor : IAsyncDisposable
     [Inject]
     public required IDialogService DialogService { get; set; }
 
-    // Each Loaded Clip Has Its Own Lifetime
     private CancellationTokenSource? _lifetime;
     private DotNetObjectReference<ClipEditor>? _reference;
     private Action? _pendingTrim;
-    private Action? _pendingVolume;
     private PlayerClock? _clock;
     private ElementReference _video;
     private ElementReference _playhead;
@@ -61,17 +57,14 @@ public partial class ClipEditor : IAsyncDisposable
     private string? _path;
     private ClipInfo? _clip;
 
-    // The Card It Came From, Until The Clip Is Read
     private ClipInfo? Listed => Clips.ListedAs(FileName);
 
-    // The Clip's Own Picture Until Its Timeline's Are Made
     private string? StripShown =>
         _stripUrl
         ?? (
             (_clip ?? Listed)?.ThumbnailPath is { } still ? DesktopShell.ThumbnailUrl(still) : null
         );
 
-    // A Cut's Whole Clip In The Recycle Bin
     private string? _wholeClip;
     private MediaInfo? _media;
     private string? _stripUrl;
@@ -80,30 +73,23 @@ public partial class ClipEditor : IAsyncDisposable
     private bool _ready;
     private bool _attached;
 
-    // A Clip Or File Is Changing Behind The Held Frame
     private bool _swapping;
     private bool _closed;
     private bool _cutting;
     private bool _restoring;
     private bool _downloading;
 
-    // The Clip And Its Details Before The Last Save, For Its Undo
     private (string Path, ClipMetadata Details, DateTimeOffset SavedAt)? _beforeSave;
     private Snackbar? _undo;
 
-    // An Encoding Save's Cancel, Pressed In Its Progress
     private CancellationTokenSource? _saveCancel;
 
-    // Questions Asked Over The Editor, Closed With The Window
     private readonly List<IDialogReference> _questions = [];
 
-    // Streamed From The Cloud Until A Save Fetches It
     private bool _cloudOnly;
 
-    // The Fetch That Brings This Clip Back, Asked Once
     private (string Path, Task<bool> Task)? _bringing;
 
-    // A Handle Or The Crop Box Is Held
     private bool _dragging;
 
     private ExportProgress? _saving;
@@ -111,41 +97,30 @@ public partial class ClipEditor : IAsyncDisposable
     private DotNetObjectReference<ClipEditor>? _page;
     private bool _playError;
 
-    // A Failed Play Was Tried Again, Since It Last Played
     private bool _retried;
     private bool _paused = true;
 
-    // Opened It Plays, Replaced It Waits, Else It Goes On
     private bool _opening;
     private bool _waits;
-    private bool _muted;
-    private double _volume;
     private TrimRange _range;
 
-    // The Export's Crop, Null Keeps The Whole Frame
     private CropBox? _crop;
 
-    // Turned Off, The Box Fades Out Where It Was
     private CropBox? _fadingCrop;
 
-    // The Crop Button Shows The Box, Off Until Pressed
     private bool _cropping;
     private bool _placeCrop;
 
-    // Corners Size Freely, Sides Move One Edge
     private static readonly string[] s_cropGrips = ["nw", "ne", "sw", "se", "n", "e", "s", "w"];
 
     private IDisposable? _leaving;
 
-    // The Still Whose Colours The Window Shows
     private string? _tint;
 
-    // Mid Drag Only Its Numbers Follow
     private ExportPanel? _panel;
 
     private Timer? _saveTimer;
 
-    // Set Once A Load, A Change Starts The Clip Over
     private string? VideoUrl
     {
         get =>
@@ -153,22 +128,18 @@ public partial class ClipEditor : IAsyncDisposable
         set;
     }
 
-    // A Cloud Clip's Copy Here, Fetched When Streaming Stalled
     private (string Path, string Url)? _streamCopy;
 
     private bool _copying;
 
     private string Title => _clip?.Title ?? "";
 
-    // One Panel Per Opened Clip, Kept Through A Rename
     private string? _panelKey;
 
     private bool Renaming => _path is { } path && Clips.IsRenaming(path);
 
-    // Its File Is Being Copied, Nothing May Replace Or Delete It
     private bool Duplicating => _path is { } path && Clips.IsDuplicating(path);
 
-    // Fetched, Leaving The Cloud, Cut, Copied Or Retitled, The Name Waits
     private bool CanRename =>
         _clip is not null
         && !Exporting
@@ -189,46 +160,36 @@ public partial class ClipEditor : IAsyncDisposable
         : Controller.IsApp(source) ? "App"
         : "Game";
 
-    private string MuteTip => _muted ? "Unmute Preview" : "Mute Preview";
-
     private double Duration => _media?.Duration ?? 0;
 
-    // The Side Panel Gives The Player Just The Clip's Width
     private double ClipAspect =>
         _media is { Width: > 0, Height: > 0 } media ? media.Width / (double)media.Height
         : Listed is { Width: > 0, Height: > 0 } listed ? listed.Width / (double)listed.Height
         : 16 / 9.0;
 
-    // Its Export Reads The File, Nothing May Replace It
     private bool Exporting => Controller.Exports.IsExporting(_path);
 
-    // A Cut Or Restore Swapping The File Locks Every Edit
     private bool Editable => _ready && !_swapping;
 
-    // An Export Reads The File, Nothing Changes It Meanwhile
     private bool Changeable => Editable && !Exporting;
 
     private bool CanCrop => _ready && _media is not null && _keepsVideo;
 
-    // The Clip's Own Pick, Told By The Panel
     private bool _keepsVideo = true;
 
-    // A Clip Without Sound Has No Volume To Change
     private bool Audible => Editable && _media?.HasAudio == true;
 
     private string PlayTip => _paused ? "Play" : "Pause";
 
     private string TimelineClass => _ready ? "timeline" : "timeline loading";
 
-    // Coming Back From The Cloud Behind A Save, Never Named
     private bool Fetching => _cloudOnly && _bringing is not null;
 
     protected override void OnInitialized()
     {
-        // A Sign Out Elsewhere Takes The Cloud Buttons Away Too
         Controller.Changed += OnChanged;
-        Controller.Exports.Changed += OnChanged;
-        CloudAccount.DownloadsChanged += OnChanged;
+        Controller.Exports.Changed += OnWorkChanged;
+        CloudAccount.DownloadsChanged += OnWorkChanged;
         Clips.ClipsChanged += OnClipsChanged;
         Controller.Library.Changed += OnClipsChanged;
         Shell.WindowClosed += OnWindowClosed;
@@ -238,7 +199,6 @@ public partial class ClipEditor : IAsyncDisposable
 
     private ValueTask LiftPicture(LocationChangingContext context)
     {
-        // Not Awaited, A Resting Page Would Hold The Way Back
         if (context.TargetLocation.Split('/')[^1] == Clips.Route)
         {
             _ = JavaScript.CallAsync("letsClip.lift", _path);
@@ -255,7 +215,6 @@ public partial class ClipEditor : IAsyncDisposable
 
     private void OnWindowClosed()
     {
-        // Closing Leaves The Editor Like Going Back, Its Questions Unanswered
         _ = InvokeAsync(() =>
         {
             foreach (var question in _questions.Where(shown => shown.Dialog is ConfirmDialog))
@@ -272,8 +231,6 @@ public partial class ClipEditor : IAsyncDisposable
     {
         _ = InvokeAsync(async () =>
         {
-            // Moved Or Undone, The Same Clip Opens The Other Way
-            // Gone Outside LetsClip Or From Another PC's Cloud, It Says So
             if (
                 !_swapping
                 && _bringing is null
@@ -289,6 +246,7 @@ public partial class ClipEditor : IAsyncDisposable
                 await LoadAsync(opening: false);
             }
 
+            RefreshLink();
             StateHasChanged();
         });
     }
@@ -300,6 +258,11 @@ public partial class ClipEditor : IAsyncDisposable
 
     private void OnChanged()
     {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnWorkChanged()
+    {
         _ = InvokeAsync(() =>
         {
             if (Exporting)
@@ -307,24 +270,26 @@ public partial class ClipEditor : IAsyncDisposable
                 ForgetUndo();
             }
 
-            // An Upload Just Done Shows Its Link Here
-            if (!_cloudOnly && _clip is { } clip && _path is { } path)
-            {
-                var stored = ClipLibrary.MetadataOf(path);
-                _clip = clip with
-                {
-                    CloudLink = stored?.CloudLink,
-                    IsCloudBehind = stored?.CloudBehind == true,
-                };
-            }
-
+            RefreshLink();
             StateHasChanged();
         });
     }
 
+    private void RefreshLink()
+    {
+        if (!_cloudOnly && _clip is { } clip && _path is { } path)
+        {
+            var stored = ClipLibrary.MetadataOf(path);
+            _clip = clip with
+            {
+                CloudLink = stored?.CloudLink,
+                IsCloudBehind = stored?.CloudBehind == true,
+            };
+        }
+    }
+
     protected override async Task OnParametersSetAsync()
     {
-        // A Rename Or The Export Chip Opens Another Clip Here
         if (FileName != _loadedName)
         {
             (_loadedName, _panelKey) = (FileName, FileName);
@@ -334,7 +299,6 @@ public partial class ClipEditor : IAsyncDisposable
 
     private async Task LoadAsync(bool opening, bool waits = false)
     {
-        // The Clip On Screen Stays Until The Next Is Ready
         var seamless = _clip is not null;
         _swapping = seamless;
         (_opening, _waits) = (_opening || opening, waits);
@@ -350,7 +314,6 @@ public partial class ClipEditor : IAsyncDisposable
 
         await DetachAsync(seamless);
 
-        // Only A Plain File Name In The Clips Folder
         if (
             _loadedName is not { } fileName
             || Path.GetFileName(fileName) != fileName
@@ -361,15 +324,12 @@ public partial class ClipEditor : IAsyncDisposable
             return;
         }
 
-        // Where The Cards Are, Videos While The Picked Folder Is Gone
         var path = Path.Combine(Controller.Library.ShownFolder, fileName);
         if (opening)
         {
-            // Every Visit Starts Anew, From The Clip As Saved
             await Task.Run(() => ClipLibrary.StartPicks(path), CancellationToken.None);
         }
 
-        // A Cloud Clip Streams Until A Save Fetches It
         if (IsCloudOnly(path) && ClipLibrary.CloudCardAt(path) is { } cloud)
         {
             await ShowCloudAsync(cloud, seamless, opening, token);
@@ -378,7 +338,6 @@ public partial class ClipEditor : IAsyncDisposable
 
         var clip = await Task.Run(() => Controller.Library.GetAsync(path, token), token);
 
-        // A Rename Keeps The Same Bytes, Already Read
         var media =
             clip is not null
             && !_cloudOnly
@@ -398,7 +357,6 @@ public partial class ClipEditor : IAsyncDisposable
                     is ({ } streams, { } packets)
             )
             {
-                // A Long Clip Shows First, Its Packets Follow
                 var listed =
                     seamless
                     || await Task.WhenAny(packets, Task.Delay(s_listingWait, token)) == packets;
@@ -408,12 +366,10 @@ public partial class ClipEditor : IAsyncDisposable
         }
         catch (OperationCanceledException)
         {
-            // Left Or Replaced Meanwhile, Nothing To Show
             return;
         }
         catch (Exception exception) when (exception is TimeoutException or Win32Exception)
         {
-            // An Unreadable Clip Says So, The Page Never Throws
             s_logger.Warn(
                 $"Failed To Open A Clip: Clip={fileName}, Error={exception.GetType().Name}"
             );
@@ -422,7 +378,6 @@ public partial class ClipEditor : IAsyncDisposable
             return;
         }
 
-        // Another Clip Opened Meanwhile, This Result Belongs To Nobody
         if (token.IsCancellationRequested)
         {
             return;
@@ -434,10 +389,8 @@ public partial class ClipEditor : IAsyncDisposable
             return;
         }
 
-        // Window Clips Keep Their Capture Rate, Probes Read Low
         var metadata = ClipLibrary.MetadataOf(path);
 
-        // A Cut's Whole Clip
         var wholeClip = metadata is { Cut: true } or { Shrunk: true }
             ? await Task.Run(() => ClipLibrary.WholeClipOf(path), token)
             : null;
@@ -467,7 +420,6 @@ public partial class ClipEditor : IAsyncDisposable
         CancellationToken token
     )
     {
-        // Frames And Exact Sizes Arrive Behind A Long Clip
         try
         {
             if (
@@ -488,9 +440,7 @@ public partial class ClipEditor : IAsyncDisposable
             }
         }
         catch (Exception exception) when (exception is OperationCanceledException or Win32Exception)
-        {
-            // Left Or Unlisted, The Clip Keeps Its Estimates
-        }
+        { }
     }
 
     private async Task ShowCloudAsync(
@@ -500,7 +450,6 @@ public partial class ClipEditor : IAsyncDisposable
         CancellationToken token
     )
     {
-        // Its Details, With Pictures From Here Or The Cloud
         var media = new MediaInfo(
             cloud.Duration,
             "h264",
@@ -513,7 +462,6 @@ public partial class ClipEditor : IAsyncDisposable
             1
         );
 
-        // Fetched Here Before, A Copy Plays At Once
         if (
             cloud.CloudLink is { } link
             && StreamCopies.PathOf(link) is var copy
@@ -539,7 +487,6 @@ public partial class ClipEditor : IAsyncDisposable
             seamless
         );
 
-        // Where Streams Stalled Before, The Copy Is Fetched At Once
         if (_streamCopy?.Path != cloud.Path)
         {
             _ = CopyStreamAsync(stalled: false);
@@ -552,13 +499,11 @@ public partial class ClipEditor : IAsyncDisposable
         Task<PacketMap?>? listing = null
     )
     {
-        // Another Clip Opened Meanwhile, This One Is Dropped
         if (loaded.Token.IsCancellationRequested)
         {
             return;
         }
 
-        // Shown At Once, Its Strip And Packets Land When Made
         if (!seamless)
         {
             Show(loaded);
@@ -571,7 +516,6 @@ public partial class ClipEditor : IAsyncDisposable
             return;
         }
 
-        // Replacing A Clip, Its Timeline Is Ready Before Anything Changes
         var strip = Task.Run(
             () => ClipLibrary.EnsureStripAsync(loaded.Path, loaded.Media.Duration, loaded.Token),
             loaded.Token
@@ -594,7 +538,6 @@ public partial class ClipEditor : IAsyncDisposable
     [JSInvokable]
     public void ShowLoaded()
     {
-        // A Newer Clip Wins, This One Is Dropped
         if (
             Interlocked.Exchange(ref _loaded, null) is { } loaded
             && !loaded.Token.IsCancellationRequested
@@ -607,7 +550,6 @@ public partial class ClipEditor : IAsyncDisposable
 
     private void Show(LoadedClip loaded)
     {
-        // One Step, So Nothing On Screen Changes Piecemeal
         (_clip, _media, _path) = (loaded.Clip, loaded.Media, loaded.Path);
         (_stripUrl, _range) = (loaded.StripUrl, loaded.Range);
         (_crop, _cropping, _placeCrop) = (loaded.Crop, loaded.Crop is not null, true);
@@ -625,11 +567,8 @@ public partial class ClipEditor : IAsyncDisposable
 
         (_swapping, _playError, _paused) = (false, false, true);
 
-        // Opens At The Last Level, A Cut Keeps Its Own, A New Clip Retries
         if (loaded.Opening)
         {
-            var settings = Controller.Settings;
-            (_muted, _volume) = (settings.PlayerMuted, settings.PlayerVolume);
             _retried = false;
         }
 
@@ -640,7 +579,6 @@ public partial class ClipEditor : IAsyncDisposable
 
     private static bool KeepsVideoOf(string path, MediaInfo media)
     {
-        // The Clip's Own Picks, Silent Parts Read Once Listed
         return ClipLibrary.DetailsOf(path) is not { } details
             || ClipExporter.KeepsVideo(media, !details.NoVideo, details.Mix);
     }
@@ -653,20 +591,17 @@ public partial class ClipEditor : IAsyncDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // The Pressed Card's Picture Grows Into The Player
         if (firstRender)
         {
             _ = JavaScript.CallAsync("letsClip.land");
         }
 
-        // The Window Takes The Clip's Colours
         if (_clip?.ThumbnailPath is { } still && still != _tint)
         {
             _tint = still;
             _ = JavaScript.CallAsync("letsClip.tint", DesktopShell.ThumbnailUrl(still));
         }
 
-        // Each New Strip Fades Over The Last
         if (StripShown != _drawnStrip && !string.IsNullOrEmpty(_strip.Id))
         {
             _drawnStrip = StripShown;
@@ -678,7 +613,6 @@ public partial class ClipEditor : IAsyncDisposable
             );
         }
 
-        // The Sound's Outline Joins The Strip Whenever It Is Ready
         if (_waveFile != _drawnWave && !string.IsNullOrEmpty(_strip.Id))
         {
             _drawnWave = _waveFile;
@@ -689,20 +623,17 @@ public partial class ClipEditor : IAsyncDisposable
             );
         }
 
-        // The Crop Box Lies Over The Picture Once Drawn
         if (_placeCrop && _ready)
         {
             _placeCrop = false;
             await JavaScript.CallAsync("letsClip.placeCrop");
         }
 
-        // Element References Arrive One Render After The Markup
         if (_attached || _swapping || _path is null || string.IsNullOrEmpty(_video.Id))
         {
             return;
         }
 
-        // A Reference Of This Clip's Own, Let Go On Detach
         _attached = true;
         _reference = DotNetObjectReference.Create(this);
         var opening = _opening;
@@ -719,8 +650,6 @@ public partial class ClipEditor : IAsyncDisposable
             _range.End,
             _range.GapStart,
             _range.GapEnd,
-            _volume,
-            _muted,
             CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator,
             _media?.Packets?.Times ?? [],
             opening,
@@ -735,7 +664,6 @@ public partial class ClipEditor : IAsyncDisposable
             return;
         }
 
-        // Playback Stops And The File Is Released
         _attached = false;
         var reference = _reference;
         _reference = null;
@@ -751,7 +679,6 @@ public partial class ClipEditor : IAsyncDisposable
 
     private void EndClip()
     {
-        // Its Loads Stop And What Waits Is Written
         _lifetime?.Cancel();
         _lifetime?.Dispose();
         _lifetime = null;
@@ -760,7 +687,6 @@ public partial class ClipEditor : IAsyncDisposable
 
     private async Task LoadWaveAsync(string path, double duration, CancellationToken token)
     {
-        // A Missing Outline Leaves The Plain Strip
         var wave = await Task.Run(() => ClipLibrary.EnsureWaveAsync(path, duration, token), token);
         if (!token.IsCancellationRequested)
         {
@@ -777,7 +703,6 @@ public partial class ClipEditor : IAsyncDisposable
         );
         if (!token.IsCancellationRequested)
         {
-            // A Strip That Failed Leaves The Clip's Picture
             _stripUrl = strip is null ? null : DesktopShell.ThumbnailUrl(strip);
             await InvokeAsync(StateHasChanged);
         }
@@ -788,35 +713,6 @@ public partial class ClipEditor : IAsyncDisposable
         await JavaScript.CallAsync(_paused ? "letsClip.play" : "letsClip.pause");
     }
 
-    private async Task ToggleMuteAsync()
-    {
-        await ApplyVolumeAsync(!_muted, _volume);
-    }
-
-    private async Task SetVolumeAsync(double level)
-    {
-        // Zero Mutes, The Last Level Stays For Unmuting
-        await ApplyVolumeAsync(level <= 0, level > 0 ? level : _volume);
-    }
-
-    private async Task ApplyVolumeAsync(bool muted, double volume)
-    {
-        (_muted, _volume) = (muted, volume);
-        await JavaScript.CallAsync("letsClip.setVolume", volume, muted);
-
-        // The Next Clip Opens At This Level
-        Volatile.Write(ref _pendingVolume, () =>
-            Controller.UpdateSettings(settings =>
-                settings with
-                {
-                    PlayerMuted = muted,
-                    PlayerVolume = volume,
-                }
-            )
-        );
-        SaveSoon();
-    }
-
     private async Task DeleteAsync()
     {
         if (_path is not { } path || _clip is not { } clip)
@@ -824,13 +720,11 @@ public partial class ClipEditor : IAsyncDisposable
             return;
         }
 
-        // The Preview Lets Go, Its Frame Held While The Cloud Copy Comes
         var kept = clip.CloudLink is not null;
         _paused = true;
         await DetachAsync(holdFrame: kept);
         Clips.DeleteLater(path, Snackbar, Clips.DeletedText(clip));
 
-        // A Clip In The Cloud Stays Open, Played From There
         if (!kept)
         {
             _path = null;
@@ -838,7 +732,6 @@ public partial class ClipEditor : IAsyncDisposable
         }
     }
 
-    // Pressed In The Panel, Each Draws The Editor Too
     private IEnumerable<ClipMenu.Step> FileSteps()
     {
         var locked = Exporting || _swapping || Duplicating || Fetching;
@@ -896,7 +789,6 @@ public partial class ClipEditor : IAsyncDisposable
 
     private async Task DuplicateAsync()
     {
-        // The Copy Shows On Clips, This One Stays Open
         if (_path is { } path && await Clips.DuplicateAsync(path, Snackbar))
         {
             Snackbar.Add("The copy is on the Clips page", Severity.Success);
@@ -919,14 +811,13 @@ public partial class ClipEditor : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        // Writes A Pending Trim, Then Lets Go Of The File
         _closed = true;
         _leaving?.Dispose();
         _ = JavaScript.CallAsync("letsClip.tint", [null]);
         ForgetUndo();
         Controller.Changed -= OnChanged;
-        Controller.Exports.Changed -= OnChanged;
-        CloudAccount.DownloadsChanged -= OnChanged;
+        Controller.Exports.Changed -= OnWorkChanged;
+        CloudAccount.DownloadsChanged -= OnWorkChanged;
         Clips.ClipsChanged -= OnClipsChanged;
         Controller.Library.Changed -= OnClipsChanged;
         Shell.WindowClosed -= OnWindowClosed;

@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsClip.Desktop.Components.Shared.Common;
 
-// Drawn Again On Every Capture Or Settings Change
 public abstract class LiveComponent : ComponentBase, IDisposable
 {
     [Inject]
@@ -28,6 +27,5 @@ public abstract class LiveComponent : ComponentBase, IDisposable
         GC.SuppressFinalize(this);
     }
 
-    // What A Component Itself Listens To Ends Here
     protected virtual void OnDispose() { }
 }

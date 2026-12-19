@@ -19,12 +19,10 @@ public partial class App : Application
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    // Time, Level And Class, Then The Indented Message
     private const string LogLayout =
         "[${date:format=yyyy-MM-dd HH\\:mm\\:ss.fff}] [${level:uppercase=true}] ${logger:shortName=true}${newline}    ${message}"
         + "${onexception:inner=${newline}        ${when:when=level>=LogLevel.Error:inner=${exception:format=ToString}:else=${exception:format=Type}}}";
 
-    // Present While LetsClip Runs, Left Behind By A Crash
     private static readonly string s_runningMark = Path.Combine(AppInfo.LocalDirectory, "running");
 
     private EventWaitHandle? _showSignal;
@@ -36,7 +34,6 @@ public partial class App : Application
     {
         base.OnStartup(eventArgs);
 
-        // Every Updater Call Reads These, So They Come First
         Updater.Use(
             new ReleasedApp
             {
@@ -54,7 +51,6 @@ public partial class App : Application
                 UninstallWait = TimeSpan.FromMinutes(3),
             }
         );
-        // Started From The Setup Window, Its Twin Shows Meanwhile
         Updater.ShowSetup(eventArgs.Args);
         if (eventArgs.Args.Contains(Updater.UninstallArgument))
         {
@@ -62,7 +58,6 @@ public partial class App : Application
             return;
         }
 
-        // The Version Being Replaced Exits Before Its Exe Is Touched
         var previousVersion = Updater.WaitForPreviousVersion(eventArgs.Args);
         if (Updater.MoveToInstallFolder(eventArgs.Args))
         {
@@ -76,30 +71,37 @@ public partial class App : Application
                 configuration
                     .ForLogger()
                     .FilterMinLevel(NLog.LogLevel.Debug)
-                    // A Month Of Daily Logs, Two Lines An Entry
                     .WriteToFile(
                         Path.Combine(AppInfo.LogsDirectory, "log-${shortdate}.txt"),
                         LogLayout,
                         maxArchiveFiles: 30
                     )
-                    // Written On Its Own Thread, Callers Never Wait On Disk
                     .WithAsync(NLog.Targets.Wrappers.AsyncTargetWrapperOverflowAction.Grow)
             );
 
-        // A Crash Off The Window's Thread Ends LetsClip, Logged First
         AppDomain.CurrentDomain.UnhandledException += (_, exceptionArgs) =>
         {
             s_logger.Fatal(exceptionArgs.ExceptionObject as Exception, "Crashed");
             LogManager.Shutdown();
         };
 
-        // A Second Launch Shows The First Window, Two Recorders Fight
-        _showSignal = new EventWaitHandle(
-            false,
-            EventResetMode.AutoReset,
-            AppInfo.SignalName(Updater.ShowSignal),
-            out var isFirstInstance
-        );
+        bool isFirstInstance;
+        try
+        {
+            _showSignal = new EventWaitHandle(
+                false,
+                EventResetMode.AutoReset,
+                AppInfo.SignalName(Updater.ShowSignal),
+                out isFirstInstance
+            );
+        }
+        catch (UnauthorizedAccessException)
+        {
+            s_logger.Warn("Left The Start To A Copy Run As Administrator");
+            Shutdown();
+            return;
+        }
+
         if (!isFirstInstance)
         {
             _showSignal.Set();
@@ -117,15 +119,10 @@ public partial class App : Application
         }
         catch (Exception exception)
         {
-            // Without A Window The Process Would Linger Unseen
             s_logger.Fatal(exception, "Failed To Start");
             Updater.EndSetup();
 
-            // A Failed Update Hands Back To The Version It Replaced
-            if (
-                File.Exists(previousVersion)
-                && !Paths.AreSame(previousVersion, Environment.ProcessPath)
-            )
+            if (previousVersion is not null)
             {
                 Updater.Launch(previousVersion, eventArgs.Args.Contains(Updater.TrayArgument));
                 Shutdown(1);
@@ -144,7 +141,6 @@ public partial class App : Application
 
     private void Start(bool startsInTray, string? previousVersion, string? download)
     {
-        // Part Of Windows 11, Only A Stripped Windows Lacks It
         if (!HasWebView())
         {
             Updater.EndSetup();
@@ -170,17 +166,14 @@ public partial class App : Application
             Path.Combine(AppInfo.DataDirectory, "WebView2")
         );
 
-        // Kept Unchanged, An Update Starts WebView2 With The Same Flags
         Environment.SetEnvironmentVariable(
             "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
             $"{Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")} --autoplay-policy=no-user-gesture-required".Trim()
         );
 
-        // A Crash Leaves Cache Behind, Cleared Off The Startup Path
         _ = Task.Run(CacheFolders.DeleteLeftovers);
         LetsClip.Services.Media.FFmpeg.HoldFiles();
 
-        // A Failure In The Page Is Logged, Never Fatal
         DispatcherUnhandledException += (_, exceptionArgs) =>
         {
             exceptionArgs.Handled = true;
@@ -192,16 +185,16 @@ public partial class App : Application
             exceptionArgs.SetObserved();
         };
 
-        // Every Log Starts With What Ran Where And Its Settings
         s_logger.Info(
             $"Started {AppInfo.DisplayName}: Version={AppInfo.VersionText}, Windows={AppInfo.WindowsText}, DotNet={Environment.Version}, Threads={Environment.ProcessorCount}, InTray={startsInTray}, Sandboxed={AppInfo.SandboxRoot is not null}, LastExit={MarkRunning()}"
         );
         var controller = new CaptureController();
+        LetsClip.Services.Media.ClipLibrary.IconOf = source =>
+            DesktopShell.IconFile(controller.GameNamed(source)?.Path);
         s_logger.Info(
             $"Read Settings: {System.Text.Json.JsonSerializer.Serialize(controller.Settings.ForLog())}"
         );
 
-        // A Fresh Download Adds The Desktop Shortcut, Never An Update
         controller.RegisterWithWindows(isInstall: download is not null && previousVersion is null);
         if (download is not null)
         {
@@ -218,7 +211,6 @@ public partial class App : Application
         {
             AppTheme.SetSnackbars(configuration.SnackbarConfiguration);
 
-            // A Menu Short Of Room Opens Upward, Never Scrolls
             (
                 configuration.PopoverOptions.FlipMargin,
                 configuration.PopoverOptions.OverflowPadding
@@ -241,7 +233,6 @@ public partial class App : Application
             executeOnlyOnce: false
         );
 
-        // A Newer Install Or The Uninstall Asks It To Exit
         _exitSignal = new EventWaitHandle(
             false,
             EventResetMode.AutoReset,
@@ -255,17 +246,14 @@ public partial class App : Application
             executeOnlyOnce: true
         );
 
-        // Signing In Starts LetsClip In The Tray, Already Recording
         if (startsInTray)
         {
             Updater.EndSetup();
         }
         else
         {
-            // The Setup Window Stays Until This One Is Drawn
             window.ContentRendered += (_, _) => Updater.EndSetup();
 
-            // A Sandboxed Test Run Never Takes Focus From A Game
             window.ShowActivated = AppInfo.SandboxRoot is null;
             window.Show();
         }
@@ -273,7 +261,6 @@ public partial class App : Application
         _ = controller.StartAutomaticallyAsync();
         Updater.DeleteOtherVersions();
 
-        // Started Well, The Update That Brought It Is Forgotten
         if (
             Version.TryParse(controller.Settings.AttemptedUpdate?.TrimStart('v'), out var attempted)
             && attempted <= AppInfo.Version
@@ -284,7 +271,6 @@ public partial class App : Application
 
         _ = Task.Run(Updater.DeleteOldUnpackedVersions);
 
-        // How Long Windows And This Start Took
         using var self = System.Diagnostics.Process.GetCurrentProcess();
         s_logger.Info(
             $"Finished Starting: Took={(DateTime.Now - self.StartTime).TotalMilliseconds:0} ms"
@@ -293,7 +279,6 @@ public partial class App : Application
 
     private static string MarkRunning()
     {
-        // A Leftover Mark Means The Last Run Never Exited
         var lastExit = File.Exists(s_runningMark) ? "Unexpected" : "Clean";
         try
         {
@@ -301,9 +286,7 @@ public partial class App : Application
             File.WriteAllText(s_runningMark, "");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // Only The Next Start's Log Line Reads Less
-        }
+        { }
 
         return lastExit;
     }
@@ -315,17 +298,13 @@ public partial class App : Application
             File.Delete(s_runningMark);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // The Next Start Reads Unexpected, Nothing Else Changes
-        }
+        { }
     }
 
     private void Uninstall()
     {
-        // Windows Asked Already, So It Just Goes, Clips Stay
         var clips = Services.Storage.UserSettings.Load().ClipsDirectory;
 
-        // A Copy Still Running Keeps Every File And Entry
         var uninstalled = Updater.Uninstall([AppInfo.LocalDirectory], clips);
         Updater.EndSetup();
         if (!uninstalled)
@@ -366,7 +345,6 @@ public partial class App : Application
 
     private static void WatchSystem(CaptureController controller)
     {
-        // Lock And Sleep Clear The History, Unlock And Wake Restart
         SystemEvents.SessionSwitch += (_, eventArgs) =>
         {
             _ = eventArgs.Reason switch
@@ -398,7 +376,6 @@ public partial class App : Application
                 _ => Task.CompletedTask,
             };
         };
-        // Any Change To The Recorded Monitor Restarts The Capture
         SystemEvents.DisplaySettingsChanged += (_, _) => _ = controller.DisplaysChangedAsync();
     }
 }

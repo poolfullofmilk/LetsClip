@@ -4,7 +4,6 @@ namespace LetsClip.Desktop.Components.Shared.Media;
 
 public partial class LevelMeter : IDisposable
 {
-    // Reads 0 To 1, Each Reading Since The Last
     [Parameter]
     public required Func<double> Read { get; set; }
 
@@ -18,7 +17,6 @@ public partial class LevelMeter : IDisposable
 
     private async Task RunAsync()
     {
-        // Twenty Readings A Second, Only This Bar Renders
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(50));
         var token = _stop.Token;
         try
@@ -29,10 +27,7 @@ public partial class LevelMeter : IDisposable
                 StateHasChanged();
             }
         }
-        catch (OperationCanceledException)
-        {
-            // The Test Ended
-        }
+        catch (OperationCanceledException) { }
     }
 
     public void Dispose()

@@ -32,7 +32,6 @@ public sealed record ClipMetadata(
     bool CloudRenamed = false
 )
 {
-    // What A Copy Keeps, Synced Levels Kept In Range
     [JsonIgnore]
     public SoundMix Mix =>
         Sound is { } sound
@@ -51,7 +50,6 @@ public sealed record ClipMetadata(
 
     public ClipMetadata WithPicks(SoundMix sound, bool video)
     {
-        // As Recorded Keeps Nothing
         return this with { Sound = sound == new SoundMix() ? null : sound, NoVideo = !video };
     }
 
@@ -81,13 +79,11 @@ public sealed record ClipMetadata(
         };
     }
 
-    // As Recorded, The Editor's Trim, Crop And Sound Gone
     public ClipMetadata WithoutPicks()
     {
         return WithBox(null).WithRange(null) with { Sound = null, NoVideo = false };
     }
 
-    // Named Or Cut, Unsaved Picks Never Count
     [JsonIgnore]
     public bool IsEdited => Title is not null || Cut;
 }

@@ -10,7 +10,6 @@ namespace LetsClip.Desktop.Components.Shared.Media;
 
 public partial class DiscordChannel
 {
-    // Disconnect Double Clicked Lands Its Second Click On Connect
     private static readonly TimeSpan s_doubleClick = TimeSpan.FromMilliseconds(600);
 
     [Inject]
@@ -18,12 +17,8 @@ public partial class DiscordChannel
 
     private long _disconnectedAt;
 
-    // As It Was Connected, For Undo
-    private UserSettings? _before;
-
     protected override async Task OnInitializedAsync()
     {
-        // Back While The Browser Is Open, Shown Once Done
         if (DiscordPost.SignIn.Running is { } running)
         {
             await running;
@@ -37,7 +32,6 @@ public partial class DiscordChannel
             return;
         }
 
-        // Pressed Again It Reopens, The First Says The Rest
         var again = DiscordPost.SignIn.Running is not null;
         var signIn = DiscordPost.SignIn.StartAsync();
         var signedIn = await signIn;
@@ -65,13 +59,11 @@ public partial class DiscordChannel
         Snackbar.Add("Clips can be sent to Discord now", Severity.Success);
     }
 
-    // Refused By Discord, Never The Person's Own Disconnect
     private bool IsGone =>
         Controller.Settings is { DiscordWebhook: null, DiscordChannel: not null };
 
     private void Disconnect()
     {
-        // Unlinked, So Nothing Waiting Or Running Goes There
         var webhook = Controller.Settings.DiscordWebhook;
         if (webhook is not null)
         {
@@ -79,7 +71,7 @@ public partial class DiscordChannel
         }
 
         _disconnectedAt = Stopwatch.GetTimestamp();
-        _before = Controller.Settings;
+        var before = Controller.Settings;
         Controller.UpdateSettings(settings =>
             settings with
             {
@@ -90,13 +82,12 @@ public partial class DiscordChannel
                 DiscordRefused = null,
             }
         );
-        var undo = Snackbar.AddUndo("Disconnected from Discord", Reconnect);
+        var undo = Snackbar.AddUndo("Disconnected from Discord", () => Reconnect(before));
         if (webhook is null || undo is null)
         {
             return;
         }
 
-        // Not Undone, Its Webhook Leaves The Channel Too
         undo.OnClose += closed =>
         {
             if (Controller.Settings.DiscordWebhook != webhook)
@@ -106,25 +97,20 @@ public partial class DiscordChannel
         };
     }
 
-    private Task Reconnect()
+    private Task Reconnect(UserSettings before)
     {
-        // A Channel Connected Meanwhile Stays
-        if (_before is { } before)
-        {
-            Controller.UpdateSettings(settings =>
-                settings.DiscordWebhook is not null
-                    ? settings
-                    : settings with
-                    {
-                        DiscordWebhook = before.DiscordWebhook,
-                        DiscordChannel = before.DiscordChannel,
-                        DiscordChannelUrl = before.DiscordChannelUrl,
-                        DiscordLimit = before.DiscordLimit,
-                        DiscordRefused = before.DiscordRefused,
-                    }
-            );
-        }
-
+        Controller.UpdateSettings(settings =>
+            settings.DiscordWebhook is not null
+                ? settings
+                : settings with
+                {
+                    DiscordWebhook = before.DiscordWebhook,
+                    DiscordChannel = before.DiscordChannel,
+                    DiscordChannelUrl = before.DiscordChannelUrl,
+                    DiscordLimit = before.DiscordLimit,
+                    DiscordRefused = before.DiscordRefused,
+                }
+        );
         return Task.CompletedTask;
     }
 }

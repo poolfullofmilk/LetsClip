@@ -22,16 +22,13 @@ public partial class SaveClipButton
     private Timer? _ticking;
     private MudMenu? _menu;
 
-    // A Record Press Waiting For Capture To Start
     private bool _starting;
 
-    // While Recording, A Record Can Start Or Stop
     private bool MenuOpens() =>
         Controller.RecordingSince is not null || (Controller.IsRecording && !_starting);
 
     private async Task TryAgainAsync()
     {
-        // A Start Waits On Its Encoder Test
         if (_retrying)
         {
             return;
@@ -42,7 +39,6 @@ public partial class SaveClipButton
         {
             await Controller.StartAutomaticallyAsync();
 
-            // Failed Again, The Press Says So
             if (Controller.ShowsError)
             {
                 Snackbar.Add(
@@ -66,7 +62,6 @@ public partial class SaveClipButton
 
     private void OnSaved(ClipInfo clip)
     {
-        // Said Here While The Window Is In Front
         _ = InvokeAsync(() =>
         {
             if (System.Windows.Application.Current.MainWindow is not { IsActive: true })
@@ -74,7 +69,6 @@ public partial class SaveClipButton
                 return;
             }
 
-            // The Clips Folder Gone, Saved Where The Clips Show
             if (!Paths.IsInside(clip.Path, Controller.Library.Folder))
             {
                 Snackbar.Add(
@@ -93,7 +87,6 @@ public partial class SaveClipButton
 
     protected override void OnAfterRender(bool firstRender)
     {
-        // Labels Count Up Only While The Replay Fills Or Record Runs
         var ticks = Controller.IsFilling || Controller.RecordingSince is not null;
         if (ticks == _ticking is not null)
         {
@@ -106,16 +99,13 @@ public partial class SaveClipButton
 
     private Task ToggleMenuAsync()
     {
-        // A MudBlazor Button Keeps Its Press From The Activator
         return _menu?.ToggleMenuAsync(EventArgs.Empty) ?? Task.CompletedTask;
     }
 
     private async Task RecordAsync()
     {
-        // The Menu Closes First, A Start Under Way Is Waited Out
         await (_menu?.CloseMenuAsync() ?? Task.CompletedTask);
 
-        // Drawn Now, Blazor Redraws Only At A Handler's First Wait
         _starting = true;
         StateHasChanged();
         try
@@ -133,7 +123,6 @@ public partial class SaveClipButton
 
     private async Task SaveAsync(Func<Task<SaveOutcome>> save)
     {
-        // The Hotkey's Own Save Or Stop, Off The Page's Thread
         var outcome = await Task.Run(save);
         if (outcome.Error is { } error)
         {

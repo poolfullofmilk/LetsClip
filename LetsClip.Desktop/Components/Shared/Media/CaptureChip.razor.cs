@@ -22,13 +22,10 @@ public partial class CaptureChip
 
     private bool IsError => Controller.ShowsError;
 
-    // Recording With Nothing Wrong, The Dot Pulses
     private bool IsRecordingFine => Controller.IsRecording && !IsError;
 
-    // Ticks Each Second Only While The Replay Fills
     private Timer? _filling;
 
-    // How Much A Save Gives Right Now, The Same As Save Says
     private string? HeldText =>
         IsRecordingFine && Controller.SaveSeconds is >= 1 and var held
             ? $"Holds the Last {Formatter.FormatDuration(held)}"
@@ -36,7 +33,6 @@ public partial class CaptureChip
 
     private string? TipText => Fix?.Text ?? HeldText;
 
-    // What Records Now, Renewed While The Tip Stays Open
     private static readonly TimeSpan s_stillPeriod = TimeSpan.FromSeconds(2);
     private string? _still;
     private Timer? _stillTimer;
@@ -44,7 +40,6 @@ public partial class CaptureChip
 
     private bool ShowsStill => Fix is null && HeldText is not null;
 
-    // Held At The Picture's Shape Before It Loads
     private string StillStyle =>
         Controller.Recorder.FrameSize is var (width, height) && width > 0 && height > 0
             ? string.Create(
@@ -58,12 +53,10 @@ public partial class CaptureChip
         : Controller.IsRecording ? Icons.Material.Rounded.FiberManualRecord
         : Icons.Material.Rounded.RadioButtonUnchecked;
 
-    // The Record Dot Is Red, Errors Say So In Text
     private Color IconColor => IsError || Controller.IsRecording ? Color.Error : Color.Default;
 
     private Color ChipColor => IsError ? Color.Error : Color.Default;
 
-    // Waiting Or Blocked, A Click Opens What Fixes It
     private (string Text, Action Open)? Fix =>
         IsError
             ? Controller.Recorder.Status.Fix switch
@@ -75,7 +68,6 @@ public partial class CaptureChip
                     Explorer.Open("ms-settings:storagesense")
                 ),
 
-                // The Monitor Pick Sits At The Top Of Recording
                 CaptureFix.Monitor => ("Pick Another Monitor", () =>
                     Navigation.NavigateTo("settings")
                 ),
@@ -90,7 +82,6 @@ public partial class CaptureChip
             ? ("Edit Games and Apps", () => _ = GamesDialog.ShowAsync(DialogService))
         : null;
 
-    // Only A Fix Makes The Chip Clickable And Underlined
     private EventCallback<MouseEventArgs> OpenFix =>
         Fix is { } fix ? EventCallback.Factory.Create<MouseEventArgs>(this, fix.Open) : default;
 
@@ -101,7 +92,6 @@ public partial class CaptureChip
 
     protected override void OnAfterRender(bool firstRender)
     {
-        // Full, The Tooltip Stays Until The Next Start
         var filling = Controller.IsFilling;
         if (filling == _filling is not null)
         {
@@ -114,7 +104,6 @@ public partial class CaptureChip
 
     private async Task ShowTipAsync(bool open)
     {
-        // Opened, A Fresh Picture, Then Another Every Two Seconds
         _stillTimer?.Dispose();
         _stillTimer = null;
         if (!open || !ShowsStill)
@@ -133,8 +122,11 @@ public partial class CaptureChip
 
     private async Task MakeStillAsync()
     {
-        // One At A Time, A Slow Picture Never Piles Up
-        if (_making || _stillTimer is null)
+        if (
+            _making
+            || _stillTimer is null
+            || System.Windows.Application.Current.MainWindow is not { IsVisible: true }
+        )
         {
             return;
         }
@@ -153,10 +145,7 @@ public partial class CaptureChip
             }
         }
         catch (Exception exception)
-            when (exception is IOException or UnauthorizedAccessException or TimeoutException)
-        {
-            // A Missing Picture Leaves The Tip As Text
-        }
+            when (exception is IOException or UnauthorizedAccessException or TimeoutException) { }
         finally
         {
             _making = false;
@@ -173,9 +162,7 @@ public partial class CaptureChip
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // A Picture Still Shown Goes At The Next Start's Sweep
-        }
+        { }
     }
 
     protected override void OnDispose()

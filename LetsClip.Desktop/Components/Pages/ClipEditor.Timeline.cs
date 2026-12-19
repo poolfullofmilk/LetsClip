@@ -13,7 +13,6 @@ public partial class ClipEditor
     [JSInvokable]
     public void OnPlayerTime(double time, bool paused)
     {
-        // Only The Clock Follows Playback, Not The Whole Editor
         _clock?.Show(time);
         if (paused != _paused)
         {
@@ -25,7 +24,6 @@ public partial class ClipEditor
     [JSInvokable]
     public void OnRange(double start, double end, double gapStart, double gapEnd)
     {
-        // The Page Script Dragged The Handles, Here The Range Settles
         _dragging = false;
         SetRange(TrimRange.Fit(start, end, Duration, gapStart, gapEnd));
         StateHasChanged();
@@ -35,7 +33,6 @@ public partial class ClipEditor
     [JSInvokable]
     public void OnRanging(double start, double end, double gapStart, double gapEnd)
     {
-        // Mid Drag The Export's Numbers Follow, Nothing Is Saved
         _dragging = true;
         _panel?.ShowLive(TrimRange.Fit(start, end, Duration, gapStart, gapEnd), null);
     }
@@ -43,7 +40,6 @@ public partial class ClipEditor
     [JSInvokable]
     public void OnPlayerReady()
     {
-        // Controls Wait For The First Frame, A Later Error Retries Again
         (_ready, _placeCrop, _retried) = (true, true, false);
         StateHasChanged();
     }
@@ -51,14 +47,12 @@ public partial class ClipEditor
     [JSInvokable]
     public void OnCrop(double left, double top, double width, double height)
     {
-        // Moved Or Sized In The Page, Remembered With The Clip
         _dragging = false;
         if (_path is not { } path || _media is not { } media)
         {
             return;
         }
 
-        // Over The Whole Frame, Nothing Is Cropped
         var box = new CropBox(left, top, width, height).Clamped();
         var crop = box.Changes(media.Width, media.Height) ? box : null;
         _crop = crop;
@@ -70,14 +64,12 @@ public partial class ClipEditor
     [JSInvokable]
     public void OnCropping(double left, double top, double width, double height)
     {
-        // Mid Drag Only The Export's Numbers Follow
         _dragging = true;
         _panel?.ShowLive(null, new CropBox(left, top, width, height).Clamped());
     }
 
     private void ToggleCrop()
     {
-        // Turned Off, The Box And What It Kept Are Gone
         _cropping = !_cropping;
         _placeCrop = _cropping;
         if (!_cropping && _crop is not null && _path is { } path)
@@ -92,7 +84,6 @@ public partial class ClipEditor
 
     private void OnStreamsChanged(bool keepsVideo)
     {
-        // A Crop Box Shown Again Is Placed Again
         (_keepsVideo, _placeCrop) = (keepsVideo, true);
     }
 
@@ -104,13 +95,11 @@ public partial class ClipEditor
     [JSInvokable]
     public async Task OnPlayerError()
     {
-        // A Clip Being Replaced Answers For Itself
         if (_swapping)
         {
             return;
         }
 
-        // Tried Again Once By Itself, A Cloud Clip First From A Copy
         if (_retried || _path is not { } path)
         {
             (_playError, _ready) = (true, false);
@@ -141,17 +130,14 @@ public partial class ClipEditor
         ScheduleTrimSave();
     }
 
-    // A Part Of The Clip, With Something Kept Either Side
     private bool CanCutOut => _range.End - _range.Start >= 10 * TrimRange.Step;
 
-    // Taken Back, The Part Fades Out Where It Was
     private TrimRange? _fadingGap;
 
     private TrimRange ShownGap => _range.HasGap ? _range : _fadingGap ?? _range;
 
     private async Task ToggleGapAsync()
     {
-        // The Page Script Puts It Where The Playhead Stands
         if (!_range.HasGap)
         {
             await JavaScript.CallAsync("letsClip.cutOut");
@@ -165,7 +151,6 @@ public partial class ClipEditor
 
     private void ScheduleTrimSave()
     {
-        // Kept Through A Rename Or Download, Written Once Settled
         if (_path is not { } path)
         {
             return;
@@ -175,11 +160,6 @@ public partial class ClipEditor
         Volatile.Write(ref _pendingTrim, () =>
             ClipLibrary.UpdateMetadata(path, metadata => metadata.WithRange(range))
         );
-        SaveSoon();
-    }
-
-    private void SaveSoon()
-    {
         _saveTimer ??= new Timer(
             _ => SaveNow(),
             null,
@@ -191,14 +171,11 @@ public partial class ClipEditor
 
     private void SaveNow()
     {
-        // Taken Once, So Nothing Is Written Twice
         Interlocked.Exchange(ref _pendingTrim, null)?.Invoke();
-        Interlocked.Exchange(ref _pendingVolume, null)?.Invoke();
     }
 
     private string Percent(double seconds)
     {
-        // Over The Whole Timeline, Like The Page Script Paints
         var share = Duration > 0 ? Math.Clamp(seconds / Duration, 0, 1) : 0;
         return $"round({Exact(share * 100)}%, var(--device-pixel))";
     }

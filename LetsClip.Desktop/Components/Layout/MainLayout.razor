@@ -4,7 +4,6 @@
           Home="@Clips.Route"
           HomeText="Back to Clips">
     <BarStart>
-        @* More Menu *@
         <MoreMenu Dot="@(Shell.AvailableUpdate is not null)"
                   LogsFolder="@AppInfo.LogsDirectory"
                   PrivacyNote="Read it first because it names your games, clips and sound devices"
@@ -16,28 +15,21 @@
         <MudStack Row
                   Spacing="2"
                   Class="bar-center">
-            @* Capture Problem Chip *@
             <CaptureNotice />
-            @* Export Chip *@
             <ExportChip />
         </MudStack>
     </BarCenter>
     <BarEnd>
-        @* Disk, Cloud And Hotkey Chips *@
         <ProblemChips />
-        @* Stop Or Save Button *@
         <SaveClipButton />
-        @* Capture Chip *@
         <CaptureChip />
     </BarEnd>
     <Navigation>
-        @* Clips Link *@
         <MudNavLink Href="@Clips.Route"
                     Match="NavLinkMatch.Prefix"
                     Icon="@Icons.Material.Rounded.VideoLibrary">
             Clips
         </MudNavLink>
-        @* Settings Link *@
         <MudNavLink Href="settings"
                     Match="NavLinkMatch.Prefix"
                     Icon="@Icons.Material.Rounded.Settings">

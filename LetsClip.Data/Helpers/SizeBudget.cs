@@ -9,36 +9,26 @@ public static class SizeBudget
     private const double SafetyMargin = 0.05;
     public const double AudioBitsPerSecond = 128_000;
 
-    // Sound Takes A Fifth Of The Bits, Never Under This
     private const double LeastAudioBitsPerSecond = 24_000;
     private const int AudioShare = 5;
 
-    // Below This, One Channel Keeps Voices Clear
     public const double StereoBitsPerSecond = 48_000;
 
-    // AAC At 48 kHz Writes About 47 Packets A Second
     private const int AudioPacketsPerSecond = 47;
 
-    // A Copy Starts Up To A Second Earlier
     private const double KeyframeSeconds = 1;
 
-    // MP4 Index And Headers, Measured On Copies
     private const int IndexBytesPerPacket = 12;
     private const int HeaderBytes = 1000;
 
-    // Sound Alone Packs Long Chunks, About 4 Bytes A Packet
     private const int SoundOnlyIndexBytesPerPacket = 4;
 
-    // A Budget's Header Reserve, Above The Measured 1000
     private const int ReservedHeaderBytes = 4096;
 
-    // Bits Per Pixel Per Frame Of The Clip's Own Shape
     private const double GoodBitsPerPixel = 0.02;
 
-    // Lines Of The 16 By 9 Box An Encode Fits
     public const int FullLines = 1080;
 
-    // Each Rung Sits Just Above AMF HEVC's Measured Floor
     private static readonly (int Lines, double FrameRate, double LeastBitsPerPixel)[] s_rungs =
     [
         (FullLines, 60, 0.012),
@@ -50,11 +40,9 @@ public static class SizeBudget
         (240, 15, 0.042),
     ];
 
-    // What A Server Takes Through A Link, Boosts Raise It
     public const double ServerLimit = 20;
     public static readonly double[] ServerLimits = [ServerLimit, 50, 100];
 
-    // Past The Last Rung, A Blurry Picture Down To This
     private const double LeastBlurryVideoBitsPerSecond = 12_000;
 
     static SizeBudget()
@@ -64,20 +52,17 @@ public static class SizeBudget
 
     public static bool KeepsClip(double? megabytes, double seconds, double bytesPerSecond)
     {
-        // Unlimited, Or Already Small Enough, Is An Exact Copy
         return megabytes is not { } limit
             || (seconds + KeyframeSeconds) * bytesPerSecond <= limit * 1_000_000;
     }
 
     private static double IndexBitsPerSecond(double frameRate, bool hasAudio)
     {
-        // The Mp4 Index Grows With Every Video And Audio Frame
         return 8 * IndexBytesPerPacket * (frameRate + (hasAudio ? AudioPacketsPerSecond : 0));
     }
 
     private static double TrackBytesPerSecond(PacketMap packets, int track)
     {
-        // The Mix First, Each Part At Its Own Measured Rate
         return track > 0 && packets.PartBytesPerSecond is { } parts && track <= parts.Length
             ? parts[track - 1]
             : packets.AudioBytesPerSecond;
@@ -85,7 +70,6 @@ public static class SizeBudget
 
     public static double SoundBytesPerSecond(PacketMap packets, int track, bool video = true)
     {
-        // The Sound's Packets And Their Index Entries
         var index = video ? IndexBytesPerPacket : SoundOnlyIndexBytesPerPacket;
         return TrackBytesPerSecond(packets, track) + (index * packets.AudioPacketsPerSecond);
     }
@@ -97,7 +81,6 @@ public static class SizeBudget
         bool video = true
     )
     {
-        // A Copy Runs From The Keyframe Before Its Seek
         var times = packets.Times;
         var seek = range.SeekStart;
         var stop = seek + range.Length;
@@ -115,7 +98,6 @@ public static class SizeBudget
             count++;
         }
 
-        // The Sound Is Copied From That Keyframe On Too
         var lead = times.Length > 0 ? Math.Max(0, seek - times[first]) : 0;
 
         var sound =
@@ -131,7 +113,6 @@ public static class SizeBudget
         double mostPerKey = double.MaxValue
     )
     {
-        // A Keyframe Each Second, Dropped Ones Become Average Frames
         long keys = 0;
         long others = 0;
         var keyCount = 0;
@@ -163,7 +144,6 @@ public static class SizeBudget
 
     private static IEnumerable<int> ShownFrames(PacketMap packets, TrimRange range)
     {
-        // The Frames The Selection Shows, A Held One Included
         var (times, stop) = (packets.Times, range.SeekEnd);
         for (var index = 0; index < times.Length && times[index] < stop; index++)
         {
@@ -191,7 +171,6 @@ public static class SizeBudget
         double frameRate
     )
     {
-        // The Rung's 16 By 9 Box At Its Frame Rate
         return rung.LeastBitsPerPixel
             * Math.Round(rung.Lines * 16 / 9.0)
             * rung.Lines
@@ -200,7 +179,6 @@ public static class SizeBudget
 
     public static double LeastGoodBits(int width, int height, double frameRate)
     {
-        // A Good Picture, Over The Smallest Rung Holding The Frame
         var (shortSide, longSide) = (Math.Min(width, height), Math.Max(width, height));
         var holding = s_rungs.Last(rung =>
             rung == s_rungs[0]
@@ -218,7 +196,6 @@ public static class SizeBudget
 
     public static double LongestSeconds(double megabytes, ExportShape clip)
     {
-        // The Plan Solved For Length At Its Blurriest Picture
         var (_, floorRate, _) = s_rungs[^1];
         var frameRate = clip.HasVideo ? Math.Min(floorRate, clip.FrameRate) : 0;
         var video = clip.HasVideo ? LeastBlurryVideoBitsPerSecond : 0;
@@ -235,7 +212,6 @@ public static class SizeBudget
             return new ExportBudget(targetBytes, 0, BudgetVerdict.TooSmall);
         }
 
-        // Sound Alone Takes Everything, Beside A Picture A Fifth
         var usable = UsableBits(megabytes) / clip.Seconds;
         var frameRate = clip.HasVideo ? clip.FrameRate : 0;
         var bits = usable - IndexBitsPerSecond(frameRate, clip.HasAudio);
@@ -245,7 +221,6 @@ public static class SizeBudget
             : Math.Clamp(bits / AudioShare, LeastAudioBitsPerSecond, AudioBitsPerSecond);
         if (!clip.HasVideo)
         {
-            // Sound Alone Weighs Its Own Bits, Never The Whole Limit
             var soundBits = (audio + IndexBitsPerSecond(0, true)) * clip.Seconds;
             return new ExportBudget(
                 Math.Min(targetBytes, (long)Math.Ceiling(soundBits / 8) + HeaderBytes),
@@ -255,7 +230,6 @@ public static class SizeBudget
             );
         }
 
-        // Few Bits Look Better On Fewer Pixels And Frames
         double VideoAt(double rate) => usable - IndexBitsPerSecond(rate, clip.HasAudio) - audio;
         var picked = s_rungs.FirstOrDefault(
             rung => VideoAt(Math.Min(rung.FrameRate, frameRate)) >= LeastVideoOf(rung, frameRate),
@@ -280,7 +254,6 @@ public static class SizeBudget
 
     private static bool SelfTestPasses()
     {
-        // Ten 100 Byte Frames, Keyframes At 0 And 0.5
         var packets = new PacketMap(
             [.. Enumerable.Range(0, 10).Select(index => index / 10.0)],
             [.. Enumerable.Repeat(100L, 10)],
@@ -290,7 +263,6 @@ public static class SizeBudget
             [10]
         );
 
-        // Four Frames, 500 Byte Keyframes At 0 And 0.5
         var keyed = new PacketMap([0, 0.25, 0.5, 0.75], [500, 100, 500, 100], [0, 2], 0, 0);
         var copies =
             CopyBytes(packets, new TrimRange(0.6, 0.8), []) == 300 + (3 * 12) + HeaderBytes
@@ -312,7 +284,6 @@ public static class SizeBudget
             && packets.ShownSince(0.3) == 0.3
             && packets.ShownSince(40) == 0.9;
 
-        // 20 MB Over A Minute Leaves About 2.4 Mbps
         var clip = new ExportShape(30, 1920, 1080, 60, true);
         var longest = LongestSeconds(20, clip);
         var longestHolds =

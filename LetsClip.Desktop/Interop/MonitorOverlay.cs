@@ -12,7 +12,6 @@ namespace LetsClip.Desktop.Interop;
 
 public sealed partial class MonitorOverlay : Window
 {
-    // Click Through, Never Focused, Never On The Taskbar
     private const int ExtendedStyleIndex = -20;
     private const nint ClickThrough = 0x20;
     private const nint ToolWindow = 0x80;
@@ -20,18 +19,14 @@ public sealed partial class MonitorOverlay : Window
     internal const uint NoActivate = 0x0010;
     internal const nint TopMost = -1;
 
-    // Seen On The Monitor, Never In A Capture
     private const uint ExcludeFromCapture = 0x11;
 
-    // The Edge Traces The Screen, Its Name Without Size Top Centre
     private const double EdgeThickness = 8;
     private const double NameSize = 22;
     private static readonly FontFamily s_font = new("Segoe UI Variable Display, Segoe UI");
 
-    // The Badge's Rounding, The Edge's Inside Corners Match It
     private const double Rounding = 15;
 
-    // The App's 220 Ms Fade, Every Window Outside The Page
     private static readonly Duration s_fade = new(TimeSpan.FromMilliseconds(220));
     private static readonly CubicEase s_easing = new() { EasingMode = EasingMode.EaseOut };
 
@@ -49,7 +44,6 @@ public sealed partial class MonitorOverlay : Window
         Topmost = true;
         IsHitTestVisible = false;
 
-        // Unseen Until It Fades In
         Opacity = 0;
         Content = Frame(monitor, isChosen);
         SourceInitialized += (_, _) => Place();
@@ -70,7 +64,6 @@ public sealed partial class MonitorOverlay : Window
         var handle = new WindowInteropHelper(this).Handle;
         MakeClickThrough(handle, hideFromCapture: true);
 
-        // Moving There First Settles The DPI, Then The Size
         for (var pass = 0; pass < 2; pass++)
         {
             _ = SetWindowPos(
@@ -105,7 +98,6 @@ public sealed partial class MonitorOverlay : Window
             Children = { edge, Badge(name, isChosen ? palette.Info : palette.AppbarBackground) },
         };
 
-        // Square Where The Screen Ends, Rounded Inside Like The Badge
         frame.SizeChanged += (_, sized) =>
             edge.Data = new CombinedGeometry(
                 GeometryCombineMode.Exclude,
@@ -161,7 +153,6 @@ public sealed partial class MonitorOverlay : Window
         TimeSpan wait = default
     )
     {
-        // None Without Windows' Animations, Done Either Way
         if (!SystemParameters.ClientAreaAnimation)
         {
             window.BeginAnimation(OpacityProperty, null);

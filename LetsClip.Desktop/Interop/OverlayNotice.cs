@@ -14,11 +14,9 @@ namespace LetsClip.Desktop.Interop;
 
 public sealed partial class OverlayNotice : Window
 {
-    // Moves That Keep Its Size, Or Its Place Too
     private const uint NoSize = 0x1;
     private const uint StayInPlace = 0x13;
 
-    // LetsControl's Pill, The Window A Little See Through
     private const double Shown = 0.8;
     private const double ShadowRoom = 40;
     private const double EdgeGap = 12;
@@ -26,13 +24,10 @@ public sealed partial class OverlayNotice : Window
     private static readonly TimeSpan s_plainTime = TimeSpan.FromSeconds(2.5);
     private static readonly TimeSpan s_longTime = TimeSpan.FromSeconds(5);
 
-    // A Game Raising Itself Never Covers It For Long
     private static readonly TimeSpan s_raiseAgain = TimeSpan.FromMilliseconds(250);
 
-    // The App Icon Drawn At Each Screen's Own Pixel Size
     private static readonly Dictionary<int, ImageSource> s_icons = [];
 
-    // One At A Time, A New One Replaces It
     private static OverlayNotice? s_showing;
 
     private readonly MonitorInfo _monitor;
@@ -84,7 +79,6 @@ public sealed partial class OverlayNotice : Window
         TimeSpan wait
     )
     {
-        // Takes Over At The Last One's Opacity, Without A Blink
         var last = s_showing;
         var notice = new OverlayNotice(monitor, title, detail, isProblem, hideFromCapture)
         {
@@ -97,7 +91,6 @@ public sealed partial class OverlayNotice : Window
         MonitorOverlay.FadeTo(notice, Shown, wait: wait);
         last?.CloseNow();
 
-        // On Top Again Each Quarter Second, Then It Fades
         var shownFor = wait + (isLong ? s_longTime : s_plainTime);
         var raised = 0;
         notice._raiser.Tick += (_, _) =>
@@ -121,7 +114,6 @@ public sealed partial class OverlayNotice : Window
         };
         notice._raiser.Start();
 
-        // Done Once Closed, Replaced Or Read
         return closed.Task;
     }
 
@@ -177,11 +169,9 @@ public sealed partial class OverlayNotice : Window
 
     private void Prepare()
     {
-        // Only A Monitor Recording Could Ever Capture It
         var handle = Handle;
         MonitorOverlay.MakeClickThrough(handle, _hideFromCapture);
 
-        // Moving There First Settles The Monitor's Own Scale
         _ = MonitorOverlay.SetWindowPos(
             handle,
             MonitorOverlay.TopMost,
@@ -202,7 +192,6 @@ public sealed partial class OverlayNotice : Window
             return;
         }
 
-        // Top Middle, In The Monitor's Own Pixels
         var scale = GetDpiForWindow(handle) / 96.0;
         _icon.Source = IconAt((int)Math.Round(IconSize * scale));
         var width = (int)Math.Round(ActualWidth * scale);
@@ -232,7 +221,6 @@ public sealed partial class OverlayNotice : Window
     {
         if (!s_icons.TryGetValue(pixels, out var source))
         {
-            // Windows Picks The Nearest Frame, Never A Blurry Downscale
             using var icon = Drawing.Icon.ExtractIcon(Environment.ProcessPath!, 0, pixels)!;
             source = Imaging.CreateBitmapSourceFromHIcon(
                 icon.Handle,

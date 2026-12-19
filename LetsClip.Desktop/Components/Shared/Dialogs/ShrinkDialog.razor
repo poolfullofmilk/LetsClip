@@ -25,14 +25,12 @@
             }
             else if (_running is { } running)
             {
-                @* Shrink Progress *@
                 <ProgressRow Text="@running.Title"
                              Detail="@($"{running.Index} of {running.Count}")"
                              Value="@(running.Fraction * 100)" />
             }
             else
             {
-                @* Shrink Table *@
                 <MudTable T="ClipInfo"
                           Items="_rows"
                           Dense
@@ -69,7 +67,6 @@
                             </MudText>
                         </MudTd>
                         <MudTd Class="game-switch">
-                            @* Shrink Switch *@
                             <MudSwitch T="bool"
                                        Value="_picked.Contains(context.Path)"
                                        ValueChanged="on => Pick(context, on)"
@@ -87,7 +84,6 @@
         @if (_running is not null)
         {
             <MudSpacer />
-            @* Cancel Shrinking Button *@
             <MudButton Variant="Variant.Text"
                        Color="Color.Error"
                        Class="fade-in"
@@ -97,7 +93,6 @@
         }
         else
         {
-            @* All Chip *@
             <MudChip T="string"
                      Icon="@AllIcon"
                      IconColor="@(_picked.Count > 0 ? Color.Info : Color.Default)"
@@ -115,12 +110,10 @@
                     @saving
                 </MudText>
             }
-            @* Cancel Button *@
             <MudButton Variant="Variant.Text"
                        OnClick="() => MudDialog.Cancel()">
                 Cancel
             </MudButton>
-            @* Shrink Button *@
             <MudButton Variant="Variant.Filled"
                        Color="Color.Info"
                        StartIcon="@Icons.Material.Rounded.Compress"

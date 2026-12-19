@@ -1,6 +1,5 @@
 @if (_editing || AsField)
 {
-    @* Clip Name Field *@
     <MudElement HtmlTag="div"
                 Class="@(AsField ? "clip-name-field title-field" : "clip-name-field fade-in")"
                 ClickPropagation="false">
@@ -23,7 +22,6 @@ else
 {
     <MudText Typo="Typo.subtitle2"
              Class="ellipsis">
-        @* Clip Name *@
         <MudElement HtmlTag="span"
                     Class="@(Disabled ? null : "clip-name")"
                     ClickPropagation="@Disabled"

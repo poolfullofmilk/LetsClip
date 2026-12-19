@@ -1,15 +1,12 @@
-# Builds LetsClip's Slim FFmpeg From Source And Zips It
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 $Work = Join-Path $env:LOCALAPPDATA 'LetsClip-FFmpeg-Build'
-# The One Place The Version Is Written, Its Tarball's Hash Beside It
 $version = '9.0.2'
 $msysUrl = 'https://github.com/msys2/msys2-installer/releases/download/2026-09-27/msys2-base-x86_64-20260927.sfx.exe'
 $msysHash = 'AD336CCCFDA47758B5E15CDA993FBBA421115CB0B126697DAEF1EE4DFE37209F'
 $sourceUrl = "https://ffmpeg.org/releases/ffmpeg-$version.tar.xz"
 $sourceHash = '8C3850283EB25FA026482078A04051E0BE17347B09EF81A0849BEC15A96E002E'
-# One Name For Every Build, Its Asset Replaced In Place
 $name = 'ffmpeg'
 
 function Get-Pinned([string]$url, [string]$path, [string]$hash) {
@@ -28,21 +25,17 @@ if (-not (Test-Path (Join-Path $msys 'usr\bin\bash.exe'))) {
 
 $source = Join-Path $Work "ffmpeg-$version.tar.xz"
 Get-Pinned $sourceUrl $source $sourceHash
-# Only The Repository's Patches Apply, Dropped Ones Go
 Remove-Item (Join-Path $Work '*.patch') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $PSScriptRoot '*.patch') $Work -Force
 
-# Bash Ignores The Carriage Returns Of This CRLF File
 $env:MSYSTEM = 'MINGW64'
 $env:CHERE_INVOKING = '1'
 $script = @"
 set -euo pipefail
 pacman-key --init > /dev/null 2>&1 || true
 pacman-key --populate msys2 > /dev/null 2>&1 || true
-# Mirrors Refuse Bursts, One Download At A Time
 sed -Ei 's/^#?ParallelDownloads.*/ParallelDownloads = 1/' /etc/pacman.conf
 for try in 1 2 3; do pacman -Sy --noconfirm --needed make diffutils patch nasm mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf mingw-w64-x86_64-x264 mingw-w64-x86_64-dav1d mingw-w64-x86_64-opus mingw-w64-x86_64-zlib mingw-w64-x86_64-libvpl mingw-w64-x86_64-amf-headers mingw-w64-x86_64-ffnvcodec-headers && break; sleep 30; done
-# x264 Pulls In MSYS2's FFmpeg, Whose Static Libraries Would Link
 pacman -Rdd --noconfirm mingw-w64-x86_64-ffmpeg mingw-w64-x86_64-ffms2 > /dev/null 2>&1 || true
 cd "`$(cygpath -u '$Work')"
 rm -rf 'ffmpeg-$version' stage '$name'

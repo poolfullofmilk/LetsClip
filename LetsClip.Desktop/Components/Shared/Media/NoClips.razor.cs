@@ -11,7 +11,6 @@ public partial class NoClips
     [Inject]
     public required NavigationManager Navigation { get; set; }
 
-    // What Records Right Now, In The Background
     private string? RecordingText
     {
         get
@@ -23,14 +22,12 @@ public partial class NoClips
 
             if (Controller.IsRecording)
             {
-                // A Voice In A First Clip Should Surprise Nobody
                 var microphone = Controller.Settings.Microphone ? " and your microphone" : "";
                 return Controller.Games.GameName is { } game
                     ? $"Recording {game}{microphone} in the background"
                     : $"Recording Monitor {MonitorNumber}{microphone} in the background";
             }
 
-            // Games Switched On In Games And Apps, Counted Once Scanned
             var count = Controller.GameList().Count(game => !game.IsRemoved);
             return !Controller.Settings.GamesOnly ? null
                 : Controller.GamesScanned && count > 0

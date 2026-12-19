@@ -1,8 +1,6 @@
 <Project>
     <PropertyGroup>
-        <!-- A Publish With Its Own Output Path Never Takes An Old Build -->
         <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
-        <!-- Every Project Ships Inside The One Exe -->
         <DebugType>embedded</DebugType>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>

@@ -5,6 +5,7 @@ using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Pages;
+using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Games;
@@ -25,34 +26,25 @@ public sealed class Tray
 {
     private const string RecordingNotSaved = "Recording Not Saved";
 
-    // Why LetsClip Ended, Said In The Log
     private const string WindowsEnding = "Windows Ending";
 
-    // Looked For This Often, And Whenever The Window Opens
     private static readonly TimeSpan s_updateCheckPeriod = TimeSpan.FromHours(6);
 
-    // An Unanswered Check Is Asked Again After This
     private static readonly TimeSpan s_updateRetryPeriod = TimeSpan.FromMinutes(5);
 
-    // Hidden This Long Is Idle, A Found Update Installs
     private static readonly TimeSpan s_idleBeforeUpdate = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan s_idleCheckPeriod = TimeSpan.FromMinutes(1);
 
-    // Unknown Apps Filling A Monitor This Long Are Offered Once
     private static readonly TimeSpan s_offerAfter = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan s_offerCheck = TimeSpan.FromSeconds(15);
 
-    // Update Now Looks This Often Whether Copies Have Ended
     private static readonly TimeSpan s_busyCheck = TimeSpan.FromSeconds(1);
 
-    // Exit Waits This Long For A Stopped Recording's Pill
     private static readonly TimeSpan s_endingWait = TimeSpan.FromSeconds(5);
 
-    // A Wait That Times Out Goes On, Back On The Window's Thread
     private const ConfigureAwaitOptions Waited =
         ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext;
 
-    // The App Icon's Dark Tile And Light Glyph
     private const int TileGrey = 0x44;
     private const int GlyphGrey = 0xF2;
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
@@ -62,7 +54,6 @@ public sealed class Tray
     private readonly DesktopShell _shell;
     private readonly Forms.NotifyIcon _icon;
 
-    // Tray Icons Per State, Drawn Once
     private readonly Drawing.Icon _plainIcon;
     private readonly Drawing.Icon _recordingIcon;
     private readonly Drawing.Icon _untilStoppedIcon;
@@ -71,21 +62,17 @@ public sealed class Tray
     private Task? _installing;
     private IProgress<(long Received, long Total)>? _installProgress;
 
-    // Update Now Ends A Background Update's Wait For Idle At Once
     private TaskCompletionSource _updatePressed = new();
     private Task<ReleaseInfo?>? _updateCheck;
 
-    // The Game Last Announced, Restarts Never Repeat It
     private string? _announcedGame;
 
     private readonly VoiceTrigger _voice = new();
 
-    // Games Whose Silent Clips Were Said Already
     private readonly HashSet<string> _saidSilent = [];
 
     private CaptureOptions? _lastRecorded;
 
-    // Done Once The Pill Of A Recording Stopped For Exit Closes
     private TaskCompletionSource? _endingSaid;
 
     public Tray(MainWindow window, CaptureController controller, DesktopShell shell)
@@ -93,7 +80,6 @@ public sealed class Tray
         _window = window;
         _controller = controller;
         _shell = shell;
-        // At The Tray's Own Size, A Larger One Blurs
         _plainIcon = Drawing.Icon.FromHandle(
             WindowIcon.Extract(
                 Environment.ProcessPath!,
@@ -121,12 +107,10 @@ public sealed class Tray
             }
         };
 
-        // A Long Recording's Length Is Read When Pointed At
         _icon.MouseMove += (_, _) => UpdateText();
 
         controller.Recorder.StatusChanged += () => _window.Dispatcher.InvokeAsync(UpdateIcon);
 
-        // A Chime At The Press, A Falling One On Failure
         controller.Recorder.SaveStarted += () => _window.Dispatcher.InvokeAsync(NotifySaving);
         controller.Recorder.RecordingNotSaved += error =>
             _window.Dispatcher.InvokeAsync(() =>
@@ -150,14 +134,12 @@ public sealed class Tray
         controller.Games.PassedOver += (recorded, waiting) =>
             _window.Dispatcher.InvokeAsync(() => NotifyPassedOver(recorded, waiting));
 
-        // A Game Found Or Lost Changes The Tray's Words
         controller.Changed += () => _window.Dispatcher.InvokeAsync(UpdateIcon);
         shell.HotkeyChanged += () => _window.Dispatcher.InvokeAsync(UpdateIcon);
         UpdateIcon();
 
         _shell.Messages.HotkeyPressed += () => _ = SaveFromHotkeyAsync();
 
-        // Saying It Is A Press Too
         _voice.Heard += () => _window.Dispatcher.InvokeAsync(SaveFromHotkeyAsync);
         _shell.Messages.DisplayPowerChanged += isOn =>
             _ = isOn
@@ -167,11 +149,9 @@ public sealed class Tray
                     "Stopped and cleared because the display turned off"
                 );
 
-        // A Link Discord No Longer Knows Is Dropped, Its Channel Named
         DiscordPost.Gone += webhook => _window.Dispatcher.InvokeAsync(() => ForgetWebhook(webhook));
         controller.Exports.IsConnected = webhook => controller.Settings.DiscordWebhook == webhook;
 
-        // Every Open Looks For An Update And New Games
         _window.IsVisibleChanged += (_, _) =>
         {
             if (_window.IsVisible)
@@ -181,7 +161,6 @@ public sealed class Tray
             }
         };
 
-        // Hidden Or Behind, A Copy Or Upload Says How It Ended
         _shell.Announced += (title, detail, isProblem) =>
         {
             if (!_window.IsActive)
@@ -193,7 +172,6 @@ public sealed class Tray
         _ = FindChangesAsync();
         _ = OfferUnknownAppsAsync();
 
-        // A Tray Start Shows No Panel, So Say It Here
         if (
             !_shell.ApplyHotkey(Hotkey.Parse(_controller.Settings.Hotkey))
             && _shell.HotkeyProblem is { } problem
@@ -211,12 +189,15 @@ public sealed class Tray
             return;
         }
 
-        // Capture Stops And A Running Save Finishes
         _window.IsExiting = true;
         _window.Hide();
+        while (_controller.IsMovingClips)
+        {
+            await Task.Delay(s_busyCheck);
+        }
+
         await StopForExitAsync("Stopped because LetsClip is closing");
 
-        // Exports And Downloads End Cleanly, Unfinished Files Deleted
         _controller.Exports.Cancel();
         CloudUpload.EndDownloads();
         for (
@@ -228,10 +209,8 @@ public sealed class Tray
             await Task.Delay(100);
         }
 
-        // A Clip Deleted Moments Ago Stays Deleted
         await Clips.FinishDeletesAsync();
 
-        // A Stopped Recording's Pill Is Read, Windows Ending Never Waits
         if (_endingSaid is { } said && reason != WindowsEnding)
         {
             await said.Task.WaitAsync(s_endingWait).ConfigureAwait(Waited);
@@ -242,7 +221,6 @@ public sealed class Tray
 
     private async Task StopForExitAsync(string reason)
     {
-        // A Recording Stopped Here Says How It Ended, Exit Waits For It
         if (_controller.RecordingSince is not null)
         {
             _endingSaid = new TaskCompletionSource();
@@ -250,16 +228,17 @@ public sealed class Tray
 
         await _controller.HoldAsync(CaptureHolds.Exiting, reason);
 
-        // A Long Recording's Save Ends By Its Own Time Limit
         await _controller.Recorder.WaitForSavesAsync(TimeSpan.MaxValue);
     }
 
     public bool EndSession()
     {
-        // Windows Waits Only For A Recording's Save, Or One Pressed
-        if (_controller.RecordingSince is null && !_controller.IsSaving)
+        if (
+            _controller.RecordingSince is null
+            && !_controller.IsSaving
+            && !_controller.IsMovingClips
+        )
         {
-            // A Download Deletes Its Unfinished File First
             CloudUpload.EndDownloads();
             SpinWait.SpinUntil(() => !CloudUpload.IsDownloading, TimeSpan.FromSeconds(1));
             Clips.FinishDeletes();
@@ -267,15 +246,15 @@ public sealed class Tray
             return false;
         }
 
-        var named = _shell.Messages.BlockShutdown("Saving the recording");
-        s_logger.Info($"Held The Session's End To Save A Recording: ReasonShown={named}");
+        var reason = _controller.IsMovingClips ? "Moving your clips" : "Saving the recording";
+        var named = _shell.Messages.BlockShutdown(reason);
+        s_logger.Info($"Held The Session's End: Reason={reason}, Shown={named}");
         _ = ExitAsync(WindowsEnding);
         return true;
     }
 
     private void ExitNow(string reason)
     {
-        // Why And How Long, The Next Start Reads Clean
         using (var self = Process.GetCurrentProcess())
         {
             s_logger.Info(
@@ -285,7 +264,6 @@ public sealed class Tray
 
         App.MarkExited();
 
-        // A Window Open At Shutdown Is Remembered Too
         if (_window.IsVisible)
         {
             _window.RememberPlacement();
@@ -307,7 +285,6 @@ public sealed class Tray
         IProgress<(long Received, long Total)>? progress
     )
     {
-        // A Second Ask Joins The Running Install, Progress Included
         if (_window.IsExiting)
         {
             return Task.CompletedTask;
@@ -331,20 +308,17 @@ public sealed class Tray
     {
         try
         {
-            // A Release Found Earlier May Be Gone, The Newest Wins
             if (await Updater.CheckAsync() is { } latest && latest.Version > release.Version)
             {
                 _shell.ReportUpdate(latest, offered: true);
                 release = latest;
             }
 
-            // Made Off The Pool, Reports Stay In Order
             var progress = new Progress<(long Received, long Total)>(value =>
                 _installProgress?.Report(value)
             );
             var path = await Task.Run(() => Updater.DownloadAsync(release, progress));
 
-            // Pressed, Copies, Uploads And Sends End, Unasked It Waits For Idle
             while (
                 !_window.IsExiting && (_installProgress is null ? !IsIdle : _window.IsPageWorking)
             )
@@ -359,26 +333,21 @@ public sealed class Tray
                 }
             }
 
-            // Saves End First, The New Exe Waits Only Minutes
             await StopForExitAsync("Stopped because LetsClip is updating");
 
-            // An Exit Asked Meanwhile Wins, No New Version Starts
             if (_window.IsExiting)
             {
                 return;
             }
 
-            // Remembered First, One That Cannot Start Is Not Retried
             _controller.UpdateSettings(settings => settings with { AttemptedUpdate = release.Tag });
             _controller.FlushSettings();
             try
             {
-                // The Dialog Stays Until The New Version Runs
                 await Updater.LaunchAsync(path, inTray: !_window.IsVisible);
             }
             catch
             {
-                // Not Started, Recording Starts Again
                 await _controller.ReleaseAsync(CaptureHolds.Exiting);
                 throw;
             }
@@ -394,7 +363,6 @@ public sealed class Tray
 
     private async Task KeepUpdatedAsync()
     {
-        // At Start And Every Six Hours, Installed Once Idle
         while (!_window.IsExiting)
         {
             var answered = false;
@@ -409,21 +377,17 @@ public sealed class Tray
             }
             catch (Exception exception)
             {
-                // One Failed Check Never Ends The Checks
                 s_logger.Warn($"Failed To Check For Updates: Error={exception.GetType().Name}");
             }
 
-            // No Network Yet At Sign In, Asked Again Soon
             await Task.Delay(answered ? s_updateCheckPeriod : s_updateRetryPeriod);
         }
     }
 
     private async Task FindChangesAsync()
     {
-        // A New Build Shows What It Brought, Once
         var changes = await Updater.FindChangesAsync(_controller.Settings.SeenCommit);
 
-        // Seen Already Or Unreadable Now, The Next Start Asks Again
         if (changes is null)
         {
             return;
@@ -438,7 +402,6 @@ public sealed class Tray
 
     private Task<ReleaseInfo?> FindUpdateAsync()
     {
-        // The Start's Check And The First Open Share One Request
         return _updateCheck is { IsCompleted: false } running
             ? running
             : _updateCheck = CheckForUpdateAsync();
@@ -446,7 +409,6 @@ public sealed class Tray
 
     private async Task<ReleaseInfo?> CheckForUpdateAsync()
     {
-        // A Newer Release Gets Its Dialog And The Red Dot
         var latest = await Updater.CheckAsync();
         if (latest is { } release && release.Version > AppInfo.Version)
         {
@@ -458,7 +420,6 @@ public sealed class Tray
 
     private async Task InstallWhenIdleAsync(ReleaseInfo release)
     {
-        // Debug, Sandboxed And Renamed Builds Only Offer It
         if (!Updater.CanInstall)
         {
             s_logger.Info(
@@ -467,7 +428,6 @@ public sealed class Tray
             return;
         }
 
-        // It Did Not Start Before, Only A Click Tries Again
         if (_controller.Settings.AttemptedUpdate == release.Tag)
         {
             s_logger.Info(
@@ -497,7 +457,6 @@ public sealed class Tray
                                 or Win32Exception
                     )
                 {
-                    // The Next Check Tries Again, The Running Version Keeps Recording
                     s_logger.Warn(
                         $"Failed To Update In The Background: Error={exception.GetType().Name}"
                     );
@@ -510,7 +469,6 @@ public sealed class Tray
         }
     }
 
-    // Hidden A While, No Save, Export, Download, Shrink Or Recording
     private bool IsIdle =>
         _window.HiddenFor >= s_idleBeforeUpdate
         && !_window.IsPageWorking
@@ -521,20 +479,17 @@ public sealed class Tray
     #region Saves And Notices
     private async Task SaveFromHotkeyAsync()
     {
-        // With No Game, The App In Front Is Likely Wanted
         var front =
             _controller.Settings.GamesOnly && _controller.Games.GameName is null
                 ? GameWatcher.ForegroundApp()
                 : null;
 
-        // The Hotkey Never Steals Focus, Only Failures Speak Here
         var outcome = await Task.Run(_controller.SaveAsync);
         if (outcome.Error is not { } error)
         {
             return;
         }
 
-        // A Game Installed Since The Last Scan Is Found Now
         var found = front is not null && await FindsAsync(front);
         await _window.Dispatcher.InvokeAsync(() =>
         {
@@ -550,14 +505,12 @@ public sealed class Tray
             }
             else if (GameWatcher.MayBeGame(app) && !IsListed(app) && FillingMonitor() is not null)
             {
-                // Filling A Monitor, The Press Was The Yes
                 s_logger.Info($"Added An App: App={app.Name}, Reason=Filled A Monitor On A Press");
                 _controller.SetRecorded([app], true);
                 Say($"{app.Name} is recorded from now on");
             }
             else if (EntryOf(app) is { } listed)
             {
-                // Listed Already, Switched Off Or Not The One Picked
                 Say(listed.IsRemoved ? $"{app.Name} is switched off in Games and Apps" : error);
             }
             else
@@ -569,7 +522,6 @@ public sealed class Tray
 
     private async Task<bool> FindsAsync(AddedGame app)
     {
-        // One Scan, The Exe In Front Counts As Played
         if (IsListed(app))
         {
             return false;
@@ -593,7 +545,6 @@ public sealed class Tray
 
     private async Task OfferUnknownAppsAsync()
     {
-        // One Window Filling A Monitor Since Then, Nothing Recording
         var (watched, since, looked) = (default(nint), 0L, default(nint));
         while (!_window.IsExiting)
         {
@@ -615,7 +566,6 @@ public sealed class Tray
                 continue;
             }
 
-            // Each Window Looked At Once, Each App Offered Once
             looked = window;
             if (
                 GameWatcher.ForegroundApp() is { } app
@@ -644,7 +594,6 @@ public sealed class Tray
         s_logger.Info(
             $"Offered To Record An App: App={app.Name}, Reason=Filled A Monitor For 2 Minutes"
         );
-        // A Kept Replay Would Take The Press Instead
         var pressAdds = _shell.HotkeyProblem is null && !_controller.CanSave;
         Notify(
             $"{app.Name} is Not Recorded",
@@ -667,11 +616,9 @@ public sealed class Tray
         TimeSpan wait = default
     )
     {
-        // One Pill For Every Notice, Where It Records
         var monitors = _controller.Monitors;
         var recorded = _controller.Recorder.Options ?? (_controller.CanSave ? _lastRecorded : null);
 
-        // Nothing Recorded Takes The Monitor In Use
         if (
             (
                 (
@@ -691,7 +638,6 @@ public sealed class Tray
             return Task.CompletedTask;
         }
 
-        // Only A Monitor Recording Could Ever Capture It, Done Once Closed
         return OverlayNotice.Show(
             monitor,
             title,
@@ -703,12 +649,10 @@ public sealed class Tray
         );
     }
 
-    // A Window In Front Says It Itself
     private bool SaysSaves => _controller.Settings.Notifications && !_window.IsActive;
 
     private void NotifySaving()
     {
-        // With Its Chime, Until The Clip Is Saved
         var wait = SaveChime.Play(_controller);
         if (SaysSaves)
         {
@@ -720,7 +664,6 @@ public sealed class Tray
     {
         _ = WarnIfBrokenAsync(clip);
 
-        // Saved Elsewhere, The Picked Folder Gone, Is Said Regardless
         var folder = Path.GetDirectoryName(clip.Path);
         if (!Paths.AreSame(folder, _controller.Library.Folder) && !_window.IsActive)
         {
@@ -738,7 +681,6 @@ public sealed class Tray
 
     private void NotifyPassedOver(string recorded, string waiting)
     {
-        // Two Listed Apps Are Open, Only One Is Recorded
         if (_controller.Settings.Notifications && _controller.IsRecording)
         {
             Notify(
@@ -755,31 +697,26 @@ public sealed class Tray
         TimeSpan wait = default
     )
     {
-        // Nobody Pressed Stop, So It Is Always Said, Exit Waits Until Read
         await Notify(title, detail, isProblem, wait: wait);
         _endingSaid?.TrySetResult();
     }
 
     private void ForgetWebhook(string webhook)
     {
-        // Its Channel Stays Named Beside Connect, Waiting Sends Go
         _controller.UpdateSettings(settings =>
             settings.DiscordWebhook == webhook ? settings with { DiscordWebhook = null } : settings
         );
 
-        // The Running One Ends With Its Own Answer, Never As Cancelled
         _controller.Exports.CancelSends(webhook, running: false);
     }
 
     private async Task WarnIfBrokenAsync(ClipInfo clip)
     {
-        // A Black Or Silent Clip Is Always Said
         var name = Path.GetFileName(clip.Path);
         try
         {
             if (await Task.Run(() => MediaProbe.IsBlackAsync(clip.Path, CancellationToken.None)))
             {
-                // Only A Game Is Asked To Change Its Screen Mode
                 s_logger.Warn($"Saved A Black Clip: Clip={name}");
                 _ = Notify(
                     "Clip is Black",
@@ -800,7 +737,6 @@ public sealed class Tray
                 && _saidSilent.Add(game)
             )
             {
-                // Once A Game, Somebody May Play It Muted
                 s_logger.Warn($"Saved A Silent Clip: Clip={name}");
                 _ = Notify(
                     "Clip Has No Game Sound",
@@ -817,7 +753,6 @@ public sealed class Tray
 
     private void AnnounceGame()
     {
-        // Said Once Truly Recording, Restarts And Refused Windows Stay Quiet
         var game = _controller.IsRecording ? _controller.Games.GameName : null;
         if (
             game == _announcedGame
@@ -855,10 +790,8 @@ public sealed class Tray
 
     private void UpdateIcon()
     {
-        // Where A Recording Just Ended Says So
         _lastRecorded = _controller.Recorder.Options ?? _lastRecorded;
 
-        // A Recording Until Stopped Turns The Whole Tile Red
         _icon.Icon =
             _controller.ShowsError ? _problemIcon
             : _controller.RecordingSince is not null ? _untilStoppedIcon
@@ -868,7 +801,6 @@ public sealed class Tray
         UpdateText();
         AnnounceGame();
 
-        // Nothing Listens Unless It Could Save
         _voice.Follow(
             _controller is { IsRecording: true, Settings: { SaveByVoice: true } settings }
                 ? settings.MicrophoneDeviceId
@@ -878,7 +810,6 @@ public sealed class Tray
 
     private void UpdateText()
     {
-        // The Chip's Words, A Recording Says How Long
         var text =
             _controller.ShowsError
                 ? $"{AppInfo.DisplayName}, Error, {_controller.Recorder.Status.Message}"
@@ -895,7 +826,6 @@ public sealed class Tray
         using var bitmap = baseIcon.ToBitmap();
         using (var graphics = Drawing.Graphics.FromImage(bitmap))
         {
-            // A Ringed Dot In The Corner, Readable At 16 Pixels
             graphics.SmoothingMode = Drawing.Drawing2D.SmoothingMode.AntiAlias;
             var size = bitmap.Width / 2;
             var bounds = new Drawing.Rectangle(
@@ -910,7 +840,6 @@ public sealed class Tray
             graphics.DrawEllipse(ring, bounds);
         }
 
-        // Ponytail: Each Icon Handle Lives For The App's Life
         return Drawing.Icon.FromHandle(bitmap.GetHicon());
     }
 
@@ -918,7 +847,6 @@ public sealed class Tray
     {
         using var bitmap = baseIcon.ToBitmap();
 
-        // The Grey Tile Turns The Colour, The Glyph Stays
         for (var x = 0; x < bitmap.Width; x++)
         {
             for (var y = 0; y < bitmap.Height; y++)

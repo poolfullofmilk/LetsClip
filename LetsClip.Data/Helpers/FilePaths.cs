@@ -15,7 +15,6 @@ public static class FilePaths
 
     public static string ShownPath(string path)
     {
-        // Relative To The Profile, Whole Only Outside It
         var profile =
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
             + Path.DirectorySeparatorChar;
@@ -26,7 +25,6 @@ public static class FilePaths
 
     public static string KeyOf(string path)
     {
-        // One File Name Safe Key Per Path, Any Spelling
         var normalized = Path.GetFullPath(path).ToUpperInvariant();
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)))[
             ..KeyLength

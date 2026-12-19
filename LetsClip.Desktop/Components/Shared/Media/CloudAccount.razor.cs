@@ -17,7 +17,6 @@ namespace LetsClip.Desktop.Components.Shared.Media;
 
 public partial class CloudAccount
 {
-    // Disconnect Double Clicked Lands Its Second Click On Connect
     private static readonly TimeSpan s_doubleClick = TimeSpan.FromMilliseconds(600);
 
     [Inject]
@@ -31,24 +30,17 @@ public partial class CloudAccount
 
     private long _disconnectedAt;
 
-    // The Question Is Being Asked, A Second Press Waits
     private bool _asking;
 
-    // As It Was Connected, For Undo
-    private UserSettings? _before;
-
-    // Clips Coming Back From The Cloud, A Second Ask Joins The First
     private static readonly Dictionary<string, Task<bool>> s_downloads =
     [
         with(StringComparer.OrdinalIgnoreCase),
     ];
 
-    // Coming Back From The Cloud, Its Card Spins Meanwhile
     private static readonly ConcurrentDictionary<string, bool> s_downloading = new(
         StringComparer.OrdinalIgnoreCase
     );
 
-    // Leaving The Cloud, Its Card And Remove From Cloud Spin Meanwhile
     private static readonly ConcurrentDictionary<string, bool> s_removing = new(
         StringComparer.OrdinalIgnoreCase
     );
@@ -57,7 +49,6 @@ public partial class CloudAccount
 
     protected override async Task OnInitializedAsync()
     {
-        // Back While The Browser Signs In, Shown Once Done
         if (CloudUpload.SignIn.Running is { } running)
         {
             await running;
@@ -71,7 +62,6 @@ public partial class CloudAccount
             return;
         }
 
-        // Pressed Again It Reopens, The First Says The Rest
         var again = CloudUpload.SignIn.Running is not null;
         var signIn = CloudUpload.SignIn.StartAsync();
         var signedIn = await signIn;
@@ -99,7 +89,6 @@ public partial class CloudAccount
             Severity.Success
         );
 
-        // The Clips Already There List At Once
         _ = Controller.SyncCloudAsync();
     }
 
@@ -115,13 +104,11 @@ public partial class CloudAccount
 
     public static Task<bool> DownloadAsync(ISnackbar snackbar, ClipInfo clip, bool quiet = false)
     {
-        // Still Here While Its Undo Shows, Kept Rather Than Fetched
         if (File.Exists(clip.Path) && Clips.KeepHere(clip.Path))
         {
             return Task.FromResult(true);
         }
 
-        // One Download A Clip, A Second Ask Joins It
         lock (s_downloads)
         {
             if (!s_downloads.TryGetValue(clip.Path, out var running))
@@ -139,7 +126,6 @@ public partial class CloudAccount
 
     private static async Task<bool> FetchAsync(ISnackbar snackbar, ClipInfo clip, bool quiet)
     {
-        // Beside Its Details Again, A Save Fetches Without A Word
         if (clip.CloudLink is not { } link)
         {
             return false;
@@ -201,7 +187,6 @@ public partial class CloudAccount
             return false;
         }
 
-        // Asked First, Shared Links Stop Working, A Clip Here Stays
         if (
             !await ConfirmDialog.AskAsync(
                 dialogs,
@@ -216,7 +201,6 @@ public partial class CloudAccount
             return false;
         }
 
-        // Its Card And The Editor Show It Working Meanwhile
         string? problem;
         Mark(s_removing, clip.Path);
         try
@@ -247,13 +231,11 @@ public partial class CloudAccount
 
     public static bool IsSignedOut(UserSettings settings)
     {
-        // Refused By Microsoft, Never The Person's Own Disconnect
         return settings is { CloudToken: null, CloudUser: not null };
     }
 
     private async Task DisconnectAsync()
     {
-        // Clips Nowhere Else Leave This PC, Asked First
         _asking = true;
         try
         {
@@ -270,7 +252,6 @@ public partial class CloudAccount
 
     private async Task<bool> MayDisconnectAsync()
     {
-        // Just Uploaded, Its File Is Still Leaving
         var listed = await Task.Run(() => Controller.Library.ListAsync(CancellationToken.None));
         var clips = listed
             .Where(clip =>
@@ -293,7 +274,6 @@ public partial class CloudAccount
 
     private async Task LeaveAsync()
     {
-        // Uploads End, A Clip On Its Way Here Lands First
         foreach (
             var upload in Controller
                 .Exports.Waiting.Append(Controller.Exports.Running)
@@ -309,31 +289,28 @@ public partial class CloudAccount
             await Task.Delay(100);
         }
 
-        _before = await Controller.DisconnectCloudAsync();
+        var before = await Controller.DisconnectCloudAsync();
         _disconnectedAt = Stopwatch.GetTimestamp();
         StreamCopies.Clear();
         Shell.ReportCloudLeft();
         Clips.ForgetList();
-        Snackbar.AddUndo("Disconnected from the cloud where your clips stay", Reconnect);
+        Snackbar.AddUndo("Disconnected from the cloud where your clips stay", () =>
+            Reconnect(before)
+        );
     }
 
-    private Task Reconnect()
+    private Task Reconnect(UserSettings before)
     {
-        // Another Sign In Meanwhile Stays, The Clips List Again
-        if (_before is { } before)
-        {
-            Controller.UpdateSettings(settings =>
-                settings.CloudToken is not null
-                    ? settings
-                    : settings with
-                    {
-                        CloudToken = before.CloudToken,
-                        CloudUser = before.CloudUser,
-                    }
-            );
-            _ = Controller.SyncCloudAsync();
-        }
-
+        Controller.UpdateSettings(settings =>
+            settings.CloudToken is not null
+                ? settings
+                : settings with
+                {
+                    CloudToken = before.CloudToken,
+                    CloudUser = before.CloudUser,
+                }
+        );
+        _ = Controller.SyncCloudAsync();
         return Task.CompletedTask;
     }
 }

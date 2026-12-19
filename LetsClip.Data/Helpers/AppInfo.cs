@@ -7,13 +7,11 @@ public static class AppInfo
     public const string DisplayName = "LetsClip";
     public const string Author = "Poolfullofmilk";
 
-    // Cloud Links Name It As Their Provider
     public const string RepositoryUrl = "https://github.com/poolfullofmilk/LetsClip";
 
     public static Version Version { get; } =
         Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0);
 
-    // Built From This Commit, GitHub Lists What Changed Since
     public static string? Commit { get; } =
         Assembly
             .GetEntryAssembly()
@@ -24,33 +22,27 @@ public static class AppInfo
             ? commit
             : null;
 
-    // Shown Like The Release Tags, v1.8
     public static string VersionText { get; } = "v" + Version.ToString(Version.Build > 0 ? 3 : 2);
 
-    // Windows 11 Keeps The Old Version Number, Its Build Tells
     public static string WindowsText { get; } =
         $"Windows 11 Build {Environment.OSVersion.Version.Build}";
 
-    // Debug Builds Never Touch The Installed App's Files
 #if DEBUG
     public const string FolderName = "LetsClip Debug";
 #else
     public const string FolderName = "LetsClip";
 #endif
 
-    // Tests Keep Every Write Under This Folder
     public static readonly string? SandboxRoot = Environment.GetEnvironmentVariable("LETSCLIP_ROOT")
         is { Length: > 0 } root
         ? Path.GetFullPath(root)
         : null;
 
-    // Settings, The Browser Profile And Cloud Links To Remove
     public static readonly string DataDirectory = Path.Combine(
         BaseOf(Environment.SpecialFolder.ApplicationData, "AppData"),
         FolderName
     );
 
-    // Disposable Replay Cache And Thumbnails
     public static readonly string LocalDirectory = Path.Combine(
         BaseOf(Environment.SpecialFolder.LocalApplicationData, "LocalAppData"),
         FolderName
@@ -62,7 +54,6 @@ public static class AppInfo
 
     public static readonly string LogsDirectory = Path.Combine(LocalDirectory, "Logs");
 
-    // Saved Clips Default To The Videos Known Folder
     public static readonly string DefaultClipsDirectory = Path.Combine(
         BaseOf(Environment.SpecialFolder.MyVideos, "Videos"),
         FolderName
@@ -70,7 +61,6 @@ public static class AppInfo
 
     public static string SignalName(string signal)
     {
-        // A Sandbox Gets Its Own, Tests Never Reach The App
         return SandboxRoot is { } sandbox
             ? $"{FolderName}.{FilePaths.KeyOf(sandbox)}.{signal}"
             : $"{FolderName}.{signal}";

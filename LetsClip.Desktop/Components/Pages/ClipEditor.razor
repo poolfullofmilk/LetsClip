@@ -7,7 +7,6 @@
     <EmptyState Icon="@Icons.Material.Rounded.VideocamOff"
                 Color="Color.Warning"
                 Text="This Clip Was Moved or Deleted Outside LetsClip">
-        @* Back Button *@
         <MudButton Variant="Variant.Text"
                    Color="Color.Info"
                    Size="Size.Small"
@@ -27,7 +26,6 @@ else
             <MudPaper Elevation="4"
                       Class="rounded-panel pa-6">
                 <MudStack Spacing="4">
-                    @* Player *@
                     <MudElement HtmlTag="div"
                                 Class="player">
                         <MudProgressCircular Color="Color.Info"
@@ -48,7 +46,6 @@ else
                                     aria-hidden="true" />
                         @if (CanCrop)
                         {
-                            @* Crop Frame *@
                             <MudElement HtmlTag="div"
                                         Class="crop-box"
                                         data-hidden="@(!_cropping)"
@@ -59,7 +56,6 @@ else
                                             data-smallest="@Exact(CropBox.SmallestSide)"
                                             data-whole="@(_crop is null)"
                                             aria-label="Crop">
-                                    @* Crop Grips *@
                                     @foreach (var grip in s_cropGrips)
                                     {
                                         <MudElement HtmlTag="div"
@@ -73,13 +69,11 @@ else
 
                     @if (_playError)
                     {
-                        @* Play Error *@
                         <MudStack Row
                                   AlignItems="AlignItems.Center"
                                   Spacing="2">
                             <Notice Text="@(_cloudOnly ? "This clip needs a working connection to stream" : "This clip could not play and may be in use or damaged")"
                                     Class="flex-grow-1" />
-                            @* Try Again Button *@
                             <MudButton Variant="Variant.Filled"
                                        Color="Color.Info"
                                        Size="Size.Small"
@@ -91,24 +85,20 @@ else
                         </MudStack>
                     }
 
-                    @* Player Controls *@
                     <MudElement HtmlTag="div"
                                 Class="player-controls">
                         <MudElement HtmlTag="div"
                                     Class="control-line">
-                            @* Cut Out Button *@
                             <IconButton Icon="@Icons.Material.Rounded.ContentCut"
                                         Text="@(_range.HasGap ? "Keep This Part" : "Cut Out a Part")"
                                         Color="@(_range.HasGap ? Color.Info : Color.Default)"
                                         Disabled="@(!Changeable || (!_range.HasGap && !CanCutOut))"
                                         OnClick="ToggleGapAsync" />
-                            @* Crop Button *@
                             <IconButton Icon="@Icons.Material.Rounded.Crop"
                                         Text="@(_cropping ? "Remove Crop" : "Crop")"
                                         Color="@(_cropping ? Color.Info : Color.Default)"
                                         Disabled="@(!CanCrop || !Changeable)"
                                         OnClick="ToggleCrop" />
-                            @* Cut Start And End *@
                             <MudElement HtmlTag="div"
                                         Class="trim-fields">
                                 <TrimField Edge="Start"
@@ -135,18 +125,11 @@ else
                                          @key="_path"
                                          Start="_range.Start"
                                          Duration="Duration" />
-                            @* Play Button *@
                             <IconButton Icon="@(_paused ? Icons.Material.Rounded.PlayArrow : Icons.Material.Rounded.Pause)"
                                         Text="@PlayTip"
                                         Disabled="@(!Editable)"
                                         OnClick="TogglePlayAsync" />
-                            @* Mute Button *@
-                            <VolumeButton Text="@MuteTip"
-                                          Disabled="@(!Audible)"
-                                          OnClick="ToggleMuteAsync"
-                                          Value="@(_muted ? 0 : _volume)"
-                                          ValueChanged="SetVolumeAsync" />
-                            @* Full Screen Button *@
+                            <PlayerVolume Disabled="@(!Audible)" />
                             <IconButton Icon="@Icons.Material.Rounded.Fullscreen"
                                         Text="Full Screen"
                                         Disabled="@(!Editable)"
@@ -154,7 +137,6 @@ else
                         </MudElement>
                     </MudElement>
 
-                    @* Timeline *@
                     <MudElement HtmlTag="div"
                                 Class="timeline-lift">
                         <MudElement HtmlTag="div"
@@ -173,26 +155,22 @@ else
                                 <MudElement @bind-Ref="_playhead"
                                             HtmlTag="div"
                                             Class="timeline-playhead" />
-                                @* Start Handle *@
                                 <MudElement HtmlTag="div"
                                             Class="timeline-handle"
                                             Style="@HandleStyle(_range.Start)"
                                             data-handle="start"
                                             data-time="@Exact(_range.Start)"
                                             aria-label="Cut Start" />
-                                @* End Handle *@
                                 <MudElement HtmlTag="div"
                                             Class="timeline-handle"
                                             Style="@HandleStyle(_range.End)"
                                             data-handle="end"
                                             data-time="@Exact(_range.End)"
                                             aria-label="Cut End" />
-                                @* Cut Out Part *@
                                 <MudElement HtmlTag="div"
                                             Class="timeline-gap"
                                             Style="@($"left:{Percent(ShownGap.GapStart)}; width:calc({Percent(ShownGap.GapEnd)} - {Percent(ShownGap.GapStart)})")"
                                             data-hidden="@(!_range.HasGap)" />
-                                @* Part Start Handle *@
                                 <MudElement HtmlTag="div"
                                             Class="timeline-handle"
                                             Style="@HandleStyle(ShownGap.GapStart)"
@@ -200,7 +178,6 @@ else
                                             data-time="@Exact(_range.GapStart)"
                                             data-hidden="@(!_range.HasGap)"
                                             aria-label="Part Start" />
-                                @* Part End Handle *@
                                 <MudElement HtmlTag="div"
                                             Class="timeline-handle"
                                             Style="@HandleStyle(ShownGap.GapEnd)"
@@ -222,7 +199,6 @@ else
                       AlignItems="AlignItems.Center"
                       Spacing="2"
                       Class="header-row mb-4">
-                @* Back Button *@
                 <IconButton Icon="@Icons.Material.Rounded.ArrowBack"
                             Text="Back to Clips"
                             OnClick="Back" />
@@ -236,7 +212,6 @@ else
                 }
                 @if ((_clip ?? Listed) is { } named)
                 {
-                    @* Clip Name *@
                     <ClipName Clip="named"
                               AsField
                               Disabled="@(!CanRename)"
@@ -245,7 +220,6 @@ else
             </MudStack>
             @if (_media is { } media && _clip is { } clip)
             {
-                @* Details Panel *@
                 <ExportPanel @key="_panelKey"
                              @ref="_panel"
                              Clip="clip"
@@ -265,7 +239,6 @@ else
                              FileWorking="FileWorking()"
                              Media="media">
                     <SettingRow Title="@SourceKind">
-                        @* Source Chip *@
                         <Tooltip Text="@($"Show {clip.Source} Clips")">
                             <SourceChip Clip="clip"
                                         OnClick="ShowSourceClips" />

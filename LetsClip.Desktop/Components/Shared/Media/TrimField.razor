@@ -1,9 +1,7 @@
-@* Trim Field *@
 <MudElement HtmlTag="div"
             Class="trim-field"
             data-edge="@Edge"
             data-seconds="@Formatter.FormatSeconds(Value)">
-    @* Time Field *@
     <MudTextField T="string"
                   Label="@Label"
                   Value="@Formatter.FormatDuration(Value)"
@@ -12,7 +10,6 @@
                   Margin="Margin.Dense"
                   Disabled="Disabled"
                   Class="my-0" />
-    @* Set Here Button *@
     <IconButton Icon="@Icon"
                 Text="@($"Set {Label} Here")"
                 Class="trim-set"
@@ -20,14 +17,12 @@
                 OnClick="() => OnSet.InvokeAsync()" />
     <MudElement HtmlTag="div"
                 Class="trim-spin">
-        @* Later Button *@
         <MudIconButton Icon="@Icons.Material.Rounded.KeyboardArrowUp"
                        aria-label="@($"{Label} Later")"
                        Size="Size.Small"
                        tabindex="-1"
                        Disabled="@(Disabled || !CanLater)"
                        OnClick="() => OnStep.InvokeAsync(1)" />
-        @* Earlier Button *@
         <MudIconButton Icon="@Icons.Material.Rounded.KeyboardArrowDown"
                        aria-label="@($"{Label} Earlier")"
                        Size="Size.Small"

@@ -4,7 +4,6 @@ namespace LetsClip.Data.Helpers;
 
 public static class AudioTracks
 {
-    // Each Part Of The Sound, Beside The Mix Played First
     public const string Game = "Game";
     public const string Microphone = "Microphone";
     public const string Voice = "Voice Chat";
@@ -16,7 +15,6 @@ public static class AudioTracks
 
     public static string MixOf(IReadOnlyList<string> stems)
     {
-        // Named For What It Holds, Like Game And Microphone
         return stems.Count < 2
             ? string.Join("", stems)
             : $"{string.Join(", ", stems.Take(stems.Count - 1))} and {stems[^1]}";
@@ -24,7 +22,6 @@ public static class AudioTracks
 
     public static string[] StemsOf(IReadOnlyList<string?> names)
     {
-        // LetsClip's Tracks, The Mix First, Named For Its Parts
         var stems = names.Skip(1).OfType<string>().ToArray();
         return
             names.Count > 1
@@ -38,7 +35,6 @@ public static class AudioTracks
 
     private static bool SelfTestPasses()
     {
-        // Older Clips Named Their Mix Game And Microphone
         return StemsOf(["Game and Microphone", Game, Microphone]) is [Game, Microphone]
             && StemsOf([MixOf([Game, Microphone, Voice]), Game, Microphone, Voice]).Length == 3
             && MixOf([Game, Microphone, Voice]) == "Game, Microphone and Voice Chat"

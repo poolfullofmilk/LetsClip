@@ -4,7 +4,6 @@ namespace LetsClip.Data.ViewModels;
 
 public sealed record CropBox(double Left, double Top, double Width, double Height)
 {
-    // A Tenth Of Each Side, The Grips Still Apart
     public const double SmallestSide = 0.1;
 
     public static readonly CropBox Whole = new(0, 0, 1, 1);
@@ -16,7 +15,6 @@ public sealed record CropBox(double Left, double Top, double Width, double Heigh
 
     public CropBox Clamped()
     {
-        // Inside The Frame, Never Smaller Than The Grips Allow
         var width = Math.Clamp(Width, SmallestSide, 1);
         var height = Math.Clamp(Height, SmallestSide, 1);
         return new(Math.Clamp(Left, 0, 1 - width), Math.Clamp(Top, 0, 1 - height), width, height);
@@ -24,14 +22,12 @@ public sealed record CropBox(double Left, double Top, double Width, double Heigh
 
     public bool Changes(int width, int height)
     {
-        // A Box Over Every Pixel Keeps The Whole Frame
         var (cropWidth, cropHeight, _, _) = PixelsOf(width, height);
         return cropWidth < EvenDown(width) || cropHeight < EvenDown(height);
     }
 
     public (int Width, int Height, int Left, int Top) PixelsOf(int width, int height)
     {
-        // Even Sizes Moving Never Changes, Placed From The Far Edge
         var cropWidth = Math.Min(EvenDown(width * Width), EvenDown(width));
         var cropHeight = Math.Min(EvenDown(height * Height), EvenDown(height));
         var right = Math.Clamp(EvenDown(width * (Left + Width)), cropWidth, EvenDown(width));
@@ -41,7 +37,6 @@ public sealed record CropBox(double Left, double Top, double Width, double Heigh
 
     private static int EvenDown(double value)
     {
-        // A Twentieth Of A Pixel Short Still Counts Whole
         return Math.Max(2, (int)Math.Round(value, 1) / 2 * 2);
     }
 

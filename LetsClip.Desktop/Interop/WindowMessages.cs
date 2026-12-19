@@ -6,7 +6,6 @@ namespace LetsClip.Desktop.Interop;
 
 public sealed partial class WindowMessages : Forms.NativeWindow, IDisposable
 {
-    // Window Messages And Flags
     private const int HotkeyMessage = 0x0312;
     private const int PowerBroadcast = 0x0218;
     private const int PowerSettingChange = 0x8013;
@@ -19,7 +18,6 @@ public sealed partial class WindowMessages : Forms.NativeWindow, IDisposable
 
     public WindowMessages()
     {
-        // A Plain Hidden Window, A WPF One Costs 50 MB
         CreateHandle(new Forms.CreateParams());
         _powerRegistration = RegisterPowerSettingNotification(Handle, s_displayState, 0);
     }
@@ -30,7 +28,6 @@ public sealed partial class WindowMessages : Forms.NativeWindow, IDisposable
 
     public bool RegisterHotkey(Hotkey hotkey)
     {
-        // Held Keys Fire Once, The Combination Ours While Registered
         UnregisterHotkey();
         _hotkeyRegistered = RegisterHotKey(
             Handle,
@@ -43,7 +40,6 @@ public sealed partial class WindowMessages : Forms.NativeWindow, IDisposable
 
     public bool BlockShutdown(string reason)
     {
-        // Shown On Windows' Shutdown Screen Beside Shut Down Anyway
         return ShutdownBlockReasonCreate(Handle, reason);
     }
 
@@ -68,7 +64,6 @@ public sealed partial class WindowMessages : Forms.NativeWindow, IDisposable
             && message.LParam != 0
         )
         {
-            // Data 0 Is Off, 1 On And 2 Dimmed
             var setting = Marshal.PtrToStructure<PowerSetting>(message.LParam);
             if (setting.Setting == s_displayState)
             {
@@ -94,7 +89,6 @@ public sealed partial class WindowMessages : Forms.NativeWindow, IDisposable
     [StructLayout(LayoutKind.Sequential)]
     private struct PowerSetting
     {
-        // POWERBROADCAST_SETTING With Its One Byte Of Data
         public Guid Setting;
         public uint DataLength;
         public byte Data;

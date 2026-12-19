@@ -2,7 +2,6 @@
 
 @if (_isAlmostFull)
 {
-    @* Disk Problem Chip *@
     <ProblemChip Text="Disk Almost Full"
                  Tip="Free Up Space"
                  Placement="Placement.Bottom"
@@ -10,7 +9,6 @@
 }
 @if (Controller.Library.IsFallback)
 {
-    @* Folder Problem Chip *@
     <ProblemChip Text="Clips Folder Not Available"
                  Tip="@($"Using {FilePaths.ShownPath(Controller.Library.ShownFolder)} Meanwhile")"
                  Placement="Placement.Bottom"
@@ -18,7 +16,6 @@
 }
 @if (CloudAccount.IsSignedOut(Controller.Settings))
 {
-    @* Signed Out Chip *@
     <ProblemChip Text="Signed Out of Cloud"
                  Tip="Connect Again"
                  Placement="Placement.Bottom"
@@ -26,7 +23,6 @@
 }
 @if (Shell.HotkeyProblem is not null)
 {
-    @* Hotkey Problem Chip *@
     <ProblemChip Text="@($"{Shell.HotkeyText} is Taken")"
                  Tip="Change Hotkey"
                  Placement="Placement.Bottom"

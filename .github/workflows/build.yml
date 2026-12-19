@@ -1,17 +1,14 @@
 name: Build
 
-# Pushes And Pull Requests Build, Releases Are Made By Hand
 on:
   push:
     branches:
       - "**"
   pull_request:
 
-# The Build Only Reads The Repository
 permissions:
   contents: read
 
-# A Newer Push Cancels The Branch's Running Build
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -26,14 +23,12 @@ jobs:
         with:
           dotnet-version: 11.0.x
 
-      # The Pinned FFmpeg Is Fetched And Hash Checked, Never Committed
       - name: Fetch FFmpeg
         run: ./LetsClip.Desktop/FFmpeg/Get-FFmpeg.ps1
 
       - name: Build
         run: dotnet build LetsClip.slnx -c Release -warnaserror
 
-      # The Messages Visual Studio Lists, Which A Build Never Prints
       - name: Check Analyzers And Style
         run: |
           foreach ($project in Get-ChildItem -Recurse -Filter *.csproj) {
@@ -43,7 +38,6 @@ jobs:
             if ($LASTEXITCODE) { exit 1 }
           }
 
-      # The Same CSharpier As On The Owner's PC
       - name: Check Formatting
         run: |
           dotnet tool install --global csharpier --version 1.4.2

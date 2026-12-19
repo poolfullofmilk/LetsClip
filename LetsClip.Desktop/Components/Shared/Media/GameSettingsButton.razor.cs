@@ -17,13 +17,11 @@ public partial class GameSettingsButton
     [Parameter]
     public required AddedGame Game { get; set; }
 
-    // The Popover Edits A Copy Until Saved
     private GameCapture _draft = new("");
     private bool _open;
 
     private GameCapture Saved => Controller.GameSettingsOf(Game.Key) ?? new GameCapture(Game.Key);
 
-    // What This Game Records Differently, Nothing When It Follows Settings
     private string? Summary
     {
         get
@@ -39,7 +37,6 @@ public partial class GameSettingsButton
         }
     }
 
-    // What The Game Records With, Its Defaults Filled In
     private (int Seconds, int Lines, int Rate) Applied(GameCapture game)
     {
         return (
@@ -62,7 +59,6 @@ public partial class GameSettingsButton
 
     private void Save()
     {
-        // A Raise Says What It Costs, As The Settings Do
         CaptureSettings.WarnOnRaise(Controller, Snackbar, Applied(Saved), Applied(_draft));
         Controller.SetGameSettings(_draft);
         _open = false;

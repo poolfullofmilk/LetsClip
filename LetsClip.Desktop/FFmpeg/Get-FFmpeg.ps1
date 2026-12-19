@@ -1,4 +1,3 @@
-# Fetches And Checks LetsClip's Pinned FFmpeg Build
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -18,12 +17,10 @@ try {
 
     Expand-Archive $zip -DestinationPath $work
     $root = Get-ChildItem $work -Directory | Select-Object -First 1
-    # Libraries Named For An Older Major Never Ship
     Remove-Item (Join-Path $target '*.dll'), (Join-Path $target '*.exe') -ErrorAction SilentlyContinue
     Get-ChildItem (Join-Path $root.FullName 'bin') | Copy-Item -Destination $target -Force
     Copy-Item (Join-Path $root.FullName 'LICENSE.txt') (Join-Path $target 'LICENSE.txt') -Force
 
-    # The Build Names Its Own Version, Never Written Twice
     $version = (& (Join-Path $target 'ffmpeg.exe') -version | Select-Object -First 1).Split(' ')[2]
     Write-Output "FFmpeg $version for LetsClip ready in $target"
 }

@@ -1,9 +1,7 @@
-@* Details Panel *@
 <Panel Title="Details"
        Class="compact details">
     @ChildContent
     <SettingRow Title="Video">
-        @* Video Button *@
         <IconButton Icon="@(KeepsVideo ? Icons.Material.Rounded.Videocam : Icons.Material.Rounded.VideocamOff)"
                     Text="@(KeepsVideo ? "Leave Out Video" : "Keep Video")"
                     Color="@(KeepsVideo ? Color.Default : Color.Error)"
@@ -15,7 +13,6 @@
         <SettingRow Title="Audio">
             @foreach (var part in ShownParts)
             {
-                @* Part Volume *@
                 <VolumeButton @key="part"
                               Text="@VolumeText(part)"
                               OnIcon="@PartIcon(part, true)"
@@ -31,7 +28,6 @@
     else if (Media.HasAudio)
     {
         <SettingRow Title="Audio">
-            @* Audio Button *@
             <IconButton Icon="@(WithAudio ? Icons.Material.Rounded.VolumeUp : Icons.Material.Rounded.VolumeOff)"
                         Text="@(WithAudio ? "Mute Audio" : "Unmute Audio")"
                         Color="@(WithAudio ? Color.Default : Color.Error)"
@@ -56,7 +52,6 @@
     {
         <SettingRow Title="Cloud"
                     Class="fade-in">
-            @* Cloud Limit Chip *@
             <ProblemChip Text="@($"Over {limit} Limit")"
                          Tip="Change Longest Cloud Clip"
                          OnClick="@(() => Navigation.NavigateTo(Settings.SharingRoute))" />
@@ -85,7 +80,6 @@
                   Spacing="1">
             @if (ShownProgress is not null)
             {
-                @* Cancel Button *@
                 <MudButton Variant="Variant.Text"
                            Color="Color.Error"
                            FullWidth
@@ -96,7 +90,6 @@
             }
             else
             {
-                @* Next Step Button *@
                 <MudButton Variant="Variant.Filled"
                            Color="Color.Info"
                            StartIcon="@(_working is null ? NextIcon : null)"
@@ -111,7 +104,6 @@
                     @(_working ?? NextText)
                 </MudButton>
             }
-            @* Clip Menu *@
             <ClipMenu Steps="MenuSteps"
                       Working="FileWorking"
                       Disabled="MenuLocked" />

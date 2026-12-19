@@ -16,7 +16,6 @@ public static class UndoSnackbar
             Severity.Success,
             options =>
             {
-                // A Button Alone Would Keep It Open Until Pressed
                 options.RequireInteraction = false;
                 options.Action = "Undo";
                 options.ActionVariant = Variant.Text;
