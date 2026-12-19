@@ -1,3 +1,4 @@
+using System.Globalization;
 using LetsClip.Data.Helpers;
 
 namespace LetsClip.Data.ViewModels;
@@ -16,13 +17,22 @@ public sealed record ClipInfo(
     int FrameRate,
     int? Monitor,
     DateTime WrittenUtc,
-    bool IsEdited,
+    bool IsCut,
     bool IsShrunk = false,
     string? CloudLink = null,
     bool IsCloudOnly = false,
     bool IsCloudBehind = false
 )
 {
+    private const double PreviewSeconds = 10;
+
+    public bool IsEdited => CustomTitle is not null || IsCut;
+
+    public string? PreviewStart =>
+        IsCut || Duration <= PreviewSeconds
+            ? null
+            : (Duration - PreviewSeconds).ToString(CultureInfo.InvariantCulture);
+
     public string Source => ClipNames.SourceOf(Game, Monitor);
 
     public string DefaultTitle =>

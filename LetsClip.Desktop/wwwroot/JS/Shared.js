@@ -79,6 +79,7 @@ window.letsClip = (() => {
             const { link, file } = holder.closest(".hover-card")?.dataset ?? {};
             window.letsClip.prepare?.(file);
             video.src = copies.get(link) ?? holder.dataset.clip;
+            video.currentTime = holder.dataset.start ?? 0;
             const bar = document.createElement("div");
             bar.className = "clip-preview-bar";
             const fill = bar.appendChild(document.createElement("div"));

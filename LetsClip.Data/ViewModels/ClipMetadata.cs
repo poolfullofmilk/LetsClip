@@ -83,7 +83,4 @@ public sealed record ClipMetadata(
     {
         return WithBox(null).WithRange(null) with { Sound = null, NoVideo = false };
     }
-
-    [JsonIgnore]
-    public bool IsEdited => Title is not null || Cut;
 }

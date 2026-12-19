@@ -210,6 +210,7 @@ const cardOf = (name, details) => {
             title: given ?? (game || generated.test(stem) ? source : stem),
             file: given ? `${given}.mp4` : file,
             length: facts.Duration,
+            start: facts.Cut ? 0 : Math.max(0, facts.Duration - 10),
             bytes: Number(facts.FileSize) || 0,
             width: Number(facts.Width) || 16,
             height: Number(facts.Height) || 9,
@@ -360,7 +361,7 @@ const cardElement = (card) => {
     image.onanimationend = () => image.classList.remove("fade-in");
     image.onerror = () => image.remove();
     image.src = card.picture;
-    part.querySelector(".clip-preview").dataset.clip = card.preview;
+    Object.assign(part.querySelector(".clip-preview").dataset, { clip: card.preview, start: card.start });
     part.querySelector(".clip-top-chips").append(chipElement(card, ["mud-chip-filled", "mud-chip-color-dark"]));
     part.addEventListener(
         "pointerenter",

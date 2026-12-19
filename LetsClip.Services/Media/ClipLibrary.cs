@@ -320,7 +320,7 @@ public sealed partial class ClipLibrary : IDisposable
             metadata.FrameRate ?? 0,
             metadata.Monitor,
             file.LastWriteTimeUtc,
-            metadata.IsEdited,
+            metadata.Cut,
             metadata.Shrunk,
             metadata.CloudLink,
             IsCloudBehind: metadata.CloudBehind
@@ -356,7 +356,7 @@ public sealed partial class ClipLibrary : IDisposable
             stored.FrameRate ?? 0,
             stored.Monitor,
             stored.FileWriteTimeUtc,
-            stored.IsEdited,
+            stored.Cut,
             stored.Shrunk,
             stored.CloudLink,
             IsCloudOnly: true
