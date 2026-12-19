@@ -8,19 +8,16 @@ namespace LetsClip.Services.Media;
 
 public sealed partial class ClipLibrary
 {
-    // Pictures Being Made, By Their Target
     private static readonly Dictionary<string, Task<string?>> s_making =
     [
         with(StringComparer.OrdinalIgnoreCase),
     ];
 
-    // One Clip Prepared At A Time, The Last Asked
     private static readonly SemaphoreSlim s_preparing = new(1, 1);
     private static string? s_toPrepare;
 
     public static async Task PrepareAsync(string path)
     {
-        // Rested On, Its Editor Opens With Everything Read
         s_toPrepare = path;
         await s_preparing.WaitAsync();
         try
@@ -39,10 +36,7 @@ public sealed partial class ClipLibrary
                 );
             }
         }
-        catch (Exception exception) when (exception is TimeoutException or Win32Exception)
-        {
-            // Only A Head Start, The Editor Reads It Itself
-        }
+        catch (Exception exception) when (exception is TimeoutException or Win32Exception) { }
         finally
         {
             s_preparing.Release();
@@ -51,7 +45,6 @@ public sealed partial class ClipLibrary
 
     private static Task<string?> ShareAsync(string target, Func<Task<string?>> make)
     {
-        // One Render A Picture, A Second Ask Shares It
         lock (s_making)
         {
             if (!s_making.TryGetValue(target, out var running))
@@ -74,16 +67,25 @@ public sealed partial class ClipLibrary
         }
     }
 
-    // The Timeline's Pictures, Kept Beside A Cloud Copy
-    public static string[] SharedSuffixes => [s_stripSuffix, WaveSuffix];
+    public static string[] SharedSuffixes => [s_stripSuffix, WaveSuffix, IconSuffix];
+
+    public static Func<string, string?> IconOf { get; set; } = _ => null;
 
     public static List<(string Suffix, string File)> SharedPicturesOf(string path)
     {
         return
         [
             .. SharedSuffixes
-                .Select(suffix => (Suffix: suffix, File: PicturePathOf(path, suffix)))
-                .Where(picture => File.Exists(picture.File)),
+                .Select(suffix =>
+                    (
+                        Suffix: suffix,
+                        File: suffix != IconSuffix ? PicturePathOf(path, suffix)
+                        : DetailsOf(path)?.Game is { } game ? IconOf(game)
+                        : null
+                    )
+                )
+                .Where(picture => File.Exists(picture.File))
+                .Select(picture => (picture.Suffix, picture.File!)),
         ];
     }
 
@@ -94,7 +96,6 @@ public sealed partial class ClipLibrary
         string? cloudSuffix = null
     )
     {
-        // A Card From The Cloud Reads Its Pictures From There
         var target = PicturePathOf(path, suffix);
         return
             File.Exists(target)
@@ -109,7 +110,6 @@ public sealed partial class ClipLibrary
 
     private static Task<string?> ThumbnailAsync(string path, double duration)
     {
-        // A Cloud Card's Still Comes From The Cloud
         if (!File.Exists(path))
         {
             return FetchSharedAsync(path, ThumbnailSuffix, CancellationToken.None, ".jpg");
@@ -125,8 +125,6 @@ public sealed partial class ClipLibrary
 
     public static Task<string?> PosterAsync(string path, double duration)
     {
-        // The Card's Moment, A Cloud Link's Preview Under WhatsApp's Limit
-        // A Running Render's Name, Left Alone By Picture Cleanups
         return RenderAsync(
             "Poster",
             Path.Combine(AppInfo.ThumbnailsDirectory, $"poster-{Guid.NewGuid():N}.tmp.jpg"),
@@ -137,8 +135,6 @@ public sealed partial class ClipLibrary
 
     private static string[] StillOf(string path, double duration)
     {
-        // Two Seconds Before The Press, Decoded From A Hidden Keyframe
-        // Passed Through, So A Still Window's Last Frame Still Counts
         return
         [
             "-noaccurate_seek",
@@ -164,7 +160,6 @@ public sealed partial class ClipLibrary
             return FetchSharedAsync(path, s_stripSuffix, token);
         }
 
-        // One Seek Per Cell, Twice As Fast As Decoding All
         var step = Math.Max(duration - 1, 0.5) / StripCells;
         var cells = Enumerable.Range(0, StripCells).ToList();
         var inputs = cells.SelectMany(cell =>
@@ -220,7 +215,6 @@ public sealed partial class ClipLibrary
             return target;
         }
 
-        // Each Run Writes Its Own Temporary File
         var temporary = $"{target}.{Guid.NewGuid():N}.tmp.jpg";
         try
         {
@@ -249,7 +243,6 @@ public sealed partial class ClipLibrary
                         or Win32Exception
             )
         {
-            // A Picture Only Decorates, Its Clip Shows Without It
             s_logger.Warn(
                 $"Failed To Make A Picture: Kind={purpose}, Clip={Path.GetFileName(target)}, Error={exception.GetType().Name}"
             );
@@ -267,7 +260,6 @@ public sealed partial class ClipLibrary
         CancellationToken token
     )
     {
-        // The Same Columns However Long, So Every Clip Draws Alike
         var target = PicturePathOf(path, WaveSuffix);
         if (File.Exists(target))
         {
@@ -336,7 +328,6 @@ public sealed partial class ClipLibrary
                         or Win32Exception
             )
         {
-            // The Outline Only Decorates, Its Clip Shows Without It
             s_logger.Warn($"Failed To Draw A Sound Outline: Error={exception.GetType().Name}");
             return null;
         }
@@ -349,7 +340,6 @@ public sealed partial class ClipLibrary
 
     public static double[] ReadWave(string file)
     {
-        // A Damaged Outline Draws Nothing Rather Than Throwing
         try
         {
             return
@@ -367,7 +357,6 @@ public sealed partial class ClipLibrary
 
     private static double[] WaveColumnsOf(float[] energy, int count)
     {
-        // Decibels Per Column, Mapped Below The Loudest
         var columns = new double[count];
         if (energy.Length == 0)
         {
@@ -407,7 +396,6 @@ public sealed partial class ClipLibrary
 
     private static bool WaveSelfTestPasses()
     {
-        // Silence Stays Flat, A Loud Middle Peaks There, Columns Fixed
         var silent = WaveColumnsOf(new float[500], 10);
         var energy = new float[1000];
         Array.Fill(energy, 0.25f, 450, 100);
@@ -430,7 +418,6 @@ public sealed partial class ClipLibrary
 
     private static void DeleteOlderPictures(string target)
     {
-        // Other Generations Of This Clip's Same Kind Of Picture
         var kind = KindOf(target);
         var name = Path.GetFileName(target);
         foreach (var older in PicturesOf(name[..FilePaths.KeyLength]))
@@ -444,7 +431,6 @@ public sealed partial class ClipLibrary
 
     private static IEnumerable<string> PicturesOf(string key)
     {
-        // Pictures A Running Render Still Writes Are Left Alone
         return Directory
             .EnumerateFiles(AppInfo.ThumbnailsDirectory, $"{key}*")
             .Where(file => !Path.GetFileName(file).Contains(".tmp", StringComparison.Ordinal));
@@ -457,7 +443,6 @@ public sealed partial class ClipLibrary
 
     private static string PicturePathOf(FileInfo file, string suffix)
     {
-        // By The File's Generation, A Cloud Card's From Details
         return file.Exists
                 ? PicturePathOf(file.FullName, file.Length, file.LastWriteTimeUtc, suffix)
             : ReadStored(file.FullName) is { CloudLink: not null } stored

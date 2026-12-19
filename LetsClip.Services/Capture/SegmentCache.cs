@@ -6,7 +6,6 @@ namespace LetsClip.Services.Capture;
 
 public sealed class Segment
 {
-    // In Native Memory Until Spilled To Its File
     private readonly Lock _gate = new();
     private SegmentBuffer? _buffer;
     private bool _spilled;
@@ -25,7 +24,6 @@ public sealed class Segment
 
     public long Bytes { get; }
 
-    // Arrival Order Across Sessions, The Oldest Spill First
     public long Arrived { get; } = Stopwatch.GetTimestamp();
 
     public bool InMemory
@@ -41,7 +39,6 @@ public sealed class Segment
 
     public void Spill()
     {
-        // Written Whole Before Memory Lets Go, Readers Always Find One
         lock (_gate)
         {
             if (_buffer is not { } held)
@@ -63,7 +60,6 @@ public sealed class Segment
 
     public void Release()
     {
-        // A Spilled Copy Goes With It
         lock (_gate)
         {
             if (_buffer is { } held)
@@ -73,7 +69,6 @@ public sealed class Segment
 
             if (_spilled)
             {
-                // A Locked Spill Stays, The Cache Folder Is Swept Later
                 ClipLibrary.TryDelete(Path);
                 _spilled = false;
             }
@@ -82,7 +77,6 @@ public sealed class Segment
 
     private void LetGo(SegmentBuffer held)
     {
-        // A Save Still Copying Keeps It Until Done
         _buffer = null;
         SegmentMemory.Count(-Bytes);
         held.Dispose();
@@ -112,7 +106,6 @@ public sealed class Segment
             return;
         }
 
-        // Out Of Native Memory Through One Pooled Chunk
         var chunk = ArrayPool<byte>.Shared.Rent(1 << 20);
         try
         {
@@ -159,17 +152,16 @@ public sealed class SegmentCache
 
     public IReadOnlyList<Segment> Add(Segment segment, double keepSeconds, long byteLimit)
     {
-        // Evicts By Age And Size, Never Past A Pinned Save
         lock (_gate)
         {
             _segments.Add(segment);
             _bytes += segment.Bytes;
             var floor = _pins.Count == 0 ? double.MaxValue : _pins.Min();
             var evicted = new List<Segment>();
-            while (_segments.Count > 1 && _segments[0].End <= floor)
+            while (_segments.Count > 1 && _segments[1].Start <= floor)
             {
                 var oldest = _segments[0];
-                var tooOld = oldest.End < segment.End - keepSeconds;
+                var tooOld = _segments[1].Start < segment.End - keepSeconds;
                 if (!tooOld && _bytes <= byteLimit)
                 {
                     break;
@@ -196,7 +188,14 @@ public sealed class SegmentCache
     {
         lock (_gate)
         {
-            return [.. _segments.Where(segment => segment.End > from && segment.Start < to)];
+            return
+            [
+                .. _segments.Where(
+                    (segment, index) =>
+                        segment.Start < to
+                        && (index + 1 == _segments.Count || _segments[index + 1].Start > from)
+                ),
+            ];
         }
     }
 
@@ -218,7 +217,6 @@ public sealed class SegmentCache
 
     public void ReleaseAll()
     {
-        // Memory And Spilled Files Go, The Cache Leaves The Budget
         List<Segment> released;
         lock (_gate)
         {
@@ -236,7 +234,6 @@ public sealed class SegmentCache
 
     private static bool SelfTestPasses()
     {
-        // One Second Segments, A Minute Kept
         var cache = new SegmentCache();
         var held = SegmentMemory.Held;
         static Segment SegmentAt(int second, int bytes = 100) =>
@@ -259,13 +256,18 @@ public sealed class SegmentCache
         cache.Unpin(20);
         var released = cache.Add(SegmentAt(100), 60, long.MaxValue);
 
-        // Bytes Bound Too, A Pin Still Wins
         var small = new SegmentCache();
         var smallEvicted = new List<Segment>();
         for (var second = 0; second < 10; second++)
         {
             smallEvicted.AddRange(small.Add(SegmentAt(second, 1000), 60, 3500));
         }
+
+        var still = new SegmentCache();
+        List<Segment> stillEvicted = [.. still.Add(SegmentAt(0), 60, long.MaxValue)];
+        stillEvicted.AddRange(still.Add(SegmentAt(1), 60, long.MaxValue));
+        stillEvicted.AddRange(still.Add(SegmentAt(90), 60, long.MaxValue));
+        var heldStill = still.Covering(31, 91);
 
         var passes =
             byAge.Count == 61
@@ -277,16 +279,23 @@ public sealed class SegmentCache
             && small.Covering(0, 10).Sum(segment => segment.Bytes) <= 3500
             && small.Covering(0, 10).Count == 3
             && small.NewestEnd == 10
-            && small.InMemory().Count == 3;
+            && small.InMemory().Count == 3
+            && stillEvicted is [{ Start: 0 }]
+            && heldStill is [{ Start: 1 }, { Start: 90 }];
 
-        // Native Memory Counted In And Out Again
-        foreach (var evicted in aged.Concat(pinnedEvictions).Concat(released).Concat(smallEvicted))
+        foreach (
+            var evicted in aged.Concat(pinnedEvictions)
+                .Concat(released)
+                .Concat(smallEvicted)
+                .Concat(stillEvicted)
+        )
         {
             evicted.Release();
         }
 
         cache.ReleaseAll();
         small.ReleaseAll();
+        still.ReleaseAll();
         return passes && SegmentMemory.Held == held;
     }
 }

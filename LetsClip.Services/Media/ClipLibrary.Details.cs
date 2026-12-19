@@ -14,7 +14,6 @@ public sealed partial class ClipLibrary
         return file.Exists ? ReadMetadata(file) : null;
     }
 
-    // The Clip's Details, A Cloud Card's Without A File
     public static ClipMetadata? DetailsOf(string path)
     {
         return MetadataOf(path) ?? (File.Exists(path) ? null : ReadStored(path));
@@ -28,7 +27,6 @@ public sealed partial class ClipLibrary
             {
                 WriteMetadata(path, change(metadata));
             }
-            // A Cloud Card Keeps Its Edits Until Downloaded
             else if (!File.Exists(path) && ReadStored(path) is { CloudLink: not null } stored)
             {
                 WriteJson(MetadataPathOf(path), change(stored));
@@ -38,7 +36,6 @@ public sealed partial class ClipLibrary
 
     public static void StartPicks(string path)
     {
-        // Opened As If For The First Time, Written Only When Picks Were Left
         if (DetailsOf(path) is { } details && details != details.WithoutPicks())
         {
             UpdateMetadata(path, stored => stored.WithoutPicks());
@@ -47,7 +44,6 @@ public sealed partial class ClipLibrary
 
     private static void Forget(string path, string reason)
     {
-        // Its Details Wait In The Bin For A Restore
         DeletePictures(path);
         if (MetadataPathOf(path) is var details && File.Exists(details))
         {
@@ -68,7 +64,6 @@ public sealed partial class ClipLibrary
 
     private static void SweepLeftovers(string folder, string[] paths)
     {
-        // Details And Pictures Of Clips Deleted While LetsClip Was Closed
         string[] clips =
         [
             .. paths,
@@ -87,13 +82,11 @@ public sealed partial class ClipLibrary
             )
             .Select(name => Path.Combine(AppInfo.ThumbnailsDirectory, name))
             .ToList();
-        // Half Made Files And Streamed Copies, An Hour Old
         pictures.AddRange(
             FilesIn(AppInfo.ThumbnailsDirectory, "*.tmp*")
                 .Union(FilesIn(AppInfo.ThumbnailsDirectory, "*.mp4"))
                 .Where(file => File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddHours(-1))
         );
-        // Details To The Bin, Where A Restore Of Their Clip Finds Them
         foreach (var file in details)
         {
             _ = Recycle(file, "Clip Gone");
@@ -116,18 +109,13 @@ public sealed partial class ClipLibrary
 
     private static int SweepExports(string folder, string[] clips)
     {
-        // Only A Drive With A Recycle Bin, Never Deleted Outright
         var exports = ClipsIn(Path.Combine(folder, ExportsFolder), exports: true);
         if (exports.Count == 0 || !HasRecycleBin(folder))
         {
             return 0;
         }
 
-        // An Export Stays While Any Clip Could Own It
-        var stems = clips
-            .Select(Path.GetFileNameWithoutExtension)
-            .OfType<string>()
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var stems = StemsOf(clips);
         var named = clips
             .Select(clip => ReadStored(clip)?.Export)
             .OfType<string>()
@@ -137,14 +125,25 @@ public sealed partial class ClipLibrary
         );
     }
 
+    private static HashSet<string> StemsOf(IEnumerable<string> clips)
+    {
+        return clips
+            .Select(clip => Path.GetFileNameWithoutExtension(clip))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
     private static bool IsOrphanExport(string export, HashSet<string> stems, HashSet<string> named)
     {
-        // Named By No Details, Like No Clip, Numbered Or Not
+        return ClipNames.DateOf(Path.GetFileNameWithoutExtension(export)) is not null
+            && !named.Contains(Path.GetFileName(export))
+            && !IsCopyOf(export, stems);
+    }
+
+    private static bool IsCopyOf(string export, HashSet<string> stems)
+    {
         var stem = Path.GetFileNameWithoutExtension(export);
         var numbered = stem.EndsWith(')') ? stem.LastIndexOf(" (", StringComparison.Ordinal) : -1;
-        return !named.Contains(Path.GetFileName(export))
-            && !stems.Contains(stem)
-            && !(numbered > 0 && stems.Contains(stem[..numbered]));
+        return stems.Contains(stem) || (numbered > 0 && stems.Contains(stem[..numbered]));
     }
 
     public static bool HasRecycleBin(string folder)
@@ -156,7 +155,6 @@ public sealed partial class ClipLibrary
         catch (Exception exception)
             when (exception is IOException or ArgumentException or UnauthorizedAccessException)
         {
-            // A Share Or An Odd Path Has None
             return false;
         }
     }
@@ -180,7 +178,6 @@ public sealed partial class ClipLibrary
 
     private static IEnumerable<(string File, string Path)> DetailsIn(string folder)
     {
-        // Each Details File With The Clip It Describes
         return FilesIn(Path.Combine(folder, DetailsFolder), "*.json")
             .Select(file => (file, Path.Combine(folder, Path.GetFileNameWithoutExtension(file))));
     }
@@ -190,7 +187,6 @@ public sealed partial class ClipLibrary
         HashSet<string>? listed = null
     )
     {
-        // Clips Moved To The Cloud, Their Details Left Behind
         return
         [
             .. DetailsIn(folder)
@@ -198,7 +194,7 @@ public sealed partial class ClipLibrary
                     !(listed?.Contains(FilePaths.KeyOf(clip.Path)) ?? File.Exists(clip.Path))
                 )
                 .Select(clip => (clip.Path, Stored: ReadJson(clip.File)))
-                .Where(clip => clip.Stored is { CloudLink: not null })
+                .Where(clip => StaysInCloud(clip.Stored))
                 .Select(clip => (clip.Path, clip.Stored!)),
         ];
     }
@@ -210,7 +206,6 @@ public sealed partial class ClipLibrary
 
     private static List<string> LeftDetails(string folder, HashSet<string> kept)
     {
-        // Unlisted And Not On Disk, A Cloud Card Too, Renamed In Explorer
         return
         [
             .. DetailsIn(folder)
@@ -226,7 +221,6 @@ public sealed partial class ClipLibrary
         Lazy<ConcurrentDictionary<(long Size, DateTime Written), string>>? orphans
     )
     {
-        // Renamed Or Moved Outside LetsClip, Size And Time Find Details
         if (
             orphans?.Value.Keys.FirstOrDefault(left =>
                 left.Size == file.Length && IsSameTime(left.Written, file.LastWriteTimeUtc)
@@ -239,7 +233,6 @@ public sealed partial class ClipLibrary
             return null;
         }
 
-        // A Name Typed In Explorer Shows On Its Card And Its Cloud Page
         var stem = Path.GetFileNameWithoutExtension(file.Name);
         var title = ClipNames.DateOf(stem) is null ? stem : null;
         if (title != stored.Title)
@@ -247,21 +240,22 @@ public sealed partial class ClipLibrary
             stored = Named(stored, title);
         }
 
-        WriteMetadata(file.FullName, stored);
-        TryDelete(source);
+        if (WriteMetadata(file.FullName, stored))
+        {
+            TryDelete(source);
+        }
+
         s_logger.Info($"Found The Details Of A Moved Clip: Clip={file.Name}, By=Size And Time");
         return ReadMetadata(file);
     }
 
     private async Task<ClipMetadata?> ProbeMetadataAsync(FileInfo file, CancellationToken token)
     {
-        // A Clip Without Metadata Gets It From The File, Once
         if (await ProbeOnceAsync(file, token) is not { } media)
         {
             return null;
         }
 
-        // Generated Names Know Their Time And Source, Copies Do Not
         var stem = Path.GetFileNameWithoutExtension(file.Name);
         var (game, monitor) = ClipNames.SourceFrom(stem);
         var metadata = new ClipMetadata(
@@ -284,7 +278,6 @@ public sealed partial class ClipLibrary
             Monitor: monitor
         );
 
-        // A Cut Or Restore Stamped Meanwhile Keeps Its Details
         lock (s_metadataGate)
         {
             if (MetadataOf(file.FullName) is { } landed)
@@ -308,7 +301,6 @@ public sealed partial class ClipLibrary
         }
         catch (Exception exception) when (exception is TimeoutException or Win32Exception)
         {
-            // A Stuck Probe Leaves Out One New Clip, Never All
             s_logger.Warn($"Failed To Probe A Clip: Error={exception.GetType().Name}");
             return null;
         }
@@ -320,7 +312,6 @@ public sealed partial class ClipLibrary
 
     private static ClipMetadata? ReadMetadata(FileInfo file)
     {
-        // Another File Under The Same Name Is Probed Again
         if (
             ReadStored(file.FullName) is not { Duration: > 0 } metadata
             || !Describes(metadata, file)
@@ -329,7 +320,6 @@ public sealed partial class ClipLibrary
             return null;
         }
 
-        // From A Coarser Drive, Stamped Anew For Exact Reads
         if (metadata.FileWriteTimeUtc != file.LastWriteTimeUtc)
         {
             lock (s_metadataGate)
@@ -346,7 +336,6 @@ public sealed partial class ClipLibrary
 
     private static bool IsSameTime(DateTime stored, DateTime written)
     {
-        // exFAT Keeps 10 ms, FAT32 And Zip Files Two Seconds
         return (stored - written).Duration() <= s_timeTolerance;
     }
 
@@ -357,7 +346,6 @@ public sealed partial class ClipLibrary
 
     private static ClipMetadata? ReadJson(string file)
     {
-        // A New Clip Has No Details Yet, Never A Thrown Miss
         if (!File.Exists(file))
         {
             return null;
@@ -370,20 +358,18 @@ public sealed partial class ClipLibrary
         catch (Exception exception)
             when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
-            // Missing Or Damaged Metadata Means Probing The File
             return null;
         }
     }
 
-    public static void WriteMetadata(string path, ClipMetadata metadata)
+    public static bool WriteMetadata(string path, ClipMetadata metadata)
     {
         lock (s_metadataGate)
         {
-            // A Clip Gone Meanwhile Has Nothing Left To Remember
             var file = new FileInfo(path);
             if (!file.Exists)
             {
-                return;
+                return false;
             }
 
             var stamped = metadata with
@@ -392,11 +378,13 @@ public sealed partial class ClipLibrary
                 FileWriteTimeUtc = file.LastWriteTimeUtc,
             };
 
-            if (!WriteJson(MetadataPathOf(path), stamped))
+            if (WriteJson(MetadataPathOf(path), stamped))
             {
-                // The Clip Itself Is Safe, A Later Write Tries Again
-                s_logger.Warn($"Failed To Save Clip Details: Clip={file.Name}");
+                return true;
             }
+
+            s_logger.Warn($"Failed To Save Clip Details: Clip={file.Name}");
+            return false;
         }
     }
 
@@ -411,15 +399,27 @@ public sealed partial class ClipLibrary
                 folder.Attributes |= FileAttributes.Hidden;
             }
 
-            // Flushed Before The Rename, So A Power Cut Keeps The Last
             using (var stream = File.Create(temporary))
             {
                 JsonSerializer.Serialize(stream, metadata);
                 stream.Flush(flushToDisk: true);
             }
 
-            File.Move(temporary, target, overwrite: true);
-            return true;
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    File.Move(temporary, target, overwrite: true);
+                    return true;
+                }
+                catch (Exception exception)
+                    when (attempt < ReplaceAttempts
+                        && exception is IOException or UnauthorizedAccessException
+                    )
+                {
+                    Thread.Sleep(s_detailsRetry);
+                }
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -430,15 +430,20 @@ public sealed partial class ClipLibrary
 
     internal static bool IsTaken(string path)
     {
-        // A Cloud Card Holds Its Name Without A File
         return File.Exists(path) || File.Exists(MetadataPathOf(path));
     }
 
     private static bool Describes(ClipMetadata? stored, FileInfo file)
     {
         return stored is not null
+            && file.Exists
             && stored.FileSize == file.Length
             && IsSameTime(stored.FileWriteTimeUtc, file.LastWriteTimeUtc);
+    }
+
+    public static string ExportsOf(string clip)
+    {
+        return Path.Combine(Path.GetDirectoryName(clip) ?? "", ExportsFolder);
     }
 
     private static string MetadataPathOf(string path)
@@ -457,8 +462,6 @@ public sealed partial class ClipLibrary
             File.Delete(path);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // Locked Or Refused, A Leftover Is Swept Or Rewritten Later
-        }
+        { }
     }
 }

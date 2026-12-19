@@ -25,7 +25,6 @@ public static class VideoEncoders
     private static readonly VideoEncoder s_quickSyncGpu = s_quickSync with { GpuFrames = true };
     public static readonly VideoEncoder Software = new("x264 on the CPU", "libx264", false);
 
-    // Every Clip And Export Is Tagged BT.709 Limited Range
     public static readonly string[] ColourTags =
     [
         "-colorspace",
@@ -43,11 +42,9 @@ public static class VideoEncoders
 
     public static IReadOnlyList<VideoEncoder> Candidates(int adapter = -1)
     {
-        // Hardware Of Each Installed Vendor First, The CPU Always Last
         var candidates = new List<VideoEncoder>();
         foreach (var vendor in MonitorCatalog.AdapterVendors(adapter))
         {
-            // Quick Sync Converts On The GPU First, CPU Second
             VideoEncoder[] encoders = vendor switch
             {
                 0x1002 => [s_amf],
@@ -64,7 +61,6 @@ public static class VideoEncoders
 
     public static IReadOnlyList<VideoEncoder> CaptureCandidates(bool convertsOnGpu, int adapter)
     {
-        // AMF And NVENC Take GPU Frames When Nothing Scales
         return convertsOnGpu
             ?
             [
@@ -80,7 +76,6 @@ public static class VideoEncoders
 
     public static VideoEncoder HevcOf(VideoEncoder encoder)
     {
-        // The Same Card's HEVC, Sharper At Every Discord Size
         return encoder with
         {
             Codec = encoder.Codec.Replace("h264_", "hevc_", StringComparison.Ordinal),
@@ -95,13 +90,11 @@ public static class VideoEncoders
 
     public static long AverageBytesPerSecond(int width, int height, int frameRate)
     {
-        // AMF's Target, 28 Mbps At 1080p60, Seven Tenths Of Peak
         return PeakBytesPerSecond(width, height, frameRate) * 7 / 10;
     }
 
     private static double LoadOf(int width, int height, int frameRate)
     {
-        // Rates Follow The Root Of Pixels A Second, From 1080p60
         var frame = width * (double)height / (1920.0 * 1080);
         return Math.Sqrt(frame * frameRate / 60);
     }
@@ -118,17 +111,13 @@ public static class VideoEncoders
         int height
     )
     {
-        // The Level For NVENC, QSV And x264
         const string level = "22";
-        // Peaks Stay Capped So The Replay Cache Stays Bounded
         var load = LoadOf(width, height, frameRate);
         var peak = Megabits(40 * load);
-        // A Keyframe Every Second, So Every Segment Starts Decodable
         var group = frameRate.ToString(CultureInfo.InvariantCulture);
         IReadOnlyList<string> shared = ["-g", group, "-bf", "0", "-profile:v", "high"];
         IReadOnlyList<string> specific = encoder.Codec switch
         {
-            // Preanalysis Held 420 MB, Peak Rate Without It Scored Higher
             "h264_amf" =>
             [
                 "-usage",
@@ -175,11 +164,9 @@ public static class VideoEncoders
                 level,
                 "-look_ahead",
                 "0",
-                // Forced Keyframes Become IDR, So Window Segments Split
                 "-forced_idr",
                 "1",
             ],
-            // Four Threads Halve x264's Memory And Still Hold 1080p60
             _ =>
             [
                 "-preset",
@@ -205,7 +192,6 @@ public static class VideoEncoders
         CancellationToken token
     )
     {
-        // Encodes A Few Real Frames, A Listed Encoder Proves Nothing
         var key = $"{encoder.Codec} {width}x{height} {frameRate}";
         if (s_tested.ContainsKey(key))
         {
@@ -214,7 +200,6 @@ public static class VideoEncoders
 
         var size = string.Create(CultureInfo.InvariantCulture, $"{width}x{height}");
 
-        // HEVC Only Exports, So Its Test Needs No Capture Tuning
         var encoding = encoder.IsHevc
             ? ["-c:v", encoder.Codec, "-profile:v", "main"]
             : CaptureArguments(encoder, frameRate, width, height);
@@ -245,12 +230,10 @@ public static class VideoEncoders
         }
         catch (TimeoutException)
         {
-            // A Hung Driver Counts As A Failed Test
             s_logger.Info($"Skipped An Encoder: Encoder={encoder.Name}, Reason=Timed Out");
             return false;
         }
 
-        // Only A Pass Is Remembered, Failures Get Tested Again
         if (result.Succeeded)
         {
             s_tested[key] = true;

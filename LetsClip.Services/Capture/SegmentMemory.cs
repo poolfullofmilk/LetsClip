@@ -9,20 +9,17 @@ public static class SegmentMemory
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    // 1.25 GB Or A Sixteenth, A Sandbox May Set Less
     public static long Budget { get; } =
         Environment.GetEnvironmentVariable("LETSCLIP_MEMORY_MB") is { } megabytes
         && AppInfo.SandboxRoot is not null
             ? long.Parse(megabytes, CultureInfo.InvariantCulture) << 20
             : Math.Min(5L << 28, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 16);
 
-    // Every Cache Shares One Budget, A Kept Replay Included
     private static readonly Lock s_gate = new();
     private static readonly List<SegmentCache> s_caches = [];
     private static long s_held;
     private static long s_lastSpill;
 
-    // One Warning For A Streak Of Failed Spills
     private static bool s_spillFailing;
 
     public static long Held => Interlocked.Read(ref s_held);
@@ -56,7 +53,6 @@ public static class SegmentMemory
 
     public static void SpillOver()
     {
-        // Past The Budget The Oldest Arrivals Wait On Disk
         if (Held <= Budget)
         {
             return;
@@ -91,7 +87,6 @@ public static class SegmentMemory
                 catch (Exception exception)
                     when (exception is IOException or UnauthorizedAccessException)
                 {
-                    // Kept In Memory, A Full Disk Stops The Session Soon
                     if (!s_spillFailing)
                     {
                         s_spillFailing = true;

@@ -11,11 +11,9 @@ public static class ClipSaver
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    // A Scanner Holding The File Lets Go In A Moment
     private const int RemuxAttempts = 2;
     private static readonly TimeSpan s_retryWait = TimeSpan.FromSeconds(1);
 
-    // Windows Says A Write Hit A Full Disk Either Way
     private const int DiskFullCode = unchecked((int)0x80070070);
     private const int DiskHandleFullCode = unchecked((int)0x80070027);
     private const long DiskMargin = 50_000_000;
@@ -34,7 +32,6 @@ public static class ClipSaver
         catch (Exception exception)
             when (exception is IOException or ArgumentException or UnauthorizedAccessException)
         {
-            // Unknown, Each Caller Decides What That Means
             return null;
         }
     }
@@ -44,7 +41,6 @@ public static class ClipSaver
         IReadOnlyList<Segment> audio,
         double from,
         double to,
-        double videoOffset,
         DateTimeOffset recordedAt,
         int frameRate,
         (int Width, int Height) size,
@@ -56,7 +52,6 @@ public static class ClipSaver
     {
         var clipsFolder = FolderFor(library.Folder);
 
-        // Named Before FFmpeg Fails Halfway, Unknown Space Is Tried
         var needed = video.Sum(segment => segment.Bytes) + audio.Sum(segment => segment.Bytes);
         if (FreeBytes(clipsFolder) < needed + DiskMargin)
         {
@@ -66,12 +61,12 @@ public static class ClipSaver
         var temporary = ClipLibrary.PartialPathIn(clipsFolder);
         try
         {
-            // Tried Again From The Same Segments, Still In The Cache
             for (var attempt = 1; ; attempt++)
             {
                 try
                 {
-                    await RemuxAsync(video, audio, from, to, videoOffset, stems, needed, temporary);
+                    Directory.CreateDirectory(clipsFolder);
+                    await RemuxAsync(video, audio, from, to, frameRate, stems, needed, temporary);
                     break;
                 }
                 catch (Exception exception)
@@ -84,13 +79,11 @@ public static class ClipSaver
                 }
             }
 
-            // A Blocked Rename Waits, Never A Second Remux
             var finalPath = UniquePath(
                 clipsFolder,
                 ClipNames.For(ClipNames.SourceOf(game, monitor), recordedAt)
             );
             await ClipLibrary.ReplaceWhileBusyAsync(() => File.Move(temporary, finalPath));
-            // Keeps The Capture Rate, Game And Monitor, Thumbnails Come Later
             ClipLibrary.WriteMetadata(
                 finalPath,
                 new ClipMetadata(
@@ -113,7 +106,6 @@ public static class ClipSaver
         }
         finally
         {
-            // Only This Save's Own Unfinished File, Never Anything Else
             await FFmpeg.DeleteOutputAsync(temporary);
         }
     }
@@ -123,13 +115,12 @@ public static class ClipSaver
         IReadOnlyList<Segment> audio,
         double from,
         double to,
-        double videoOffset,
+        int frameRate,
         IReadOnlyList<string> stems,
         long needed,
         string temporary
     )
     {
-        // Each Stream Reads Through A Pipe, No Line Lists Segments
         var name = $"LetsClip-{Guid.NewGuid():N}";
         using var feeding = new CancellationTokenSource();
         List<Task> feeders = [FeedAsync($"{name}-video", video, feeding.Token)];
@@ -152,9 +143,17 @@ public static class ClipSaver
             ];
         }
 
+        IReadOnlyList<string> heldPicture =
+            video[0].End < from
+                ?
+                [
+                    "-bsf:v",
+                    $"setts={FFmpeg.HeldPicture(frameRate, $"ld(0)+(N/{frameRate}-2)/TB")}",
+                ]
+                : [];
+
         try
         {
-            // Stream Copy To The Press, The Replay Start Becomes Zero
             var result = await FFmpeg.RunAsync(
                 FFmpeg.FFmpegPath,
                 "Save",
@@ -165,7 +164,7 @@ public static class ClipSaver
                     "pipe:1",
                     "-copyts",
                     "-itsoffset",
-                    FFmpeg.Seconds(videoOffset - from),
+                    FFmpeg.Seconds(-from),
                     "-f",
                     "mpegts",
                     "-i",
@@ -173,6 +172,7 @@ public static class ClipSaver
                     .. audioInput,
                     "-c",
                     "copy",
+                    .. heldPicture,
                     .. TrackNames(stems),
                     "-to",
                     FFmpeg.Seconds(to - from),
@@ -186,7 +186,6 @@ public static class ClipSaver
                 CancellationToken.None
             );
 
-            // The Remux Reports Its Own End, No Second Read
             if (!result.Succeeded || !WroteVideo(result.Output))
             {
                 throw new IOException($"Failed To Write The Clip, {result.LastError}");
@@ -201,7 +200,6 @@ public static class ClipSaver
 
     public static async Task<bool> StillAsync(Segment segment, string target)
     {
-        // A Segment Opens On Its Keyframe, One Frame Is Enough
         var name = $"LetsClip-{Guid.NewGuid():N}-still";
         using var feeding = new CancellationTokenSource();
         var feeder = FeedAsync(name, [segment], feeding.Token);
@@ -242,7 +240,6 @@ public static class ClipSaver
         CancellationToken token
     )
     {
-        // Segments In Order, From Memory Or Their Spilled Files
         await using var pipe = new NamedPipeServerStream(
             pipeName,
             PipeDirection.Out,
@@ -263,18 +260,14 @@ public static class ClipSaver
         catch (Exception exception)
             when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
-            // A Spilled File Went Missing, The Clip Ends There
             s_logger.Warn($"Failed To Read A Spilled Segment: Error={exception.GetType().Name}");
         }
         catch (Exception exception) when (exception is OperationCanceledException or IOException)
-        {
-            // FFmpeg Stopped Reading Early, Its Own Result Says Why
-        }
+        { }
     }
 
     private static bool WroteVideo(string progress)
     {
-        // Ended With Frames Written, Its Reported Times Mislead Here
         var frames = progress
             .Split('\n')
             .LastOrDefault(line => line.StartsWith("frame=", StringComparison.Ordinal));
@@ -289,7 +282,6 @@ public static class ClipSaver
 
     private static List<string> TrackNames(IReadOnlyList<string> stems)
     {
-        // Named For Players, Only The Mix Plays By Default
         string[] names = stems.Count > 0 ? [AudioTracks.MixOf(stems), .. stems] : [];
         List<string> arguments = [];
         for (var index = 0; index < names.Length; index++)
@@ -307,7 +299,6 @@ public static class ClipSaver
 
     private static string FolderFor(string picked)
     {
-        // A Gone Or Locked Folder Saves To Videos, The Clip's Path Says So
         if (ClipLibrary.CanWriteTo(picked))
         {
             return picked;
@@ -320,7 +311,6 @@ public static class ClipSaver
 
     public static string UniquePath(string folder, string baseName, string extension = ".mp4")
     {
-        // Never Overwrites, The Same Second Gets (2), (3) And On
         var path = Path.Combine(folder, baseName + extension);
         for (var copy = 2; ClipLibrary.IsTaken(path); copy++)
         {

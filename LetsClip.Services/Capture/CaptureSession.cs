@@ -12,18 +12,14 @@ public sealed class CaptureSession(
     int height
 )
 {
-    // Media Time Zero Sits Before The Session, Never Negative
     public const double LeadSeconds = 1;
     public const double SegmentSeconds = 1;
 
-    // The Cache Is Bounded By Age And By Size
     internal const double KeepMarginSeconds = 3;
 
-    // The Mix And Three Parts At 128 kbps
     internal const long SoundBytesPerSecond = 4 * 128_000 / 8;
     private const long CacheByteFloor = 1_500_000_000;
 
-    // Loud Game And Voice Together Stay Under Full Scale
     private const string Limiter = ",alimiter=limit=0.95:level=0";
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
@@ -40,7 +36,6 @@ public sealed class CaptureSession(
 
     public static bool CanAdjust(CaptureOptions running, CaptureOptions wanted)
     {
-        // Length, Voice Chat, Or A Volume The Filters Can Carry
         return running with
             {
                 Seconds = wanted.Seconds,
@@ -59,7 +54,6 @@ public sealed class CaptureSession(
 
     public void Adjust(CaptureOptions wanted)
     {
-        // Length From The Next Segment, Volumes From The Next Chunk
         Options = Options with
         {
             Seconds = wanted.Seconds,
@@ -70,7 +64,6 @@ public sealed class CaptureSession(
         Mixer?.SetVoiceVolume(wanted.VoiceVolume);
     }
 
-    // High Frame Rates Need Room For Their Whole Replay
     private long CacheBytes =>
         Math.Max(
             CacheByteFloor,
@@ -107,7 +100,6 @@ public sealed class CaptureSession(
 
     public double NewestEnd => Math.Min(VideoEnd, AudioEnd);
 
-    // Completes With The Next Finished Segment, Video Or Audio
     public Task SegmentAdded => Volatile.Read(ref _segmentAdded).Task;
 
     public double MediaNow()
@@ -117,24 +109,21 @@ public sealed class CaptureSession(
 
     public double HeldAt(double end)
     {
-        // What A Save Ending There Gives, At Most The Replay Length
         return Math.Clamp(end - LeadSeconds, 0, Options.Seconds);
     }
 
     internal static async Task WaitAtMostAsync(Task task, TimeSpan limit)
     {
-        // Done Or Out Of Time, Whichever Comes First, Never Throwing
         await task.WaitAsync(limit).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
     public async Task LaunchAsync()
     {
-        // The First Audio Sample Defines The Media Clock
         OriginTimestamp = Stopwatch.GetTimestamp();
         var originWall = DateTime.UtcNow;
         var baseMicroseconds =
             ((originWall - DateTime.UnixEpoch).Ticks / 10) - (long)(LeadSeconds * 1_000_000);
-        if (Options.SystemAudioId is not null || Options.MicrophoneId is not null)
+        if (Options.SystemAudio || Options.MicrophoneId is not null)
         {
             Mixer = new AudioMixer(OriginTimestamp, Options);
             Audio = new SegmentProcess(
@@ -148,7 +137,6 @@ public sealed class CaptureSession(
             Mixer.Attach(Audio.Process.StandardInput.BaseStream);
         }
 
-        // Separate Processes, Late Audio Never Holds Back Live Video
         Video = new SegmentProcess(
             "Video",
             "seg",
@@ -157,7 +145,6 @@ public sealed class CaptureSession(
             Folder,
             OnSegmentAdded
         );
-        // A Still Window Sends Nothing, Its Sound Proves The Start
         var isWindow = Options.GameWindow != 0;
         var ready =
             isWindow && Audio is not null
@@ -166,7 +153,6 @@ public sealed class CaptureSession(
         await WaitAtMostAsync(Task.WhenAny(ready, Ended), s_startTimeout);
         if (!ready.IsCompleted && !(isWindow && !HasEnded))
         {
-            // Which Half Went Quiet, The Log Answers Reports With
             s_logger.Warn(
                 $"Failed To Start Capture: Reason=Waited Too Long, Frames={Video.FramesSoFar}, VideoStarted={Video.FirstSegment.IsCompleted}, AudioStarted={Audio?.FirstSegment.IsCompleted}, Error={Video.LastError ?? Audio?.LastError ?? "None"}"
             );
@@ -176,7 +162,6 @@ public sealed class CaptureSession(
 
     public void Shutdown(bool keepReplay = false)
     {
-        // Audio Devices And Encoders Really Stop Before Stopped Shows
         Stopping = true;
         StopSafely("Audio Devices", () => Mixer?.Dispose());
         StopSafely("Video Capture", () => Video?.Stop());
@@ -195,14 +180,12 @@ public sealed class CaptureSession(
         }
         catch (Exception exception)
         {
-            // A Teardown Never Strands The Recorder, The Rest Still Stops
             s_logger.Warn($"Failed To Stop A Part: Part={part}, Error={exception.GetType().Name}");
         }
     }
 
     public void Discard()
     {
-        // Memory And Files Go Once No Save Reads Them
         lock (_pinGate)
         {
             _discardWhenUnused = true;
@@ -224,9 +207,8 @@ public sealed class CaptureSession(
 
     public Segment? OpenVideoSegment()
     {
-        // A Still Window's Segment Never Closes, Its Bytes So Far
         return Video?.OpenBytes() is { } bytes
-            ? new Segment(Path.Combine(Folder, "seg_open.ts"), VideoEnd, double.MaxValue, bytes)
+            ? new Segment(Path.Combine(Folder, "seg_open.ts"), VideoEnd, VideoEnd, bytes)
             : null;
     }
 
@@ -243,7 +225,6 @@ public sealed class CaptureSession(
 
     public void Unpin(double from)
     {
-        // The Last Save Out Lets Go Of A Discarded Replay
         Video?.Segments.Unpin(from);
         Audio?.Segments.Unpin(from);
         lock (_pinGate)
@@ -271,7 +252,6 @@ public sealed class CaptureSession(
 
         SegmentMemory.SpillOver();
 
-        // A Waiting Save Wakes Now, Not On Its Next Poll
         Interlocked
             .Exchange(
                 ref _segmentAdded,
@@ -285,12 +265,10 @@ public sealed class CaptureSession(
         var monitor = Options.Monitor;
         var rate = Options.FrameRate.ToString(CultureInfo.InvariantCulture);
 
-        // A Game Window Arrives Upright And Sized, A Monitor Unrotated
         var isWindow = Options.GameWindow != 0;
         var rotation = isWindow ? 0 : monitor.Rotation;
         var rotated = rotation is 90 or 270;
 
-        // LetsClip's Own Lanczos Sizes The Window On The GPU
         var source = isWindow
             ? string.Create(
                 CultureInfo.InvariantCulture,
@@ -301,13 +279,11 @@ public sealed class CaptureSession(
                 $"ddagrab=output_idx={monitor.OutputIndex}:framerate={rate}:draw_mouse=1:dup_frames=1"
             );
 
-        // One Wall Clock Reading Puts Video On The Media Clock
         var start = string.Create(
             CultureInfo.InvariantCulture,
             $"if(eq(N,0),st(0,(RTCTIME-{baseMicroseconds})/1000000/TB-PTS);st(1,PTS));"
         );
 
-        // Window Frames Take The Next Free Slot, Monitors Count Frames
         var clock = isWindow
             ? start
                 + string.Create(
@@ -321,7 +297,6 @@ public sealed class CaptureSession(
         var chain = new List<string> { source, $"setpts='{clock}'" };
         if (Encoder.GpuFrames && !Encoder.IsQuickSync)
         {
-            // AMF And NVENC Convert The Monitor's Frames On The GPU
             chain.Add(
                 string.Create(
                     CultureInfo.InvariantCulture,
@@ -331,7 +306,6 @@ public sealed class CaptureSession(
         }
         else if (Encoder.GpuFrames)
         {
-            // Quick Sync Turns, Sizes And Converts On The GPU
             var turn = rotation switch
             {
                 90 => ":transpose=clock",
@@ -369,7 +343,6 @@ public sealed class CaptureSession(
             );
         }
 
-        // Off The GPU Route The Encoder Never Shares Its Device
         string[] spareDevice =
             isWindow && Encoder.IsHardware && !Encoder.GpuFrames && !Encoder.IsQuickSync
                 ?
@@ -403,14 +376,11 @@ public sealed class CaptureSession(
             "-map",
             "[video]",
             .. VideoEncoders.CaptureArguments(Encoder, Options.FrameRate, width, height),
-            // A Keyframe Each Second, A Still Window Skips Some
             "-force_key_frames",
             "expr:isnan(prev_forced_t)+gte(t,floor(prev_forced_t)+1)",
-            // A Second Frame In One Slot Drops, Never Doubles Up
             "-fps_mode",
             "vfr",
             .. VideoEncoders.ColourTags,
-            // Encoders Skip The Colour Description, Written Into The Bitstream
             "-bsf:v",
             "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
             .. SegmentArguments(flushPackets: isWindow),
@@ -419,7 +389,6 @@ public sealed class CaptureSession(
 
     public static string VoiceFilters(bool clean, double volume)
     {
-        // Cleaned First, The Gate Hears The Microphone Unchanged
         var cleaning = clean ? $"{VoiceCleaning("")}," : "";
         return string.Create(
             CultureInfo.InvariantCulture,
@@ -429,21 +398,17 @@ public sealed class CaptureSession(
 
     private static string VoiceCleaning(string part)
     {
-        // Rumble Cut, Noise Reduced, Gaps Closed, Quiet Words Raised
-        // Each Part Names Its Own Pads, Voice Chat Keeps Its Level
         var raised = part == "voice" ? "" : ",speechnorm=p=0.5:e=6:t=0.02";
         return $"highpass=f=100,afftdn=nr=40:nf=-30:tn=1,asplit[{part}dry][{part}key];[{part}key]highpass=f=200,lowpass=f=3000[{part}band];[{part}dry]adelay=12:all=1[{part}late];[{part}late][{part}band]sidechaingate=threshold=0.01:ratio=6:range=0.01:attack=3:release=250{raised}";
     }
 
     private static string LimiterFor(double volume)
     {
-        // A Boost Is Held Under Full Scale
         return volume > 1 ? Limiter : "";
     }
 
     private static List<string> AudioArguments(CaptureOptions options)
     {
-        // Game, Then Microphone And Its Volume, Then Voice Chat
         var channels = 2 + (options.SeparatesMicrophone ? 3 : 0) + (options.SeparatesVoice ? 3 : 0);
         IReadOnlyList<string> layout =
         [
@@ -477,7 +442,6 @@ public sealed class CaptureSession(
             "aac",
             "-b:a",
             "128k",
-            // Sample Zero Is Media Time One, Shifted On The Output
             "-output_ts_offset",
             LeadSeconds.ToString(CultureInfo.InvariantCulture),
             .. SegmentArguments(),
@@ -486,7 +450,6 @@ public sealed class CaptureSession(
 
     private static List<string> TrackFilters(CaptureOptions options)
     {
-        // The Mix Plays Everywhere, Each Part Rides Beside It
         List<string> inputs = ["[game]"];
         List<string> parts = ["[game]pan=stereo|c0=c0|c1=c1,asplit[gameMix][gameTrack]"];
         if (options.SeparatesMicrophone)
@@ -499,7 +462,6 @@ public sealed class CaptureSession(
 
         if (options.SeparatesVoice)
         {
-            // Its Level Follows Cleaning, So The Gate Hears It Unchanged
             var first = options.SeparatesMicrophone ? 5 : 2;
             inputs.AddRange(["[voice]", "[voiceLevel]"]);
             parts.Add(
@@ -510,7 +472,6 @@ public sealed class CaptureSession(
             );
         }
 
-        // The Same Order The Stems Are Named In
         var names = inputs
             .Where(input => input is not "[level]" and not "[voiceLevel]")
             .Select(input => input[1..^1]);
@@ -535,7 +496,6 @@ public sealed class CaptureSession(
 
     private static string StereoOf(int first, bool clean, string part)
     {
-        // Cleaned In Mono, One Channel Is Half The Work
         return clean
             ? string.Create(
                 CultureInfo.InvariantCulture,
@@ -549,7 +509,6 @@ public sealed class CaptureSession(
 
     private static List<string> SegmentArguments(bool flushPackets = false)
     {
-        // Media Clock Timestamps, Each Finished Segment Listed On Standard Output
         return
         [
             "-copyts",

@@ -8,58 +8,48 @@ namespace LetsClip.Services.Media;
 
 public sealed partial class ClipLibrary : IDisposable
 {
-    // Temporary Outputs Carry This Prefix Until They Are Finished
     private const string PartialPrefix = ".LetsClip-";
 
-    // A Saved Cut's Whole Clip Passes Here To The Bin
     private const string OriginalsFolder = ".Originals";
-    public const string ExportsFolder = "Exports";
+    private const string ExportsFolder = "Exports";
 
-    // Sound Only Exports Are .m4a Copies And .ogg Opus
     private static readonly string[] s_exportPatterns = ["*.mp4", "*.m4a", "*.ogg"];
 
-    // Each Clip's Details, Hidden Beside It, So Moves Keep Them
     private const string DetailsFolder = ".Details";
 
-    // Copies To Another Drive Move In Pieces This Big
     private const int CopyBuffer = 4 * 1024 * 1024;
     private const string ThumbnailSuffix = ".end.jpg";
 
-    // Frames In A Strip, Each Twice The Timeline's Height
     public const int StripCells = 40;
     private const int StripHeight = 144;
 
-    // A Picture Or Preview Reading The Clip Lets Go Soon
     private const int ReplaceAttempts = 5;
 
     private static readonly TimeSpan s_replaceRetry = TimeSpan.FromSeconds(1);
+
+    private static readonly TimeSpan s_detailsRetry = TimeSpan.FromMilliseconds(20);
     private static readonly string s_stripSuffix = $".strip{StripCells}.jpg";
 
-    // The Sound's Loudness Over Even Columns, Drawn By The Page
     private const string WaveSuffix = ".sound.txt";
+
+    private const string IconSuffix = ".icon.png";
     private const int WaveColumns = 320;
 
-    // Squared Loudness, Averaged Fifty Times A Second
     private const int EnergyRate = 50;
 
-    // The Loudest Fills The Band, This Far Below Reads Flat
     private const double WaveRangeDecibels = 30;
 
-    // Loudest Under This Means Silent, Drawn Flat
     private const double SilentDecibels = -70;
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
     private static readonly TimeSpan s_debounce = TimeSpan.FromMilliseconds(600);
 
-    // A File Written This Recently May Still Be Copied In
     private static readonly TimeSpan s_arriving = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan s_timeTolerance = TimeSpan.FromSeconds(2);
 
-    // A Lost Watcher Or Missing Drive Is Tried Again
     private static readonly TimeSpan s_rewatch = TimeSpan.FromSeconds(15);
 
-    // Each Change Reads, Edits And Writes Alone
     private static readonly Lock s_metadataGate = new();
 
     private readonly SemaphoreSlim _probing = new(4, 4);
@@ -68,12 +58,10 @@ public sealed partial class ClipLibrary : IDisposable
     private readonly Timer _rewatchTimer;
     private readonly CancellationTokenSource _closing = new();
 
-    // Paths Gone From The Folder, Forgotten Once Changes Settle
     private readonly ConcurrentDictionary<string, byte> _gone = new(
         StringComparer.OrdinalIgnoreCase
     );
 
-    // Pictures Waiting, Four Painters, The Cards Shown First
     private const int Painters = 4;
     private readonly Lock _picturesGate = new();
     private readonly List<ClipInfo> _waitingPictures = [];
@@ -81,8 +69,9 @@ public sealed partial class ClipLibrary : IDisposable
     private int _painters;
     private volatile HashSet<string> _shownFirst = [];
 
-    // Leftovers Of Clips Gone While Closed, Swept Once Per Start
     private int _sweptLeftovers;
+
+    private bool _watchFailed;
 
     public ClipLibrary(string folder)
     {
@@ -105,20 +94,16 @@ public sealed partial class ClipLibrary : IDisposable
 
     public event Action? Changed;
 
-    // A Pass Ended, Waiting Tiles Settle
     public event Action? PicturesDone;
 
-    // Each Picture Shows On Its Card Once Made
     public event Action<string, string>? PictureMade;
 
     public string Folder { get; private set; }
 
-    // What The Listing Shows, Videos While The Picked Folder Is Gone
     public string ShownFolder { get; private set; }
 
     public bool IsFallback => !Paths.AreSame(ShownFolder, Folder);
 
-    // True While A Picture Pass Runs
     public bool IsMakingPictures
     {
         get
@@ -130,10 +115,8 @@ public sealed partial class ClipLibrary : IDisposable
         }
     }
 
-    // Videos No Probe Could Read, By Name
     public IReadOnlyList<string> Unreadable { get; private set; } = [];
 
-    // Missing Or Unreadable, Never The Same As Empty
     public bool IsUnavailable { get; private set; }
 
     public void SetFolder(string folder)
@@ -151,7 +134,6 @@ public sealed partial class ClipLibrary : IDisposable
 
     public async Task<IReadOnlyList<ClipInfo>> ListAsync(CancellationToken token)
     {
-        // A Gone Folder Shows Where Saves Land Meanwhile, Nothing Moved
         IsUnavailable = !Directory.Exists(Folder);
         var folder =
             IsUnavailable && Directory.Exists(AppInfo.DefaultClipsDirectory)
@@ -159,7 +141,6 @@ public sealed partial class ClipLibrary : IDisposable
                 : Folder;
         if (!Paths.AreSame(folder, ShownFolder))
         {
-            // The Window Maps The Shown Folder, So Its Clips Play
             ShownFolder = folder;
             Changed?.Invoke();
         }
@@ -167,7 +148,6 @@ public sealed partial class ClipLibrary : IDisposable
         FileInfo[] files;
         try
         {
-            // Each Listed File Carries Its Size And Time Already
             files = !Directory.Exists(folder)
                 ? []
                 :
@@ -181,19 +161,16 @@ public sealed partial class ClipLibrary : IDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // An Unreadable Folder Lists Nothing, The Page Says So
             IsUnavailable = true;
             s_logger.Warn($"Failed To List Clips: Error={exception.GetType().Name}");
             return [];
         }
 
-        // Gathered Once, Only When A Clip Lacks Its Details
         var paths = files.Select(file => file.FullName).ToArray();
         var orphans = new Lazy<ConcurrentDictionary<(long Size, DateTime Written), string>>(() =>
             OrphanDetails(folder, paths)
         );
 
-        // One Look At The Pictures, Never One Per Clip
         var present = NamesIn(AppInfo.ThumbnailsDirectory);
         var clips = await Task.WhenAll(
             files.Select(file => GetAsync(file, token, orphans, present))
@@ -227,17 +204,14 @@ public sealed partial class ClipLibrary : IDisposable
 
     public void ShowFirst(IEnumerable<string> paths)
     {
-        // The Cards On Screen Get Their Pictures Before The Rest
         _shownFirst = paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     private void FillThumbnails(List<ClipInfo> missing)
     {
-        // Pictures Come In The Background, Arrivals Join The Line
         int starting;
         lock (_picturesGate)
         {
-            // A File That Gave No Picture Is Not Asked Again
             _waitingPictures.AddRange(
                 missing.Where(clip =>
                     !_failedPictures.Contains((clip.Path, clip.WrittenUtc))
@@ -256,7 +230,6 @@ public sealed partial class ClipLibrary : IDisposable
 
     private async Task PaintAsync()
     {
-        // One Bad Clip Keeps A Plain Tile, Others Go On
         while (!_closing.IsCancellationRequested && NextPicture() is { } clip)
         {
             if (await ThumbnailAsync(clip.Path, clip.Duration) is { } picture)
@@ -265,7 +238,6 @@ public sealed partial class ClipLibrary : IDisposable
             }
             else if (!clip.IsCloudOnly)
             {
-                // A Cloud Picture May Only Be Offline, Asked Again
                 lock (_picturesGate)
                 {
                     _failedPictures.Add((clip.Path, clip.WrittenUtc));
@@ -276,7 +248,6 @@ public sealed partial class ClipLibrary : IDisposable
 
     private ClipInfo? NextPicture()
     {
-        // An Empty Line Ends A Painter, The Last Says So
         bool done;
         lock (_picturesGate)
         {
@@ -320,7 +291,6 @@ public sealed partial class ClipLibrary : IDisposable
             return null;
         }
 
-        // A Listing Read Each Folder Once, Else The Disk
         static bool Has(string path, HashSet<string>? names) =>
             names?.Contains(Path.GetFileName(path)) ?? File.Exists(path);
 
@@ -359,7 +329,6 @@ public sealed partial class ClipLibrary : IDisposable
 
     public static ClipInfo? CloudCardAt(string path)
     {
-        // Its Details Kept A Link, The Editor Plays That
         return ReadStored(path) is { CloudLink: not null } stored
             ? CloudCardOf(path, stored)
             : null;
@@ -367,7 +336,6 @@ public sealed partial class ClipLibrary : IDisposable
 
     private static ClipInfo CloudCardOf(string path, ClipMetadata stored)
     {
-        // Gone From The PC, Its Last Picture Still Shows
         var thumbnail = PicturePathOf(
             path,
             stored.FileSize,
@@ -401,10 +369,8 @@ public sealed partial class ClipLibrary : IDisposable
         _watcher = null;
         try
         {
-            // A First Run Has No Clips Folder Yet
             Directory.CreateDirectory(Folder);
 
-            // Explorer Changes Refresh The Library, Temporary Saves Do Not
             var watcher = new FileSystemWatcher(Folder, "*.mp4")
             {
                 NotifyFilter =
@@ -421,19 +387,23 @@ public sealed partial class ClipLibrary : IDisposable
             watcher.Error += (_, _) => OnWatcherLost();
             watcher.EnableRaisingEvents = true;
             _watcher = watcher;
+            _watchFailed = false;
         }
         catch (Exception exception)
             when (exception is IOException or ArgumentException or UnauthorizedAccessException)
         {
-            // Without A Watcher The Page Still Refreshes When Opened
-            s_logger.Warn($"Failed To Watch Clips: Error={exception.GetType().Name}");
+            if (!_watchFailed)
+            {
+                s_logger.Warn($"Failed To Watch Clips: Error={exception.GetType().Name}");
+            }
+
+            _watchFailed = true;
             _rewatchTimer.Change(s_rewatch, Timeout.InfiniteTimeSpan);
         }
     }
 
     private void OnWatcherLost()
     {
-        // Overflowed Or Its Drive Left, Rescan And Watch Afresh
         Debounce(null);
         _rewatchTimer.Change(s_rewatch, Timeout.InfiniteTimeSpan);
     }
@@ -443,19 +413,25 @@ public sealed partial class ClipLibrary : IDisposable
         if (!_closing.IsCancellationRequested)
         {
             Watch();
-            Changed?.Invoke();
+            if (!_watchFailed)
+            {
+                Changed?.Invoke();
+            }
         }
     }
 
     private void Settle()
     {
-        // A Cut Moves Files Away And Back, Missing Ones Go
         foreach (var path in _gone.Keys)
         {
             _gone.TryRemove(path, out _);
-            if (!File.Exists(path) && ReadStored(path)?.CloudLink is null)
+            if (!File.Exists(path) && ReadStored(path) is var stored && !StaysInCloud(stored))
             {
                 Forget(path, "Clip Gone");
+                if (stored?.CloudLink is not null)
+                {
+                    CloudCardLost?.Invoke();
+                }
             }
         }
 
@@ -470,7 +446,6 @@ public sealed partial class ClipLibrary : IDisposable
         }
         catch (Exception exception)
         {
-            // A Throwing Timer Ends LetsClip, The Next Change Tries Again
             s_logger.Warn($"Failed To Follow The Clips Folder: Error={exception.GetType().Name}");
         }
     }
@@ -486,10 +461,7 @@ public sealed partial class ClipLibrary : IDisposable
         {
             _changeTimer.Change(s_debounce, Timeout.InfiniteTimeSpan);
         }
-        catch (ObjectDisposedException)
-        {
-            // A Change Seen While Closing Has Nobody To Tell
-        }
+        catch (ObjectDisposedException) { }
     }
 
     public void Dispose()

@@ -8,7 +8,6 @@ public static partial class ClipExporter
 {
     private static string SoundSource(ExportRequest request, int track, bool balanced)
     {
-        // One Track, Or Its Parts Mixed At Their Levels
         if (!balanced || request.Balance is not { } picks)
         {
             return string.Create(CultureInfo.InvariantCulture, $"[0:a:{track}]atrim=start=0");
@@ -27,7 +26,6 @@ public static partial class ClipExporter
 
     private static string SoundGraph(ExportRequest request, int track, bool balanced, double gain)
     {
-        // Raised Sound And A Rebuilt Mix Keep Their Peaks Under
         var level = string.Create(CultureInfo.InvariantCulture, $"volume={gain}dB");
         var limit = gain > 0 || balanced ? $",{PeakLimit}" : "";
         return $"{SoundSource(request, track, balanced)},{level}{limit}[sound]";
@@ -40,7 +38,6 @@ public static partial class ClipExporter
         CancellationToken token
     )
     {
-        // Smaller Tries Of One Selection Reuse The Last Measure
         var file = new FileInfo(request.SourcePath);
         var key = string.Create(
             CultureInfo.InvariantCulture,
@@ -51,7 +48,6 @@ public static partial class ClipExporter
             return last.Gain;
         }
 
-        // Only A Real Measure Is Kept, A Failed One Retries
         if (await MeasureGainAsync(request, track, balanced, token) is not { } gain)
         {
             return 0;
@@ -70,8 +66,6 @@ public static partial class ClipExporter
         CancellationToken token
     )
     {
-        // EBU R128 Over The Selection, Silence Left Alone
-        var range = request.Range;
         double? loudness = null;
         double? peak = null;
         var section = "";
@@ -84,12 +78,7 @@ public static partial class ClipExporter
                     "-hide_banner",
                     "-nostdin",
                     "-nostats",
-                    "-ss",
-                    FFmpeg.Seconds(range.SeekStart),
-                    "-i",
-                    request.SourcePath,
-                    "-t",
-                    FFmpeg.Seconds(range.Length),
+                    .. FFmpeg.PartOf(request.SourcePath, request.Range),
                     "-filter_complex",
                     $"{SoundSource(request, track, balanced)},ebur128=peak=true:framelog=quiet[sound]",
                     "-map",
@@ -102,7 +91,6 @@ public static partial class ClipExporter
                 token,
                 errorLine: line =>
                 {
-                    // Sections Like True peak: Hold Lines Like Peak: -6.5 dBFS
                     var trimmed = line.Trim();
                     if (trimmed.EndsWith(':'))
                     {
@@ -145,18 +133,15 @@ public static partial class ClipExporter
         }
         catch (Exception exception) when (exception is TimeoutException or Win32Exception)
         {
-            // Unmeasured Sound Exports As Recorded, Never A Failed Export
             s_logger.Info($"Kept The Sound As Recorded: Error={exception.GetType().Name}");
             return null;
         }
 
-        // No Loudness Line Measured Nothing
         if (loudness is null)
         {
             return null;
         }
 
-        // Raised Only Until Peaks Would Need 6 dB Of Limiting
         if (loudness is not (> -60 and < 0))
         {
             return 0;
@@ -179,7 +164,6 @@ public static partial class ClipExporter
         string Kilobits(double share) =>
             ((int)Math.Max(1, bitrate * share / 1000)).ToString(CultureInfo.InvariantCulture) + "k";
 
-        // Peaks Stay Near The Average, So One Pass Lands Close
         var group = (FitKeyframeSeconds * frameRate).ToString(CultureInfo.InvariantCulture);
         List<string> rate =
         [
@@ -194,10 +178,8 @@ public static partial class ClipExporter
         ];
         var specific = QualityArguments(encoder);
 
-        // A Card's H.264 Takes Three B Frames, Its HEVC None
         string[] frames = encoder.IsHardware && !encoder.IsHevc ? ["-bf", "3"] : [];
 
-        // Tagged hvc1, So Apple Devices Play It Too
         string[] profile = encoder.IsHevc
             ? ["-profile:v", "main", "-tag:v", "hvc1"]
             : ["-profile:v", "high"];
@@ -206,7 +188,6 @@ public static partial class ClipExporter
 
     internal static string[] QualityArguments(VideoEncoder encoder)
     {
-        // Each Encoder's Best Quality Setting That Keeps Its Pace
         return encoder.Codec switch
         {
             "h264_amf" or "hevc_amf" =>
@@ -247,14 +228,12 @@ public static partial class ClipExporter
         TimeSpan? firstProgress = null
     )
     {
-        // Progress Arrives As out_time_us Lines, Throttled To Whole Percents
         var lastPercent = -1;
         var lastMicroseconds = -1L;
         using var stall = CancellationTokenSource.CreateLinkedTokenSource(token);
         ProcessResult result;
         try
         {
-            // No Overall Limit, A Stall Alone Ends A Pass
             result = await FFmpeg.RunAsync(
                 FFmpeg.FFmpegPath,
                 purpose,
@@ -277,7 +256,6 @@ public static partial class ClipExporter
                         return;
                     }
 
-                    // Only Real Progress Keeps A Pass Alive
                     lastMicroseconds = microseconds;
                     stall.CancelAfter(s_stall);
                     var fraction = Math.Clamp(microseconds / 1e6 / duration, 0, 1);
@@ -288,13 +266,11 @@ public static partial class ClipExporter
                         progress?.Report(offset + (fraction * share));
                     }
                 },
-                // Timed Once FFmpeg Runs, A Slow Start Is No Hang
                 started: () => stall.CancelAfter(firstProgress ?? s_stall)
             );
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
-            // A Hung Driver Hands Over, Its Caller Words The Stall
             var waited = lastMicroseconds < 0 ? firstProgress ?? s_stall : s_stall;
             s_logger.Warn(
                 $"Stopped An Encoding Pass: Reason=No Progress, Waited={waited.TotalSeconds:0} s"
@@ -304,7 +280,6 @@ public static partial class ClipExporter
 
         if (!result.Succeeded)
         {
-            // The Exit Code Tells A Crash From A Refusal
             s_logger.Warn($"Failed An Encoding Pass: Code=0x{result.ExitCode:X8}");
             ThrowIfFull(result);
             throw new ExportException("The new file could not be made this time");

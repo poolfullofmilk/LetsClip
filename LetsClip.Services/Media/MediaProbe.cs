@@ -14,24 +14,19 @@ public static class MediaProbe
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(20);
 
-    // A Listing Reads The Whole File, Big Ones Get Longer
     private const double ListingBytesPerSecond = 100_000_000;
     private static readonly TimeSpan s_longestListing = TimeSpan.FromSeconds(60);
 
-    // Clips Whose Listing Ran Out, Only Their First Open Waits
     private static readonly ConcurrentDictionary<string, byte> s_unlisted = new();
 
-    // Just Above A Black Capture's Brightest Grey, Either Range
     private const byte FirstLitLevel = 25;
 
-    // ffprobe Uses Snake Case And Writes Numbers As Strings
     private static readonly JsonSerializerOptions s_json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         NumberHandling = JsonNumberHandling.AllowReadingFromString,
     };
 
-    // Recent Probes, Keyed By Path, Size And Write Time
     private static readonly List<(string Key, MediaInfo Media)> s_recent = [];
     private const int RecentProbes = 4;
 
@@ -46,14 +41,12 @@ public static class MediaProbe
         bool withPackets = false
     )
     {
-        // An Unchanged File Is Never Read Twice In A Row
         var key = KeyOf(path);
         if (Known(key, withPackets) is { } known)
         {
             return known;
         }
 
-        // Packets Come From Their Own Run, Which May Fail Alone
         var media =
             await ProbeStreamsAsync(path, token) is not { } probed ? null
             : withPackets
@@ -106,7 +99,6 @@ public static class MediaProbe
         CancellationToken token
     )
     {
-        // The Streams At Once, The Listing Runs On Behind Them
         var key = KeyOf(path);
         if (Known(key, withPackets: true) is { } known)
         {
@@ -125,7 +117,6 @@ public static class MediaProbe
         CancellationToken token
     )
     {
-        // A Copy Or Crop From The Editor Reads Nothing Again
         var packets = await ListPacketsAsync(path, probed, token);
         if (packets is not null)
         {
@@ -148,7 +139,6 @@ public static class MediaProbe
             );
         }
 
-        // A Read Held Past Its Limit Gets One More Try
         ProcessResult result;
         try
         {
@@ -170,7 +160,6 @@ public static class MediaProbe
         }
         catch (JsonException)
         {
-            // A Damaged File Reads As Unreadable, Never As A Crash
             return null;
         }
     }
@@ -188,7 +177,6 @@ public static class MediaProbe
             return null;
         }
 
-        // One Line A Packet, Read Without Decoding, Never Held Whole
         List<(double Time, long Size, bool Key)> frames = [];
         long audioBytes = 0;
         var audioPackets = 0;
@@ -223,7 +211,6 @@ public static class MediaProbe
                     }
                     else if (packet.Stream == probed.AudioIndex && packet.Time >= 0)
                     {
-                        // Sound Before Zero Is Hidden Pre-Roll, Not The Clip
                         audioBytes += packet.Size;
                         audioPackets++;
                     }
@@ -247,7 +234,6 @@ public static class MediaProbe
         }
         catch (TimeoutException)
         {
-            // The Clip Still Opens With Estimated Sizes, Not Listed Again
             s_unlisted[key] = 0;
             s_logger.Warn(
                 $"Failed To List The Packets: Clip={file.Name}, Reason=Timed Out, Sizes=Estimated"
@@ -259,7 +245,6 @@ public static class MediaProbe
 
     private static (int Stream, double Time, long Size, bool Key)? ReadPacket(string line)
     {
-        // Index, Time, Size, Flags, Then Whatever Side Data Adds
         var fields = line.Split(',');
         return
             fields.Length >= 4
@@ -278,14 +263,12 @@ public static class MediaProbe
 
     public static async Task<bool> HasSilentGameAsync(string path, CancellationToken token)
     {
-        // The Game's Own Track, Else The Mix
         return await ProbeAsync(path, token, withPackets: true) is { HasAudio: true } media
             && media.IsSilent(AudioTracks.Game);
     }
 
     public static async Task<bool> IsBlackAsync(string path, CancellationToken token)
     {
-        // Each Keyframe's Black Share Is Printed To The Log
         const string share = "lavfi.blackframe.pblack=";
         List<string> shares = [];
         var result = await FFmpeg.RunAsync(
@@ -321,7 +304,6 @@ public static class MediaProbe
             }
         );
 
-        // One Lit Pixel Reads 99
         return result.Succeeded && shares.Count > 0 && shares.All(black => black == "100");
     }
 
@@ -332,7 +314,6 @@ public static class MediaProbe
             return null;
         }
 
-        // The First Real Picture Stream, Never A Cover Image
         var streams = probe.Streams ?? [];
         var video = streams.FirstOrDefault(stream =>
             stream.CodecType == "video" && stream.Disposition?.AttachedPic != 1
@@ -340,18 +321,19 @@ public static class MediaProbe
         var tracks = streams.Where(stream => stream.CodecType == "audio").ToList();
         var audio = tracks.FirstOrDefault();
 
-        // The Recorded Rate, A Game's Fewer Frames Never Lower It
         var nominal = RateOf(video?.RFrameRate);
         var frameRate =
             nominal is > 1 and < 241 ? nominal
             : RateOf(video?.AvgFrameRate) is > 0 and var average ? average
             : nominal;
 
-        // A Sound Tail Under A Step Never Lengthens The Clip
+        var whole = Math.Max(0, format.StartTime) + format.Duration;
         var duration =
-            video?.Duration is > 0 and var picture && format.Duration - picture < TrimRange.Step
-                ? picture
-                : format.Duration;
+            video is { Duration: > 0 and var picture }
+            && Math.Max(0, video.StartTime) + picture is var shown
+            && whole - shown < TrimRange.Step
+                ? shown
+                : whole;
         return new Probed(
             new MediaInfo(
                 duration,
@@ -363,7 +345,6 @@ public static class MediaProbe
                 audio?.CodecName,
                 null,
                 tracks.Count,
-                // LetsClip's Own Mix, Then Each Part, Named In That Order
                 AudioTracks.StemsOf([.. tracks.Select(track => track.Tags?.HandlerName)])
             ),
             video?.Index,
@@ -381,13 +362,11 @@ public static class MediaProbe
         double duration
     )
     {
-        // Each Video Frame's Start, Size And Keyframe, In Showing Order
         var frames = packets
             .Where(frame => double.IsFinite(frame.Time))
             .OrderBy(frame => frame.Time)
             .ToArray();
 
-        // The Sound Measured, Its Own Bytes And Packets Per Second
         var seconds = Math.Max(duration, 0.001);
         return new PacketMap(
             [.. frames.Select(frame => frame.Time)],
@@ -401,7 +380,6 @@ public static class MediaProbe
 
     private static double RateOf(string? rate)
     {
-        // Zero When The Fraction Is Missing Or Unreadable
         return
             rate?.Split('/') is [var top, var bottom]
             && double.TryParse(top, CultureInfo.InvariantCulture, out var numerator)
@@ -414,7 +392,6 @@ public static class MediaProbe
 
     private static bool SelfTestPasses()
     {
-        // A Keyframe, Side Data's Field, No Time, No Packet
         return ReadPacket("0,0.016667,420168,K__") == (0, 0.016667, 420168, true)
             && ReadPacket("1,-0.021333,464,_D_,") == (1, -0.021333, 464, false)
             && ReadPacket("2,N/A,12,K_") is { Stream: 2, Size: 12, Key: true } untimed
@@ -433,7 +410,7 @@ public static class MediaProbe
 
     private sealed record Probe(ProbeFormat? Format, ProbeStream[]? Streams);
 
-    private sealed record ProbeFormat(double Duration);
+    private sealed record ProbeFormat(double StartTime, double Duration);
 
     private sealed record ProbeStream(
         int Index,
@@ -442,6 +419,7 @@ public static class MediaProbe
         string? PixFmt,
         int Width,
         int Height,
+        double StartTime,
         double? Duration,
         string? AvgFrameRate,
         string? RFrameRate,

@@ -17,7 +17,6 @@ public static partial class CacheFolders
 
     public static string NewFolder()
     {
-        // A Fresh Identity Per Session, Leftovers Are Never Trusted
         var folder = Path.Combine(AppInfo.CacheDirectory, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         return folder;
@@ -30,7 +29,6 @@ public static partial class CacheFolders
             return;
         }
 
-        // Only Folders From Before This Start, One May Be Writing
         using var self = Process.GetCurrentProcess();
         var started = self.StartTime.ToUniversalTime();
         foreach (var folder in Directory.EnumerateDirectories(AppInfo.CacheDirectory))
@@ -44,14 +42,12 @@ public static partial class CacheFolders
 
     public static void Delete(string folder)
     {
-        // Only A Guid Folder Under The Cache, Never Through Links
         if (!IsOwnedFolder(folder, AppInfo.CacheDirectory))
         {
             s_logger.Warn($"Refused To Delete A Folder: Folder={Path.GetFileName(folder)}");
             return;
         }
 
-        // A Killed Encoder Holds Its Last File A Moment
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -67,7 +63,6 @@ public static partial class CacheFolders
             catch (Exception exception)
                 when (exception is IOException or UnauthorizedAccessException)
             {
-                // A Locked Leftover Waits For The Next Start
                 s_logger.Warn($"Failed To Clean The Cache: Error={exception.GetType().Name}");
                 return;
             }
@@ -109,7 +104,6 @@ public static partial class CacheFolders
         return OwnedFileName().IsMatch(name);
     }
 
-    // Six Digits Or More, Past A Million Segments Too
     [GeneratedRegex(@"^((seg|aud)_\d{6,}\.ts|export-pass(-\d+)?\.log(\.mbtree)?(\.temp)?)$")]
     private static partial Regex OwnedFileName();
 

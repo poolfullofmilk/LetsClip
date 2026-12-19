@@ -5,7 +5,6 @@ namespace LetsClip.Services.Capture;
 
 public static unsafe partial class MonitorCatalog
 {
-    // DXGI And Display Configuration Constants
     private const uint SoftwareAdapter = 0x2;
     private const uint OnlyActivePaths = 0x2;
     private const int SourceNameRequest = 1;
@@ -16,7 +15,6 @@ public static unsafe partial class MonitorCatalog
 
     public static IReadOnlyList<MonitorInfo> Enumerate()
     {
-        // DXGI Knows What Duplication Captures, Display Config Knows Names
         var details = DisplayDetails();
         var monitors = new List<MonitorInfo>();
         ForEachHardwareAdapter(
@@ -72,7 +70,6 @@ public static unsafe partial class MonitorCatalog
             }
         );
 
-        // Numbered Like Their Clips, Left To Right, The Model Before It
         return
         [
             .. monitors
@@ -100,7 +97,6 @@ public static unsafe partial class MonitorCatalog
 
     public static MonitorInfo? MonitorOf(IEnumerable<MonitorInfo> monitors, nint window)
     {
-        // The Monitor Holding The Middle Of The Window
         if (!GetWindowRect(window, out var bounds))
         {
             return null;
@@ -115,7 +111,6 @@ public static unsafe partial class MonitorCatalog
 
     public static MonitorInfo? PartHolding(IEnumerable<MonitorInfo> monitors, nint window)
     {
-        // Its Monitor, Narrowed To What The Window Draws There
         var corner = default(ScreenPoint);
         if (
             MonitorOf(monitors, window) is not { } monitor
@@ -152,7 +147,6 @@ public static unsafe partial class MonitorCatalog
 
     public static MonitorInfo? FilledBy(IEnumerable<MonitorInfo> monitors, nint window)
     {
-        // A Window Covering A Whole Monitor, The Way Games Run
         return GetWindowRect(window, out var bounds)
             ? monitors.FirstOrDefault(monitor =>
                 bounds.Left <= monitor.Left
@@ -165,7 +159,6 @@ public static unsafe partial class MonitorCatalog
 
     public static (int Width, int Height)? ClientSizeOf(nint window)
     {
-        // The Area The Window Draws, Without Its Frame
         return
             GetClientRect(window, out var bounds)
             && bounds.Right - bounds.Left > 1
@@ -176,7 +169,6 @@ public static unsafe partial class MonitorCatalog
 
     public static IReadOnlyList<int> AdapterVendors(int first)
     {
-        // The Recorded Monitor's Card Leads, Its Encoder Tried First
         var vendors = new List<(int Index, int Vendor)>();
         ForEachHardwareAdapter(
             (_, index, description) => vendors.Add((index, (int)description.VendorId))
@@ -186,7 +178,6 @@ public static unsafe partial class MonitorCatalog
 
     private static void ForEachHardwareAdapter(Action<nint, int, AdapterDescription> visit)
     {
-        // Hardware Adapters Only, In DXGI Order Like FFmpeg
         if (CreateDXGIFactory1(s_factoryId, out var factory) < 0)
         {
             return;
@@ -224,7 +215,6 @@ public static unsafe partial class MonitorCatalog
 
     private static int RotationOf(int dxgiRotation)
     {
-        // DXGI_MODE_ROTATION, The Duplicated Frame Arrives Unrotated
         return dxgiRotation switch
         {
             2 => 90,
@@ -249,7 +239,6 @@ public static unsafe partial class MonitorCatalog
         int result;
         var attempts = 0;
 
-        // A Display Change Between The Two Calls Asks Again
         do
         {
             if (GetDisplayConfigBufferSizes(OnlyActivePaths, out pathCount, out var modeCount) != 0)
@@ -312,12 +301,10 @@ public static unsafe partial class MonitorCatalog
                 continue;
             }
 
-            // Advanced Color Enabled Without Plain Wide Gamut Means HDR
             var isHdr =
                 DisplayConfigGetDeviceInfo(&color) == 0
                 && (color.Value & 0x2) != 0
                 && (color.Value & 0x4) == 0;
-            // The Target's Own Fraction Rounded, 59.94 Hz Reads 60
             var hertz =
                 path.RefreshDenominator == 0
                     ? 0
@@ -344,7 +331,6 @@ public static unsafe partial class MonitorCatalog
 
     private static int Call(nint instance, int slot, uint index, out nint result)
     {
-        // EnumAdapters1 And EnumOutputs Share One Shape
         nint value = 0;
         var hr = ((delegate* unmanaged[Stdcall]<nint, uint, nint*, int>)Method(instance, slot))(
             instance,
@@ -366,7 +352,6 @@ public static unsafe partial class MonitorCatalog
     [StructLayout(LayoutKind.Explicit, Size = 312)]
     private struct AdapterDescription
     {
-        // DXGI_ADAPTER_DESC1 On 64 Bit
         [FieldOffset(256)]
         public uint VendorId;
 
@@ -377,7 +362,6 @@ public static unsafe partial class MonitorCatalog
     [StructLayout(LayoutKind.Sequential)]
     private struct OutputDescription
     {
-        // DXGI_OUTPUT_DESC
         public fixed char DeviceName[32];
         public int Left;
         public int Top;
@@ -391,7 +375,6 @@ public static unsafe partial class MonitorCatalog
     [StructLayout(LayoutKind.Sequential)]
     private struct PathInfo
     {
-        // DISPLAYCONFIG_PATH_INFO
         public uint SourceAdapterLow;
         public int SourceAdapterHigh;
         public uint SourceId;
@@ -415,7 +398,6 @@ public static unsafe partial class MonitorCatalog
     [StructLayout(LayoutKind.Explicit, Size = 64)]
     private struct ModeInfo
     {
-        // DISPLAYCONFIG_MODE_INFO, Read Only Through Query
         [FieldOffset(0)]
         public uint InfoType;
     }
@@ -423,7 +405,6 @@ public static unsafe partial class MonitorCatalog
     [StructLayout(LayoutKind.Sequential)]
     private struct SourceName
     {
-        // DISPLAYCONFIG_SOURCE_DEVICE_NAME
         public int Type;
         public uint Size;
         public uint AdapterLow;
@@ -435,7 +416,6 @@ public static unsafe partial class MonitorCatalog
     [StructLayout(LayoutKind.Sequential)]
     private struct TargetName
     {
-        // DISPLAYCONFIG_TARGET_DEVICE_NAME
         public int Type;
         public uint Size;
         public uint AdapterLow;
@@ -453,7 +433,6 @@ public static unsafe partial class MonitorCatalog
     [StructLayout(LayoutKind.Sequential)]
     private struct AdvancedColor
     {
-        // DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO
         public int Type;
         public uint Size;
         public uint AdapterLow;

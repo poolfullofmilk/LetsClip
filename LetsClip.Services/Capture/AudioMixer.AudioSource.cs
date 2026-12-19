@@ -18,25 +18,18 @@ public sealed partial class AudioMixer
         int processId = 0
     ) : IDisposable
     {
-        // Eight Seconds Of Room While The Encoder Starts Reading
         private const int RingFrames = SampleRate * 8;
 
-        // A Packet Within 20 ms Of The Last Continues It
         private const int ContinuityFrames = SampleRate / 50;
 
-        // Drift Past 2 ms Slews One Frame Per Packet
         private const int DriftFrames = SampleRate / 500;
 
-        // Late Packets Ten Seconds Apart Are Separate Incidents
         private static readonly TimeSpan s_lateQuiet = TimeSpan.FromSeconds(10);
 
-        // An Idle Loopback Sends Nothing, A Handover Waits This Long
         private static readonly TimeSpan s_handover = TimeSpan.FromSeconds(1);
 
-        // A Lost Source Is Tried Again This Often
         private static readonly TimeSpan s_reconnect = TimeSpan.FromSeconds(10);
 
-        // Looks Without Its Sound Before A New Start
         private const int DeafLooks = 5;
 
         private readonly float[] _ring = new float[RingFrames * Channels];
@@ -58,7 +51,6 @@ public sealed partial class AudioMixer
         private volatile bool _heard;
         private int _deafLooks;
 
-        // One Incident Of Late Packets, Logged Once It Ends
         private DateTime? _lateSince;
         private DateTime _lateUntil;
         private long _lateSeen;
@@ -69,24 +61,20 @@ public sealed partial class AudioMixer
 
         public string? Problem { get; private set; }
 
-        // New Starts Changed Nothing
         public bool IsDeaf => !IsVoice && _deafLooks > DeafLooks * 3;
 
         private bool IsVoice => kind == VoiceKind;
 
         public string Kind => kind;
 
-        // Zero Records A Device, Else This Process And Its Children
         public int ProcessId => processId;
 
-        // Automatic, Or A Picked Device That Is Gone For Now
         public bool FollowsDefault { get; private set; } = deviceId.Length == 0 && processId == 0;
 
         public DataFlow Flow => loopback ? DataFlow.Render : DataFlow.Capture;
 
         public bool Wants(string changedId)
         {
-            // The Picked Device Coming Back Takes Over From The Default
             var isPicked = string.Equals(changedId, deviceId, StringComparison.OrdinalIgnoreCase);
             return processId == 0
                 && (
@@ -109,7 +97,6 @@ public sealed partial class AudioMixer
                 MMDevice? endpoint = null;
                 try
                 {
-                    // The Device Already Recorded Is Kept, A Restart Would Gap
                     endpoint = Target();
                     if (
                         endpoint is not null
@@ -138,7 +125,6 @@ public sealed partial class AudioMixer
                     recorder.StartRecording();
                     var took = Stopwatch.GetElapsedTime(starting).TotalMilliseconds;
 
-                    // The Old Recorder Writes Until The New One's First Sound
                     if (previous is not null)
                     {
                         _tookOver.Wait(s_handover);
@@ -157,13 +143,13 @@ public sealed partial class AudioMixer
                             _recorder = recorder;
                             _expectedFrame = null;
                         }
+
+                        Problem = null;
                     }
 
-                    // The Device Stays With Its Recorder, The Replaced One Goes
                     Release(previous);
                     (_deviceId, _from, _offDefault) = (endpoint?.ID, from, false);
                     (_endpoint, endpoint) = (endpoint, _endpoint);
-                    Problem = null;
                     s_logger.Info(
                         $"Started Recording Sound: Kind={kind}, From={from}{(took >= 100 ? $", Took={took:0} ms" : "")}"
                     );
@@ -187,7 +173,6 @@ public sealed partial class AudioMixer
                         Release(recorder);
                     }
 
-                    // A Failed Start Keeps The Running Device Recording
                     if (Problem is null && _recorder is not null)
                     {
                         _offDefault = true;
@@ -197,7 +182,6 @@ public sealed partial class AudioMixer
                         return;
                     }
 
-                    // A Missing Device Records Silence, Never Another Device
                     if (Problem is null)
                     {
                         s_logger.Warn(
@@ -207,7 +191,6 @@ public sealed partial class AudioMixer
 
                     Disconnect();
 
-                    // Automatic With No Device Records Silence, A New Default Connects
                     Problem =
                         FollowsDefault && exception.HResult == NoDevice
                             ? null
@@ -215,7 +198,6 @@ public sealed partial class AudioMixer
                 }
                 finally
                 {
-                    // Any Device No Recorder Kept Is Let Go
                     endpoint?.Dispose();
                 }
             }
@@ -223,7 +205,6 @@ public sealed partial class AudioMixer
 
         private MMDevice? Target()
         {
-            // A Process Tree Has No Device, Else Picked Or Default
             if (processId != 0)
             {
                 return null;
@@ -239,11 +220,9 @@ public sealed partial class AudioMixer
             var format = WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, Channels);
             if (processId != 0)
             {
-                // Named First, An Ended Process Builds No Recorder
                 using var process = Process.GetProcessById(processId);
                 var name = process.ProcessName;
 
-                // Any Device They Play On, Activation Waited For Here
                 var recorder = new WasapiRecorderBuilder()
                     .WithProcessLoopback(
                         (uint)processId,
@@ -272,7 +251,6 @@ public sealed partial class AudioMixer
 
         public void CompareWithWindows(bool isPlaying)
         {
-            // Heard Since The Last Look Means All Is Well
             if (_heard)
             {
                 if (_deafLooks >= DeafLooks)
@@ -284,13 +262,11 @@ public sealed partial class AudioMixer
                 return;
             }
 
-            // Silence Between Sounds Neither Counts Nor Clears
             if (!isPlaying || ++_deafLooks % DeafLooks != 0)
             {
                 return;
             }
 
-            // Ever Rarer, A Shared Game Meters As Discord's Own Sound
             if (!BitOperations.IsPow2(_deafLooks / DeafLooks))
             {
                 return;
@@ -322,17 +298,13 @@ public sealed partial class AudioMixer
             {
                 recorder?.Dispose();
             }
-            catch (COMException)
-            {
-                // A Vanished Device Can Fail Its Own Teardown
-            }
+            catch (COMException) { }
         }
 
         private void OnStopped(WasapiRecorder from, StoppedEventArgs eventArgs)
         {
             lock (_gate)
             {
-                // A New Recorder Dying Before Taking Over Fails The Switch
                 if (from == _pending)
                 {
                     _pendingStopped = true;
@@ -340,7 +312,6 @@ public sealed partial class AudioMixer
                     return;
                 }
 
-                // A Recorder Let Go On Purpose Stops Quietly
                 if (from != _recorder)
                 {
                     return;
@@ -349,7 +320,6 @@ public sealed partial class AudioMixer
 
             if (eventArgs.Exception is { } exception && !_disposed)
             {
-                // A Picked Device Pulled Out Hands Over To The Default
                 s_logger.Warn(
                     $"Lost A Sound Device: Kind={kind}, Error={exception.GetType().Name}"
                 );
@@ -361,7 +331,6 @@ public sealed partial class AudioMixer
 
                 _ = Task.Run(async () =>
                 {
-                    // Some Losses Send No Event, Every Source Is Retried
                     try
                     {
                         var wait = TimeSpan.FromSeconds(1);
@@ -395,7 +364,6 @@ public sealed partial class AudioMixer
             }
 
             var silent = flags.HasFlag(AudioClientBufferFlags.Silent);
-            // LetsClip's Own Sounds Never Reach A Game's Or Voice Tree
             var mutedUntil =
                 loopback && processId == 0
                     ? Interlocked.Read(ref mixer._muteUntilFrame)
@@ -403,7 +371,6 @@ public sealed partial class AudioMixer
             var hasSound = !silent && samples.ContainsAnyExcept(0f);
             lock (_gate)
             {
-                // A New Recorder Takes Over At Its First Sound
                 if (from == _pending)
                 {
                     if (!hasSound)
@@ -421,7 +388,6 @@ public sealed partial class AudioMixer
 
                 _heard |= hasSound;
 
-                // Each Packet Lands At Its Clock Time, Gaps Stay Silent
                 var trusted =
                     performanceCounter > 0 && !flags.HasFlag(AudioClientBufferFlags.TimestampError);
                 var frame = trusted
@@ -433,7 +399,6 @@ public sealed partial class AudioMixer
                     && !flags.HasFlag(AudioClientBufferFlags.DataDiscontinuity)
                 )
                 {
-                    // A Repeated Frame Is Inaudible, Jumps Left 20 ms Gaps
                     var step =
                         Math.Abs(frame - expected) > DriftFrames ? Math.Sign(frame - expected) : 0;
                     if (step > 0 && expected - 1 >= _drainedFrame)
@@ -477,7 +442,6 @@ public sealed partial class AudioMixer
 
         private void NoteLate(long frames, long behind)
         {
-            // Counted On The Audio Thread, Never Logged There
             var now = DateTime.Now;
             _lateSince ??= now;
             _lateUntil = now;
@@ -490,7 +454,6 @@ public sealed partial class AudioMixer
 
         public void ReportLate(bool closing)
         {
-            // One Line Per Incident, After Ten Quiet Seconds Or Closing
             string report;
             lock (_gate)
             {
@@ -540,10 +503,8 @@ public sealed partial class AudioMixer
                 _tookOver.Dispose();
             }
 
-            // The Last Incident Before A Stop Is Logged Too
             ReportLate(closing: true);
 
-            // How Far The Device Clock Drifted From The System's
             if (_slewedFrames != 0)
             {
                 s_logger.Debug($"Slewed A Device Clock: Kind={kind}, Frames={_slewedFrames}");

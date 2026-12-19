@@ -13,7 +13,6 @@ namespace LetsClip.Services.Games;
 
 public static partial class GameScanner
 {
-    // Executable Name Tokens That Never Compete
     private static readonly string[] s_executableRejectTokens =
     [
         "helper",
@@ -25,10 +24,8 @@ public static partial class GameScanner
         "setup",
     ];
 
-    // Executable Name Tokens Earning Three Points Each
     private static readonly string[] s_executableBonusTokens = ["win64", "shipping"];
 
-    // Games Whose Folder Name Reads Badly
     private static readonly Dictionary<string, string> s_displayNameAliases = new(
         StringComparer.OrdinalIgnoreCase
     )
@@ -42,7 +39,6 @@ public static partial class GameScanner
         ["ridewin64shipping"] = "RV There Yet",
     };
 
-    // Subdirectories Games Commonly Hide Their Executable In
     private static readonly string[] s_executableSubdirectories =
     [
         "",
@@ -72,7 +68,6 @@ public static partial class GameScanner
 
     private static readonly string[] s_commonGameRoots = [@"C:\Games", @"D:\Games", @"E:\Games"];
 
-    // Launchers Sit In Game Folders, Never Recorded As The Game
     private static readonly HashSet<string> s_launcherKeys =
     [
         "launcher",
@@ -84,7 +79,6 @@ public static partial class GameScanner
         "upc",
     ];
 
-    // Runtimes That Run Many Programs Under One Name
     private static readonly HashSet<string> s_runtimeNames =
     [
         with(StringComparer.OrdinalIgnoreCase),
@@ -100,7 +94,6 @@ public static partial class GameScanner
         Environment.SpecialFolder.Windows
     );
 
-    // Folders Some Programs Wrongly Give As Their Own
     private static readonly string[] s_sharedFolders =
     [
         .. new[]
@@ -119,7 +112,6 @@ public static partial class GameScanner
         ),
     ];
 
-    // Exes That Filled A Monitor, Matched To Library Folders
     private static readonly ConcurrentBag<string> s_seenInFront = [];
 
     static GameScanner()
@@ -130,11 +122,9 @@ public static partial class GameScanner
     #region Scan
     public static IReadOnlyDictionary<string, AddedGame> Scan(string? frontExecutable)
     {
-        // Reads Many Folders, Its One Caller Keeps The Result
         Dictionary<string, AddedGame> installedGames = [with(StringComparer.OrdinalIgnoreCase)];
         var played = PlayedGames();
 
-        // Ponytail: Seen Exes Are Forgotten At Exit
         if (frontExecutable is not null)
         {
             s_seenInFront.Add(frontExecutable);
@@ -154,7 +144,6 @@ public static partial class GameScanner
         {
             var folderName = new DirectoryInfo(rootDirectory).Name;
 
-            // The Exe Windows Saw Run Beats A Guess From Names
             var executablePath = ran.Where(path => Paths.IsInside(path, rootDirectory))
                 .MaxBy(path => ScoreExecutable(Path.GetFileNameWithoutExtension(path), folderName))
                 ?? ResolveMainExecutable(rootDirectory, folderName);
@@ -165,7 +154,6 @@ public static partial class GameScanner
 
             var processName = NormalizeProcessKey(Path.GetFileNameWithoutExtension(executablePath));
 
-            // The First Folder Claiming A Key Keeps It
             if (processName.Length >= 2 && !s_launcherKeys.Contains(processName))
             {
                 installedGames.TryAdd(
@@ -179,7 +167,6 @@ public static partial class GameScanner
             }
         }
 
-        // Played Games From Launchers Without A Library Here
         foreach (var game in GamesOfPrograms(played))
         {
             installedGames.TryAdd(game.Key, game);
@@ -195,7 +182,6 @@ public static partial class GameScanner
             return alias;
         }
 
-        // A Folder With Spaces Or Capitals Reads Fine
         return folderName.Any(char.IsUpper) || folderName.Contains(' ')
             ? folderName
             : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(folderName);
@@ -203,7 +189,6 @@ public static partial class GameScanner
 
     private static string? ResolveMainExecutable(string rootDirectory, string folderName)
     {
-        // Vetoed Names Never Compete, The First Best Score Wins
         return s_executableSubdirectories
             .SelectMany(subdirectory =>
                 EnumerateFilesSafely(Path.Combine(rootDirectory, subdirectory), "*.exe")
@@ -226,7 +211,6 @@ public static partial class GameScanner
                 ) * 3
             ) - (executableName.Contains("launcher", StringComparison.OrdinalIgnoreCase) ? 5 : 0);
 
-        // Reward A Name Matching Its Folder
         if (executableName.Equals(folderName, StringComparison.OrdinalIgnoreCase))
         {
             score += 4;
@@ -243,7 +227,6 @@ public static partial class GameScanner
     {
         var cleaned = name.Replace("_", "").Replace("-", "").ToLowerInvariant();
 
-        // Games Shipping Under Many Executable Names
         if (cleaned is "acs" or "acsx86" || cleaned.Contains("assettocorsa"))
         {
             return "assettocorsa";
@@ -252,7 +235,6 @@ public static partial class GameScanner
         return cleaned.Contains("valorant") ? "valorant" : cleaned;
     }
 
-    // Windows' Own Exes Are Never Games Or Apps To Add
     public static bool IsWindowsOwn(string? path)
     {
         return Paths.IsInside(path, s_windows);
@@ -262,7 +244,6 @@ public static partial class GameScanner
     #region Start Menu
     public static List<AddedGame> ScanStartMenu()
     {
-        // Start Menu Shortcuts To Installed Exes, Windows' Own Left Out
         List<AddedGame> apps = [];
         try
         {
@@ -287,11 +268,9 @@ public static partial class GameScanner
                 catch (Exception exception)
                     when (exception is COMException or InvalidOperationException)
                 {
-                    // An Unreadable Shortcut Costs Only Itself
                     continue;
                 }
 
-                // Web Apps Run Inside The Browser's Own Process
                 if (
                     target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
                     && !IsWindowsOwn(target)
@@ -313,16 +292,13 @@ public static partial class GameScanner
             }
         }
         catch (Exception exception) when (exception is COMException or InvalidOperationException)
-        {
-            // An Unreadable Start Menu Only Means Fewer Apps To Pick
-        }
+        { }
 
         return MergeLaunchers(apps);
     }
 
     private static List<AddedGame> MergeLaunchers(List<AddedGame> shortcuts)
     {
-        // A Launcher One Folder Down Names An Exe Named App
         var apps = shortcuts.DistinctBy(app => app.Key, StringComparer.OrdinalIgnoreCase).ToList();
         foreach (var launcher in apps.ToList())
         {
@@ -357,10 +333,7 @@ public static partial class GameScanner
         {
             discover(roots);
         }
-        catch
-        {
-            // An Unreadable Library Only Means Fewer Known Games
-        }
+        catch { }
 
         return roots;
     }
@@ -369,7 +342,6 @@ public static partial class GameScanner
     {
         return RootsFrom(roots =>
         {
-            // Steam Says Where It Lives, Program Files Only By Default
             string?[] steamRoots =
             [
                 Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null)
@@ -399,7 +371,6 @@ public static partial class GameScanner
                     )
                 )
                 {
-                    // One Bad Manifest Costs Only Its Own Game
                     roots.AddRange(
                         RootsFrom(game =>
                         {
@@ -432,7 +403,6 @@ public static partial class GameScanner
                 )
             )
             {
-                // One Bad Manifest Costs Only Its Own Game
                 roots.AddRange(
                     RootsFrom(game =>
                     {
@@ -465,7 +435,6 @@ public static partial class GameScanner
                     continue;
                 }
 
-                // Two Levels Up Sits The Riot Root
                 var riotRoot = Path.GetDirectoryName(
                     Path.GetDirectoryName(property.Value.GetString()?.TrimEnd('\\', '/'))
                 );
@@ -479,7 +448,6 @@ public static partial class GameScanner
     {
         var found = RootsFrom(roots =>
         {
-            // The Launcher Is 32 Bit, Its Keys Sit There
             using var machine = RegistryKey.OpenBaseKey(
                 RegistryHive.LocalMachine,
                 RegistryView.Registry32
@@ -517,7 +485,6 @@ public static partial class GameScanner
 
     private static IEnumerable<string> DiscoverXboxGameRoots()
     {
-        // The Xbox App Installs Each Game In A Content Folder
         return DriveInfo
             .GetDrives()
             .Where(drive => drive.DriveType == DriveType.Fixed)
@@ -531,7 +498,6 @@ public static partial class GameScanner
     #region Windows Games
     private static List<string> PlayedGames()
     {
-        // Exes Game Bar Saw Run As Games, Still On Disk
         List<string> played = [];
         try
         {
@@ -558,17 +524,13 @@ public static partial class GameScanner
                     is IOException
                         or UnauthorizedAccessException
                         or System.Security.SecurityException
-            )
-        {
-            // An Unreadable Registry Only Means Fewer Known Games
-        }
+            ) { }
 
         return played;
     }
 
     private static List<AddedGame> GamesOfPrograms(List<string> played)
     {
-        // A Leftover Exe Nothing Installed Is Never A Game
         var installs = InstalledPrograms();
         List<AddedGame> games = [];
         foreach (var path in played)
@@ -595,7 +557,6 @@ public static partial class GameScanner
 
     private static List<(string Name, string Folder)> InstalledPrograms()
     {
-        // Settings, Apps: Each Program's Name And Its Folder
         List<(string Name, string Folder)> programs = [];
         var hives = new[]
         {
@@ -631,10 +592,7 @@ public static partial class GameScanner
                             is IOException
                                 or UnauthorizedAccessException
                                 or System.Security.SecurityException
-                    )
-                {
-                    // An Unreadable List Only Means Fewer Known Games
-                }
+                    ) { }
             }
         }
 
@@ -643,7 +601,6 @@ public static partial class GameScanner
 
     private static string? ProgramFolderOf(string? folder)
     {
-        // A Drive Or Shared Folder Would Claim Every Exe
         return
             string.IsNullOrWhiteSpace(folder)
             || Paths.AreSame(folder, Path.GetPathRoot(folder))
@@ -685,7 +642,6 @@ public static partial class GameScanner
 
     private static bool SelfTestPasses()
     {
-        // A Tray Launcher Folds Into The App It Opens
         List<AddedGame> shortcuts =
         [
             new("lghub", "LGHUB", @"C:\Program Files\LGHUB\lghub.exe"),
@@ -697,24 +653,19 @@ public static partial class GameScanner
         return NormalizeProcessKey("acs") == "assettocorsa"
             && NormalizeProcessKey("ACShadows") == "acshadows"
             && NormalizeProcessKey("VALORANT-Win64-Shipping") == "valorant"
-            // The Game Must Outrank Its Launcher
             && ScoreExecutable("FortniteClient-Win64-Shipping", "Fortnite")
                 > ScoreExecutable("FortniteLauncher", "Fortnite")
-            // A Written Folder Name Beats The Executable Name
             && BuildDisplayName("assettocorsa", "assettocorsa") == "Assetto Corsa"
             && BuildDisplayName("Sons Of The Forest", "sonsoftheforest") == "Sons Of The Forest"
             && BuildDisplayName("cuphead", "cuphead") == "Cuphead"
             && BuildDisplayName("inside", "inside") == "Inside"
             && MergeLaunchers(shortcuts) is [var first, _, _]
             && first == new AddedGame("lghub", "Logitech G HUB", shortcuts[0].Path)
-            // Vetoed Names Must Be Dropped Before Scoring
             && s_vetoedSamples.All(IsRejectedExecutable)
             && !IsRejectedExecutable("Rust")
             && !IsRejectedExecutable("CrashBandicootNSaneTrilogy")
-            // Windows' Own Folder, Never A Sibling Named Like It
             && IsWindowsOwn(Path.Combine(s_windows, "System32", "mstsc.exe"))
             && !IsWindowsOwn(s_windows + @"Apps\Game.exe")
-            // A Drive Or Shared Folder Never Owns A Played Exe
             && ProgramFolderOf(@"D:\") is null
             && ProgramFolderOf(s_sharedFolders[0] + @"\") is null
             && ProgramFolderOf(@"D:\Games\Overwatch") == @"D:\Games\Overwatch";

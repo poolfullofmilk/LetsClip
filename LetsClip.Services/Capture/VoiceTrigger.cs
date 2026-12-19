@@ -8,25 +8,21 @@ namespace LetsClip.Services.Capture;
 
 public sealed class VoiceTrigger : IDisposable
 {
-    // The Phrase, As Accents Say It, And Its Sound-Alikes
     private const string Keywords = "keywords.txt";
     private const string Phrase = "CLIP_THAT";
 
-    // What The Keyword Model Was Trained On
     private const int SampleRate = 16000;
 
-    // Measured, A Higher Bar Only Missed More
     private const float Boost = 2;
     private const float Threshold = 0.1f;
     private const int Paths = 8;
 
     internal static string Folder { get; } = Path.Combine(AppContext.BaseDirectory, "Voice");
 
-    // A Listen That Failed Is Tried Again This Often
+    private static readonly TimeSpan s_reopen = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan s_retry = TimeSpan.FromSeconds(10);
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    // The Process Has One Current Folder
     private static readonly Lock s_loading = new();
 
     private readonly Lock _gate = new();
@@ -37,7 +33,6 @@ public sealed class VoiceTrigger : IDisposable
 
     public void Follow(string? deviceId)
     {
-        // Null Stops, The Same Microphone Goes On
         lock (_gate)
         {
             if (deviceId == _deviceId)
@@ -59,7 +54,6 @@ public sealed class VoiceTrigger : IDisposable
 
     private async Task ListenAsync(string deviceId, CancellationToken cancel)
     {
-        // Every Failure Tries Again, Logged Once Until It Works
         var failed = false;
         try
         {
@@ -70,6 +64,7 @@ public sealed class VoiceTrigger : IDisposable
                 {
                     await HearAsync(spotter, deviceId, cancel);
                     failed = false;
+                    await Task.Delay(s_reopen, cancel);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
@@ -91,14 +86,12 @@ public sealed class VoiceTrigger : IDisposable
         }
         catch (Exception exception)
         {
-            // A Missing File Or Library Only Costs The Voice
             s_logger.Error($"Failed To Load The Voice Model: Error={exception.GetType().Name}");
         }
     }
 
     private static KeywordSpotter LoadModel()
     {
-        // Without Its Files It Would Fail On The First Sound
         if (!File.Exists(Path.Combine(Folder, Keywords)))
         {
             throw new FileNotFoundException(null, Keywords);
@@ -117,7 +110,6 @@ public sealed class VoiceTrigger : IDisposable
         config.ModelConfig.Transducer.Joiner = "joiner.onnx";
         config.ModelConfig.Tokens = "tokens.txt";
 
-        // Names Alone, It Cannot Read Every Folder Name
         lock (s_loading)
         {
             var folder = Environment.CurrentDirectory;
@@ -135,7 +127,6 @@ public sealed class VoiceTrigger : IDisposable
 
     private async Task HearAsync(KeywordSpotter spotter, string deviceId, CancellationToken cancel)
     {
-        // The Picked Microphone, Or The Default While It Is Gone
         using var enumerator = new MMDeviceEnumerator();
         MMDevice Wanted() =>
             AudioDevices.Find(enumerator, deviceId)
@@ -176,8 +167,6 @@ public sealed class VoiceTrigger : IDisposable
         recorder.StartRecording();
         s_logger.Info($"Started Listening For Clip That: Device={microphone.FriendlyName}");
 
-        // Unplugged, Back Again Or Another Default Starts Over
-        // Windows Tells Of Each Change, Checked Off Its Callback Thread
         var listened = microphone.ID;
         using var watch = AudioDevices.WatchChanges(() =>
             Task.Run(() =>
@@ -192,7 +181,6 @@ public sealed class VoiceTrigger : IDisposable
                 }
                 catch (Exception)
                 {
-                    // None Found Or Already Ended, The Next Listen Looks Anew
                     ended.TrySetResult();
                 }
             })

@@ -15,7 +15,6 @@ public static partial class ClipExporter
         CancellationToken token
     )
     {
-        // Each Export Writes Its Own Temporary File And Work Folder
         try
         {
             return request.Range.HasGap || request is { Crop: not null, Limit: null }
@@ -54,9 +53,8 @@ public static partial class ClipExporter
         CancellationToken token
     )
     {
-        // Cut And Cropped First In The Cache, The Rest Reads That
-        var folder = CacheFolders.NewFolder();
-        var kept = Path.Combine(folder, Path.GetFileName(request.SourcePath));
+        Directory.CreateDirectory(AppInfo.ThumbnailsDirectory);
+        var kept = Path.Combine(AppInfo.ThumbnailsDirectory, Path.GetFileName(request.SourcePath));
         try
         {
             var made = await ClipLibrary.ReencodeAsync(
@@ -84,7 +82,6 @@ public static partial class ClipExporter
         finally
         {
             await FFmpeg.DeleteOutputAsync(kept);
-            CacheFolders.Delete(folder);
         }
     }
 
@@ -102,7 +99,6 @@ public static partial class ClipExporter
         }
 
         var duration = request.Range.Length;
-        // The Picked Track, The First Where Only One Exists
         int? track =
             source.HasAudio && request.AudioTrack is { } picked
                 ? picked < source.AudioTrackCount
@@ -115,19 +111,15 @@ public static partial class ClipExporter
         Directory.CreateDirectory(request.ExportsFolder);
         var started = Stopwatch.StartNew();
 
-        // Video Off Keeps The Sound Alone, Never Nothing
         var video = request.Video || !withAudio;
 
-        // A Crop Here Has A Limit
         var cropped = video && request.Crop is { } box && box.Changes(source.Width, source.Height);
         var (frameWidth, frameHeight, cropLeft, cropTop) = cropped
             ? request.Crop!.PixelsOf(source.Width, source.Height)
             : (source.Width, source.Height, 0, 0);
 
-        // Game And Microphone Mixed Anew, Only From Their Own Tracks
         var balanced = request.IsBalanced && source.HasSeparateTracks;
 
-        // Unlimited Or Small Enough Copies Exactly, Sound Alone Only Unlimited
         var copyRate = video ? sourceRate : SizeBudget.AudioBitsPerSecond / 8;
         if (
             !cropped
@@ -142,7 +134,6 @@ public static partial class ClipExporter
             return copied;
         }
 
-        // Only A Limit Comes This Far, Anything Else Was Copied
         var (fullWidth, fullHeight) = OutputSize(frameWidth, frameHeight);
         var clip = new ExportShape(
             duration,
@@ -166,7 +157,6 @@ public static partial class ClipExporter
             throw new ExportException(TooSmallMessage);
         }
 
-        // HEVC On The Card If Allowed, H.264, Then x264
         var encoders = new List<VideoEncoder>();
         var hardware = VideoEncoders
             .Candidates()
@@ -202,7 +192,6 @@ public static partial class ClipExporter
             var attempts = 0;
             foreach (var encoder in encoders)
             {
-                // Sound Alone Retries On Its Own Bitrate
                 var bitrate = !video
                     ? budget.AudioBitsPerSecond
                     : budget.VideoBitsPerSecond * (encoder.IsHardware ? HardwareAim : 1);
@@ -221,7 +210,6 @@ public static partial class ClipExporter
                             && !restarted
                         )
                     {
-                        // AMF Can Fail Starting Right After Another Session
                         s_logger.Warn($"Restarted An Export: Encoder={encoder.Name}");
                         restarted = true;
                         attempt--;
@@ -231,14 +219,12 @@ public static partial class ClipExporter
                         when (exception is ExportException or TimeoutException && encoder.IsHardware
                         )
                     {
-                        // Failing Twice Hands Over To x264
                         s_logger.Warn(
                             $"Failed To Export With An Encoder: Encoder={encoder.Name}, Reason={exception.Message}"
                         );
                         break;
                     }
 
-                    // The Real File Is Checked, Never The Encoder's Promise
                     progress.Report(1);
                     var size = new FileInfo(temporary).Length;
                     var output = await MediaProbe.ProbeAsync(temporary, token);
@@ -273,7 +259,6 @@ public static partial class ClipExporter
                         return finalPath;
                     }
 
-                    // Over The Limit, Retry Lower By What The Encoder Showed
                     s_logger.Info(
                         $"Retried An Export Smaller: Made={Formatter.FormatSize(size)}, Aim={Formatter.FormatSize(budget.TargetBytes)}"
                     );
@@ -286,20 +271,16 @@ public static partial class ClipExporter
         }
         finally
         {
-            // Only This Export's Own Files, The Source Is Never Touched
             await FFmpeg.DeleteOutputAsync(temporary);
             CacheFolders.Delete(workFolder);
         }
 
-        // Cuts At Any Frame Re-Encode From The Original Clip
         async Task EncodeAsync(VideoEncoder encoder, double bitrate)
         {
             var range = request.Range;
             var rate = frameRate.ToString(CultureInfo.InvariantCulture);
             var heldFor = range.Start - (source.Packets?.ShownSince(range.Start) ?? range.Start);
 
-            // Frames Dropped First, So Fewer Are Scaled For Nothing
-            // A Held First Frame Lasts Until The Next One
             var thinned =
                 frameRate < FrameRateOf(source, planned: false) - 0.5
                 || heldFor > TrimRange.Tolerance
@@ -311,17 +292,7 @@ public static partial class ClipExporter
                 $"{shown},{thinned}{crop}scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos,pad={width}:{height}:-1:-1:color=black,setsar=1,format=yuv420p"
             );
 
-            // Read From The Keyframe Before, The Filters Keep What Shows
-            List<string> input =
-            [
-                "-noaccurate_seek",
-                "-ss",
-                FFmpeg.Seconds(range.SeekStart),
-                "-i",
-                request.SourcePath,
-                "-t",
-                FFmpeg.Seconds(range.Length),
-            ];
+            List<string> input = ["-noaccurate_seek", .. FFmpeg.PartOf(request.SourcePath, range)];
             List<string> picture =
             [
                 "-map",
@@ -338,7 +309,6 @@ public static partial class ClipExporter
             List<string> output = [];
             if (track is { } index)
             {
-                // Sound Alone Retries Its Own Bitrate, Else The Budget's
                 var sound = video ? budget.AudioBitsPerSecond : bitrate;
                 IReadOnlyList<string> codec = video
                     ? ["-c:a", "aac"]
@@ -358,7 +328,6 @@ public static partial class ClipExporter
                 ]);
             }
 
-            // Sound Alone Goes In Ogg, Discord's Own Voice Message Format
             output.AddRange(
                 video
                     ? ["-movflags", "+faststart", "-f", "mp4", temporary]
@@ -366,7 +335,6 @@ public static partial class ClipExporter
             );
             if (!video)
             {
-                // Opus Lands Its Bitrate In One Pass
                 await RunPassAsync(
                     [.. input, .. output],
                     range.Length,
@@ -394,7 +362,6 @@ public static partial class ClipExporter
                 return;
             }
 
-            // Two Passes Of x264 Land A Bitrate Accurately
             var passLog = Path.Combine(workFolder, "export-pass");
             await RunPassAsync(
                 [
@@ -430,7 +397,6 @@ public static partial class ClipExporter
 
     private static string MixedParts(ExportRequest request, MediaInfo source)
     {
-        // The Mixed Parts By Name, Voice Chat + Microphone
         return string.Join(
             " + ",
             (request.Balance ?? []).Select(pick =>
@@ -448,10 +414,8 @@ public static partial class ClipExporter
         CancellationToken token
     )
     {
-        // A Rebuilt Mix Is Measured, Evened Like Any Encode
         var gain = balanced ? await LoudnessGainAsync(request, 0, true, token) : 0;
 
-        // Stream Copied, The Clip's Own Frames, Size And Quality
         progress.Report(0.5);
         var range = request.Range;
         var temporary = ClipLibrary.PartialPathIn(request.ExportsFolder);
@@ -504,7 +468,6 @@ public static partial class ClipExporter
                 throw new ExportException(RejectedMessage);
             }
 
-            // The Plan's Limit Holds, Past It Encoding Takes Over
             return request.Limit is { } limit && new FileInfo(temporary).Length > limit * 1_000_000
                 ? null
                 : Keep(request, temporary, video ? ".mp4" : ".m4a");
@@ -517,7 +480,6 @@ public static partial class ClipExporter
 
     internal static bool LengthHolds(double written, double asked, bool video)
     {
-        // Sound Alone May End Before A Window's Held Last Frame
         return video
             ? Math.Abs(written - asked) <= DurationTolerance
             : written - asked <= DurationTolerance;
@@ -525,7 +487,6 @@ public static partial class ClipExporter
 
     private static string Keep(ExportRequest request, string temporary, string extension)
     {
-        // Named Like Its Clip, Never By Its Limit
         var finalPath = ClipSaver.UniquePath(
             request.ExportsFolder,
             Path.GetFileNameWithoutExtension(request.SourcePath),

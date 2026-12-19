@@ -6,7 +6,6 @@ public sealed partial class ReplayRecorder
 {
     private static bool ConvertsOnGpu(CaptureOptions options, int width, int height)
     {
-        // A Window Arrives Sized, A Monitor Only At Full Size
         var monitor = options.Monitor;
         return options.GameWindow != 0
             || (monitor.Rotation == 0 && width == monitor.Width && height == monitor.Height);
@@ -14,7 +13,6 @@ public sealed partial class ReplayRecorder
 
     private async Task UpgradeAsync(CaptureSession current)
     {
-        // A Fallback Keeps Trying Better Encoders, Out Of Sight
         var better = VideoEncoders
             .CaptureCandidates(
                 ConvertsOnGpu(current.Options, current.Size.Width, current.Size.Height),
@@ -26,10 +24,8 @@ public sealed partial class ReplayRecorder
         {
             var wait = s_upgradeWaits[Math.Min(attempt, s_upgradeWaits.Length - 1)];
 
-            // The Wait Ends With The Session
             await CaptureSession.WaitAtMostAsync(current.Ended, wait);
 
-            // A Stopped Or Dead Session Tries Nothing More
             foreach (var encoder in better)
             {
                 if (current.Stopping || current.HasEnded || await TryMoveToAsync(current, encoder))
@@ -42,7 +38,6 @@ public sealed partial class ReplayRecorder
 
     private async Task<bool> TryMoveToAsync(CaptureSession current, VideoEncoder encoder)
     {
-        // Runs Beside The Fallback For A Replay, Never Mid Recording
         var options = current.Options;
         if (
             RecordingSince is not null
@@ -63,19 +58,16 @@ public sealed partial class ReplayRecorder
             encoder,
             async standby =>
             {
-                // A Whole Replay Beside It, The Change Costs No History
                 await CaptureSession.WaitAtMostAsync(
                     Task.WhenAny(standby.Ended, current.Ended),
                     TimeSpan.FromSeconds(options.Seconds + CaptureSession.SegmentSeconds)
                 );
 
-                // Only Recent Video Beside A Living Session Takes Over
                 return !standby.HasEnded
                     && !current.HasEnded
                     && standby.Video!.SinceLastSegment < s_stallTimeout;
             },
-            isUpgrade: true,
-            "Failed To Try A Better Encoder"
+            isUpgrade: true
         );
     }
 
@@ -83,11 +75,9 @@ public sealed partial class ReplayRecorder
         CaptureSession current,
         VideoEncoder encoder,
         Func<CaptureSession, Task<bool>> readyAsync,
-        bool isUpgrade,
-        string failure
+        bool isUpgrade
     )
     {
-        // Launched Beside The Running Session, Swapped In Only Once Ready
         var standby = new CaptureSession(
             current.Options,
             encoder,
@@ -104,7 +94,9 @@ public sealed partial class ReplayRecorder
         }
         catch (Exception exception) when (IsStartFailure(exception))
         {
-            s_logger.Info($"{failure}: Encoder={encoder.Name}, Error={exception.GetType().Name}");
+            s_logger.Info(
+                $"{(isUpgrade ? "Failed To Try A Better Encoder" : "Failed To Probe The Window")}: Encoder={encoder.Name}, Error={exception.GetType().Name}"
+            );
         }
 
         standby.Shutdown();
@@ -117,7 +109,6 @@ public sealed partial class ReplayRecorder
         bool isUpgrade
     )
     {
-        // Whole Replay Ready, So The Change Costs No History
         await _transition.WaitAsync();
         try
         {
@@ -129,7 +120,6 @@ public sealed partial class ReplayRecorder
                     return false;
                 }
 
-                // A Recording Started Meanwhile Keeps Its Session, Upgrades Wait
                 if (isUpgrade && _manual?.Session == current)
                 {
                     s_logger.Info(
@@ -138,7 +128,6 @@ public sealed partial class ReplayRecorder
                     return false;
                 }
 
-                // A Length Or Volume Changed Meanwhile Carries Over
                 standby.Adjust(current.Options);
                 _session = standby;
                 Encoder = standby.Encoder;
@@ -149,7 +138,6 @@ public sealed partial class ReplayRecorder
             UpdateStatus(standby, null);
             FinishRecordingOf(current);
 
-            // A Hung Capture's Replay Stays Saveable
             await Task.Run(() => current.Shutdown(keepReplay: !isUpgrade));
             if (!isUpgrade)
             {
@@ -169,7 +157,6 @@ public sealed partial class ReplayRecorder
 
     private async Task ProbeWindowAsync(CaptureSession current)
     {
-        // Only A Hung Encoder Loses To A Fresh Capture
         var encoders = new[] { current.Encoder, VideoEncoders.Software }.Distinct();
         foreach (var encoder in encoders)
         {
@@ -188,13 +175,11 @@ public sealed partial class ReplayRecorder
                         s_windowProbe
                     );
 
-                    // A Window That Just Moved Reaches The Old One Too
                     await Task.Delay(s_windowWait);
                     return standby.Video.FirstSegment.IsCompletedSuccessfully
                         && current.Video!.SinceLastSegment > s_stallTimeout;
                 },
-                isUpgrade: false,
-                "Failed To Probe The Window"
+                isUpgrade: false
             );
             if (swapped)
             {
@@ -202,7 +187,6 @@ public sealed partial class ReplayRecorder
             }
         }
 
-        // Only Stillness Again, The Next Quiet Spell Waits Longer
         _probeAfterSeconds = Math.Min(_probeAfterSeconds * 2, LongestProbeWaitSeconds);
         s_logger.Debug($"Kept The Capture Of A Still Window: NextProbe={_probeAfterSeconds} s");
     }

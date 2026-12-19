@@ -7,7 +7,6 @@ public sealed unsafe class SegmentBuffer : SafeHandle
     internal SegmentBuffer(byte* memory, int length)
         : base(0, ownsHandle: true)
     {
-        // Native Memory, Freed Once Its Last Reader Lets Go
         SetHandle((nint)memory);
         Length = length;
     }
@@ -37,7 +36,6 @@ public sealed unsafe class SegmentBuffer : SafeHandle
 
 public sealed unsafe class SegmentBuilder(int capacity) : IDisposable
 {
-    // A Segment Arriving, Grown In Native Memory, Read By Saves
     private readonly Lock _gate = new();
     private byte* _memory = (byte*)NativeMemory.Alloc((nuint)Math.Max(capacity, 1));
     private int _capacity = Math.Max(capacity, 1);
@@ -61,7 +59,6 @@ public sealed unsafe class SegmentBuilder(int capacity) : IDisposable
 
     public SegmentBuffer? Copy()
     {
-        // What Arrived So Far, A Still Window's Open Segment
         lock (_gate)
         {
             return _memory is null || Length == 0
@@ -72,7 +69,6 @@ public sealed unsafe class SegmentBuilder(int capacity) : IDisposable
 
     public SegmentBuffer? Finish()
     {
-        // Trimmed To Size And Handed Over, Empty Ones Kept Out
         lock (_gate)
         {
             if (_memory is null || Length == 0)

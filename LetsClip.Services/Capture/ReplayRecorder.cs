@@ -12,7 +12,7 @@ public sealed record CaptureOptions(
     int Seconds,
     int FrameRate,
     int Resolution,
-    string? SystemAudioId,
+    bool SystemAudio,
     string? MicrophoneId,
     bool CleanMicrophone,
     double MicrophoneVolume,
@@ -23,14 +23,11 @@ public sealed record CaptureOptions(
     bool CleanVoice
 )
 {
-    // Voice Apps Record Apart Only Beside A Game's Own Sound
-    public bool SeparatesVoice => SystemAudioId is not null && GameProcess != 0;
+    public bool SeparatesVoice => SystemAudio && GameProcess != 0;
 
-    // Cleaning, Volume Or Voice Apart Separate The Microphone
     public bool SeparatesMicrophone =>
         MicrophoneId is not null && (CleanMicrophone || MicrophoneVolume != 1 || SeparatesVoice);
 
-    // Every Part Apart Becomes A Track Beside The Mix
     public string[] Stems =>
         SeparatesMicrophone || SeparatesVoice
             ?
@@ -55,32 +52,24 @@ public sealed class WindowRefusedException(string? game)
 
 public sealed partial class ReplayRecorder : IDisposable
 {
-    // Room Beside What Spills, And The Floor That Stops Spilling
     public const long StopFreeBytes = 1_000_000_000;
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private static readonly TimeSpan s_saveTimeout = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan s_healthPeriod = TimeSpan.FromSeconds(1);
 
-    // A Disk Froze 9 s Once, Only Longer Is Dead
     private static readonly TimeSpan s_stallTimeout = TimeSpan.FromSeconds(20);
 
-    // A Save Keeps The Moment Just After The Press
     private const double AfterPressSeconds = 2;
 
-    // A Press Waits This Long For A Start To Finish
     internal const double PressWaitSeconds = 15;
 
-    // A Moving Window Closes Its Segment Within This
     private static readonly TimeSpan s_windowWait = TimeSpan.FromSeconds(1.5);
 
-    // A Fresh Capture Of A Moving Window Draws Within This
     private static readonly TimeSpan s_windowProbe = TimeSpan.FromSeconds(5);
 
-    // A Session This Old Had Worked, Its Retry Comes Quick
     private static readonly TimeSpan s_ranLong = TimeSpan.FromSeconds(30);
 
-    // How Long A Fallback Waits Before Trying Better Encoders
     private static readonly TimeSpan[] s_upgradeWaits =
     [
         TimeSpan.FromMinutes(1),
@@ -90,7 +79,6 @@ public sealed partial class ReplayRecorder : IDisposable
         TimeSpan.FromMinutes(30),
     ];
 
-    // Readings Before A Passing Problem Is Worth Showing
     private const int ProblemTicks = 5;
     private const int SlowTicks = 10;
 
@@ -100,10 +88,8 @@ public sealed partial class ReplayRecorder : IDisposable
     private readonly Timer _health;
     private CaptureSession? _session;
 
-    // Kept From Start Until Stopped, Its Session Holds Every Segment
     private ManualRecording? _manual;
 
-    // An Ended Session's Replay, Saveable For Its Own Length
     private KeptReplay? _kept;
     private int _saves;
     private int _healthTicks;
@@ -112,19 +98,16 @@ public sealed partial class ReplayRecorder : IDisposable
     private int _problemTicks;
     private bool _windowProbed;
 
-    // A Still Window's Next Probe Waits Twice As Long
     private const int LongestProbeWaitSeconds = 80;
     private volatile int _probeAfterSeconds;
     private long _probedOrigin;
 
-    // A Stalled Session Fails Once, Its Shutdown Takes Seconds
     private long _stalledOrigin;
 
     public ReplayRecorder(ClipLibrary library)
     {
         _library = library;
         Status = CaptureStatus.Idle;
-        // The Health Check Only Ticks While A Session Runs
         _health = new Timer(
             _ => CheckHealthOnce(),
             null,
@@ -135,22 +118,18 @@ public sealed partial class ReplayRecorder : IDisposable
 
     public event Action? StatusChanged;
 
-    // Raised The Moment A Save Is Accepted, Before Any Waiting
     public event Action? SaveStarted;
 
     public event Action<ClipInfo>? ClipSaved;
 
     public event Action<CaptureFailure>? Failed;
 
-    // A Recording Ended By Itself And Was Not Saved
     public event Action<string>? RecordingNotSaved;
 
-    // A Recording Ended By Itself And Saved This Clip
     public event Action<ClipInfo>? RecordingEnded;
 
     public CaptureStatus Status { get; private set; }
 
-    // Set While A Recording Runs Until Stopped
     public DateTimeOffset? RecordingSince
     {
         get
@@ -162,7 +141,6 @@ public sealed partial class ReplayRecorder : IDisposable
         }
     }
 
-    // What A Save Gives Now, Growing Until Full
     public double HeldSeconds
     {
         get
@@ -174,7 +152,6 @@ public sealed partial class ReplayRecorder : IDisposable
         }
     }
 
-    // The Recorded Picture's Shape, While Something Records
     public (int Width, int Height)? FrameSize
     {
         get
@@ -188,7 +165,6 @@ public sealed partial class ReplayRecorder : IDisposable
 
     public async Task<bool> StillAsync(string target)
     {
-        // The Newest Keyframe Of What Records, Held While Read
         CaptureSession? session;
         Segment? newest;
         lock (_gate)
@@ -219,7 +195,6 @@ public sealed partial class ReplayRecorder : IDisposable
         }
     }
 
-    // What A Press Still Saves Of An Ended Session
     public double KeptSeconds
     {
         get
@@ -234,7 +209,6 @@ public sealed partial class ReplayRecorder : IDisposable
         }
     }
 
-    // The Encoder Recording Now, Or Last, For About
     public VideoEncoder? Encoder { get; private set; }
 
     public CaptureOptions? Options
@@ -254,13 +228,11 @@ public sealed partial class ReplayRecorder : IDisposable
         await _transition.WaitAsync();
         try
         {
-            // A Running Session Stays, A Restart Comes Straight From Stopping
             if (Options is not null)
             {
                 return;
             }
 
-            // Quietly, What Shows Stays Until It Records, A Save Keeps Showing
             if (!quietly)
             {
                 SetStatus(_ =>
@@ -289,7 +261,6 @@ public sealed partial class ReplayRecorder : IDisposable
         }
         catch (Exception exception)
         {
-            // Whatever A Start Throws Ends On Error And Retries
             var message = StartErrorOf(exception);
             Failed?.Invoke(
                 exception switch
@@ -330,7 +301,6 @@ public sealed partial class ReplayRecorder : IDisposable
                 session = _session;
             }
 
-            // A Session Gone To An Error Still Takes The Reason
             if (session is null)
             {
                 if (!restarts)
@@ -365,7 +335,6 @@ public sealed partial class ReplayRecorder : IDisposable
 
             _health.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
-            // A Restart Stays Stopping Until Its Start, No Stopped Between
             if (!restarts)
             {
                 SetStatus(status =>
@@ -389,7 +358,6 @@ public sealed partial class ReplayRecorder : IDisposable
 
     public void Adjust(CaptureOptions wanted)
     {
-        // A New Length Or Volume Keeps The Session's History
         lock (_gate)
         {
             _session?.Adjust(wanted);
@@ -406,7 +374,6 @@ public sealed partial class ReplayRecorder : IDisposable
 
     public async Task WaitForSavesAsync(TimeSpan timeout)
     {
-        // Exit Lets A Running Save Finish, Within Reason
         var waited = Stopwatch.StartNew();
         while (Volatile.Read(ref _saves) > 0 && waited.Elapsed < timeout)
         {
@@ -424,7 +391,6 @@ public sealed partial class ReplayRecorder : IDisposable
             );
         }
 
-        // The Saved Monitor Is Found By Device Path, Never Number
         var monitor = MonitorCatalog.Find(MonitorCatalog.Enumerate(), options.Monitor.DevicePath)
             ?? throw new CaptureBlockedException(
                 $"{options.Monitor.FriendlyName} is not connected",
@@ -438,14 +404,12 @@ public sealed partial class ReplayRecorder : IDisposable
             );
         }
 
-        // A Window Keeps Its Own Shape, No Bars
         var box = OutputSize(monitor, options.Resolution);
         var (width, height) =
             options.GameWindow != 0 && MonitorCatalog.ClientSizeOf(options.GameWindow) is { } client
                 ? FitInside(box, client)
                 : box;
 
-        // Only What Outgrows Memory Waits On Disk, With Room Beside
         Directory.CreateDirectory(AppInfo.CacheDirectory);
         var spills =
             (long)(
@@ -455,7 +419,6 @@ public sealed partial class ReplayRecorder : IDisposable
                 ) * (options.Seconds + CaptureSession.KeepMarginSeconds)
             ) - SegmentMemory.Budget;
 
-        // An Unreadable Drive Is Treated As Full
         var needed = spills + StopFreeBytes;
         if (spills > 0 && (ClipSaver.FreeBytes(AppInfo.CacheDirectory) ?? 0) < needed)
         {
@@ -467,7 +430,6 @@ public sealed partial class ReplayRecorder : IDisposable
 
         var skipped = new List<string>();
 
-        // AMF Can Hang After A Killed Session, Two Starts
         var encoders = VideoEncoders
             .CaptureCandidates(
                 ConvertsOnGpu(options with { Monitor = monitor }, width, height),
@@ -478,7 +440,6 @@ public sealed partial class ReplayRecorder : IDisposable
             );
         foreach (var encoder in encoders)
         {
-            // A Failed Or Hung Test Is Never Run Twice
             var unavailable = $"{encoder.Name} unavailable";
             if (
                 skipped.Contains(unavailable)
@@ -517,7 +478,6 @@ public sealed partial class ReplayRecorder : IDisposable
                 );
                 session.Shutdown();
 
-                // No Encoder Records A Window Windows Refused
                 if (session.Video?.WindowRefused == true)
                 {
                     throw new WindowRefusedException(options.GameName);
@@ -541,7 +501,6 @@ public sealed partial class ReplayRecorder : IDisposable
             return;
         }
 
-        // A Closed Game Ends Its Capture First, No Error
         if (
             session.Options.GameWindow != 0
             && MonitorCatalog.ClientSizeOf(session.Options.GameWindow) is null
@@ -555,7 +514,6 @@ public sealed partial class ReplayRecorder : IDisposable
             return;
         }
 
-        // FFmpeg's Own Words Stay In The Log, The Screen Gets Plain Ones
         var exited = session.Video is { HasExited: true } video ? video : session.Audio;
         s_logger.Warn(
             $"Found The Recorder Ended: Part={(exited == session.Video ? "Video" : "Audio")}, Code={exited?.ExitCode}, Error={session.Video?.LastError ?? session.Audio?.LastError ?? "None"}"
@@ -570,7 +528,6 @@ public sealed partial class ReplayRecorder : IDisposable
         CaptureFix fix = CaptureFix.None
     )
     {
-        // A Broken Session Ends, Its Finished Segments Kept A While
         await _transition.WaitAsync();
         try
         {
@@ -584,14 +541,12 @@ public sealed partial class ReplayRecorder : IDisposable
                 _session = null;
             }
 
-            // A Press Meanwhile Waits For The Kept Replay
             UpdateStatus(session, CaptureState.Stopping);
             await Task.Run(() => session.Shutdown(keepReplay: true));
             _health.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             FinishRecordingOf(session);
             Keep(session);
 
-            // The Controller Hears First, A Quick Retry Shows No Error
             Failed?.Invoke(
                 fix != CaptureFix.None ? CaptureFailure.Blocked
                 : windowClosed ? CaptureFailure.WindowClosed
@@ -635,7 +590,6 @@ public sealed partial class ReplayRecorder : IDisposable
     #region Status
     private void CheckHealthOnce()
     {
-        // A Slow Check Never Runs Twice At Once
         if (Interlocked.Exchange(ref _checking, 1) == 1)
         {
             return;
@@ -648,7 +602,6 @@ public sealed partial class ReplayRecorder : IDisposable
         }
         catch (Exception exception)
         {
-            // A Timer's Throw Would End LetsClip, Logged Once A Streak
             if (!_healthFailed)
             {
                 s_logger.Error(exception, "Failed To Check Capture Health");
@@ -680,7 +633,6 @@ public sealed partial class ReplayRecorder : IDisposable
             return;
         }
 
-        // Ponytail: Minimised Games Send Nothing, Only Their Exit Ends It
         var isWindow = session.Options.GameWindow != 0;
         var videoSince = isWindow ? TimeSpan.Zero : video.SinceLastSegment;
         var audioSince = session.Audio?.SinceLastSegment ?? TimeSpan.Zero;
@@ -697,7 +649,6 @@ public sealed partial class ReplayRecorder : IDisposable
             return;
         }
 
-        // A Still Window And A Hung Encoder Look Alike
         var quietFor = isWindow ? video.SinceLastSegment : TimeSpan.Zero;
         if (session.OriginTimestamp != _probedOrigin)
         {
@@ -705,7 +656,6 @@ public sealed partial class ReplayRecorder : IDisposable
             _probeAfterSeconds = (int)s_stallTimeout.TotalSeconds;
         }
 
-        // One Probe A Quiet Spell, Later Spells Wait Longer
         if (quietFor <= s_stallTimeout)
         {
             _windowProbed = false;
@@ -721,7 +671,6 @@ public sealed partial class ReplayRecorder : IDisposable
             _ = EndRecordingAsync();
         }
 
-        // A Nearly Full Disk Matters Only While Segments Spill
         if (
             ++_healthTicks % 10 == 0
             && SegmentMemory.SpilledLastMinute()
@@ -736,7 +685,6 @@ public sealed partial class ReplayRecorder : IDisposable
             return;
         }
 
-        // A Problem That Clears Itself Is Never Shown
         _problemTicks = session.Mixer?.Problem is null ? 0 : _problemTicks + 1;
 
         if (!isWindow)
@@ -774,7 +722,6 @@ public sealed partial class ReplayRecorder : IDisposable
 
     private void SetStatus(Func<CaptureStatus, CaptureStatus> change)
     {
-        // Worked Out Under The Lock, Only A Real Change Wakes The Tray
         lock (_gate)
         {
             var next = change(Status);
@@ -793,7 +740,6 @@ public sealed partial class ReplayRecorder : IDisposable
     #region Sizing
     internal static (int Width, int Height) OutputSize(MonitorInfo monitor, int resolution)
     {
-        // A 16 By 9 Box, Or The Monitor's Own Size
         return resolution >= Math.Min(monitor.Width, monitor.Height)
             ? (Even(monitor.Width), Even(monitor.Height))
             : ClipExporter.OutputSize(monitor.Width, monitor.Height, resolution);
@@ -804,13 +750,11 @@ public sealed partial class ReplayRecorder : IDisposable
         (int Width, int Height) source
     )
     {
-        // The Box Turns With The Window, Whatever Its Monitor
         if (box.Width > box.Height != source.Width > source.Height)
         {
             box = (box.Height, box.Width);
         }
 
-        // Never Upscaled, Even Sizes For The Encoder
         var scale = Math.Min(
             1,
             Math.Min(box.Width / (double)source.Width, box.Height / (double)source.Height)

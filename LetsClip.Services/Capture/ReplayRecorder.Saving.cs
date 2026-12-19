@@ -33,14 +33,12 @@ public sealed partial class ReplayRecorder
                 return new SaveOutcome(null, "Nothing is being recorded right now");
             }
 
-            // A Press While One Saves Does Nothing
             if (_saves > 0)
             {
                 s_logger.Info("Ignored A Press: Reason=Save Running");
                 return new SaveOutcome(null, null);
             }
 
-            // The Clip Ends Two Seconds After The Press, Never Later
             _saves++;
             if (session is not null)
             {
@@ -54,13 +52,11 @@ public sealed partial class ReplayRecorder
 
         try
         {
-            // Inside The Try, A Failing Handler Never Leaks The Pin
             RefreshSaving();
             SaveStarted?.Invoke();
             List<SaveOutcome> outcomes = [];
             if (kept is not null)
             {
-                // Both Clips Of One Press Take The Game In Front
                 outcomes.Add(
                     await SaveSafelyAsync(
                         () =>
@@ -76,7 +72,6 @@ public sealed partial class ReplayRecorder
                     )
                 );
 
-                // Let Go Once Saved, A Failed Save Stays
                 if (outcomes[0].Error is null)
                 {
                     Forget(kept);
@@ -98,7 +93,6 @@ public sealed partial class ReplayRecorder
                     "Replay"
                 );
 
-                // Beside A Kept Clip, A Window Never Drawn Fails Quietly
                 var neverDrawn = session.Options.GameWindow != 0 && session.VideoEnd == 0;
                 if (saved.Clip is not null || kept is null || !neverDrawn)
                 {
@@ -106,7 +100,6 @@ public sealed partial class ReplayRecorder
                 }
             }
 
-            // Any Part That Failed Is Said, Else The Newest Clip
             return outcomes.FirstOrDefault(outcome => outcome.Error is not null) ?? outcomes[^1];
         }
         finally
@@ -119,7 +112,6 @@ public sealed partial class ReplayRecorder
 
     public bool StartRecording(int? monitor)
     {
-        // Pinned From Now, Every Segment Stays Until Stop Saves It
         lock (_gate)
         {
             if (
@@ -150,7 +142,6 @@ public sealed partial class ReplayRecorder
             manual = _manual;
             if (manual is null)
             {
-                // Already Stopped Elsewhere, Nothing To Save Or Say
                 return new SaveOutcome(null, null);
             }
 
@@ -204,7 +195,6 @@ public sealed partial class ReplayRecorder
         string kind
     )
     {
-        // Every Save Logs Alike, Failures Read In Plain Words
         ClipInfo clip;
         try
         {
@@ -212,7 +202,6 @@ public sealed partial class ReplayRecorder
         }
         catch (Exception exception)
         {
-            // Whatever Went Wrong, The Press Hears Of It
             s_logger.Warn(
                 $"Failed To Save A Clip: Kind={kind}, Error={exception.GetType().Name}, Detail={exception.Message}"
             );
@@ -228,25 +217,21 @@ public sealed partial class ReplayRecorder
 
     private void RefreshSaving()
     {
-        // Saving Shows Whatever Became Of The Save's Session
         SetStatus(status => status with { IsSaving = _saves > 0 });
     }
 
     private void Keep(CaptureSession session)
     {
-        // An Empty Session Has Nothing Worth Keeping
         if (session.NewestEnd <= CaptureSession.LeadSeconds)
         {
             session.Discard();
             return;
         }
 
-        // Saveable For Its Own Length After Ending, Then Let Go
         var kept = new KeptReplay(session);
         KeptReplay? replaced;
         lock (_gate)
         {
-            // A Fresh Longer Replay Outlasts A Shorter One
             if (_kept is { IsFresh: true } longer && HeldBy(longer.Session) > HeldBy(session))
             {
                 replaced = kept;
@@ -279,7 +264,6 @@ public sealed partial class ReplayRecorder
 
     private KeptReplay? KeptToSave(CaptureSession? session)
     {
-        // An Ended Session Counts While The Running One Holds Less
         return
             _kept is { IsFresh: true } fresh
             && (session is null || session.HeldAt(session.MediaNow()) < session.Options.Seconds)
@@ -300,7 +284,6 @@ public sealed partial class ReplayRecorder
 
     private void Forget(KeptReplay? only)
     {
-        // An Older Timer Never Lets Go Of A Newer Replay
         KeptReplay? kept;
         lock (_gate)
         {
@@ -325,7 +308,6 @@ public sealed partial class ReplayRecorder
 
         public DateTimeOffset EndedAt { get; } = DateTimeOffset.Now;
 
-        // Its Own Length Plus A Press's Wait
         public bool IsFresh =>
             Stopwatch.GetElapsedTime(_ended).TotalSeconds
             < Session.Options.Seconds + PressWaitSeconds;
@@ -333,7 +315,6 @@ public sealed partial class ReplayRecorder
 
     private void FinishRecordingOf(CaptureSession session)
     {
-        // A Session Ending Ends Its Recording, Saving What It Holds
         bool ends;
         lock (_gate)
         {
@@ -348,7 +329,6 @@ public sealed partial class ReplayRecorder
 
     private async Task EndRecordingAsync()
     {
-        // Nobody Pressed Stop, So The End Says Itself Either Way
         var outcome = await StopRecordingAsync();
         if (outcome.Error is { } error)
         {
@@ -362,7 +342,6 @@ public sealed partial class ReplayRecorder
 
     private bool RecordingNeedsStop(CaptureSession session)
     {
-        // Stopped Before The Clips Drive Cannot Hold The Recording
         ManualRecording? manual;
         lock (_gate)
         {
@@ -406,7 +385,6 @@ public sealed partial class ReplayRecorder
         double? since = null
     )
     {
-        // Waits For The End, A Still Window Sends No Segment
         var isWindow = session.Options.GameWindow != 0;
         var ahead = TimeSpan.FromSeconds(Math.Max(0, end - session.MediaNow()));
         var waited = Stopwatch.StartNew();
@@ -419,28 +397,22 @@ public sealed partial class ReplayRecorder
             )
         )
         {
-            // Woken By The Next Segment, Else Checked Again Soon
             await CaptureSession.WaitAtMostAsync(
                 session.SegmentAdded,
                 TimeSpan.FromMilliseconds(100)
             );
         }
 
-        // Most Of A Save Is This Wait, Logged Apart
         s_logger.Debug($"Waited For The Press's Segments: Took={waited.ElapsedMilliseconds} ms");
         var from = since ?? end - session.Options.Seconds;
         var video = session.Video?.Segments.Covering(from, end) ?? [];
         var to = Math.Min(end, session.NewestEnd);
-        var videoOffset = 0.0;
 
-        // A Still Window's Open Segment Is A Copy, Freed After
         var open = isWindow && session.VideoEnd < end ? session.OpenVideoSegment() : null;
         try
         {
             if (open is not null)
             {
-                // Its Last Frame Holds To The Press As Sound Runs
-                videoOffset = Math.Max(0, from - open.Start);
                 video = [.. video, open];
                 to = Math.Min(end, session.AudioEnd);
             }
@@ -452,22 +424,16 @@ public sealed partial class ReplayRecorder
                 );
             }
 
-            // A Replay Just Made Longer Starts Where Its History Does
             var audio = session.Audio?.Segments.Covering(from, end) ?? [];
             var history = Math.Max(video[0].Start, audio.Count > 0 ? audio[0].Start : 0);
             var wanted = Math.Max(from, CaptureSession.LeadSeconds);
-            var start =
-                videoOffset == 0 && history - wanted > CaptureSession.SegmentSeconds
-                    ? history
-                    : wanted;
+            var start = history - wanted > CaptureSession.SegmentSeconds ? history : wanted;
 
-            // Exactly The Replay Length, Or All Of A Younger Session
             return await ClipSaver.SaveAsync(
                 video,
                 audio,
                 start,
                 to,
-                videoOffset,
                 recordedAt,
                 session.Options.FrameRate,
                 session.Size,
@@ -487,7 +453,6 @@ public sealed partial class ReplayRecorder
 
     private static string SaveErrorOf(Exception exception)
     {
-        // Plain Words, Never A Path Or An Error Code, Only Ours Pass
         return exception switch
         {
             _ when ClipSaver.IsDiskFull(exception) => ClipExporter.FullMessage,
@@ -502,7 +467,6 @@ public sealed partial class ReplayRecorder
 
     private static string StartErrorOf(Exception exception)
     {
-        // Plain Words, FFmpeg's And Windows' Own Stay In The Log
         return exception switch
         {
             CaptureBlockedException or WindowRefusedException => exception.Message,
@@ -515,7 +479,6 @@ public sealed partial class ReplayRecorder
 
     private static bool IsStartFailure(Exception exception)
     {
-        // Slow Tests, Blocked FFmpeg, Cache Or Audio Problems Fail Starts
         return exception
             is TimeoutException
                 or IOException

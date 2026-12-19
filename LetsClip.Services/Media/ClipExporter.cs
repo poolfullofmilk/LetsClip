@@ -25,7 +25,6 @@ public sealed record ExportRequest(
     bool PlaysAnywhere = false
 )
 {
-    // Sound Parts Mixed Anew, Each At Its Own Level
     public bool IsBalanced => AudioTrack == 0 && Balance is { Count: > 1 };
 }
 
@@ -46,8 +45,7 @@ public sealed record ExportChoice(
     TrimRange Range,
     SoundMix Mix,
     bool Video,
-    CropBox? Crop,
-    string Folder
+    CropBox? Crop
 );
 
 public sealed record ExportProgress(string Phase, double Fraction);
@@ -64,31 +62,23 @@ public sealed record DiscordCopy(
 
 public static partial class ClipExporter
 {
-    // A Shorter Result Means Part Of The Selection Was Lost
     private const double DurationTolerance = 0.25;
 
-    // A Third Try Follows The Line The First Two Drew
     private const int AttemptsPerEncoder = 3;
 
-    // Single Pass AMF Overshot Its Average By 4 To 10%
     internal const double HardwareAim = 0.9;
 
-    // Middle Of Where It Lands, Measured 88 To 98%
     private const double UsualLanding = 0.93;
 
-    // A Keyframe's Most Over An Average Frame, Measured On AMF
     private const double KeyframeShare = 6;
 
-    // A Fit's Keyframe Interval
     private const double FitKeyframeSeconds = 2;
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private static readonly TimeSpan s_stall = TimeSpan.FromSeconds(15);
 
-    // AMF Shows Progress In A Second, Quick Sync In Three
     private static readonly TimeSpan s_hardwareStart = TimeSpan.FromSeconds(10);
 
-    // A Copy As It Is, Never Shrunk For A Limit
     private const double UnlimitedMegabytes = 1_000_000;
 
     private const string BlurryWarning = "This is long for Discord and will look very blurry";
@@ -99,7 +89,6 @@ public static partial class ClipExporter
     internal const string GoneMessage = "The clip could not be read and may have moved";
     internal const string FullMessage = "The disk is full and needs some free space";
 
-    // Encoded Sound Lands Near Streaming Loudness, Peaks Kept Under
     private const double TargetLoudness = -14;
     private const double MostBoost = 10;
     private const double PeakCeiling = -3;
@@ -113,7 +102,6 @@ public static partial class ClipExporter
 
     internal static double Rounded(double seconds)
     {
-        // Whole Seconds, Then Fives, Then Tens
         return seconds < 10 ? Math.Max(1, Math.Round(seconds))
             : seconds < 60 ? Math.Round(seconds / 5) * 5
             : Math.Round(seconds / 10) * 10;
@@ -125,7 +113,6 @@ public static partial class ClipExporter
         int lines = SizeBudget.FullLines
     )
     {
-        // A 16 By 9 Box In Its Orientation, Never Upscaled
         var portrait = height > width;
         var across = lines * 16 / 9.0;
         var scale = Math.Min(
@@ -137,7 +124,6 @@ public static partial class ClipExporter
 
     private static double NextBitrate(List<(double Bitrate, long Size)> tries, long target)
     {
-        // The Miss Plus Margin, Then Along Two Tries' Line
         var (bitrate, size) = tries[^1];
         var proportional = bitrate * target / size * 0.97;
         if (tries.Count < 2)
@@ -145,13 +131,11 @@ public static partial class ClipExporter
             return proportional;
         }
 
-        // Quick Sync Barely Shrank At Lower Bitrates, Step Harder
         var (earlierBitrate, earlierSize) = tries[^2];
         var bytesPerBit = (size - earlierSize) / (bitrate - earlierBitrate);
         var aimed =
             bytesPerBit > 0 ? bitrate - ((size - (target * 0.97)) / bytesPerBit) : bitrate / 2;
 
-        // Never Below Half, Unless Even The Proportional Step Is
         return Math.Clamp(aimed, Math.Min(bitrate / 2, proportional), proportional);
     }
 
@@ -163,8 +147,6 @@ public static partial class ClipExporter
         IReadOnlyList<int> tracks
     )
     {
-        // The Selection's Bits Per Pixel Over The Crop
-        // Ponytail: Kept Part Counted As Busy As The Whole
         var (width, height, _, _) = (crop ?? CropBox.Whole).PixelsOf(media.Width, media.Height);
         var share = width * height / (media.Width * (double)media.Height);
         var frameRate = FrameRateOf(media, planned: false);
@@ -183,20 +165,17 @@ public static partial class ClipExporter
             media.Packets is { } listed ? SizeBudget.SoundBytesPerSecond(listed, track) : usualSound
         );
 
-        // Never Aimed Under A Good Picture
         var bits = Math.Max(
             SizeBudget.LeastGoodBits(width, height, frameRate),
             Pictures() * 8 / range.Length
         );
 
-        // A Still Picture's Keyframes Shrink To What The Aim Allows
         var mostPerKey = KeyframeShare * bits * HardwareAim / 8 / frameRate / share;
         return (bits, (long)((Pictures(mostPerKey) * UsualLanding) + (sound * range.Length)));
     }
 
     public static double FrameRateOf(MediaInfo media, bool planned)
     {
-        // Odd Probes Read As 60, A Plan Stops At 60
         var rate = media.FrameRate is > 1 and < 241 ? Math.Round(media.FrameRate) : 60;
         return planned ? Math.Min(rate, 60) : rate;
     }
@@ -206,7 +185,6 @@ public static partial class ClipExporter
         SoundMix mix
     )
     {
-        // One Track, The Mix As Recorded, Or Parts Mixed Anew
         if (!media.HasAudio)
         {
             return (null, null);
@@ -217,7 +195,6 @@ public static partial class ClipExporter
             return (mix.Game ? 0 : null, null);
         }
 
-        // A Silent Part Changes Nothing, Kept Or Not
         var kept = media.HeardParts.Where(mix.Keeps).ToList();
         var picks = kept.Select(stem => new SoundPick(
                 media.TrackOf(stem)!.Value,
@@ -236,7 +213,6 @@ public static partial class ClipExporter
 
     public static bool KeepsVideo(MediaInfo media, bool video, SoundMix mix)
     {
-        // Without Sound Kept, The Video Stays, Never Nothing
         return video || SoundOf(media, mix).Track is null;
     }
 
@@ -248,13 +224,11 @@ public static partial class ClipExporter
         bool video
     )
     {
-        // The Whole Clip Is The File, A Part Never More
         if (video && !range.CutsShort(media.Duration) && tracks.Count == media.AudioTrackCount)
         {
             return clipBytes;
         }
 
-        // Without Packets, The File's Share Less Sound Left Out
         var leftOut = (media.AudioTrackCount - tracks.Count) * SizeBudget.AudioBitsPerSecond / 8;
         var estimate = video
             ? Math.Max(0, (clipBytes / media.Duration) - leftOut) * range.Length
@@ -269,8 +243,7 @@ public static partial class ClipExporter
 
     public static string KeyOf(ExportChoice choice, string? destination)
     {
-        // The Selection As Chosen, Any Edit Or Cut Gives Another
-        var (clip, _, range, mix, video, crop, _) = choice;
+        var (clip, _, range, mix, video, crop) = choice;
         var text = string.Create(
             CultureInfo.InvariantCulture,
             $"{range.Start:0.000}|{range.End:0.000}|{mix}|{video}|{crop}|{clip.WrittenUtc.Ticks}|{destination}{(range.HasGap ? $"|{range.GapStart:0.000}|{range.GapEnd:0.000}" : "")}"
@@ -280,7 +253,6 @@ public static partial class ClipExporter
 
     public static string LinkKeyOf(string link, string destination)
     {
-        // A Sent Link Holds Until The Link Or Channel Changes
         return HashOf($"{link}|{destination}");
     }
 
@@ -291,8 +263,7 @@ public static partial class ClipExporter
 
     private static DiscordCopy ForDiscord(ExportChoice choice, double limit)
     {
-        // The Editor's Rules From A Card, Crop And Balance Included
-        var (clip, media, range, mix, video, crop, folder) = choice;
+        var (clip, media, range, mix, video, crop) = choice;
         var (track, balance) = SoundOf(media, mix);
         var keepsVideo = KeepsVideo(media, video, mix);
         var cropped = keepsVideo && crop is { } box && box.Changes(media.Width, media.Height);
@@ -301,7 +272,6 @@ public static partial class ClipExporter
             ? crop!.PixelsOf(media.Width, media.Height)
             : (media.Width, media.Height, 0, 0);
 
-        // An Encode Weighs Its Aim, A Copy Its Packets
         var weighed =
             cropped || (range.HasGap && keepsVideo)
                 ? (long)(
@@ -325,13 +295,11 @@ public static partial class ClipExporter
                     keepsVideo
                 );
 
-        // Sound Alone Becomes Opus, Which Discord Plays Inline
         var planned = !keepsVideo || weighed > limit * 1e6;
         var everyTrack = media.HasSeparateTracks
             ? track == 0 && !balanced
             : track is not null == media.HasAudio;
 
-        // Itself Means The Clip's Own File Already Fits
         var itself =
             !cropped && !planned && keepsVideo && everyTrack && !range.CutsShort(media.Duration);
 
@@ -350,7 +318,6 @@ public static partial class ClipExporter
         var budget = planned ? SizeBudget.Plan(limit, shape) : null;
         if (budget?.Verdict == BudgetVerdict.TooSmall)
         {
-            // Whole Minutes Past A Minute, Whole Seconds Under One
             var longest = SizeBudget.LongestSeconds(limit, shape);
             var shown = longest >= 60 ? Math.Floor(longest / 60) * 60 : Math.Floor(longest);
             return new(null, $"Only about {Formatter.FormatDuration(shown)} fit on Discord");
@@ -363,7 +330,7 @@ public static partial class ClipExporter
                 planned ? limit : null,
                 frameRate,
                 track,
-                folder,
+                ClipLibrary.ExportsOf(clip.Path),
                 Crop: cropped ? crop : null,
                 Video: keepsVideo,
                 Balance: balance
@@ -383,7 +350,6 @@ public static partial class ClipExporter
         double? refused
     )
     {
-        // The Selection As It Is First, When Nothing Must Encode
         var asIs = ForDiscord(choice, UnlimitedMegabytes)
             is { Request: { Limit: null, Crop: null } } whole
             ? whole
@@ -399,7 +365,6 @@ public static partial class ClipExporter
             tries.Add((asIs, trial));
         }
 
-        // Then One Fit For What The Channel Took, Floor Behind
         var fitted = ForDiscord(choice, limit);
         if (tries is [] || trial)
         {
@@ -419,7 +384,6 @@ public static partial class ClipExporter
             tries.Add((floor with { Megabytes = SizeBudget.ServerLimit }, false));
         }
 
-        // Built From The Smallest Up, Each Holding The Next Smaller
         ExportRequest? next = null;
         for (var index = tries.Count - 1; index >= 0; index--)
         {
@@ -439,7 +403,6 @@ public static partial class ClipExporter
 
     private static bool SelfTestPasses()
     {
-        // A 60 MB Minute Goes Whole, Then 20 Or 50
         var media = new MediaInfo(60, "h264", "yuv420p", 1920, 1080, 60, "aac", null, 1);
         var clip = new ClipInfo(
             "Clip.mp4",
@@ -457,15 +420,7 @@ public static partial class ClipExporter
             DateTime.UnixEpoch,
             false
         );
-        var choice = new ExportChoice(
-            clip,
-            media,
-            TrimRange.Whole(60),
-            new SoundMix(),
-            true,
-            null,
-            "Exports"
-        );
+        var choice = new ExportChoice(clip, media, TrimRange.Whole(60), new SoundMix(), true, null);
         var sent = ToChannel(choice, "Hook", null, 20, null).Request;
         var refused = ToChannel(choice, "Hook", null, 20, 50).Request;
         var boosted = ToChannel(choice, "Hook", null, 50, null).Request;
@@ -480,11 +435,9 @@ public static partial class ClipExporter
             null
         ).Request;
 
-        // Quick Sync's Measured Miss, 51.4 Then 50.7 MB For 47.5
         var first = NextBitrate([(10_000_000, 51_400_000)], 47_500_000);
         var second = NextBitrate([(10_000_000, 51_400_000), (first, 50_700_000)], 47_500_000);
 
-        // Parts Apart, One Alone, Both Whole, Balanced Or Heard Only
         var parts = media with
         {
             AudioTrackCount = 3,

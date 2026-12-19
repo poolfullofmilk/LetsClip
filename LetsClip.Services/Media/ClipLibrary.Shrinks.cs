@@ -6,19 +6,14 @@ namespace LetsClip.Services.Media;
 
 public sealed partial class ClipLibrary
 {
-    // HEVC Matches The Picture With About Two Fifths Of Bits
     private const double ShrinkShare = 0.4;
 
-    // Below This A Clip Is Already Small, Bits Per Second
     private const double ShrinkFloor = 4_000_000;
 
-    // Clips Under A Week Old May Still Change, Off First
     public static readonly TimeSpan ShrinkAge = TimeSpan.FromDays(7);
 
     public static long? ShrunkBytesOf(ClipInfo clip)
     {
-        // A Clip's Weight As HEVC, Null When Already Small
-        // A Cloud Copy Holds The Same Picture, Never Made Behind By It
         return
             clip.CloudLink is null
             && !clip.IsShrunk
@@ -34,13 +29,11 @@ public sealed partial class ClipLibrary
         CancellationToken token
     )
     {
-        // HEVC At The Same Size, Rate And Frames, Sound Copied
         var source = await MediaProbe.ProbeAsync(path, token)
             ?? throw new ExportException(ClipExporter.GoneMessage);
         var before = new FileInfo(path).Length;
         if (source.VideoCodec != "h264")
         {
-            // Another Recorder's HEVC Or AV1 Is Small Already
             UpdateMetadata(path, metadata => metadata with { Shrunk = true });
             return 0;
         }
@@ -48,7 +41,6 @@ public sealed partial class ClipLibrary
         var temporary = PartialPathIn(Path.GetDirectoryName(path) ?? "");
         try
         {
-            // The Real File Is Checked, Never The Encoder's Promise
             var output = await ReencodeAsync(path, null, null, temporary, progress, token);
             var after = new FileInfo(temporary).Length;
             if (
@@ -64,11 +56,12 @@ public sealed partial class ClipLibrary
                 throw new ExportException(ClipExporter.RejectedMessage);
             }
 
-            var left = await ReplaceClipAsync(path, temporary);
-            await ReplacedAsync(
-                path,
-                stored => Remembering(stored, left) with { Shrunk = true },
-                output.Duration
+            await ReplaceClipAsync(path, temporary, stored =>
+                stored with
+                {
+                    Shrunk = true,
+                    Duration = output.Duration,
+                }
             );
             s_logger.Info(
                 $"Shrank A Clip: Clip={Path.GetFileName(path)}, From={Formatter.FormatSize(before)}, To={Formatter.FormatSize(after)}"
@@ -86,11 +79,9 @@ public sealed partial class ClipLibrary
         TrimRange range
     )
     {
-        // Times Count From The Seek, The Pre-Roll Runs Before Zero
         double From(double time) => time - range.SeekStart - TrimRange.Tolerance;
         double Shown(double time) => From(packets?.ShownSince(time) ?? time);
 
-        // What Shows At The Start And After The Gap Stays
         var (first, gap, resumes) = (Shown(range.Start), From(range.GapStart), From(range.GapEnd));
         var after = Math.Max(gap, Shown(range.GapEnd));
         var pictures = string.Create(
@@ -102,7 +93,6 @@ public sealed partial class ClipLibrary
             return (pictures, "");
         }
 
-        // Sound In Blocks Of A Millisecond, So Both Cut Alike
         return (
             string.Create(
                 CultureInfo.InvariantCulture,
@@ -124,7 +114,6 @@ public sealed partial class ClipLibrary
         CancellationToken token
     )
     {
-        // A Cut Keeps Bits Per Pixel, A Shrink Becomes HEVC
         var shrinks = crop is null && range is not { HasGap: true };
         var media = await MediaProbe.ProbeAsync(path, token, withPackets: !shrinks)
             ?? throw new ExportException(ClipExporter.GoneMessage);
@@ -136,7 +125,6 @@ public sealed partial class ClipLibrary
         var bitrate = Math.Max(1_000_000, picture * ShrinkShare);
         if (!shrinks)
         {
-            // Aims At The Details Panel's Number
             bitrate = ClipExporter
                 .WeighEncode(
                     new FileInfo(path).Length,
@@ -148,7 +136,6 @@ public sealed partial class ClipLibrary
                 .VideoBits;
         }
 
-        // The Card's HEVC For HEVC, Else Its H.264, x264 Last
         var plain = VideoEncoders.Candidates().Where(encoder => !encoder.GpuFrames).ToList();
         var hevc = shrinks || media.VideoCodec == "hevc";
         IEnumerable<VideoEncoder> candidates =
@@ -172,7 +159,6 @@ public sealed partial class ClipLibrary
             catch (Exception exception)
                 when (exception is ExportException or TimeoutException && candidate.IsHardware)
             {
-                // A Card Can Pass Its Test And Still Hang
                 s_logger.Warn($"Failed To Reencode A Clip: Encoder={candidate.Name}");
                 failed = exception;
             }
@@ -186,16 +172,7 @@ public sealed partial class ClipLibrary
             string Kilobits(double times) =>
                 string.Create(CultureInfo.InvariantCulture, $"{(int)(aim * times / 1000)}k");
             string[] part = range is { } kept
-                ?
-                [
-                    "-noaccurate_seek",
-                    "-ss",
-                    FFmpeg.Seconds(kept.SeekStart),
-                    "-i",
-                    path,
-                    "-t",
-                    FFmpeg.Seconds(kept.Length),
-                ]
+                ? ["-noaccurate_seek", .. FFmpeg.PartOf(path, kept)]
                 : ["-i", path];
             var (pictures, sounds) = KeptFilters(
                 media.Packets,
@@ -207,7 +184,6 @@ public sealed partial class ClipLibrary
             );
             string[] filter = shrinks ? [] : ["-vf", pictures + (crop is null ? "" : cropping)];
 
-            // Sound Cut Out Too Is Made Anew, Track By Track
             string[] sound = sounds is ""
                 ? ["-c:a", "copy"]
                 :
@@ -234,13 +210,11 @@ public sealed partial class ClipLibrary
                     "-map_metadata",
                     "0",
                     .. filter,
-                    // Every Frame At Its Own Time, Like The Recording
                     "-fps_mode",
                     "passthrough",
                     "-c:v",
                     encoder.Codec,
                     .. ClipExporter.QualityArguments(encoder),
-                    // Keyframes Each Second, No B Frames, Cut Like A Recording
                     "-bf",
                     "0",
                     "-g",
@@ -254,7 +228,6 @@ public sealed partial class ClipLibrary
                     .. profile,
                     .. VideoEncoders.ColourTags,
                     .. sound,
-                    // The Last Frame Holds To The End
                     "-bsf:v",
                     $"setts=duration={LeftAfter(range?.Length ?? media.Duration)}",
                     "-movflags",

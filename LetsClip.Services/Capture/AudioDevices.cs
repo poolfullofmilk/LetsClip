@@ -10,12 +10,10 @@ namespace LetsClip.Services.Capture;
 
 public static partial class AudioDevices
 {
-    // An Empty Id Follows The Windows Default Device
     public const string AutomaticId = "";
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    // PKEY_Devices_AudioDevice_RawProcessingSupported
     private static readonly PropertyKey s_rawSupported = new(
         new Guid("8943b373-388c-4395-b557-bc6dbaffafdb"),
         2
@@ -70,14 +68,12 @@ public static partial class AudioDevices
         }
         catch (Exception)
         {
-            // A Sound Never Ends LetsClip, Unknown Reads As Idle
             return false;
         }
     }
 
     public static IReadOnlyDictionary<int, bool> SoundingProcesses()
     {
-        // Every Process With Sound On Any Output, True While Heard
         Dictionary<int, bool> processes = [];
         using var enumerator = new MMDeviceEnumerator();
         using var endpoints = enumerator.EnumerateAudioEndPoints(
@@ -105,13 +101,9 @@ public static partial class AudioDevices
                     }
                 }
             }
-            catch (COMException)
-            {
-                // An Output Pulled Out Meanwhile, The Others Still Count
-            }
+            catch (COMException) { }
         }
 
-        // Windows' Own Sounds Have No Process
         processes.Remove(0);
         return processes;
     }
@@ -121,8 +113,6 @@ public static partial class AudioDevices
         MMDevice microphone
     )
     {
-        // Outside Windows' Voice Processing, Which A Call Uses And Costs
-        // A Fifth Of A Core, Where The Device Offers That
         return microphone.Properties.TryGetValue(s_rawSupported, out bool raw) && raw
             ? builder.WithRawMode()
             : builder;
@@ -130,7 +120,6 @@ public static partial class AudioDevices
 
     public static MMDevice? Find(MMDeviceEnumerator enumerator, string id)
     {
-        // The Picked Device While Active, Else None, The Caller Owns It
         try
         {
             var device = id.Length > 0 ? enumerator.GetDevice(id) : null;
@@ -144,7 +133,6 @@ public static partial class AudioDevices
         }
         catch (COMException)
         {
-            // A Device Windows No Longer Knows
             return null;
         }
     }
@@ -153,7 +141,6 @@ public static partial class AudioDevices
     {
         try
         {
-            // Each Device Read Once, Then Let Go
             using var enumerator = new MMDeviceEnumerator();
             var defaultId = enumerator.TryGetDefaultAudioEndpoint(
                 flow,
@@ -193,7 +180,6 @@ public static partial class AudioDevices
         }
         catch (COMException exception)
         {
-            // No Audio Service Means No Devices, Never A Crash
             s_logger.Warn($"Failed To List Audio Devices: Error={exception.GetType().Name}");
             return [];
         }
@@ -201,7 +187,6 @@ public static partial class AudioDevices
 
     private static (string Name, string? Adapter) NamesOf(string friendlyName, string? adapterName)
     {
-        // Windows' Own Split, Microphone Array With Its Adapter Beside It
         var suffix = $" ({adapterName})";
         var endpoint =
             adapterName is { Length: > 0 }

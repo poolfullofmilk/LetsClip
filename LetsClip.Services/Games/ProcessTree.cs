@@ -15,14 +15,12 @@ public sealed partial class ProcessTree(
         .DistinctBy(node => node.Id)
         .ToDictionary(node => node.Id);
 
-    // Each Link Is Checked Once A Snapshot
     private readonly Dictionary<int, int> _parents = [];
 
     public IReadOnlyCollection<ProcessNode> Nodes => _nodes.Values;
 
     public static ProcessTree Read()
     {
-        // From A Snapshot, Protected Games Refuse Their Handle
         var snapshot = CreateToolhelp32Snapshot(SnapshotProcesses, 0);
         if (snapshot == -1)
         {
@@ -73,7 +71,6 @@ public sealed partial class ProcessTree(
             return known;
         }
 
-        // Zero Without One, Windows Reuses A Closed Parent's Number
         var parent = _nodes.GetValueOrDefault(processId)?.ParentId ?? 0;
         var isReal =
             parent != 0
@@ -93,12 +90,10 @@ public sealed partial class ProcessTree(
         catch (Exception exception)
             when (exception is ArgumentException or InvalidOperationException or Win32Exception)
         {
-            // Gone Or Hidden, Its Link Is Trusted
             return null;
         }
     }
 
-    // PROCESSENTRY32W On 64 Bit, Only The Fields Read
     private const uint SnapshotProcesses = 0x2;
     private const int ProcessEntrySize = 568;
 

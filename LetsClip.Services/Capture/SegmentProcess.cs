@@ -12,10 +12,8 @@ public sealed class SegmentProcess
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    // Pipes Wait Ahead, FFmpeg Opens The Next One At Once
     private const int WaitingPipes = 8;
 
-    // Seconds Of Video Fit, A Busy Moment Never Blocks FFmpeg
     private const int PipeBuffer = 8 << 20;
 
     private readonly TaskCompletionSource _firstSegment = new(
@@ -43,7 +41,6 @@ public sealed class SegmentProcess
     private int _connecting = -1;
     private SegmentBuilder? _receiving;
 
-    // One Read Chunk For The Receiving Thread, Reused
     private readonly byte[] _chunk = new byte[1 << 16];
 
     public SegmentProcess(
@@ -60,7 +57,6 @@ public sealed class SegmentProcess
         _folder = folder;
         _added = added;
 
-        // Each Segment Lands In Memory Through Its Own Pipe
         OpenPipes(WaitingPipes);
         try
         {
@@ -78,7 +74,6 @@ public sealed class SegmentProcess
             throw;
         }
 
-        // Read In Order On Its Own Thread, Never The Pool
         new Thread(ReceiveSegments)
         {
             IsBackground = true,
@@ -88,13 +83,10 @@ public sealed class SegmentProcess
 
         try
         {
-            // Above Normal Keeps Capture Smooth Under A Busy CPU
             Process.PriorityClass = ProcessPriorityClass.AboveNormal;
         }
         catch (Exception exception) when (exception is InvalidOperationException or Win32Exception)
-        {
-            // Normal Priority Still Records, Only With Less Headroom
-        }
+        { }
 
         SegmentMemory.Register(Segments);
         _readers = Task.WhenAll(ReadSegmentsAsync(), ReadErrorsAsync());
@@ -124,14 +116,12 @@ public sealed class SegmentProcess
 
     public string? LastError { get; private set; }
 
-    // Windows Refused The Window, Another Encoder Would Not Help
     public bool WindowRefused { get; private set; }
 
     public void Stop()
     {
         try
         {
-            // The Exit Code Is Read And Pipes Drain Before Disposal
             FFmpeg.Kill(Process);
             ClosePipes();
             if (_exited.Task.Wait(5000) && _readers.Wait(2000))
@@ -141,7 +131,6 @@ public sealed class SegmentProcess
         }
         finally
         {
-            // Received But Never Listed, Its Memory Goes Now
             lock (_pipeGate)
             {
                 foreach (
@@ -158,7 +147,6 @@ public sealed class SegmentProcess
 
     private void ClosePipes()
     {
-        // Waiting Pipes Close, A Pending Wait Gets A Visitor
         int connecting;
         lock (_pipeGate)
         {
@@ -185,15 +173,11 @@ public sealed class SegmentProcess
             visitor.Connect(1000);
         }
         catch (Exception exception)
-            when (exception is IOException or TimeoutException or UnauthorizedAccessException)
-        {
-            // Already Connected Or Gone, The Read Ends Either Way
-        }
+            when (exception is IOException or TimeoutException or UnauthorizedAccessException) { }
     }
 
     public SegmentBuffer? OpenBytes()
     {
-        // What Arrived So Far Of The Segment Being Written
         return Volatile.Read(ref _receiving)?.Copy();
     }
 
@@ -208,7 +192,6 @@ public sealed class SegmentProcess
         {
             for (; _nextPipe < upTo && !_stopped; _nextPipe++)
             {
-                // Only This User, And Never A Name Someone Took First
                 _waiting.Enqueue(
                     new NamedPipeServerStream(
                         PipeName(_nextPipe.ToString("000000", CultureInfo.InvariantCulture)),
@@ -233,7 +216,6 @@ public sealed class SegmentProcess
                 received = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 _received[number] = received;
 
-                // Nothing Arrives Once Stopped, So Nothing Waits
                 if (_stopped)
                 {
                     received.TrySetResult(null);
@@ -248,7 +230,6 @@ public sealed class SegmentProcess
     {
         try
         {
-            // Segment After Segment, Blocking Reads On This Thread Alone
             for (var number = 0; ; number++)
             {
                 NamedPipeServerStream? server;
@@ -265,7 +246,6 @@ public sealed class SegmentProcess
                 OpenPipes(number + 1 + WaitingPipes);
                 using (server)
                 {
-                    // Listed Meanwhile As Stopped, Its Memory Goes Now
                     var received = Receive(server);
                     if (!ReceivedOf(number).TrySetResult(received))
                     {
@@ -276,7 +256,6 @@ public sealed class SegmentProcess
         }
         catch (Exception exception)
         {
-            // A Broken Receiver Never Ends LetsClip, The Stall Check Restarts
             s_logger.Warn(
                 $"Failed To Receive Segments: Purpose={_name}, Error={exception.GetType().Name}"
             );
@@ -317,7 +296,6 @@ public sealed class SegmentProcess
             }
             finally
             {
-                // Closed, So Nothing Here Is Open Any More
                 Interlocked.CompareExchange(ref _receiving, null, receiving);
             }
 
@@ -326,14 +304,12 @@ public sealed class SegmentProcess
         }
         catch (Exception exception) when (exception is IOException or ObjectDisposedException)
         {
-            // Stopped Or Broken, Part Of A Segment Is Never Kept
             return null;
         }
     }
 
     private async Task ReadSegmentsAsync()
     {
-        // Each Finished Segment Arrives As name,start,end
         while (await Process.StandardOutput.ReadLineAsync() is { } line)
         {
             var parts = line.Split(',');
@@ -364,7 +340,6 @@ public sealed class SegmentProcess
                 continue;
             }
 
-            // Listed Once Closed, Its Bytes Are In Or Arriving
             var received = await ReceivedOf(number).Task;
             lock (_pipeGate)
             {
@@ -412,7 +387,6 @@ public sealed class SegmentProcess
                 return;
             }
 
-            // Warnings Never End It, Errors Are Kept For The End
             var isError = !line.Contains("[warning]", StringComparison.Ordinal);
             if (isError)
             {
@@ -423,7 +397,6 @@ public sealed class SegmentProcess
                 );
             }
 
-            // Repeats Are Counted, Every Hundredth Logged
             if (line == _lastLine && ++_lineRepeats % 100 != 0)
             {
                 return;
@@ -444,7 +417,6 @@ public sealed class SegmentProcess
 
     private void CountFrames(long frames)
     {
-        // Frames Per Second Of Wall Time Between Two Progress Reports
         var now = Stopwatch.GetTimestamp();
         if (_lastFrameTimestamp != 0 && frames > FramesSoFar)
         {
@@ -463,7 +435,6 @@ public sealed class SegmentProcess
 
     private async Task WaitForExitAsync()
     {
-        // Exited Always Completes, Whoever Waits On The Session Never Hangs
         try
         {
             await Process.WaitForExitAsync();
@@ -480,7 +451,6 @@ public sealed class SegmentProcess
 
     private static string CleanError(string line)
     {
-        // [error] [in#0 @ 0x...] Message Keeps Only The Message
         var cut = line.LastIndexOf("] ", StringComparison.Ordinal);
         return cut >= 0 ? line[(cut + 2)..].Trim() : line.Trim();
     }
