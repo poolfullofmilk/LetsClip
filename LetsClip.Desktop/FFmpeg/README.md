@@ -26,7 +26,7 @@ The pre-release is never deleted, since `Get-FFmpeg.ps1` and CI download it, and
 - Decoding: H.264, HEVC, AV1 (dav1d), VP8, VP9, MPEG-4, MPEG-2, AAC, MP3, Opus, Vorbis, FLAC, AC-3, E-AC-3, ALAC and PCM, so clips copied in from other recorders still play, cut and export
 - Every native filter, among them the microphone's `highpass`, `afftdn`, `sidechaingate`, `speechnorm`, `alimiter`, `pan`, `amix` and `asplit`, and `aeval` for the timeline's sound
 - Files: `mov` and `mp4`, `mpegts`, `segment`, `ogg`, raw `f32le`, `null`, the `file` and `pipe` protocols
-- Probing: `ffprobe` JSON output, packet times included when the editor opens a clip
+- Probing: `ffprobe` JSON output, and packet times where `Mp4Index` cannot read them from the file's own index
 
 ## Making A New Build
 

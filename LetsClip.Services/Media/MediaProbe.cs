@@ -171,16 +171,30 @@ public static class MediaProbe
     )
     {
         var file = new FileInfo(path);
+        if (probed.HasPlainIndex)
+        {
+            try
+            {
+                return await Task.Run(
+                    () => MapOf(Mp4Index.Read(path, probed.PictureSeconds), probed),
+                    token
+                );
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                s_logger.Debug(
+                    $"Listed The Packets With FFprobe: Clip={file.Name}, Reason={(exception is InvalidDataException ? exception.Message : exception.GetType().Name)}"
+                );
+            }
+        }
+
         var key = KeyOf(path) ?? path;
         if (s_unlisted.ContainsKey(key))
         {
             return null;
         }
 
-        List<(double Time, long Size, bool Key)> frames = [];
-        long audioBytes = 0;
-        var audioPackets = 0;
-        var partBytes = new long[probed.PartIndexes.Length];
+        List<(int Stream, double Time, long Size, bool Key)> packets = [];
         var limit = s_timeout + TimeSpan.FromSeconds(file.Length / ListingBytesPerSecond);
         try
         {
@@ -200,32 +214,15 @@ public static class MediaProbe
                 token,
                 outputLine: line =>
                 {
-                    if (ReadPacket(line) is not { } packet)
+                    if (ReadPacket(line) is { } packet)
                     {
-                        return;
-                    }
-
-                    if (packet.Stream == probed.VideoIndex)
-                    {
-                        frames.Add((packet.Time, packet.Size, packet.Key));
-                    }
-                    else if (packet.Stream == probed.AudioIndex && packet.Time >= 0)
-                    {
-                        audioBytes += packet.Size;
-                        audioPackets++;
-                    }
-                    else if (
-                        Array.IndexOf(probed.PartIndexes, packet.Stream) is var part and >= 0
-                        && packet.Time >= 0
-                    )
-                    {
-                        partBytes[part] += packet.Size;
+                        packets.Add(packet);
                     }
                 }
             );
             if (result.Succeeded)
             {
-                return MapOf(frames, audioBytes, audioPackets, partBytes, probed.Seconds);
+                return MapOf(packets, probed);
             }
 
             s_logger.Warn(
@@ -350,31 +347,38 @@ public static class MediaProbe
             video?.Index,
             audio?.Index,
             [.. tracks.Skip(1).Select(track => track.Index)],
-            format.Duration
+            format.Duration,
+            video?.Duration,
+            video?.CodecName is null or "h264" or "hevc"
+                && tracks.TrueForAll(track => track.CodecName == "aac")
         );
     }
 
     private static PacketMap MapOf(
-        List<(double Time, long Size, bool Key)> packets,
-        long audioBytes,
-        int audioPackets,
-        long[] partBytes,
-        double duration
+        List<(int Stream, double Time, long Size, bool Key)> packets,
+        Probed probed
     )
     {
         var frames = packets
-            .Where(frame => double.IsFinite(frame.Time))
+            .Where(packet => packet.Stream == probed.VideoIndex && double.IsFinite(packet.Time))
             .OrderBy(frame => frame.Time)
             .ToArray();
+        long BytesOf(int? stream)
+        {
+            return packets
+                .Where(packet => packet.Stream == stream && packet.Time >= 0)
+                .Sum(packet => packet.Size);
+        }
 
-        var seconds = Math.Max(duration, 0.001);
+        var seconds = Math.Max(probed.Seconds, 0.001);
         return new PacketMap(
             [.. frames.Select(frame => frame.Time)],
             [.. frames.Select(frame => frame.Size)],
             [.. Enumerable.Range(0, frames.Length).Where(index => frames[index].Key)],
-            audioBytes / seconds,
-            audioPackets / seconds,
-            [.. partBytes.Select(bytes => bytes / seconds)]
+            BytesOf(probed.AudioIndex) / seconds,
+            packets.Count(packet => packet.Stream == probed.AudioIndex && packet.Time >= 0)
+                / seconds,
+            [.. probed.PartIndexes.Select(part => BytesOf(part) / seconds)]
         );
     }
 
@@ -405,7 +409,9 @@ public static class MediaProbe
         int? VideoIndex,
         int? AudioIndex,
         int[] PartIndexes,
-        double Seconds
+        double Seconds,
+        double? PictureSeconds,
+        bool HasPlainIndex
     );
 
     private sealed record Probe(ProbeFormat? Format, ProbeStream[]? Streams);
