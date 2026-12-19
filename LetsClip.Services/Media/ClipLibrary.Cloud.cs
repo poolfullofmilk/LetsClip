@@ -11,7 +11,6 @@ public sealed partial class ClipLibrary
 
     public async Task SyncCloudAsync(string token, CancellationToken cancel)
     {
-        // Read Before The Listing, So Nothing Newer Is Undone
         var folder = Folder;
         var local = CloudClipsIn(folder);
         var left = CloudLeftovers.Links;
@@ -20,14 +19,11 @@ public sealed partial class ClipLibrary
             return;
         }
 
-        // The Phone Gallery Comes With Every Sync, Never Older
         await CloudUpload.KeepGalleryAsync(token, cloud, cancel);
 
-        // Failed Uploads And Replaced Copies Go, Never A Clip's Own
         var known = local.Select(clip => clip.Link).ToHashSet(StringComparer.Ordinal);
         foreach (var link in CloudLeftovers.Abandoned)
         {
-            // Asked Anew, A New Upload May Have Replaced It
             if (CloudClipsIn(folder).Any(clip => clip.Link == link))
             {
                 CloudLeftovers.Clear(link);
@@ -41,7 +37,6 @@ public sealed partial class ClipLibrary
         var changed = false;
         foreach (var (path, stored, link) in local)
         {
-            // Removed Or Replaced Since, Nothing Is Written Back
             if (ReadStored(path)?.CloudLink != link)
             {
                 continue;
@@ -49,7 +44,6 @@ public sealed partial class ClipLibrary
 
             if (!cloud.TryGetValue(link, out var blob))
             {
-                // Asked Itself Too, A Listing Alone Removes Nothing
                 if (await CloudUpload.IsGoneAsync(link, cancel))
                 {
                     LeaveCloud(path, link);
@@ -58,23 +52,11 @@ public sealed partial class ClipLibrary
             }
             else
             {
-                // An Older Page, Or A Name It Never Heard
                 if (blob.Version < CloudUpload.PageVersion || stored.CloudRenamed)
                 {
                     await RewriteCloudPageAsync(token, path);
                 }
-                // Uploaded Here, Other PCs List It From Now On
-                else if (blob.Details is null)
-                {
-                    await CloudUpload.DescribeAsync(
-                        token,
-                        link,
-                        EncodedCardOf(path, stored),
-                        cancel
-                    );
-                }
 
-                // Its Timeline's Pictures Too, Unless Changed Since
                 if (!stored.CloudBehind)
                 {
                     await CloudUpload.ShareAsync(
@@ -103,7 +85,6 @@ public sealed partial class ClipLibrary
                 continue;
             }
 
-            // Kept Through A Disconnect, It Gets Its Link Back
             if (TwinOf(card, unlinked.Value) is { } twin)
             {
                 unlinked.Value.Remove(twin);
@@ -119,7 +100,6 @@ public sealed partial class ClipLibrary
                 continue;
             }
 
-            // Uploaded On Another PC, A Taken Name Gets (2)
             var path = ClipSaver.UniquePath(folder, Path.GetFileNameWithoutExtension(card.Name));
             var stored = card.Details with { CloudLink = link };
             if (WriteJson(MetadataPathOf(path), stored))
@@ -137,7 +117,6 @@ public sealed partial class ClipLibrary
 
     private static List<(string Path, ClipMetadata Stored)> UnlinkedIn(string folder)
     {
-        // Clips Here Without A Link To The Cloud
         return
         [
             .. DetailsIn(folder)
@@ -153,7 +132,6 @@ public sealed partial class ClipLibrary
         List<(string Path, ClipMetadata Stored)> clips
     )
     {
-        // Recorded Together, Its Name Kept, Or Its Size Once Renamed
         var twins = clips.Where(clip => clip.Stored.RecordedAt == card.Details.RecordedAt).ToList();
         var named = twins.FindIndex(clip =>
             Path.GetFileName(clip.Path).Equals(card.Name, StringComparison.OrdinalIgnoreCase)
@@ -167,7 +145,6 @@ public sealed partial class ClipLibrary
 
     public void DropCloud()
     {
-        // Disconnected, Nothing Of The Cloud Stays On This PC
         var dropped = 0;
         foreach (var (file, path) in DetailsIn(Folder).ToList())
         {
@@ -176,7 +153,6 @@ public sealed partial class ClipLibrary
                 continue;
             }
 
-            // A Clip Here Loses Its Link, A Card Goes Whole
             dropped++;
             if (File.Exists(path))
             {
@@ -205,7 +181,6 @@ public sealed partial class ClipLibrary
 
     public static async Task RewriteCloudPageAsync(string token, string path)
     {
-        // Its Page And Card Again, Failed A Sync Retries
         if (ReadStored(path) is not { CloudLink: { } link } stored || !CloudUpload.IsOurs(link))
         {
             return;
@@ -215,34 +190,43 @@ public sealed partial class ClipLibrary
         var written = await CloudUpload.RewritePageAsync(
             token,
             link,
-            new CloudPage(
-                TitleOf(path, stored),
-                null,
-                stored.Width,
-                stored.Height,
-                RecordedAtOf(path, stored, path)
-            ),
-            EncodedCardOf(path, stored),
+            shared => CloudPageOf(path, stored, shared),
             limit.Token
         );
         if (written && stored.CloudRenamed)
         {
-            // Renamed Again Meanwhile, The Newer Name Still Waits
             UpdateMetadata(path, metadata =>
                 metadata.Title == stored.Title ? metadata with { CloudRenamed = false } : metadata
             );
         }
     }
 
+    public static CloudPage CloudPageOf(string path, ClipMetadata stored, string? shared = null)
+    {
+        return new(
+            TitleOf(path, stored),
+            stored.Width,
+            stored.Height,
+            stored.RecordedAt,
+            EncodedCardOf(
+                path,
+                stored.CloudBehind && CardOf(shared) is { } card
+                    ? card.Details with
+                    {
+                        Title = stored.Title,
+                    }
+                    : stored
+            )
+        );
+    }
+
     private static ClipMetadata Named(ClipMetadata stored, string? title)
     {
-        // Its Cloud Page Keeps The Old Name Until Written
         return stored with { Title = title, CloudRenamed = stored.CloudLink is not null };
     }
 
     private static List<(string Path, ClipMetadata Stored, string Link)> CloudClipsIn(string folder)
     {
-        // Every Clip Linking Into Our Storage, Here Or Not
         return
         [
             .. DetailsIn(folder)
@@ -254,13 +238,11 @@ public sealed partial class ClipLibrary
 
     public static void LeaveCloud(string path, string link)
     {
-        // A Clip Still Here Only Loses Its Link
         var here = File.Exists(path);
         UpdateMetadata(path, metadata =>
             metadata.CloudLink == link ? metadata with { CloudLink = null } : metadata
         );
 
-        // A Card Joins Its Clip In The Bin
         if (!here && ReadStored(path) is { CloudLink: null })
         {
             Forget(path, "Left The Cloud");
@@ -273,7 +255,6 @@ public sealed partial class ClipLibrary
 
     private static string EncodedCardOf(string path, ClipMetadata stored)
     {
-        // The Card For Another PC, As Blob Metadata Carries It
         return Convert.ToBase64String(
             JsonSerializer.SerializeToUtf8Bytes(
                 new CloudCard(Path.GetFileName(path), WithoutLocalFiles(stored))
@@ -283,7 +264,6 @@ public sealed partial class ClipLibrary
 
     private static ClipMetadata WithoutLocalFiles(ClipMetadata details)
     {
-        // Nothing Of One PC's Files Or Selection Crosses To Another
         return details.WithoutPicks() with
         {
             Export = null,
@@ -294,13 +274,12 @@ public sealed partial class ClipLibrary
         };
     }
 
-    private static CloudCard? CardOf(string details)
+    private static CloudCard? CardOf(string? details)
     {
-        // Read From Storage, Only A Plain Clip Name Is Taken
         try
         {
             return
-                JsonSerializer.Deserialize<CloudCard>(Convert.FromBase64String(details))
+                JsonSerializer.Deserialize<CloudCard>(Convert.FromBase64String(details ?? ""))
                     is { Name: { } name, Details: not null } card
                 && name == Path.GetFileName(name)
                 && name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
@@ -340,9 +319,7 @@ public sealed partial class ClipLibrary
                     RecordedAt = stored.RecordedAt.AddSeconds(recorded),
                 }
             );
-        return
-            // Its Name First, Then Its Size, Never Another Recording
-            TwinOf(card, [Here("Kept (2).mp4", 5), Here("kept.mp4", 4)])
+        return TwinOf(card, [Here("Kept (2).mp4", 5), Here("kept.mp4", 4)])
                 is (@"C:\Clips\kept.mp4", _)
             && TwinOf(card, [Here("Cut.mp4", 4), Here("Renamed.mp4", 5)])
                 is (@"C:\Clips\Renamed.mp4", _)
@@ -350,6 +327,20 @@ public sealed partial class ClipLibrary
             && CardOf(EncodedCardOf(@"C:\Clips\Overwatch 2026-12-03 21-05-33.mp4", stored))
                 is { Name: "Overwatch 2026-12-03 21-05-33.mp4", Details: var read }
             && read == stored with { Export = null }
+            && CardOf(
+                CloudPageOf(
+                    @"C:\Clips\Kept.mp4",
+                    stored with
+                    {
+                        Title = "Ace",
+                        Duration = 3,
+                        CloudBehind = true,
+                    },
+                    Named("Kept.mp4", stored)
+                ).Details
+            )
+                is { Details: { Title: "Ace", Duration: 12 } }
+            && CardOf(null) is null
             && CardOf(Named("Clip.mp4", stored with { WholeClip = @"C:\Elsewhere.mp4" }))
                 is { Details: { Export: null, WholeClip: null, Game: "Overwatch" } }
             && CardOf(Named(@"..\Elsewhere.mp4")) is null

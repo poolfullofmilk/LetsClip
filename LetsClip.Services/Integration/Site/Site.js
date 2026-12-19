@@ -1,0 +1,667 @@
+document.body.insertAdjacentHTML("beforeend", __MARKUP__);
+document.querySelector("meta[name=theme-color]").content = "#141414";
+document.body.classList.toggle("no-filter", !("filter" in CanvasRenderingContext2D.prototype));
+
+const container = location.origin + location.pathname.slice(0, location.pathname.lastIndexOf("/"));
+const gallery = `${container}/gallery`;
+const here = () => location.origin + location.pathname;
+const kept = "letsclip-gallery";
+const keptView = "letsclip-view";
+
+const page = document.querySelector("#page");
+const tip = document.querySelector("#tip");
+const snackbars = document.querySelector("#mud-snackbar-container");
+const shares = matchMedia("(hover: none)").matches && !!navigator.share;
+const store = (() => {
+    try {
+        return localStorage;
+    } catch {
+        return null;
+    }
+})();
+
+const made = (name, words = {}) => {
+    const part = document.importNode(document.querySelector(`#${name}-template`).content.firstElementChild, true);
+    for (const [place, text] of Object.entries(words)) part.querySelector(place).textContent = text;
+    return part;
+};
+const draw = (part, icon) => part.querySelector("use").setAttribute("href", icon);
+const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const stateElement = (icon, text, label, press) => {
+    const state = made("state", { p: text, "button span": label ?? "" });
+    draw(state, icon);
+    const button = state.querySelector("button");
+    button.hidden = !label;
+    button.onclick = press;
+    return state;
+};
+
+const tell = (text, worked) => {
+    const snackbar = made("snackbar", { ".mud-snackbar-content-message": text });
+    snackbar.classList.add(worked ? "mud-alert-filled-success" : "mud-alert-filled-warning");
+    draw(snackbar, worked ? "#CheckCircle" : "#Warning");
+    snackbars.replaceChildren(snackbar);
+    setTimeout(() => snackbar.isConnected && letsFade(snackbar), 5000);
+};
+
+let tipped = null;
+const showTip = (host) => {
+    if (host === tipped) return;
+    tipped?.style.removeProperty("anchor-name");
+    tipped = host;
+    if (!host?.dataset.tip || host.disabled) return void tip.hidePopover();
+    host.style.anchorName = "--tip";
+    tip.textContent = host.dataset.tip;
+    tip.dataset.side = host.dataset.side ?? "top";
+    tip.showPopover();
+};
+document.addEventListener("pointerover", ({ target, pointerType }) => showTip(pointerType === "touch" ? null : target.closest?.("[data-tip]")));
+
+let dismisses = false;
+document.addEventListener(
+    "pointerdown",
+    ({ target }) => {
+        const menu = document.querySelector(".mud-paper:popover-open");
+        dismisses = !!menu && !menu.contains(target) && target.closest("[popovertarget]")?.popoverTargetElement !== menu;
+    },
+    true
+);
+document.addEventListener(
+    "click",
+    (event) => {
+        showTip(null);
+        if (dismisses) {
+            dismisses = false;
+            event.preventDefault();
+            event.stopPropagation();
+        } else event.target.closest("[popover] .mud-menu-item")?.closest("[popover]").hidePopover();
+    },
+    true
+);
+
+const base64Url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const random = (count) => base64Url(crypto.getRandomValues(new Uint8Array(count)));
+
+const signIn = async () => {
+    const verifier = random(32);
+    const state = random(16);
+    const challenge = base64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+    sessionStorage.setItem(kept, JSON.stringify({ verifier, state }));
+    const query = new URLSearchParams({ client_id: "__CLIENT__", response_type: "code", redirect_uri: gallery, response_mode: "fragment", scope: "__SCOPE__", state, code_challenge: challenge, code_challenge_method: "S256" });
+    location.assign(`__LOGIN__/authorize?${query}`);
+};
+
+const signInAgain = ["invalid_grant", "interaction_required", "login_required", "consent_required"];
+const requestLoop = 50196;
+
+const tokens = async (form) => {
+    const answer = await fetch("__LOGIN__/token", { method: "POST", body: new URLSearchParams({ client_id: "__CLIENT__", scope: "__SCOPE__", ...form }) });
+    const read = await answer.json();
+    if (!read.access_token) throw Object.assign(new Error("Refused"), { refused: true, signsOut: signInAgain.includes(read.error) && read.error_codes?.[0] !== requestLoop });
+    const stored = { access: read.access_token, refresh: read.refresh_token, until: Date.now() + (read.expires_in - 300) * 1000 };
+    store?.setItem(kept, JSON.stringify(stored));
+    return stored.access;
+};
+
+const returned = async (answer) => {
+    const sent = JSON.parse(sessionStorage.getItem(kept) || "null");
+    sessionStorage.removeItem(kept);
+    if (!sent || answer.get("state") !== sent.state || !answer.get("code")) return false;
+    try {
+        await tokens({ grant_type: "authorization_code", code: answer.get("code"), redirect_uri: gallery, code_verifier: sent.verifier });
+        return true;
+    } catch (error) {
+        if (error.refused) return false;
+        throw error;
+    }
+};
+
+const access = async () => {
+    const stored = JSON.parse(store?.getItem(kept) || "null");
+    if (!stored) return null;
+    if (Date.now() < stored.until) return stored.access;
+    try {
+        return await tokens({ grant_type: "refresh_token", refresh_token: stored.refresh });
+    } catch (error) {
+        if (!error.signsOut) throw error;
+        store.removeItem(kept);
+        await signIn();
+        return undefined;
+    }
+};
+
+const expire = () => {
+    const stored = JSON.parse(store.getItem(kept) || "null");
+    if (stored) store.setItem(kept, JSON.stringify({ ...stored, until: 0 }));
+};
+
+const list = async (key) => {
+    const names = new Set();
+    const clips = [];
+    let marker = "";
+    do {
+        const answer = await fetch(`${container}?restype=container&comp=list&include=metadata&marker=${encodeURIComponent(marker)}`, { headers: { Authorization: `Bearer ${key}`, "x-ms-version": "2021-08-06" }, cache: "no-store" });
+        if (!answer.ok) throw Object.assign(new Error("Unlisted"), { expired: answer.status === 401 });
+        const listing = new DOMParser().parseFromString(await answer.text(), "application/xml");
+        for (const blob of listing.querySelectorAll("Blob")) {
+            const name = blob.querySelector(":scope > Name").textContent;
+            const details = [...(blob.querySelector(":scope > Metadata")?.children ?? [])].find((entry) => entry.localName.toLowerCase() === "details")?.textContent;
+            names.add(name);
+            if (details) clips.push({ name, details });
+        }
+        marker = listing.querySelector("NextMarker")?.textContent ?? "";
+    } while (marker);
+    return clips
+        .map(({ name, details }) => cardOf(name, details))
+        .filter(Boolean)
+        .map((card) => ({ ...card, icon: names.has(`${card.name}.icon.png`) ? card.icon : null, preview: names.has(`${card.name}.small.mp4`) ? `${card.link}.small.mp4` : card.video }));
+};
+
+const generated = /^\S.* \d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}( \(\d+\))?$/;
+
+const ordinal = (day) => (day % 100 >= 11 && day % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" })[day % 10] ?? "th");
+
+const when = (time) => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const day = new Date(time);
+    day.setHours(0, 0, 0, 0);
+    const days = Math.round((today - day) / 86400000);
+    const month = day.toLocaleString("en", { month: "long" }) + (day.getFullYear() === today.getFullYear() ? "" : ` ${day.getFullYear()}`);
+    const monday = new Date(today);
+    monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+    const lastMonday = new Date(monday);
+    lastMonday.setDate(monday.getDate() - 7);
+    const group = days <= 0 ? "Today" : days === 1 ? "Yesterday" : day >= monday ? "This Week" : day >= lastMonday ? "Last Week" : month;
+    const at = `at ${time.getHours()}h${String(time.getMinutes()).padStart(2, "0")}`;
+    return { group, at, date: `${day.getDate()}${ordinal(day.getDate())} of ${month} ${at}` };
+};
+
+const shown = (number, digits) => number.toLocaleString(undefined, { maximumFractionDigits: digits, useGrouping: false });
+
+const lengthText = (seconds) => {
+    const tenths = Math.round(Number((Math.max(0, seconds) * 10).toFixed(6)));
+    const hours = Math.floor(tenths / 36000);
+    const minutes = Math.floor(tenths / 600) % 60;
+    const rest = (tenths % 600) / 10;
+    const text = (hours > 0 ? `${hours}h` : "") + (minutes > 0 ? `${minutes}m` : "");
+    return rest > 0 || !text ? `${text}${shown(rest, 1)}s` : text;
+};
+
+const sizeText = (bytes) => (bytes >= 999_950_000 ? `${shown(bytes / 1e9, 2)} GB` : bytes >= 999_500 ? `${shown(bytes / 1e6, 1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`);
+
+const cardOf = (name, details) => {
+    try {
+        const { Name: file, Details: facts } = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(details), (letter) => letter.charCodeAt(0))));
+        const recorded = new Date(facts.RecordedAt);
+        if (typeof file !== "string" || Number.isNaN(recorded.getTime()) || typeof facts.Duration !== "number") return null;
+        const stem = file.replace(/\.mp4$/i, "");
+        const game = facts.Game;
+        const source = String(game ?? (facts.Monitor == null ? "Monitor" : `Monitor ${facts.Monitor}`));
+        const given = typeof facts.Title === "string" ? facts.Title : null;
+        const link = `${container}/${encodeURIComponent(name)}`;
+        return {
+            name,
+            link,
+            recorded,
+            source,
+            stem,
+            title: given ?? (game || generated.test(stem) ? source : stem),
+            file: given ? `${given}.mp4` : file,
+            length: facts.Duration,
+            bytes: Number(facts.FileSize) || 0,
+            width: Number(facts.Width) || 16,
+            height: Number(facts.Height) || 9,
+            facts: [
+                ["Size", facts.FileSize > 0 && sizeText(facts.FileSize)],
+                ["Resolution", facts.Width > 0 && `${facts.Width} × ${facts.Height}`],
+                ["Frame Rate", facts.FrameRate > 0 && `${facts.FrameRate} FPS`],
+            ].filter(([, value]) => value),
+            glyph: game ? "#SportsEsports" : "#Monitor",
+            icon: game ? `${link}.icon.png` : null,
+            picture: `${link}.jpg`,
+            video: `${link}.mp4`,
+            ...when(recorded),
+        };
+    } catch {
+        return null;
+    }
+};
+
+const share = async ({ title, link }) => {
+    if (shares) return navigator.share({ title, url: link }).catch(() => {});
+    try {
+        await navigator.clipboard.writeText(link);
+        tell("__COPIED__", true);
+    } catch {
+        tell("The link could not be copied this time", false);
+    }
+};
+
+const prepareSteps = (part, card) => {
+    const button = part.querySelector(".share");
+    button.onclick = () => share(card);
+    if (shares) {
+        draw(button, "#Share");
+        button.querySelector(".label, p").textContent = "Share";
+    }
+    Object.assign(part.querySelector(".download"), { href: card.video, download: card.file });
+};
+
+const iconElement = ({ icon, glyph }, size, more = "") => {
+    const drawn = () => {
+        const shape = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        shape.setAttribute("class", `mud-icon-root mud-svg-icon ${more}`);
+        shape.style.fontSize = `${size}px`;
+        shape.append(document.createElementNS("http://www.w3.org/2000/svg", "use"));
+        shape.firstChild.setAttribute("href", glyph);
+        return shape;
+    };
+    if (!icon) return drawn();
+    const image = new Image(size, size);
+    image.className = `game-picture ${more}`;
+    image.alt = "";
+    image.draggable = false;
+    image.onerror = () => image.replaceWith(drawn());
+    image.src = icon;
+    return image;
+};
+
+const chipElement = (card, looks) => {
+    const chip = made("chip", { ".ellipsis": card.source });
+    chip.classList.add(...looks);
+    chip.querySelector(".place").replaceWith(iconElement(card, 18, "mud-chip-icon"));
+    return chip;
+};
+
+const sound = { volume: 0.8, muted: false };
+const isSilent = (part) => sound.muted || !!part.closest(".clip-thumb, .theatre")?.querySelector("video:not([data-hushed])")?.muted;
+const showSound = () => {
+    for (const part of document.querySelectorAll(".volume")) {
+        const level = isSilent(part) ? 0 : sound.volume;
+        const button = part.querySelector("button");
+        button.classList.toggle("mud-error-text", !level);
+        button.ariaLabel = button.dataset.tip = level ? "Mute" : "Unmute";
+        if (button === tipped) tip.textContent = button.dataset.tip;
+        draw(button, level ? (level < 0.5 ? "#VolumeDown" : "#VolumeUp") : "#VolumeOff");
+        part.querySelector(".volume-level").textContent = level ? `${Math.round(level * 100)}%` : "Muted";
+        part.querySelector(".mud-slider-filled").style.width = `${level * 100}%`;
+        part.querySelector("input").value = level;
+    }
+};
+const setSound = (volume, muted) => {
+    Object.assign(sound, { volume, muted });
+    letsClip.setVolume(volume, muted);
+    keepView();
+    showSound();
+};
+const volumeElement = () => {
+    const part = made("volume");
+    part.querySelector("button").onclick = () => setSound(sound.volume, !isSilent(part));
+    part.querySelector("input").oninput = ({ target }) => setSound(Number(target.value) || sound.volume, !Number(target.value));
+    return part;
+};
+document.addEventListener(
+    "volumechange",
+    ({ target }) => {
+        if ("hushed" in target.dataset) return;
+        if (target.controls) setSound(target.volume || sound.volume, target.muted || !target.volume);
+        else showSound();
+    },
+    true
+);
+
+const orders = {
+    Newest: (first, second) => second.recorded - first.recorded,
+    Oldest: (first, second) => first.recorded - second.recorded,
+    Largest: (first, second) => second.bytes - first.bytes,
+    Longest: (first, second) => second.length - first.length,
+};
+const view = { sort: "Newest", query: "", left: new Set(), scrolled: 0 };
+const keepView = () => store?.setItem(keptView, JSON.stringify({ sort: view.sort, ...sound }));
+
+let cards = null;
+let listed = null;
+let opened = null;
+
+const plain = (text) => text.normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase();
+const marked = (text, query) =>
+    (query ? text.split(new RegExp(`(${query.replace(/[^\w\s]/g, "\\$&")})`, "i")) : [text]).map((part, index) => {
+        if (index % 2 === 0) return part;
+        const mark = document.createElement("mark");
+        mark.textContent = part;
+        return mark;
+    });
+
+const openMenu = (card, place) => {
+    const menu = document.querySelector("#clip-menu");
+    if (menu.matches(":popover-open")) return;
+    document.querySelector(".menu-place.open")?.classList.remove("open");
+    place.classList.add("open");
+    prepareSteps(menu, card);
+    menu.querySelector(".info-facts").replaceChildren(
+        ...card.facts.flat().map((text, index) => {
+            const fact = document.createElement("span");
+            fact.textContent = text;
+            fact.classList.toggle("mud-text-secondary", index % 2 === 0);
+            return fact;
+        })
+    );
+};
+
+const cardElement = (card) => {
+    const fills = Math.abs((card.width * 9) / (card.height * 16) - 1) < 0.12;
+    const part = made("card", { ".length": lengthText(card.length) });
+    part.style.setProperty("--picture", `url("${card.picture}")`);
+    part.querySelector(".clip-thumb").classList.toggle("filled", fills);
+    const image = part.querySelector("img");
+    image.classList.add(fills ? "object-cover" : "object-contain");
+    image.onanimationend = () => image.classList.remove("fade-in");
+    image.onerror = () => image.remove();
+    image.src = card.picture;
+    part.querySelector(".clip-preview").dataset.clip = card.preview;
+    part.querySelector(".clip-top-chips").append(chipElement(card, ["mud-chip-filled", "mud-chip-color-dark"]));
+    part.addEventListener(
+        "pointerenter",
+        () => {
+            part.querySelector(".clip-volume").append(volumeElement());
+            showSound();
+        },
+        { once: true }
+    );
+    const place = part.querySelector(".menu-place");
+    place.querySelector("button").onclick = () => openMenu(card, place);
+    const open = part.querySelector(".clip-link");
+    open.href = card.link;
+    open.ariaLabel = `Open ${card.title}`;
+    open.onclick = (event) => {
+        if (event.ctrlKey || event.shiftKey || event.metaKey) return;
+        event.preventDefault();
+        letsClip.leave();
+        history.pushState({ fromList: true }, "", card.link);
+        const video = playerOf(card);
+        travel(() => showClip(card, video), card);
+    };
+    return part;
+};
+
+const drawList = (fromTop) => {
+    const query = view.query.trim();
+    const wanted = plain(query);
+    const found = cards
+        .filter((card) => !view.left.has(card.source) && [card.title, card.stem, card.source, card.group, card.date].some((text) => plain(text).includes(wanted)))
+        .sort(orders[view.sort]);
+    const grouped = view.sort === "Newest" || view.sort === "Oldest";
+    const sources = new Set(cards.map((card) => card.source)).size;
+    listed.querySelector(".sort").disabled = found.length < 2 && view.sort === "Newest";
+    listed.querySelector(".sort-badge").hidden = view.sort === "Newest";
+    listed.querySelector(".filter").disabled = sources < 2;
+    listed.querySelector(".filter-badge").hidden = !view.left.size;
+    listed.querySelector(".filter-badge").textContent = Math.max(1, sources - view.left.size);
+    listed.querySelector(".clear").hidden = !view.query;
+
+    const scroller = listed.querySelector(".page-scroll");
+    const change = () => {
+        const top = made("title", { h5: "Clips", p: query || view.left.size ? `${found.length} of ${cards.length}` : String(cards.length) });
+        top.classList.toggle("sticky", !grouped);
+        const groups = [...Map.groupBy(found, (card) => (grouped ? card.group : ""))].map(([group, members]) => {
+            const section = made("group");
+            if (group) {
+                const title = made("title", { h5: group, p: String(members.length) });
+                title.classList.add("sticky");
+                section.prepend(made("cover"), title);
+            }
+            for (const card of members) {
+                card.element ??= cardElement(card);
+                card.element.querySelector(".name").replaceChildren(...marked(card.title, query));
+                card.element.querySelector(".clip-time").textContent = group === "Today" || group === "Yesterday" ? card.at : card.date;
+            }
+            section.querySelector(".clip-grid").append(...members.map((card) => card.element));
+            return section;
+        });
+        if (!found.length) groups.push(stateElement("#FilterList", view.left.size ? "No Clips Match This Filter" : "No Clips Found", "Show All Clips", showAll));
+        scroller.replaceChildren(top, ...groups);
+        if (fromTop) scroller.scrollTop = 0;
+        showSound();
+    };
+    if (scroller.isConnected && scroller.startViewTransition && !still()) scroller.startViewTransition(change);
+    else change();
+};
+
+const showAll = () => {
+    view.left.clear();
+    view.query = listed.querySelector(".clip-search input").value = "";
+    drawList(true);
+};
+
+const sortMenu = document.querySelector("#sort-menu");
+for (const sort of Object.keys(orders)) {
+    const item = made("sort", { p: `${sort} First` });
+    item.value = sort;
+    item.onclick = () => {
+        view.sort = sort;
+        keepView();
+        drawList(true);
+    };
+    sortMenu.firstElementChild.append(item);
+}
+sortMenu.addEventListener("beforetoggle", () => {
+    for (const item of sortMenu.querySelectorAll("button")) item.ariaChecked = item.value === view.sort;
+});
+
+const filterMenu = document.querySelector("#filter-menu");
+const drawFilter = () => {
+    const sources = [...Map.groupBy(cards, (card) => card.source)].sort(([first], [second]) => first.localeCompare(second, undefined, { sensitivity: "base" }));
+    document.querySelector("#filter-reset").disabled = !view.left.size;
+    filterMenu.querySelector(".filter-list").replaceChildren(
+        ...sources.map(([source, members]) => {
+            const row = made("source", { ".name": source, ".count": String(members.length) });
+            row.querySelector(".place").replaceWith(iconElement(members[0], 20));
+            const box = row.querySelector("input");
+            box.checked = !view.left.has(source);
+            draw(row, box.checked ? "#CheckBox" : "#CheckBoxOutlineBlank");
+            box.onchange = () => {
+                if (box.checked) view.left.delete(source);
+                else view.left.add(source);
+                draw(row, box.checked ? "#CheckBox" : "#CheckBoxOutlineBlank");
+                document.querySelector("#filter-reset").disabled = !view.left.size;
+                drawList(true);
+            };
+            return row;
+        })
+    );
+};
+filterMenu.addEventListener("beforetoggle", ({ newState }) => newState === "open" && drawFilter());
+document.querySelector("#filter-reset").onclick = () => {
+    view.left.clear();
+    drawFilter();
+    drawList(true);
+};
+
+const listElement = () => {
+    const part = made("list");
+    const field = part.querySelector(".clip-search input");
+    field.oninput = () => {
+        view.query = field.value;
+        drawList(true);
+    };
+    part.querySelector(".clear").onclick = () => {
+        view.query = field.value = "";
+        field.focus();
+        drawList(true);
+    };
+    part.querySelector(".page-scroll").addEventListener("scroll", ({ target }) => (view.scrolled = target.scrollTop), { passive: true });
+    return part;
+};
+
+const travel = async (change, card) => {
+    const image = card?.element?.querySelector(".clip-thumb > img");
+    if (!image || !document.startViewTransition || still()) return change();
+    image.style.viewTransitionName = "clip";
+    await document
+        .startViewTransition(change)
+        .finished.catch(() => {});
+    image.style.viewTransitionName = "";
+};
+
+const showPage = (part, card) => {
+    opened = card;
+    const left = page.querySelector(".player video");
+    page.replaceChildren(part);
+    left?.removeAttribute("src");
+    left?.load();
+    document.title = card?.title ?? "LetsClip";
+    document.body.classList.toggle("owner", !!store?.getItem(kept));
+    letsClip.tint(card?.picture);
+    showSound();
+};
+
+const say = (...words) => showPage(stateElement(...words));
+
+const playerOf = (card) => {
+    const video = Object.assign(document.createElement("video"), { poster: card.picture, src: card.video, playsInline: true });
+    letsClip.applySound(video);
+    video.play().catch(() => {});
+    return video;
+};
+
+const showClip = (card, video = playerOf(card)) => {
+    const part = made("clip", { ".name": card.title, ".when": card.date, ".length": lengthText(card.length) });
+    part.style.setProperty("--clip-aspect", card.width / card.height);
+    const player = part.querySelector(".player");
+    player.prepend(video);
+
+    const toggle = part.querySelector(".toggle");
+    const seek = part.querySelector(".seek input");
+    const filled = part.querySelector(".seek .mud-slider-filled");
+    const now = part.querySelector(".now");
+    const play = () => (video.paused ? video.play().catch(() => {}) : video.pause());
+    let frame = 0;
+    const follow = () => {
+        const passed = video.currentTime / (video.duration || card.length);
+        const text = lengthText(video.currentTime);
+        seek.value = passed;
+        filled.style.width = `${passed * 100}%`;
+        if (now.textContent !== text) now.textContent = text;
+        cancelAnimationFrame(frame);
+        if (!video.paused && video.isConnected) frame = requestAnimationFrame(follow);
+    };
+    const turned = () => {
+        draw(toggle, video.paused ? "#PlayArrow" : "#Pause");
+        toggle.ariaLabel = toggle.dataset.tip = video.paused ? "Play" : "Pause";
+        if (toggle === tipped) tip.textContent = toggle.dataset.tip;
+        player.toggleAttribute("data-idle", video.paused && !video.currentTime);
+        follow();
+    };
+    for (const name of ["play", "pause", "seeking", "loadedmetadata"]) video.addEventListener(name, turned);
+    video.addEventListener("loadedmetadata", () => part.style.setProperty("--clip-aspect", video.videoWidth / video.videoHeight || card.width / card.height));
+    video.addEventListener("waiting", () => player.setAttribute("data-waiting", ""));
+    for (const name of ["playing", "canplay", "pause", "error"]) video.addEventListener(name, () => player.removeAttribute("data-waiting"));
+    video.addEventListener("error", () => part.isConnected && part.replaceWith(stateElement("#VideocamOff", "This clip could not play this time", "Try Again", () => location.reload())));
+    seek.oninput = () => (video.currentTime = seek.value * (video.duration || card.length));
+    toggle.onclick = play;
+    player.onclick = () => document.fullscreenElement || play();
+    player.ondblclick = part.querySelector(".full").onclick = () => {
+        document.activeElement.blur();
+        if (document.fullscreenElement) document.exitFullscreen();
+        else if (video.requestFullscreen) video.requestFullscreen().catch(() => {});
+        else video.webkitEnterFullscreen?.();
+    };
+    toggle.after(volumeElement());
+    part.querySelector(".facts").prepend(chipElement(card, ["mud-chip-text", "mud-chip-color-default"]));
+    part.querySelector(".back").onclick = () => (history.state?.fromList ? history.back() : goHome());
+    prepareSteps(part, card);
+
+    showPage(part, card);
+    turned();
+    player.toggleAttribute("data-waiting", !video.paused && video.readyState < 3);
+    if (video.error) video.dispatchEvent(new Event("error"));
+};
+
+document.addEventListener("fullscreenchange", () => {
+    const video = document.querySelector(".player video");
+    if (video) video.controls = document.fullscreenElement === video;
+});
+document.addEventListener("keydown", (event) => {
+    const toggle = document.querySelector(".toggle");
+    if (event.key !== " " || !toggle || event.target.closest("a, button")) return;
+    event.preventDefault();
+    toggle.click();
+});
+
+const showList = () => {
+    const { scrolled } = view;
+    showPage(listed);
+    listed.querySelector(".page-scroll").scrollTop = scrolled;
+};
+
+const load = async (renewed) => {
+    if (!renewed) showPage(made("wait"));
+    try {
+        if (location.hash.length > 1) {
+            const answer = new URLSearchParams(location.hash.slice(1));
+            history.replaceState(null, "", gallery);
+            if ((answer.has("code") || answer.has("error")) && !(await returned(answer))) return say("#Cloud", "Signing in did not finish this time", "Sign In", signIn);
+        }
+        const key = await access();
+        if (key === undefined) return;
+        if (key === null) return say("#Cloud", "Sign in to see the clips in your cloud", "Sign In", signIn);
+        const found = await list(key);
+        if (here() !== gallery) return;
+        if (!found.length) return say("#VideoLibrary", "No Clips in the Cloud Yet");
+        cards = found;
+        listed = listElement();
+        drawList();
+        showList();
+    } catch (error) {
+        if (error.expired && !renewed) {
+            expire();
+            return load(true);
+        }
+        if (here() === gallery) say("#CloudOff", "The clips could not be listed this time", "Try Again", () => load());
+    }
+};
+
+const goHome = () => {
+    if (here() === gallery) return;
+    history.pushState(null, "", gallery);
+    route();
+};
+for (const home of document.querySelectorAll(".home"))
+    home.onclick = (event) => {
+        if (event.ctrlKey || event.shiftKey || event.metaKey) return;
+        event.preventDefault();
+        goHome();
+    };
+
+document.querySelector("#sign-out").onclick = () => {
+    store?.removeItem(kept);
+    location.assign(gallery);
+};
+
+const own = document.querySelector("meta[name=clip]");
+const ownCard = own && cardOf(decodeURIComponent(location.pathname.slice(location.pathname.lastIndexOf("/") + 1)), own.content);
+const cardAt = (link) => [...(cards ?? []), ownCard].find((card) => card?.link === link);
+
+const route = () => {
+    const card = cardAt(here());
+    if (card) travel(() => showClip(card), card);
+    else if (here() !== gallery) location.reload();
+    else if (cards) travel(showList, cardAt(opened?.link));
+    else load();
+};
+window.addEventListener("popstate", route);
+
+const stored = JSON.parse(store?.getItem(keptView) || "{}");
+if (stored.sort in orders) view.sort = stored.sort;
+Object.assign(sound, { volume: stored.volume || sound.volume, muted: !!stored.muted });
+letsClip.setVolume(sound.volume, sound.muted);
+
+if (ownCard) {
+    const video = document.querySelector("body > video");
+    video.controls = false;
+    letsClip.applySound(video);
+    video.play().catch(() => {});
+    showClip(ownCard, video);
+} else load();

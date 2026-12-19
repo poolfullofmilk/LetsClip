@@ -11,10 +11,8 @@ public static class CloudLeftovers
 
     private static readonly Lock s_gate = new();
 
-    // Stored Links No Clip Holds, Until The Cloud Lets Go
     private static readonly HashSet<string> s_links = Load();
 
-    // An Upload Still Running Is Not Left Over
     private static readonly HashSet<string> s_uploading = [];
 
     public static HashSet<string> Links
@@ -41,7 +39,6 @@ public static class CloudLeftovers
 
     public static void Begin(string link)
     {
-        // Noted First, So A Crash Leaves A Trace
         lock (s_gate)
         {
             s_uploading.Add(link);
@@ -62,7 +59,6 @@ public static class CloudLeftovers
 
     public static void Clear(string link)
     {
-        // A Clip Holds It, Or The Cloud Let Go
         lock (s_gate)
         {
             s_uploading.Remove(link);
@@ -81,7 +77,6 @@ public static class CloudLeftovers
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // Only Space Is Lost, Never A Clip
             return [];
         }
     }
@@ -100,8 +95,6 @@ public static class CloudLeftovers
             File.WriteAllLines(s_filePath, s_links);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // Still Known Until LetsClip Exits
-        }
+        { }
     }
 }

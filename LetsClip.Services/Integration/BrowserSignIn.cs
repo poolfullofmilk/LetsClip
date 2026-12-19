@@ -26,10 +26,8 @@ public sealed class BrowserSignIn<T>(
 
     private static readonly TimeSpan s_requestTime = TimeSpan.FromSeconds(2);
 
-    // How Long The Port Still Answers Once Signing In Ended
     private static readonly TimeSpan s_linger = TimeSpan.FromMinutes(5);
 
-    // The Browser Tab And LetsClip Say It Alike, The Reason Is Logged
     private const string Unfinished = "Connecting did not finish this time";
 
     static BrowserSignIn()
@@ -37,7 +35,6 @@ public sealed class BrowserSignIn<T>(
         Debug.Assert(SelfTestPasses());
     }
 
-    // The One Waiting, And The Page It Opened
     public Task<T?>? Running
     {
         get => field is { IsCompleted: false } running ? running : null;
@@ -46,13 +43,11 @@ public sealed class BrowserSignIn<T>(
 
     private string? _opened;
 
-    // The Last Sign In Answering Late, Ended When A New One Starts
     private Task _lingering = Task.CompletedTask;
     private CancellationTokenSource _endLinger = new();
 
     public Task<T?> StartAsync()
     {
-        // One At A Time, Asked Again It Reopens
         if (Running is { } running)
         {
             if (_opened is { } opened)
@@ -70,12 +65,10 @@ public sealed class BrowserSignIn<T>(
 
     private async Task<T?> SignInAsync()
     {
-        // The Port The Last Sign In Still Holds Is Free Again
         await _endLinger.CancelAsync();
         await _lingering;
         _endLinger = new CancellationTokenSource();
 
-        // The Service Signs In, Then Hands This Port A Code
         if (Listen() is not { } listener)
         {
             s_logger.Warn($"Failed To Sign In: Service={service}, Reason=No Free Port");
@@ -93,7 +86,6 @@ public sealed class BrowserSignIn<T>(
                 + $"&code_challenge={challenge}&code_challenge_method=S256"
         );
 
-        // Explorer Cuts Links At 260 Characters, This Port Forwards
         _opened = $"{redirect}/";
         Explorer.Open(_opened);
         using var waiting = new CancellationTokenSource(s_signInTime);
@@ -124,7 +116,6 @@ public sealed class BrowserSignIn<T>(
 
                 if (query["error"] is { } error)
                 {
-                    // Refused There, Said At Once Rather Than In 5 Minutes
                     var reason = query["error_description"]?.Split('\n')[0].Trim() ?? error;
                     ended = Unfinished;
                     await AnswerAsync(stream, ended, waiting.Token);
@@ -156,7 +147,6 @@ public sealed class BrowserSignIn<T>(
         }
         finally
         {
-            // A Retry Or Reload Of The Tab Reads The Same
             if (ended is null)
             {
                 listener.Dispose();
@@ -170,7 +160,6 @@ public sealed class BrowserSignIn<T>(
 
     private TcpListener? Listen()
     {
-        // Every Tab Of This Sign In Reaches One Port
         foreach (var port in ports)
         {
             var listener = new TcpListener(IPAddress.Loopback, port);
@@ -181,7 +170,6 @@ public sealed class BrowserSignIn<T>(
             }
             catch (SocketException)
             {
-                // Taken By Another App Or An Earlier Sign In
                 listener.Dispose();
             }
         }
@@ -195,7 +183,6 @@ public sealed class BrowserSignIn<T>(
         CancellationToken ended
     )
     {
-        // Edge Resends On A Spare Socket After The Answer
         using var lingering = CancellationTokenSource.CreateLinkedTokenSource(ended);
         lingering.CancelAfter(s_linger);
         try
@@ -211,10 +198,7 @@ public sealed class BrowserSignIn<T>(
             }
         }
         catch (Exception exception)
-            when (exception is OperationCanceledException or IOException or SocketException)
-        {
-            // Long Enough For A Retry Or Reload, Then Closed
-        }
+            when (exception is OperationCanceledException or IOException or SocketException) { }
         finally
         {
             listener.Dispose();
@@ -228,7 +212,6 @@ public sealed class BrowserSignIn<T>(
         CancellationToken cancel
     )
     {
-        // The Code Becomes What The Service Hands Out For It
         try
         {
             return await trade(
@@ -255,11 +238,9 @@ public sealed class BrowserSignIn<T>(
 
     private static async Task<string?> RequestLineAsync(Stream stream, CancellationToken token)
     {
-        // A Browser's Spare Connection Says Nothing, Dropped Soon
         using var reading = CancellationTokenSource.CreateLinkedTokenSource(token);
         reading.CancelAfter(s_requestTime);
 
-        // The Whole Head, Since Unread Headers Reset The Socket
         var head = new StringBuilder();
         var buffer = new byte[1];
         try
@@ -288,7 +269,6 @@ public sealed class BrowserSignIn<T>(
 
     private static NameValueCollection? QueryOf(string line)
     {
-        // GET /?code=..&state=.. HTTP/1.1
         var parts = line.Split(' ');
         return parts is ["GET", var target, ..] && target.IndexOf('?') is var mark and >= 0
             ? HttpUtility.ParseQueryString(target[(mark + 1)..])
@@ -317,10 +297,7 @@ public sealed class BrowserSignIn<T>(
                 network.Socket.Shutdown(SocketShutdown.Send);
             }
         }
-        catch (Exception exception) when (exception is IOException or SocketException)
-        {
-            // The Tab Closed First, What It Brought Still Counts
-        }
+        catch (Exception exception) when (exception is IOException or SocketException) { }
     }
 
     private static bool SelfTestPasses()
