@@ -20,12 +20,17 @@ public sealed partial class Tray
 
     private const string WindowsEnding = "Windows Ending";
 
-    private static readonly TimeSpan s_updateCheckPeriod = TimeSpan.FromHours(6);
+    public const string CheckSignal = "Check";
+
+    private static readonly TimeSpan s_updateCheckPeriod = TimeSpan.FromMinutes(10);
 
     private static readonly TimeSpan s_updateRetryPeriod = TimeSpan.FromMinutes(5);
 
-    private static readonly TimeSpan s_idleBeforeUpdate = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan s_idleCheckPeriod = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan s_askedCheckPeriod = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan s_askedLimit = TimeSpan.FromMinutes(3);
+
+    private static readonly TimeSpan s_idleBeforeUpdate = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan s_idleCheckPeriod = TimeSpan.FromSeconds(15);
 
     private static readonly TimeSpan s_offerAfter = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan s_offerCheck = TimeSpan.FromSeconds(15);
@@ -56,6 +61,8 @@ public sealed partial class Tray
 
     private TaskCompletionSource _updatePressed = new();
     private Task<ReleaseInfo?>? _updateCheck;
+    private TaskCompletionSource _checkAsked = new();
+    private string? _skippedUpdate;
 
     private string? _announcedGame;
 

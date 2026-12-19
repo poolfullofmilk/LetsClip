@@ -25,6 +25,7 @@ public partial class App : Application
 
     private EventWaitHandle? _showSignal;
     private EventWaitHandle? _exitSignal;
+    private EventWaitHandle? _checkSignal;
 
     public Tray? Tray { get; private set; }
 
@@ -204,26 +205,11 @@ public partial class App : Application
         Tray = new Tray(window, controller, shell);
         WatchSystem(controller);
         SessionEnding += (_, ending) => ending.Cancel = Tray.EndSession();
-        ThreadPool.RegisterWaitForSingleObject(
-            _showSignal!,
-            (_, _) => Dispatcher.InvokeAsync(window.ShowFromTray),
-            null,
-            Timeout.Infinite,
-            executeOnlyOnce: false
-        );
-
-        _exitSignal = new EventWaitHandle(
-            false,
-            EventResetMode.AutoReset,
-            AppInfo.SignalName(Updater.ExitSignal)
-        );
-        ThreadPool.RegisterWaitForSingleObject(
-            _exitSignal,
-            (_, _) => Dispatcher.InvokeAsync(() => Tray.ExitAsync("Asked By Another Copy")),
-            null,
-            Timeout.Infinite,
-            executeOnlyOnce: true
-        );
+        Answer(_showSignal!, window.ShowFromTray);
+        _exitSignal = SignalFor(Updater.ExitSignal);
+        Answer(_exitSignal, () => _ = Tray.ExitAsync("Asked By Another Copy"));
+        _checkSignal = SignalFor(Tray.CheckSignal);
+        Answer(_checkSignal, Tray.CheckNow);
 
         if (startsInTray)
         {
@@ -253,6 +239,22 @@ public partial class App : Application
         using var self = System.Diagnostics.Process.GetCurrentProcess();
         s_logger.Info(
             $"Finished Starting: Took={(DateTime.Now - self.StartTime).TotalMilliseconds:0} ms"
+        );
+    }
+
+    private static EventWaitHandle SignalFor(string signal)
+    {
+        return new EventWaitHandle(false, EventResetMode.AutoReset, AppInfo.SignalName(signal));
+    }
+
+    private void Answer(EventWaitHandle signal, Action act)
+    {
+        ThreadPool.RegisterWaitForSingleObject(
+            signal,
+            (_, _) => Dispatcher.InvokeAsync(act),
+            null,
+            Timeout.Infinite,
+            executeOnlyOnce: false
         );
     }
 

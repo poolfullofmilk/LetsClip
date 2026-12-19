@@ -89,15 +89,35 @@ public sealed partial class Tray
         }
     }
 
+    public void CheckNow()
+    {
+        _checkAsked.TrySetResult();
+    }
+
     private async Task KeepUpdatedAsync()
     {
+        var askedAt = DateTime.MinValue;
         while (!_window.IsExiting)
         {
+            var isAsked = _checkAsked.Task.IsCompleted;
+            if (isAsked)
+            {
+                _checkAsked = new();
+                askedAt = DateTime.UtcNow;
+            }
+
             var answered = false;
             try
             {
                 var latest = await FindUpdateAsync();
                 answered = latest is not null;
+                if (isAsked)
+                {
+                    s_logger.Info(
+                        $"Checked For Updates: Reason=Signal, Latest={latest?.Tag ?? "Unknown"}"
+                    );
+                }
+
                 if (latest is { } release && release.Version > AppInfo.Version)
                 {
                     await InstallWhenIdleAsync(release);
@@ -108,7 +128,13 @@ public sealed partial class Tray
                 s_logger.Warn($"Failed To Check For Updates: Error={exception.GetType().Name}");
             }
 
-            await Task.Delay(answered ? s_updateCheckPeriod : s_updateRetryPeriod);
+            await _checkAsked
+                .Task.WaitAsync(
+                    DateTime.UtcNow - askedAt < s_askedLimit ? s_askedCheckPeriod
+                    : answered ? s_updateCheckPeriod
+                    : s_updateRetryPeriod
+                )
+                .ConfigureAwait(Waited);
         }
     }
 
@@ -148,19 +174,20 @@ public sealed partial class Tray
 
     private async Task InstallWhenIdleAsync(ReleaseInfo release)
     {
-        if (!Updater.CanInstall)
+        var reason =
+            !Updater.CanInstall ? "Not A Release Exe"
+            : _controller.Settings.AttemptedUpdate == release.Tag ? "Did Not Start Before"
+            : null;
+        if (reason is not null)
         {
-            s_logger.Info(
-                $"Skipped Installing An Update: Version={release.Tag}, Reason=Not A Release Exe"
-            );
-            return;
-        }
+            if (_skippedUpdate != release.Tag)
+            {
+                s_logger.Info(
+                    $"Skipped Installing An Update: Version={release.Tag}, Reason={reason}"
+                );
+            }
 
-        if (_controller.Settings.AttemptedUpdate == release.Tag)
-        {
-            s_logger.Info(
-                $"Skipped Installing An Update: Version={release.Tag}, Reason=Did Not Start Before"
-            );
+            _skippedUpdate = release.Tag;
             return;
         }
 

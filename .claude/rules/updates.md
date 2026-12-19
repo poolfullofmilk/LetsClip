@@ -8,4 +8,4 @@ paths:
 
 # Updates
 
-- The shared updater runs in the tray with 3 minute waits (`Docs/Release.md`). A background update needs 10 minutes hidden with nothing running (`Tray.InstallWhenIdleAsync`), never during Record; Update Now stops and saves Record and waits for all work (`CaptureHolds.Exiting`).
+- The shared updater runs in the tray with 3 minute waits (`Docs/Release.md`). Checks run every 10 minutes, and at once on the `Check` signal (`Tray.CheckNow`), then every 20 s for 3 minutes, since GitHub names the previous release for up to two. A background update needs 1 minute hidden with nothing running (`Tray.InstallWhenIdleAsync`), never during Record, the owner's pick over a longer replay; Update Now stops and saves Record and waits for all work (`CaptureHolds.Exiting`).
