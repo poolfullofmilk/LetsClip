@@ -30,6 +30,7 @@ public sealed class MicrophoneMeter : IDisposable
     private Process? _filters;
     private readonly Task[] _readers = [];
     private Stream? _toFilters;
+    private readonly NoiseCleaner? _cleaner;
     private BufferedWaveProvider? _heard;
     private float _peak;
 
@@ -67,6 +68,7 @@ public sealed class MicrophoneMeter : IDisposable
                 redirectInput: true
             );
             _toFilters = _filters.StandardInput.BaseStream;
+            _cleaner = noiseCancellation ? NoiseCleaner.Start() : null;
             _readers = [PassOnAsync(_filters), _filters.StandardError.ReadToEndAsync()];
             _recorder = new WasapiRecorderBuilder()
                 .WithDevice(microphone)
@@ -161,15 +163,17 @@ public sealed class MicrophoneMeter : IDisposable
         long performanceCounter
     )
     {
-        var silent = flags.HasFlag(AudioClientBufferFlags.Silent);
-        if (!silent)
+        var samples = MemoryMarshal.Cast<byte, float>(buffer).ToArray();
+        if (flags.HasFlag(AudioClientBufferFlags.Silent))
         {
-            Measure(MemoryMarshal.Cast<byte, float>(buffer));
+            Array.Clear(samples);
         }
 
+        Measure(samples);
         try
         {
-            _toFilters?.Write(silent ? new byte[buffer.Length] : buffer);
+            _cleaner?.Clean(samples, 0, Channels);
+            _toFilters?.Write(MemoryMarshal.AsBytes(samples.AsSpan()));
             _toFilters?.Flush();
         }
         catch (Exception exception)
@@ -206,6 +210,8 @@ public sealed class MicrophoneMeter : IDisposable
                 recorder.DataAvailable -= OnData;
                 recorder.Dispose();
             }
+
+            _cleaner?.Dispose();
 
             _microphone?.Dispose();
             _player?.Dispose();

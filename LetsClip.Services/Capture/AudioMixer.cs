@@ -34,6 +34,7 @@ public sealed partial class AudioMixer : IDisposable
     private readonly MMDeviceNotificationClient _notifications;
     private readonly int _outputChannels;
 
+    private readonly NoiseCleaner? _cleaner;
     private readonly bool _microphoneApart;
     private readonly int _voiceOffset;
 
@@ -75,6 +76,7 @@ public sealed partial class AudioMixer : IDisposable
 
         if (options.MicrophoneId is { } microphoneId)
         {
+            _cleaner = options.CleanMicrophone ? NoiseCleaner.Start() : null;
             _sources =
             [
                 .. _sources,
@@ -83,7 +85,8 @@ public sealed partial class AudioMixer : IDisposable
                     "Microphone",
                     microphoneId,
                     false,
-                    _microphoneApart ? Channels : 0
+                    _microphoneApart ? Channels : 0,
+                    leadFrames: _cleaner is null ? 0 : NoiseCleaner.DelayFrames
                 ),
             ];
         }
@@ -294,6 +297,7 @@ public sealed partial class AudioMixer : IDisposable
                     source.Drain(_emittedFrames, mix, _outputChannels);
                 }
 
+                _cleaner?.Clean(mix, Channels, _outputChannels);
                 if (_microphoneApart)
                 {
                     WriteLevel(mix, Channels * 2, _halfMicrophoneVolume);
@@ -340,6 +344,7 @@ public sealed partial class AudioMixer : IDisposable
         _stopping = true;
         _processWatch?.Dispose();
         _writer?.Join(TimeSpan.FromSeconds(2));
+        _cleaner?.Dispose();
         _notifications.Dispose();
         lock (_sourcesGate)
         {

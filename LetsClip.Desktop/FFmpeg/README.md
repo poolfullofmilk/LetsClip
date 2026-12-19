@@ -24,7 +24,7 @@ The pre-release is never deleted, since `Get-FFmpeg.ps1` and CI download it, and
 - Converting: `scale_d3d11` on AMD and NVIDIA, or `hwmap` and `vpp_qsv` on Intel, and `hwdownload`, `scale` with Lanczos and `transpose` on the CPU where those fail
 - Encoding: `h264_amf`, `hevc_amf`, `h264_nvenc`, `hevc_nvenc`, `h264_qsv`, `hevc_qsv` and `libx264`, `aac`, `libopus` for sound only exports, `mjpeg` for pictures, every bitstream filter (`h264_metadata` writes the BT.709 colour description)
 - Decoding: H.264, HEVC, AV1 (dav1d), VP8, VP9, MPEG-4, MPEG-2, AAC, MP3, Opus, Vorbis, FLAC, AC-3, E-AC-3, ALAC and PCM, so clips copied in from other recorders still play, cut and export
-- Every native filter, among them the microphone's `highpass`, `afftdn`, `sidechaingate`, `speechnorm`, `alimiter`, `pan`, `amix` and `asplit`, and `aeval` for the timeline's sound
+- Every native filter, among them the microphone's `highpass` and `speechnorm`, voice chat's `afftdn` and `sidechaingate`, `alimiter`, `pan`, `amix` and `asplit`, and `aeval` for the timeline's sound
 - Files: `mov` and `mp4`, `mpegts`, `segment`, `ogg`, raw `f32le`, `null`, the `file` and `pipe` protocols
 - Probing: `ffprobe` JSON output, and packet times where `Mp4Index` cannot read them from the file's own index
 
@@ -39,6 +39,10 @@ Run all of it whenever the build changes, before anything ships. Use `-frames:v`
 5. `gh release upload ffmpeg ffmpeg.zip --clobber`, wait until the download hashes like the local zip (about a minute), pin the hash here and in `Get-FFmpeg.ps1` and that of `avfilter-12.dll` in `LetsClip.Desktop.csproj`, fetch into a scratch copy and compare, check `releases/latest` still names the app's release, then update this file and `THIRD-PARTY-NOTICES.txt`. If the pre-release is gone: `gh release create ffmpeg ffmpeg.zip --prerelease --title FFmpeg --notes "LetsClip's own slim FFmpeg 9.0.2 build. Get-FFmpeg.ps1 fetches it and checks its SHA-256."`.
 
 Not used, measured on AMD with 9.0.2: AMF takes no D3D11 BGRA and `vpp_amf` no D3D11 input; `hwmap` from `d3d11va` to `vulkan`, `d3d12va` or `amf` fails; `h264_mf` fails on `ddagrab` frames. AMD's `vsrc_amf` is monitors and AMD only, tops out at 200 FPS, starts with 0.6 to 0.8 s of nothing and drops frames at 120 and 144. `gfxcapture=hmonitor=` for a scaled or turned monitor nearly freezes on a game in true exclusive full screen (8 pictures in 2 s), which `ddagrab` records. On the CPU route 240 FPS at 1440p is limited by the GPU readback, about 3.5 GB/s.
+
+## RNNoise
+
+`Voice/rnnoise.dll` (1.5 MB, BSD 3-Clause) is the release tarball of RNNoise 0.2 with its built in model, made by `Build-RNNoise.ps1` with the compiler `Build-FFmpeg.ps1` fetched, the same bytes every time (SHA-256 `c2f41be09d8f92741de4f7cbbc41f2eb141fab6268687a5c2fd99b80d41968ed`). It is in git beside the voice model, small and renewed once in years, so nothing has to fetch or check it. A new version: its number and the tarball's hash in the script, then the noise harness (`Docs/Verify.md`).
 
 ## Checks
 
@@ -56,7 +60,6 @@ Not used, measured on AMD with 9.0.2: AMF takes no D3D11 BGRA and `vpp_amf` no D
 | Quick Sync's first use | Time the encoder test after an update | 6 to 9 s once, hidden by the launch warm up | Nothing |
 | Size and files | The hash, `FFmpeg.HoldFiles`, this file | 29 MB; the exe 107 MB, unpacked about 233 MB | Update them and `CLAUDE.md` |
 | Capture cost | 1080p60 for 30 s (`Docs/Verify.md`) | Monitor 59% of a core, window 32% (7800X3D, AMF, CPU route); 1440p on the GPU route 15.6% | A few points more wants a reason |
-| `arnndn` | 200 runs on raw `f32le` | Segfaults in 2 to 10%, as `adeclick` and `anlmdn` crash on some inputs; all left out | Once clean, the `sh` model and a 0.003 gate gain 8.5 dB, but the model is a download the owner decides |
 | `vpp_amf` on BGRA D3D11 | `gfxcapture` into `vpp_amf` or `h264_amf` | `error 10` and `error 18` | A GPU path for windows; measure against Lanczos |
 | The encoder's device on a window | AMF at `-loglevel verbose` | With `d3d11va=spare`, AMF makes its own device; sharing crashed AMD's driver on a resize | Keep the spare device |
 | AMD's runtime lines | AMF's standard error | onnxruntime's lines first; the reader skips lines not starting with `[` | Nothing |

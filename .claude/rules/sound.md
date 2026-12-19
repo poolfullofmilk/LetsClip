@@ -21,7 +21,8 @@ paths:
 - The chime mutes the loopback while it plays, and an idle output is woken with half a second of silence.
 - `VoiceTrigger` listens on the picked microphone only while recording, recorded or not, and nothing leaves the PC. The phrase's spellings and sound-alikes (`~` names) are in `Voice/keywords.txt`: 86% heard clean, one false save in 3 hours of talk, 1.7% of a core. A higher threshold or gain only lost phrases. Files load by bare name from their own folder.
 - A game clip with a silent game track says so once per game and run (`Tray.WarnIfBrokenAsync`).
-- Noise Cancellation is one measured chain (`CaptureSession.VoiceCleaning`): the gate does the work, `speechnorm` ends it, voice chat skips `speechnorm`. `adeclick`, `anlmdn` and `arnndn` crash FFmpeg 9.0.2. Measure any change first.
+- Noise Cancellation on the microphone is RNNoise inside the mixer (`NoiseCleaner`, `Voice/rnnoise.dll`), then `highpass` and `speechnorm` in FFmpeg. It gives sound back 30 ms late, so the mixer reads the microphone that far ahead (`leadFrames`) and a voice sits where it was said. It runs in LetsClip's own process, so it gets only finite samples within full scale; without the library the microphone records uncleaned. A gate behind it gained nothing and cost word starts.
+- Voice chat keeps one FFmpeg chain (`CaptureSession.VoiceCleaning`) whose gate does the work, since RNNoise takes 13 dB off Discord's own chimes. `adeclick`, `anlmdn` and `arnndn` crash FFmpeg 9.0.2. Measure any change first.
 
 ## Looks Wrong But Is Not
 

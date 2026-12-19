@@ -15,7 +15,8 @@ public sealed partial class AudioMixer
         string deviceId,
         bool loopback,
         int channelOffset,
-        int processId = 0
+        int processId = 0,
+        int leadFrames = 0
     ) : IDisposable
     {
         private const int RingFrames = SampleRate * 8;
@@ -44,7 +45,7 @@ public sealed partial class AudioMixer
         private string? _from;
         private volatile bool _offDefault;
         private long? _expectedFrame;
-        private long _drainedFrame;
+        private long _drainedFrame = leadFrames;
         private long _slewedFrames;
         private bool _disposed;
         private int _reconnecting;
@@ -414,8 +415,8 @@ public sealed partial class AudioMixer
                 }
 
                 _expectedFrame = frame + frames;
-                var late = Math.Clamp(_drainedFrame - frame, 0, frames);
-                if (late > 0 && frame + frames > 0)
+                var late = Math.Clamp(_drainedFrame - Math.Max(frame, leadFrames), 0, frames);
+                if (late > 0 && frame + frames > leadFrames)
                 {
                     NoteLate(late, mixer.CurrentFrame() - frame);
                 }
@@ -482,7 +483,7 @@ public sealed partial class AudioMixer
                 var frames = mix.Length / stride;
                 for (var index = 0; index < frames; index++)
                 {
-                    var slot = (int)((fromFrame + index) % RingFrames) * Channels;
+                    var slot = (int)((fromFrame + leadFrames + index) % RingFrames) * Channels;
                     var target = (index * stride) + channelOffset;
                     mix[target] += _ring[slot];
                     mix[target + 1] += _ring[slot + 1];
@@ -490,7 +491,7 @@ public sealed partial class AudioMixer
                     _ring[slot + 1] = 0;
                 }
 
-                _drainedFrame = fromFrame + frames;
+                _drainedFrame = fromFrame + leadFrames + frames;
             }
         }
 

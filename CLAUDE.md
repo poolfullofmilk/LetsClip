@@ -6,14 +6,14 @@ An instant replay recorder for Windows 11, a lightweight Medal.tv: a WPF window 
 |---|---|
 | `LetsClip.Data` (`net11.0`) | `Helpers` (`AppInfo`, `Formatter`, `ClipNames`, `SizeBudget`, `TrimRange`, `Hotkey`, `FilePaths`, `AudioTracks`, most with a Debug self test), `ViewModels`, `Enums` |
 | `LetsClip.Services` (`net11.0-windows`) | `Capture` (`CaptureController` is the one entry point; `ReplayRecorder`, `CaptureSession`, `Segment*`, `AudioMixer`, `SoundPlan`, `ClipSaver`, `MonitorCatalog`, `AudioDevices`, `MicrophoneMeter`, `VoiceTrigger`), `Games`, `Integration` (Discord, cloud, sign in, the website in `Site`), `Media` (`FFmpeg`, `MediaProbe`, `VideoEncoders`, `ClipLibrary.*`, `ClipExporter`, `ExportRunner`), `Storage` (`UserSettings`) |
-| `LetsClip.Desktop` (`net11.0-windows`) | `App`, `MainWindow`, `Tray`, `Interop`, `Components` (pages `Clips`, `ClipEditor`, `Settings`; `Shared` by purpose), `wwwroot`, `FFmpeg` (scripts, patches, fetched binaries), `Voice` (the keyword model, in git) |
+| `LetsClip.Desktop` (`net11.0-windows`) | `App`, `MainWindow`, `Tray`, `Interop`, `Components` (pages `Clips`, `ClipEditor`, `Settings`; `Shared` by purpose), `wwwroot`, `FFmpeg` (scripts, patches, fetched binaries), `Voice` (the keyword model and RNNoise, in git) |
 | `LetsShared.Look`, `LetsShared.Desktop` | Copies pinned by `LetsShared.pin`, never edited here: change and commit LetsShared, then `powershell -File ..\LetsShared\Sync.ps1 -App .` |
 
 Other docs: `Docs/Verify.md` (sandbox, tests, baselines), `Docs/Release.md` (publishing, signing, install, updates, screenshots), `LetsClip.Desktop/FFmpeg/README.md` (the build and what to rerun on an update).
 
 **No comments anywhere in the code** (the owner, 18 December 2026): no C#, Razor, CSS, JavaScript, XAML, project or script comment, which overrides the comment rules of the global file. A reason worth keeping goes into this file or its area's rule file. The reasons once held in comments are at `git show 59d2c2d:<file>`, the longer text of this file with its measurements at `59d2c2d:CLAUDE.md`, and the older history at `278989f:Docs/History.md` (also `Capture.md`, `Export.md`, `Layout.md`, `Behaviour.md`, `Recovery.md`). Search those before changing a behaviour that looks odd.
 
-Licence: MIT. FFmpeg stays GPL v2 or later as a separate program, `Voice` and sherpa-onnx Apache 2.0; `THIRD-PARTY-NOTICES.txt` stays whole.
+Licence: MIT. FFmpeg stays GPL v2 or later as a separate program, the keyword model and sherpa-onnx Apache 2.0, RNNoise BSD 3-Clause; `THIRD-PARTY-NOTICES.txt` stays whole.
 
 ## Build, Run And Publish
 

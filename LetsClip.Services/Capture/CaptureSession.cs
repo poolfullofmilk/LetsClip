@@ -22,6 +22,10 @@ public sealed class CaptureSession(
 
     private const string Limiter = ",alimiter=limit=0.95:level=0";
 
+    private const string MicrophoneCleaning = "highpass=f=100,speechnorm=p=0.5:e=6:t=0.02";
+    private const string VoiceCleaning =
+        "highpass=f=100,afftdn=nr=40:nf=-30:tn=1,asplit[voiceDry][voiceKey];[voiceKey]highpass=f=200,lowpass=f=3000[voiceBand];[voiceDry]adelay=12:all=1[voiceLate];[voiceLate][voiceBand]sidechaingate=threshold=0.01:ratio=6:range=0.01:attack=3:release=250";
+
     private static readonly string[] s_segmentArguments =
     [
         "-copyts",
@@ -409,17 +413,11 @@ public sealed class CaptureSession(
 
     public static string VoiceFilters(bool clean, double volume)
     {
-        var cleaning = clean ? $"{VoiceCleaning("")}," : "";
+        var cleaning = clean ? $"{MicrophoneCleaning}," : "";
         return string.Create(
             CultureInfo.InvariantCulture,
             $"{cleaning}volume={volume}{LimiterFor(volume)}"
         );
-    }
-
-    private static string VoiceCleaning(string part)
-    {
-        var raised = part == "voice" ? "" : ",speechnorm=p=0.5:e=6:t=0.02";
-        return $"highpass=f=100,afftdn=nr=40:nf=-30:tn=1,asplit[{part}dry][{part}key];[{part}key]highpass=f=200,lowpass=f=3000[{part}band];[{part}dry]adelay=12:all=1[{part}late];[{part}late][{part}band]sidechaingate=threshold=0.01:ratio=6:range=0.01:attack=3:release=250{raised}";
     }
 
     private static string LimiterFor(double volume)
@@ -476,7 +474,7 @@ public sealed class CaptureSession(
         {
             inputs.AddRange(["[microphone]", "[level]"]);
             parts.Add(
-                $"[microphone]{StereoOf(2, options.CleanMicrophone, "microphone")}[clean];[level]pan=stereo|c0=2*c4|c1=2*c4[volume];[clean][volume]amultiply{LimiterFor(options.MicrophoneVolume)},asplit[microphoneMix][microphoneTrack]"
+                $"[microphone]{StereoOf(2, options.CleanMicrophone ? MicrophoneCleaning : null)}[clean];[level]pan=stereo|c0=2*c4|c1=2*c4[volume];[clean][volume]amultiply{LimiterFor(options.MicrophoneVolume)},asplit[microphoneMix][microphoneTrack]"
             );
         }
 
@@ -487,7 +485,7 @@ public sealed class CaptureSession(
             parts.Add(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"[voice]{StereoOf(first, options.CleanVoice, "voice")}[voiceClean];[voiceLevel]pan=stereo|c0=2*c{first + 2}|c1=2*c{first + 2}[voiceVolume];[voiceClean][voiceVolume]amultiply{Limiter},asplit[voiceMix][voiceTrack]"
+                    $"[voice]{StereoOf(first, options.CleanVoice ? VoiceCleaning : null)}[voiceClean];[voiceLevel]pan=stereo|c0=2*c{first + 2}|c1=2*c{first + 2}[voiceVolume];[voiceClean][voiceVolume]amultiply{Limiter},asplit[voiceMix][voiceTrack]"
                 )
             );
         }
@@ -514,16 +512,10 @@ public sealed class CaptureSession(
         return filters;
     }
 
-    private static string StereoOf(int first, bool clean, string part)
+    private static string StereoOf(int first, string? cleaning)
     {
-        return clean
-            ? string.Create(
-                CultureInfo.InvariantCulture,
-                $"pan=mono|c0=0.5*c{first}+0.5*c{first + 1},{VoiceCleaning(part)},pan=stereo|c0=c0|c1=c0"
-            )
-            : string.Create(
-                CultureInfo.InvariantCulture,
-                $"pan=stereo|c0=c{first}|c1=c{first + 1}"
-            );
+        return cleaning is null
+            ? $"pan=stereo|c0=c{first}|c1=c{first + 1}"
+            : $"pan=mono|c0=0.5*c{first}+0.5*c{first + 1},{cleaning},pan=stereo|c0=c0|c1=c0";
     }
 }

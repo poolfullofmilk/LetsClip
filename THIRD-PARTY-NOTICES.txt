@@ -1,7 +1,6 @@
-LetsClip is licensed under the MIT License (LICENSE.txt), except
-LetsClip.Desktop\FFmpeg\scale_d3d11.patch, a change to FFmpeg that stays
-under FFmpeg's own licence. It bundles or uses the following third-party
-software.
+LetsClip is licensed under the MIT License (LICENSE.txt), except the .patch
+files in LetsClip.Desktop\FFmpeg, changes to FFmpeg that stay under FFmpeg's
+own licence. It bundles or uses the following third-party software.
 
 ----------------------------------------------------------------------
 
@@ -13,11 +12,9 @@ capture (ddagrab, gfxcapture), encoding, segmenting, probing, pictures and
 exports.
 
 The shipped binaries are built from the FFmpeg 9.0.2 release tarball
-(https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz) with three patches,
-LetsClip.Desktop\FFmpeg\scale_d3d11.patch, gfxcapture_lanczos.patch and
-ddagrab_reopen.patch, by the script LetsClip.Desktop\FFmpeg\Build-FFmpeg.ps1
-in the LetsClip repository, and
-published as the asset ffmpeg.zip of the pre-release
+(https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz) with the .patch files in
+LetsClip.Desktop\FFmpeg by the script Build-FFmpeg.ps1 beside them in the
+LetsClip repository, and published as the asset ffmpeg.zip of the pre-release
 https://github.com/poolfullofmilk/LetsClip/releases/tag/ffmpeg
 
 It is configured with --enable-gpl and links in libx264, so this FFmpeg build
@@ -58,6 +55,47 @@ sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01, its files renamed.
 Apache License 2.0, Copyright 2019-2023 Xiaomi Corporation, full text in
 Voice\LICENSE.txt. It loads ONNX Runtime (https://onnxruntime.ai), MIT
 License, Copyright (c) Microsoft Corporation.
+
+----------------------------------------------------------------------
+
+RNNoise 0.2, with its built in model
+https://github.com/xiph/rnnoise
+Used to take noise out of the microphone. Voice\rnnoise.dll is built from the
+release tarball by LetsClip.Desktop\FFmpeg\Build-RNNoise.ps1 in the LetsClip
+repository.
+
+Copyright (c) 2007-2017, 2024 Jean-Marc Valin
+Copyright (c) 2023 Amazon
+Copyright (c) 2017, Mozilla
+Copyright (c) 2005-2017, Xiph.Org Foundation
+Copyright (c) 2003-2004, Mark Borgerding
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+- Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+- Neither the name of the Xiph.Org Foundation nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION
+OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------
 
