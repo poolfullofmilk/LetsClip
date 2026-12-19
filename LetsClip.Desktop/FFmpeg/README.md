@@ -50,6 +50,7 @@ Not used, measured on AMD with 9.0.2: AMF takes no D3D11 BGRA and `vpp_amf` no D
 | `gfxcapture`'s bicubic | Bilinear against bicubic with `psnr` | Byte for byte the same | Would give Lanczos quality at GPU cost |
 | A still window | Save after 10 s and 40 s | The save joins the open segment after 1.5 s (`flush_packets=1`) | Simplify only if segments close by themselves |
 | `-itsoffset` on raw audio | A 20 ms beep against a flash | Ignored on `f32le`, so `-output_ts_offset`; 11 to 54 ms after the flash | Keep it unless the offset moves |
+| The index in front | `-moov_size` on a save and a cut, the boxes walked | `ftyp`, `moov`, `free`, `mdat`; too small a room ends the run with -22, and the second try takes `+faststart` | Keep the second try |
 | The lossless cut | Frames carrying their number, counted and hashed | `-ss` before `-i` with `-c copy` is frame exact through the edit list | Check `ClipLibrary.CopyRangeAsync` |
 | Quick Sync keyframes | Segments must close each second on Intel | Needs `-forced_idr 1` | Drop only if segments still close |
 | Quick Sync's first use | Time the encoder test after an update | 6 to 9 s once, hidden by the launch warm up | Nothing |

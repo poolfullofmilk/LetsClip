@@ -59,6 +59,7 @@ public static class ClipSaver
         }
 
         var temporary = ClipLibrary.PartialPathIn(clipsFolder);
+        var length = to - from;
         try
         {
             for (var attempt = 1; ; attempt++)
@@ -66,7 +67,34 @@ public static class ClipSaver
                 try
                 {
                     Directory.CreateDirectory(clipsFolder);
-                    await RemuxAsync(video, audio, from, to, frameRate, stems, needed, temporary);
+                    var missing = await RemuxAsync(
+                        video,
+                        audio,
+                        from,
+                        to,
+                        frameRate,
+                        stems,
+                        needed,
+                        FFmpeg.IndexInFront(
+                            to - from,
+                            frameRate,
+                            stems.Count + 1,
+                            attempt == 1 ? needed : 0
+                        ),
+                        temporary
+                    );
+                    if (missing > 0)
+                    {
+                        var written = await MediaProbe.ProbeAsync(
+                            temporary,
+                            CancellationToken.None
+                        );
+                        length = written?.Duration ?? length;
+                        s_logger.Warn(
+                            $"Saved A Short Clip: Missing={missing}, Length={Formatter.FormatDuration(length)}, Asked={Formatter.FormatDuration(to - from)}"
+                        );
+                    }
+
                     break;
                 }
                 catch (Exception exception)
@@ -88,7 +116,7 @@ public static class ClipSaver
                 finalPath,
                 new ClipMetadata(
                     recordedAt,
-                    to - from,
+                    length,
                     null,
                     null,
                     0,
@@ -110,7 +138,7 @@ public static class ClipSaver
         }
     }
 
-    private static async Task RemuxAsync(
+    private static async Task<int> RemuxAsync(
         IReadOnlyList<Segment> video,
         IReadOnlyList<Segment> audio,
         double from,
@@ -118,12 +146,13 @@ public static class ClipSaver
         int frameRate,
         IReadOnlyList<string> stems,
         long needed,
+        IReadOnlyList<string> index,
         string temporary
     )
     {
         var name = $"LetsClip-{Guid.NewGuid():N}";
         using var feeding = new CancellationTokenSource();
-        List<Task> feeders = [FeedAsync($"{name}-video", video, feeding.Token)];
+        List<Task<int>> feeders = [FeedAsync($"{name}-video", video, feeding.Token)];
         IReadOnlyList<string> audioInput = ["-map", "0:v"];
         if (audio.Count > 0)
         {
@@ -176,8 +205,7 @@ public static class ClipSaver
                     .. TrackNames(stems),
                     "-to",
                     FFmpeg.Seconds(to - from),
-                    "-movflags",
-                    "+faststart",
+                    .. index,
                     "-f",
                     "mp4",
                     temporary,
@@ -196,6 +224,8 @@ public static class ClipSaver
             await feeding.CancelAsync();
             await Task.WhenAll(feeders);
         }
+
+        return feeders.Sum(feeder => feeder.Result);
     }
 
     public static async Task<bool> StillAsync(Segment segment, string target)
@@ -234,7 +264,7 @@ public static class ClipSaver
         }
     }
 
-    private static async Task FeedAsync(
+    private static async Task<int> FeedAsync(
         string pipeName,
         IReadOnlyList<Segment> segments,
         CancellationToken token
@@ -249,21 +279,27 @@ public static class ClipSaver
             0,
             1 << 20
         );
+        var missing = 0;
         try
         {
             await pipe.WaitForConnectionAsync(token);
             foreach (var segment in segments)
             {
-                await segment.CopyToAsync(pipe, token);
+                try
+                {
+                    await segment.CopyToAsync(pipe, token);
+                }
+                catch (Exception exception)
+                    when (exception is FileNotFoundException or DirectoryNotFoundException)
+                {
+                    missing++;
+                }
             }
-        }
-        catch (Exception exception)
-            when (exception is FileNotFoundException or DirectoryNotFoundException)
-        {
-            s_logger.Warn($"Failed To Read A Spilled Segment: Error={exception.GetType().Name}");
         }
         catch (Exception exception) when (exception is OperationCanceledException or IOException)
         { }
+
+        return missing;
     }
 
     private static bool WroteVideo(string progress)

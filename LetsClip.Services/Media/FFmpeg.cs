@@ -37,6 +37,10 @@ public static partial class FFmpeg
     private static readonly TimeSpan s_drainLimit = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan s_killLimit = TimeSpan.FromSeconds(10);
 
+    private const double AudioPacketsPerSecond = AudioMixer.SampleRate / 1024.0;
+    private const int IndexBytesPerPacket = 24;
+    private const int IndexFloor = 1 << 16;
+
     private const uint KillOnJobClose = 0x2000;
     private const int ExtendedLimitInformation = 9;
     private static readonly nint s_job = CreateKillOnCloseJob();
@@ -294,6 +298,20 @@ public static partial class FFmpeg
     public static TimeSpan CopyLimit(long bytes)
     {
         return TimeSpan.FromMinutes(2 + (bytes / 500_000_000.0));
+    }
+
+    internal static IReadOnlyList<string> IndexInFront(
+        double seconds,
+        double frameRate,
+        int tracks,
+        double bytes
+    )
+    {
+        var packets = seconds * (frameRate + (tracks * AudioPacketsPerSecond));
+        var room = (long)(packets * IndexBytesPerPacket) + IndexFloor;
+        return room < bytes / 100
+            ? ["-moov_size", room.ToString(CultureInfo.InvariantCulture)]
+            : ["-movflags", "+faststart"];
     }
 
     public static string Seconds(double value)

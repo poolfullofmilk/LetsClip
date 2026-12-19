@@ -200,29 +200,46 @@ public sealed partial class ClipLibrary
         var isHeld =
             media?.Packets is { } packets
             && range.Start - packets.ShownSince(range.Start) > TrimRange.Tolerance;
-        var result = await FFmpeg.RunAsync(
-            FFmpeg.FFmpegPath,
-            "Cut",
-            [
-                .. FFmpeg.Quiet,
-                .. FFmpeg.PartOf(source, range),
-                .. streams,
-                "-c",
-                "copy",
-                .. soundCodec ?? [],
-                "-bsf:v",
-                $"setts={(isHeld ? $"{FFmpeg.HeldPicture(media!.FrameRate, "TS")}:" : "")}duration=min(DURATION\\,{LeftAfter(range.Length)})",
-                "-movflags",
-                "+faststart",
-                "-f",
-                "mp4",
-                output,
-            ],
-            FFmpeg.CopyLimit(new FileInfo(source).Length),
-            token
-        );
-        ClipExporter.ThrowIfFull(result);
-        return result.Succeeded ? await MediaProbe.ProbeAsync(output, token) : null;
+        var size = new FileInfo(source).Length;
+        var copied =
+            media is { Duration: > 0 } && streams.Contains("0:v:0")
+                ? size * range.Length / media.Duration
+                : 0;
+        foreach (var expected in new[] { copied, 0 }.Distinct())
+        {
+            var result = await FFmpeg.RunAsync(
+                FFmpeg.FFmpegPath,
+                "Cut",
+                [
+                    .. FFmpeg.Quiet,
+                    .. FFmpeg.PartOf(source, range),
+                    .. streams,
+                    "-c",
+                    "copy",
+                    .. soundCodec ?? [],
+                    "-bsf:v",
+                    $"setts={(isHeld ? $"{FFmpeg.HeldPicture(media!.FrameRate, "TS")}:" : "")}duration=min(DURATION\\,{LeftAfter(range.Length)})",
+                    .. FFmpeg.IndexInFront(
+                        range.Length,
+                        media?.FrameRate ?? 0,
+                        media?.AudioTrackCount ?? 0,
+                        expected
+                    ),
+                    "-f",
+                    "mp4",
+                    output,
+                ],
+                FFmpeg.CopyLimit(size),
+                token
+            );
+            ClipExporter.ThrowIfFull(result);
+            if (result.Succeeded)
+            {
+                return await MediaProbe.ProbeAsync(output, token);
+            }
+        }
+
+        return null;
     }
 
     private static string LeftAfter(double length)
