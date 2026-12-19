@@ -21,22 +21,28 @@ public partial class DeletedClips
     [Inject]
     public required IDialogService DialogService { get; set; }
 
-    // A Double Click's Second Lands On The Next Row
+    [Parameter]
+    public bool Empty { get; set; }
+
+    [Parameter]
+    public EventCallback OnChange { get; set; }
+
     private static readonly TimeSpan s_doubleClick = TimeSpan.FromMilliseconds(600);
 
     private bool _open;
     private bool _listing;
     private long _restoredAt;
 
-    // Read When Opened, A Restored Clip Leaves The List
     private IReadOnlyList<DeletedClip>? _deleted;
     private DeletedClip? _restoring;
 
-    private bool RestoreAllDisabled => _deleted is not { Count: > 0 } || _restoring is not null;
+    private bool IsBusy()
+    {
+        return _listing || _restoring is not null;
+    }
 
     private async Task OpenAsync()
     {
-        // A Clip Waiting On Undo Goes To The Bin Now, Other Notes Stay
         foreach (var path in Clips.PendingDeletes)
         {
             Snackbar.RemoveByKey(path);
@@ -45,7 +51,6 @@ public partial class DeletedClips
         _listing = true;
         await Clips.FinishDeletesAsync();
 
-        // The Bin Is Read Off The Window's Thread, Then Shown
         var folder = Controller.Library.ShownFolder;
         _deleted = await Task.Run(() => ClipLibrary.DeletedFrom(folder));
         (_listing, _open) = (false, true);
@@ -53,7 +58,6 @@ public partial class DeletedClips
 
     private async Task RestoreAllAsync()
     {
-        // Many Clips Coming Back At Once Ask First
         var clips = _deleted ?? [];
         if (
             clips.Count < 2
@@ -75,7 +79,6 @@ public partial class DeletedClips
             return;
         }
 
-        // One At A Time, The Watcher Brings Cards Back
         foreach (var clip in clips.ToList())
         {
             _restoring = clip;
@@ -95,11 +98,40 @@ public partial class DeletedClips
 
         _restoring = null;
         _restoredAt = Stopwatch.GetTimestamp();
+        await OnChange.InvokeAsync();
+    }
+
+    private async Task ClearAsync()
+    {
+        var clips = _deleted ?? [];
+        if (
+            !await ConfirmDialog.AskAsync(
+                DialogService,
+                "Clear Deleted Clips",
+                $"{(clips.Count == 1 ? "1 deleted clip is" : $"{clips.Count} deleted clips are")} removed from the Recycle Bin for good, with their originals and every deleted copy",
+                removes: true
+            )
+        )
+        {
+            return;
+        }
+
+        _listing = true;
+        var folder = Controller.Library.ShownFolder;
+        (var cleared, _deleted) = await Task.Run(() =>
+            (ClipLibrary.ClearDeleted(folder, clips), ClipLibrary.DeletedFrom(folder))
+        );
+        _listing = false;
+        if (!cleared)
+        {
+            Snackbar.Add("Some clips could not be cleared and may be in use", Severity.Warning);
+        }
+
+        await OnChange.InvokeAsync();
     }
 
     private void OpenRecycleBin()
     {
-        // Everything Else Waits In Windows' Own Bin
         _open = false;
         Explorer.Open("shell:RecycleBinFolder");
     }

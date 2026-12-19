@@ -1,12 +1,13 @@
-@* Recently Deleted *@
 <MudElement HtmlTag="div"
             Class="d-flex">
-    @* Deleted Button *@
-    <IconButton Icon="@Icons.Material.Rounded.RestoreFromTrash"
-                Text="Recently Deleted"
-                Busy="_listing"
-                OnClick="OpenAsync" />
-    @* Deleted Popover *@
+    <Tooltip Text="No Deleted Clips"
+             Disabled="@(!Empty)">
+        <IconButton Icon="@Icons.Material.Rounded.RestoreFromTrash"
+                    Text="Recently Deleted"
+                    Disabled="Empty"
+                    Busy="_listing"
+                    OnClick="OpenAsync" />
+    </Tooltip>
     <FormPopover Open="_open"
                  Closed="@(() => _open = false)">
         <ChildContent>
@@ -40,10 +41,9 @@
                                     @Formatter.FormatDateTime(clip.RecordedAt)
                                 </MudText>
                             </MudStack>
-                            @* Restore Button *@
                             <IconButton Icon="@Icons.Material.Rounded.Restore"
                                         Text="Restore"
-                                        Disabled="@(_restoring is not null)"
+                                        Disabled="IsBusy()"
                                         Busy="@(_restoring == clip)"
                                         OnClick="() => RestoreAsync([clip])" />
                         </MudStack>
@@ -52,17 +52,21 @@
             }
         </ChildContent>
         <Footer>
-            @* Recycle Bin Button *@
-            <MudButton Variant="Variant.Text"
+            <IconButton Icon="@Icons.Material.Rounded.OpenInNew"
+                        Text="Open Recycle Bin"
+                        OnClick="OpenRecycleBin" />
+            <MudSpacer />
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Error"
                        Size="Size.Small"
-                       OnClick="OpenRecycleBin">
-                Open Recycle Bin
+                       Disabled="@(_deleted is not { Count: > 0 } || IsBusy())"
+                       OnClick="ClearAsync">
+                Clear
             </MudButton>
-            @* Restore All Button *@
             <MudButton Variant="Variant.Filled"
                        Color="Color.Info"
                        Size="Size.Small"
-                       Disabled="RestoreAllDisabled"
+                       Disabled="@(_deleted is not { Count: > 0 } || IsBusy())"
                        OnClick="RestoreAllAsync">
                 Restore All
             </MudButton>

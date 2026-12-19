@@ -21,19 +21,14 @@ public partial class Settings : IDisposable
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    // A Slid Volume Plays Once Settled, Restarts Cut The Chime
     private static readonly TimeSpan s_chimeDelay = TimeSpan.FromMilliseconds(300);
 
-    // Renewed Each Second, So A Restarted Session Is Muted Too
     private static readonly TimeSpan s_loopbackMute = TimeSpan.FromSeconds(2);
 
-    // One Plug Fires Several Events, One Refresh Follows
     private static readonly TimeSpan s_deviceSettle = TimeSpan.FromMilliseconds(400);
 
-    // A Slid Microphone Volume Restarts A Running Test Once
     private static readonly TimeSpan s_testSettle = TimeSpan.FromMilliseconds(400);
 
-    // The Tab A Fix Opens: Recording, Saving, Sharing, Audio
     [Parameter]
     public int Tab { get; set; }
 
@@ -58,7 +53,6 @@ public partial class Settings : IDisposable
     [Inject]
     public required ISnackbar Snackbar { get; set; }
 
-    // Null Until Windows Answers, So None Never Flashes While Loading
     private IReadOnlyList<AudioDeviceInfo>? _playback;
     private IReadOnlyList<AudioDeviceInfo>? _microphones;
     private DotNetObjectReference<Settings>? _reference;
@@ -74,18 +68,17 @@ public partial class Settings : IDisposable
     private bool _changingFolder;
     private Hotkey? _pendingKey;
     private string? _keysHint;
-    private (long Used, long Free)? _space;
+    private (long Clips, long Used, long Free)? _space;
     private bool _canShrink;
+    private bool _hasDeleted = true;
 
-    // The Level A Press Gives Back, The Default Until One Was Muted
     private static double s_voiceLevel = new UserSettings().VoiceVolume;
     private static double s_microphoneLevel = new UserSettings().MicrophoneVolume;
 
-    // The Keys Reset Kept Because The Default Was Taken
     private static string? s_keptHotkey;
 
     private bool IsAlmostFull =>
-        _space is var (_, free)
+        _space is var (_, _, free)
         && ProblemChips.IsAlmostFull(
             free,
             Controller.ReplayBytes(Controller.Settings.ReplaySeconds)
@@ -93,11 +86,9 @@ public partial class Settings : IDisposable
 
     private string ClipsFolderText => FilePaths.ShownPath(Controller.Settings.ClipsDirectory);
 
-    // The Saved Keys, Or While Picking The Last Keys Pressed
     private string HotkeyButtonText =>
         !_capturingKey ? Shell.HotkeyText : _pendingKey?.ToString() ?? "Waiting for Keys";
 
-    // A Key Needing A Modifier While Picking, Else Taken Keys
     private string? HotkeyChipText =>
         _capturingKey ? (_keysHint is null ? null : "Add Ctrl, Alt or Win")
         : Shell.HotkeyProblem is null ? null
@@ -105,7 +96,6 @@ public partial class Settings : IDisposable
 
     private string HotkeyChipTooltip => _capturingKey ? _keysHint ?? "" : "Change Hotkey";
 
-    // Keys Reset Kept While The Default Was Taken Count As The Default
     private bool IsDefault
     {
         get
@@ -120,13 +110,11 @@ public partial class Settings : IDisposable
 
     protected override async Task OnParametersSetAsync()
     {
-        // A Fix Chip Opens Its Tab Like A Press
         await ShowTabAsync(Tab);
     }
 
     private async Task ShowTabAsync(int tab)
     {
-        // Leaving A Tab Ends Its Microphone Test And Key Picking
         if (tab == _tab)
         {
             return;
@@ -142,15 +130,12 @@ public partial class Settings : IDisposable
 
     protected override async Task OnInitializedAsync()
     {
-        // The Tab Opens At Once, Not Once The Devices Are Read
         _tab = Tab;
         Controller.Changed += OnChanged;
         Shell.HotkeyChanged += OnChanged;
-        Shell.WindowClosed += OnWindowClosed;
 
-        // A Save, A Change In Explorer Or Showing The Window Moves The Space
-        Controller.Recorder.ClipSaved += OnClipSaved;
         Controller.Library.Changed += OnSpaceChanged;
+        Clips.ClipsChanged += OnChanged;
         if (System.Windows.Application.Current.MainWindow is { } window)
         {
             window.IsVisibleChanged += OnVisibleChanged;
@@ -168,7 +153,6 @@ public partial class Settings : IDisposable
 
     private async Task RefreshDevicesAsync()
     {
-        // Device Lists Come From WASAPI Off The UI Thread
         (_playback, _microphones) = await Task.Run(() =>
             (AudioDevices.Playback(), AudioDevices.Microphones())
         );
@@ -193,7 +177,6 @@ public partial class Settings : IDisposable
 
     private async Task ShrinkClipsAsync()
     {
-        // The Picked Clips Shrink, Then The Space Is Read Again
         await FinishDeletesAsync();
         var dialog = await ShrinkDialog.ShowAsync(DialogService);
         await dialog.Result;
@@ -206,21 +189,6 @@ public partial class Settings : IDisposable
         await Clips.FinishDeletesAsync();
     }
 
-    private void OnWindowClosed()
-    {
-        // A Test Would Go On Unseen, Muting System Audio In Every Clip
-        _ = InvokeAsync(() =>
-        {
-            StopMicrophoneTest();
-            StateHasChanged();
-        });
-    }
-
-    private void OnClipSaved(ClipInfo clip)
-    {
-        OnSpaceChanged();
-    }
-
     private void OnVisibleChanged(
         object sender,
         System.Windows.DependencyPropertyChangedEventArgs shown
@@ -229,33 +197,51 @@ public partial class Settings : IDisposable
         if (shown.NewValue is true)
         {
             OnSpaceChanged();
+            return;
         }
+
+        _ = InvokeAsync(() =>
+        {
+            StopMicrophoneTest();
+            StateHasChanged();
+        });
     }
 
     private void OnSpaceChanged()
     {
         _ = InvokeAsync(async () =>
         {
-            await MeasureSpaceAsync();
-            StateHasChanged();
+            if (System.Windows.Application.Current.MainWindow is { IsVisible: true })
+            {
+                await MeasureSpaceAsync();
+                StateHasChanged();
+            }
         });
     }
 
     private async Task MeasureSpaceAsync()
     {
-        // Walks The Folder, Off The UI Thread
         var folder = Controller.Settings.ClipsDirectory;
-        _space = await Task.Run(() => ClipLibrary.SpaceOf(folder));
+        var shown = Controller.Library.ShownFolder;
+        (_space, _hasDeleted) = await Task.Run(() =>
+            (ClipLibrary.SpaceOf(folder), ClipLibrary.DeletedFrom(shown) is not [])
+        );
 
-        // The App Bar's Disk Chip Follows What Was Read Here
         ProblemChips.Remeasure();
 
-        // Shrink Clips Shows Only While It Would List A Clip
         if (Controller.HasHardwareEncoder)
         {
             var clips = await Task.Run(() => Controller.Library.ListAsync(CancellationToken.None));
             _canShrink = clips.Any(clip => ClipLibrary.ShrunkBytesOf(clip) is not null);
         }
+    }
+
+    private static string SpaceShares(long clips, long used, long free)
+    {
+        var whole = Math.Max(used + free, 1.0);
+        return FormattableString.Invariant(
+            $"--clips:max({(clips > 0 ? 4 : 0)}px,{100 * clips / whole:0.##}%);--used:{100 * used / whole:0.##}%"
+        );
     }
 
     private void SetSaveByVoice(bool enabled)
@@ -281,13 +267,11 @@ public partial class Settings : IDisposable
         StopTestIfUnheard();
     }
 
-    // Recorded, Or Listened To For Clip That Even While Not Recorded
     private bool HearsMicrophone =>
         Controller.Settings.Microphone || Controller.Settings.SaveByVoice;
 
     private void StopTestIfUnheard()
     {
-        // Nothing Hears The Microphone Any More, So Its Test Ends
         if (!HearsMicrophone)
         {
             StopMicrophoneTest();
@@ -300,19 +284,15 @@ public partial class Settings : IDisposable
         await RestartMicrophoneTestAsync();
     }
 
-    // Only A Game Window Knows Its Game And Voice Apps
     private bool PicksVoiceChat =>
         Controller.Settings is { GamesOnly: true, OnlyGameAndDiscord: true };
 
-    // The Pick Shows Greyed Too, Only Its Volume Waits For The Switch
     private bool RecordsVoiceChat => PicksVoiceChat && Controller.Settings.SystemAudio;
 
-    // Noise Cancellation Cleans The Microphone And Voice Chat
     private bool CleansNothing => !Controller.Settings.Microphone && !RecordsVoiceChat;
 
     private void ToggleVoiceVolume()
     {
-        // A Press Mutes, The Next Gives The Level It Muted Back
         if (Controller.Settings.VoiceVolume > 0)
         {
             s_voiceLevel = Controller.Settings.VoiceVolume;
@@ -349,12 +329,10 @@ public partial class Settings : IDisposable
         await RestartMicrophoneTestAsync();
     }
 
-    // From The Press Until Stopped, A Start Under Way Included
     private bool Testing() => _meter is not null || _testStarting;
 
     private async Task RestartMicrophoneTestAsync()
     {
-        // A Running Test Follows What Was Just Picked, Without The Hint
         if (Testing())
         {
             StopMicrophoneTest();
@@ -375,7 +353,6 @@ public partial class Settings : IDisposable
 
     private async Task StartMicrophoneTestAsync(bool pressed)
     {
-        // Opening The Devices Takes A Moment, Off The UI Thread
         var id = Controller.Settings.MicrophoneDeviceId;
         var noiseCancellation = Controller.Settings.NoiseCancellation;
         var volume = Controller.Settings.MicrophoneVolume;
@@ -385,7 +362,6 @@ public partial class Settings : IDisposable
         {
             var meter = await Task.Run(() => new MicrophoneMeter(id, noiseCancellation, volume));
 
-            // Stopped Or Left Meanwhile, It Never Starts
             if (start != _testStart)
             {
                 meter.Dispose();
@@ -424,7 +400,6 @@ public partial class Settings : IDisposable
 
     private async Task WarnIfSilentAsync(MicrophoneMeter meter)
     {
-        // Three Seconds Of Pure Silence Means Something Blocks It
         await Task.Delay(TimeSpan.FromSeconds(3));
         if (_meter == meter && !meter.HeardSound)
         {
@@ -438,7 +413,6 @@ public partial class Settings : IDisposable
 
     private async Task KeepOutOfClipsAsync(MicrophoneMeter meter)
     {
-        // The Loopback Hears Silence, So No Clip Holds The Test
         while (_meter == meter)
         {
             Controller.Recorder.MuteSystemAudio(s_loopbackMute);
@@ -448,7 +422,6 @@ public partial class Settings : IDisposable
 
     private async Task StopWhenLostAsync(MicrophoneMeter meter)
     {
-        // An Unplugged Device Ends The Test, Saying Why
         await meter.Ended;
         if (_meter == meter)
         {
@@ -464,7 +437,6 @@ public partial class Settings : IDisposable
 
     private void StopMicrophoneTest()
     {
-        // A Start Still Under Way Is Told It Lost
         _testStart++;
         _testStarting = false;
         _meter?.Dispose();
@@ -475,19 +447,17 @@ public partial class Settings : IDisposable
     #region Saving
     private void ToggleSaveSound()
     {
-        // Turning It On Plays It, So The Press Answers
         var enabled = !Controller.Settings.SaveSound;
         Controller.UpdateSettings(settings => settings with { SaveSound = enabled });
         _chimeTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         if (enabled)
         {
-            PlaySaveSound();
+            SaveChime.Play(Controller);
         }
     }
 
     private void SetSaveSoundVolume(double level)
     {
-        // Zero Turns It Off, The Last Level Stays
         Controller.UpdateSettings(settings =>
             settings with
             {
@@ -495,16 +465,11 @@ public partial class Settings : IDisposable
                 SaveSoundVolume = level > 0 ? level : settings.SaveSoundVolume,
             }
         );
-        _chimeTimer ??= new Timer(_ => PlaySaveSound());
+        _chimeTimer ??= new Timer(_ => SaveChime.Play(Controller));
         _chimeTimer.Change(
             level > 0 ? s_chimeDelay : Timeout.InfiniteTimeSpan,
             Timeout.InfiniteTimeSpan
         );
-    }
-
-    private void PlaySaveSound()
-    {
-        SaveChime.Play(Controller);
     }
 
     private async Task StartKeysAsync()
@@ -514,7 +479,6 @@ public partial class Settings : IDisposable
             return;
         }
 
-        // The Old Hotkey Lets Go So Keys Reach The Page
         (_keysHint, _pendingKey, _capturingKey) = (null, null, true);
         Shell.PauseHotkey();
         _reference ??= DotNetObjectReference.Create(this);
@@ -524,7 +488,6 @@ public partial class Settings : IDisposable
     [JSInvokable]
     public void OnKeys(string code, string key, bool control, bool alt, bool shift, bool meta)
     {
-        // Each Press Replaces The Last, A Slip Is Pressed Again
         _pendingKey = Hotkey.FromBrowser(code, key, control, alt, shift, meta);
         _keysHint = _pendingKey is { IsUsable: true } ? null : "Or Pick a Function Key Alone";
         StateHasChanged();
@@ -533,7 +496,6 @@ public partial class Settings : IDisposable
     [JSInvokable]
     public async Task OnKeysDone(bool keep)
     {
-        // Enter Keeps The Keys, Escape Or Leaving The Window Cancels
         await (keep ? ConfirmKeysAsync() : CancelKeysAsync());
         StateHasChanged();
     }
@@ -552,7 +514,6 @@ public partial class Settings : IDisposable
         }
         else
         {
-            // The New Keys Are Taken, The Old Ones Come Back
             RestoreHotkey();
             Snackbar.Add(
                 $"{chosen} is taken by another app so {Controller.Settings.Hotkey} stays",
@@ -583,7 +544,6 @@ public partial class Settings : IDisposable
     #region Recording And Clips Folder
     private async Task ResetAsync()
     {
-        // Picking Keys Ends First, The Question Takes Keys Too
         if (_capturingKey)
         {
             await CancelKeysAsync();
@@ -601,13 +561,11 @@ public partial class Settings : IDisposable
             return;
         }
 
-        // A Running Test Would Undo It
         StopMicrophoneTest();
         var saved = Controller.Settings.Hotkey;
         var taken = Hotkey.Default.ToString() != saved && !Shell.ApplyHotkey(Hotkey.Default);
         if (taken)
         {
-            // Taken Keys Leave The Saved Ones In Place
             RestoreHotkey();
             Snackbar.Add(
                 $"{Hotkey.Default} is taken by another app so {saved} stays",
@@ -623,13 +581,11 @@ public partial class Settings : IDisposable
             }
         );
 
-        // Written At Once, An Exit Right After Keeps It
         await Task.Run(Controller.FlushSettings);
     }
 
     private async Task PickFolderAsync()
     {
-        // One Change At A Time, Never While A Copy Or Upload Reads The Clips
         if (_changingFolder)
         {
             return;
@@ -656,7 +612,6 @@ public partial class Settings : IDisposable
             return;
         }
 
-        // LetsClip's Own Folders Get Deleted, Clips Never Live There
         var full = Path.GetFullPath(folder);
         if (
             Paths.IsInside(full, AppInfo.LocalDirectory)
@@ -668,7 +623,6 @@ public partial class Settings : IDisposable
             return;
         }
 
-        // A Subfolder Would Turn Every Clip Into An Export
         var current = Controller.Settings.ClipsDirectory;
         if (!Paths.AreSame(full, current) && Paths.IsInside(full, current))
         {
@@ -682,7 +636,6 @@ public partial class Settings : IDisposable
             return;
         }
 
-        // A Double Click Never Starts A Second Move
         _changingFolder = true;
         try
         {
@@ -702,63 +655,56 @@ public partial class Settings : IDisposable
     private async Task MoveToAsync(string to)
     {
         var from = Controller.Settings.ClipsDirectory;
-        if (!Paths.AreSame(from, to))
+        if (Paths.AreSame(from, to))
         {
-            // Every Clip Moves Along, Waiting Deletes Finish First
-            await FinishDeletesAsync();
-            var bytes = await Task.Run(() => ClipLibrary.BytesToMove(from));
-            if (bytes > 0)
-            {
-                if (!ClipLibrary.HasRoomFor(to, from, bytes))
-                {
-                    Snackbar.Add(
-                        $"There is no room there for {Formatter.FormatSize(bytes)} of clips",
-                        Severity.Warning
-                    );
-                    return;
-                }
-
-                // A Move That Broke Off Keeps The Old Folder
-                if (await MoveDialog.MoveAsync(DialogService, from, to) is not var (moved, failed))
-                {
-                    Snackbar.Add(
-                        $"The clips could not be moved and stay in {FilePaths.ShownPath(from)}",
-                        Severity.Warning
-                    );
-                    return;
-                }
-
-                Snackbar.Add(
-                    failed > 0
-                        ? $"Moved {Plural(moved, "clip")} but {Plural(failed, "file")} in use stayed in {FilePaths.ShownPath(from)}"
-                        : $"Moved {Plural(moved, "clip")} to {FilePaths.ShownPath(to)}",
-                    failed > 0 ? Severity.Warning : Severity.Success
-                );
-            }
-            else
-            {
-                // Cloud Cards Are Details Alone, They Move Without A Dialog
-                try
-                {
-                    await Task.Run(() =>
-                        ClipLibrary.MoveAllAsync(from, to, new Progress<(long, long)>())
-                    );
-                }
-                catch (Exception exception)
-                    when (exception is IOException or UnauthorizedAccessException)
-                {
-                    Snackbar.Add(
-                        $"The clips could not be moved and stay in {FilePaths.ShownPath(from)}",
-                        Severity.Warning
-                    );
-                    return;
-                }
-            }
+            return;
         }
 
-        // The Usual Folder Is Kept As No Pick
-        var picked = Paths.AreSame(to, AppInfo.DefaultClipsDirectory) ? null : to;
-        Controller.UpdateSettings(settings => settings with { ClipsFolder = picked });
+        await FinishDeletesAsync();
+        var bytes = await Task.Run(() => ClipLibrary.BytesToMove(from));
+        if (bytes > 0 && !ClipLibrary.HasRoomFor(to, from, bytes))
+        {
+            Snackbar.Add(
+                $"There is no room there for {Formatter.FormatSize(bytes)} of clips",
+                Severity.Warning
+            );
+            return;
+        }
+
+        (int Moved, int Failed)? result;
+        try
+        {
+            result =
+                bytes > 0
+                    ? await MoveDialog.MoveAsync(DialogService, to)
+                    : await Task.Run(() =>
+                        Controller.MoveClipsAsync(to, new Progress<(long, long)>())
+                    );
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            result = null;
+        }
+
+        if (result is not var (moved, failed))
+        {
+            Snackbar.Add(
+                $"The clips could not be moved and stay in {FilePaths.ShownPath(from)}",
+                Severity.Warning
+            );
+            return;
+        }
+
+        if (moved > 0 || failed > 0)
+        {
+            Snackbar.Add(
+                failed > 0
+                    ? $"Moved {Plural(moved, "clip")} but {Plural(failed, "file")} in use stayed in {FilePaths.ShownPath(from)}"
+                    : $"Moved {Plural(moved, "clip")} to {FilePaths.ShownPath(to)}",
+                failed > 0 ? Severity.Warning : Severity.Success
+            );
+        }
+
         await MeasureSpaceAsync();
     }
 
@@ -785,9 +731,8 @@ public partial class Settings : IDisposable
         _deviceTimer?.Dispose();
         Controller.Changed -= OnChanged;
         Shell.HotkeyChanged -= OnChanged;
-        Shell.WindowClosed -= OnWindowClosed;
-        Controller.Recorder.ClipSaved -= OnClipSaved;
         Controller.Library.Changed -= OnSpaceChanged;
+        Clips.ClipsChanged -= OnChanged;
         if (System.Windows.Application.Current.MainWindow is { } window)
         {
             window.IsVisibleChanged -= OnVisibleChanged;
@@ -795,7 +740,6 @@ public partial class Settings : IDisposable
 
         StopMicrophoneTest();
 
-        // Leaving Mid Pick Restores The Hotkey And Stops Listening
         if (_capturingKey)
         {
             RestoreHotkey();
