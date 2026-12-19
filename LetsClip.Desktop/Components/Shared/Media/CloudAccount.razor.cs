@@ -81,7 +81,6 @@ public partial class CloudAccount
             {
                 CloudToken = token,
                 CloudUser = name,
-                CloudOffered = true,
             }
         );
         Snackbar.Add(

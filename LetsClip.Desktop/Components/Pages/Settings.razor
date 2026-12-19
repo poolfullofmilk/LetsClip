@@ -184,25 +184,22 @@
                         <SettingRow Title="Discord">
                             <DiscordChannel />
                         </SettingRow>
-                        @if (Controller.Settings.CloudOffered)
+                        <MudDivider />
+                        <SettingRow Title="Cloud">
+                            <CloudAccount />
+                        </SettingRow>
+                        @if (Controller.Settings.CloudUser is not null)
                         {
-                            <MudDivider />
-                            <SettingRow Title="Cloud">
-                                <CloudAccount />
+                            <MudDivider Class="fade-in" />
+                            <SettingRow Title="Longest Cloud Clip"
+                                        Class="fade-in">
+                                <CostSelect Label="Longest Cloud Clip"
+                                            Value="Controller.Settings.CloudSeconds"
+                                            ValueChanged="@(seconds => Controller.UpdateSettings(settings => settings with { CloudSeconds = seconds }))"
+                                            Choices="UserSettings.CloudChoices"
+                                            Format="@(seconds => Formatter.FormatDuration(seconds))"
+                                            Recommended="UserSettings.RecommendedCloudSeconds" />
                             </SettingRow>
-                            @if (Controller.Settings.CloudUser is not null)
-                            {
-                                <MudDivider Class="fade-in" />
-                                <SettingRow Title="Longest Cloud Clip"
-                                            Class="fade-in">
-                                    <CostSelect Label="Longest Cloud Clip"
-                                                Value="Controller.Settings.CloudSeconds"
-                                                ValueChanged="@(seconds => Controller.UpdateSettings(settings => settings with { CloudSeconds = seconds }))"
-                                                Choices="UserSettings.CloudChoices"
-                                                Format="@(seconds => Formatter.FormatDuration(seconds))"
-                                                Recommended="UserSettings.RecommendedCloudSeconds" />
-                                </SettingRow>
-                            }
                         }
                     </MudPaper>
                 </MudTabPanel>

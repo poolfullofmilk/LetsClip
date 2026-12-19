@@ -3,12 +3,10 @@ using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
-using LetsShared.Desktop;
 using LetsShared.Desktop.Interop;
 using LetsShared.Desktop.Updates;
 using LetsShared.Look;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
 using MudBlazor.Services;
 using NLog;
@@ -141,25 +139,6 @@ public partial class App : Application
 
     private void Start(bool startsInTray, string? previousVersion, string? download)
     {
-        if (!HasWebView())
-        {
-            Updater.EndSetup();
-            if (
-                MessageBox.Show(
-                    "LetsClip needs the Microsoft Edge WebView2 Runtime and OK opens its download",
-                    AppInfo.DisplayName,
-                    MessageBoxButton.OKCancel,
-                    MessageBoxImage.Error
-                ) == MessageBoxResult.OK
-            )
-            {
-                Explorer.Open("https://go.microsoft.com/fwlink/p/?LinkId=2124703");
-            }
-
-            Shutdown(1);
-            return;
-        }
-
         Directory.CreateDirectory(AppInfo.DataDirectory);
         Environment.SetEnvironmentVariable(
             "WEBVIEW2_USER_DATA_FOLDER",
@@ -327,20 +306,6 @@ public partial class App : Application
         );
         Updater.DeleteInstallAfterExit([Path.Combine(AppInfo.DataDirectory, "WebView2")], clips);
         Shutdown();
-    }
-
-    private static bool HasWebView()
-    {
-        try
-        {
-            return !string.IsNullOrEmpty(
-                CoreWebView2Environment.GetAvailableBrowserVersionString()
-            );
-        }
-        catch (WebView2RuntimeNotFoundException)
-        {
-            return false;
-        }
     }
 
     private static void WatchSystem(CaptureController controller)

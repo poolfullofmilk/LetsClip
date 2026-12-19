@@ -60,7 +60,7 @@ A Debug build uses `LetsClip Debug` (`AppInfo.FolderName`). `LETSCLIP_ROOT` move
 
 **Defaults**
 - They are his settings, for a first start and Reset to Default: 1 minute, 1080p60, Games and Apps Only, Game and Voice Chat at 80%, the microphone on at 50%, Noise Cancellation, Save Sound, Notifications, Save by Saying "Clip That" and Start with Windows on.
-- An existing install keeps its choices. A default reaches everyone once only through a new `DefaultsVersion` block (raise `CurrentDefaults`), and only when he asks.
+- An existing install keeps its choices. A new default reaches it only when he asks, through a one-off migration that goes once its release is past.
 - Reset keeps the clips folder, games, Discord, the cloud and what pages remember (`UserSettings.WithDefaults`), so a new setting resets by itself.
 
 **Words**

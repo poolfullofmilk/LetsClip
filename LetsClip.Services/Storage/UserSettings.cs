@@ -8,7 +8,6 @@ using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Services.Integration;
-using LetsClip.Services.Media;
 using LetsShared.Desktop;
 using NLog;
 using HotkeyGesture = LetsClip.Data.Helpers.Hotkey;
@@ -37,7 +36,6 @@ public sealed record UserSettings(
     bool NoiseCancellation = true,
     string Hotkey = "F10",
     string? ClipsFolder = null,
-    int DefaultsVersion = 0,
     ClipSort ClipSort = ClipSort.Newest,
     string? AttemptedUpdate = null,
     string? SeenCommit = null,
@@ -52,13 +50,10 @@ public sealed record UserSettings(
     string? DiscordChannelUrl = null,
     string? CloudToken = null,
     string? CloudUser = null,
-    bool CloudOffered = false,
     int CloudSeconds = UserSettings.RecommendedCloudSeconds,
     bool SaveByVoice = true
 )
 {
-    private const int CurrentDefaults = 5;
-
     public const double OpeningVolume = 0.5;
 
     public const double MaximumVolume = 2;
@@ -109,7 +104,7 @@ public sealed record UserSettings(
             catch (Exception exception)
                 when (exception is FileNotFoundException or DirectoryNotFoundException)
             {
-                return new UserSettings(DefaultsVersion: CurrentDefaults);
+                return new UserSettings();
             }
             catch (IOException) when (attempt < 10)
             {
@@ -135,7 +130,7 @@ public sealed record UserSettings(
                 s_logger.Warn(
                     $"Failed To Read Settings: Error={exception.GetType().Name}, Kept=A Copy"
                 );
-                return new UserSettings(DefaultsVersion: CurrentDefaults);
+                return new UserSettings();
             }
         }
     }
@@ -146,13 +141,13 @@ public sealed record UserSettings(
             $"Failed To Read Settings: Error={exception.GetType().Name}, Kept=The File, Saving=Off"
         );
         s_unreadable = true;
-        return new UserSettings(DefaultsVersion: CurrentDefaults);
+        return new UserSettings();
     }
 
     private static UserSettings Read()
     {
         var settings = JsonSerializer.Deserialize<UserSettings>(File.ReadAllText(s_filePath))
-            ?? new UserSettings(DefaultsVersion: CurrentDefaults);
+            ?? new();
 
         return (
             settings with
@@ -171,7 +166,6 @@ public sealed record UserSettings(
             RemovedGames = RemovedGames,
             AddedGames = AddedGames,
             GameSettings = GameSettings,
-            DefaultsVersion = DefaultsVersion,
             ClipSort = ClipSort,
             AttemptedUpdate = AttemptedUpdate,
             SeenCommit = SeenCommit,
@@ -186,7 +180,6 @@ public sealed record UserSettings(
             DiscordChannelUrl = DiscordChannelUrl,
             CloudToken = CloudToken,
             CloudUser = CloudUser,
-            CloudOffered = CloudOffered,
         };
     }
 
