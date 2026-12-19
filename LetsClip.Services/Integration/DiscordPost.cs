@@ -63,7 +63,7 @@ public static partial class DiscordPost
             s_logger.Info($"Removed A Discord Webhook: Status={(int)answer.StatusCode}");
         }
         catch (Exception exception)
-            when (exception is HttpRequestException or TaskCanceledException or JsonException)
+            when (NetworkTrouble.IsPassing(exception, CancellationToken.None))
         {
             s_logger.Warn($"Failed To Remove A Discord Webhook: Error={exception.GetType().Name}");
         }
@@ -102,7 +102,7 @@ public static partial class DiscordPost
                     .FirstOrDefault()
                 : null;
         }
-        catch (Exception exception) when (exception is HttpRequestException or JsonException)
+        catch (Exception exception) when (NetworkTrouble.IsPassing(exception, cancel))
         {
             s_logger.Warn($"Failed To Name A Discord Server: Error={exception.GetType().Name}");
             return null;
@@ -185,10 +185,7 @@ public static partial class DiscordPost
 
             return AnswerOf(response, webhook);
         }
-        catch (Exception exception)
-            when (exception is HttpRequestException or IOException
-                || (exception is TaskCanceledException && !token.IsCancellationRequested)
-            )
+        catch (Exception exception) when (NetworkTrouble.IsPassing(exception, token))
         {
             s_logger.Warn(
                 $"Failed To Upload A Clip To Discord: Clip={Path.GetFileName(file)}, Error={exception.GetType().Name}, Size={size}"
@@ -224,10 +221,7 @@ public static partial class DiscordPost
             );
             return AnswerOf(response, webhook);
         }
-        catch (Exception exception)
-            when (exception is HttpRequestException or IOException
-                || (exception is TaskCanceledException && !token.IsCancellationRequested)
-            )
+        catch (Exception exception) when (NetworkTrouble.IsPassing(exception, token))
         {
             s_logger.Warn(
                 $"Failed To Send A Cloud Link To Discord: Clip={clip}, Error={exception.GetType().Name}"

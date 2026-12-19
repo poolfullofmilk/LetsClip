@@ -1,7 +1,5 @@
 using System.Globalization;
 using System.Net;
-using System.Text.Json;
-using System.Xml;
 using System.Xml.Linq;
 using LetsClip.Data.Helpers;
 
@@ -48,13 +46,7 @@ public static partial class CloudUpload
             return listed;
         }
         catch (Exception exception)
-            when (exception
-                    is HttpRequestException
-                        or IOException
-                        or XmlException
-                        or JsonException
-                        or OperationCanceledException
-            )
+            when (NetworkTrouble.IsPassing(exception, CancellationToken.None))
         {
             return ListFailed(exception.GetType().Name);
         }
@@ -145,7 +137,7 @@ public static partial class CloudUpload
             s_logger.Info($"Wrote The Cloud Gallery: Version={AppInfo.VersionText}");
         }
         catch (Exception exception)
-            when (exception is HttpRequestException or IOException or OperationCanceledException)
+            when (NetworkTrouble.IsPassing(exception, CancellationToken.None))
         {
             s_logger.Warn($"Failed To Write The Cloud Gallery: Error={exception.GetType().Name}");
         }
@@ -253,7 +245,7 @@ public static partial class CloudUpload
             }
         }
         catch (Exception exception)
-            when (exception is HttpRequestException or JsonException or OperationCanceledException)
+            when (NetworkTrouble.IsPassing(exception, CancellationToken.None))
         {
             s_logger.Warn($"Failed To Write A Cloud Page: Error={exception.GetType().Name}");
             return false;
@@ -272,7 +264,7 @@ public static partial class CloudUpload
             return answer.StatusCode == HttpStatusCode.NotFound;
         }
         catch (Exception exception)
-            when (exception is HttpRequestException or OperationCanceledException)
+            when (NetworkTrouble.IsPassing(exception, CancellationToken.None))
         {
             return false;
         }

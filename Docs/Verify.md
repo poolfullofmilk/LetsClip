@@ -124,5 +124,6 @@ After any change to an upload, removal or sync, run `ExportRunner`, `CloudUpload
 
 - Storage busy twice, the line dropped once on the video, the page refused, the answer lost offline, a cancel mid upload, a process killed mid upload
 - A removal refused at the video, then at a later blob, with a sync before and after
+- The line dropped in the middle of a page a sync reads to rewrite it: the sync goes on to the next clip, and the next one writes it
 - A replaced copy whose removal fails, Discord refusing the link, a removal while Undo still shows, a restore from the bin over a minute after
 - On screen, with a strip slowed to 3 s: leave the editor 1.2 s after Save, Upload and Send, on a clip here, a cloud clip while it downloads and one over the cloud's limit

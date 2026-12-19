@@ -2,7 +2,6 @@ using System.Buffers.Text;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
-using System.Text.Json;
 using LetsClip.Data.Helpers;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Media;
@@ -92,10 +91,7 @@ public static partial class CloudUpload
             stranded = null;
             return (link, null);
         }
-        catch (Exception exception)
-            when (exception is HttpRequestException or IOException or JsonException
-                || (exception is TaskCanceledException && !cancel.IsCancellationRequested)
-            )
+        catch (Exception exception) when (NetworkTrouble.IsPassing(exception, cancel))
         {
             s_logger.Warn(
                 $"Failed To Upload A Clip To The Cloud: Clip={Path.GetFileName(file)}, Error={exception.GetType().Name}"
@@ -169,7 +165,7 @@ public static partial class CloudUpload
             problem = ProblemOf(status);
         }
         catch (Exception exception)
-            when (exception is HttpRequestException or JsonException or TaskCanceledException)
+            when (NetworkTrouble.IsPassing(exception, CancellationToken.None))
         {
             s_logger.Warn(
                 $"Failed To Remove A Clip From The Cloud: Error={exception.GetType().Name}, Begun={begun}"
@@ -265,11 +261,8 @@ public static partial class CloudUpload
             return null;
         }
         catch (Exception exception)
-            when (exception
-                    is HttpRequestException
-                        or IOException
-                        or UnauthorizedAccessException
-                        or OperationCanceledException
+            when (NetworkTrouble.IsPassing(exception, CancellationToken.None)
+                || exception is UnauthorizedAccessException
             )
         {
             s_logger.Warn(
@@ -356,11 +349,8 @@ public static partial class CloudUpload
             return true;
         }
         catch (Exception exception)
-            when (exception
-                    is HttpRequestException
-                        or IOException
-                        or UnauthorizedAccessException
-                        or OperationCanceledException
+            when (NetworkTrouble.IsPassing(exception, CancellationToken.None)
+                || exception is UnauthorizedAccessException
             )
         {
             if (!cancel.IsCancellationRequested)
@@ -409,11 +399,8 @@ public static partial class CloudUpload
             s_logger.Info($"Shared Timeline Pictures With The Cloud: Count={pictures.Count}");
         }
         catch (Exception exception)
-            when (exception
-                    is HttpRequestException
-                        or IOException
-                        or UnauthorizedAccessException
-                        or OperationCanceledException
+            when (NetworkTrouble.IsPassing(exception, CancellationToken.None)
+                || exception is UnauthorizedAccessException
             )
         {
             s_logger.Warn($"Failed To Share A Cloud Picture: Error={exception.GetType().Name}");

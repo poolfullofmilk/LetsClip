@@ -224,10 +224,7 @@ public sealed class BrowserSignIn<T>(
                 cancel
             );
         }
-        catch (Exception exception)
-            when (exception is HttpRequestException or JsonException
-                || (exception is TaskCanceledException && !cancel.IsCancellationRequested)
-            )
+        catch (Exception exception) when (NetworkTrouble.IsPassing(exception, cancel))
         {
             s_logger.Warn(
                 $"Failed To Sign In: Service={service}, Error={exception.GetType().Name}"

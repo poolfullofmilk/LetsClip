@@ -674,6 +674,10 @@ public partial class Clips : IDisposable
         {
             await Task.Run(() => ClipLibrary.RewriteCloudPageAsync(token, path));
         }
+        catch (Exception exception)
+        {
+            s_logger.Warn($"Failed To Rename A Cloud Page: Error={exception.GetType().Name}");
+        }
         finally
         {
             s_renaming.Remove(path);

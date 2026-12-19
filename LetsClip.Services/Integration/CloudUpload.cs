@@ -296,7 +296,7 @@ public static partial class CloudUpload
             catch (Exception exception)
                 when (attempt < RequestAttempts
                     && !cancel.IsCancellationRequested
-                    && exception is HttpRequestException or IOException or TaskCanceledException
+                    && NetworkTrouble.IsPassing(exception, cancel)
                 ) { }
 
             await Task.Delay(TimeSpan.FromSeconds(attempt), cancel);

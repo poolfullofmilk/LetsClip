@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using System.Net.Http;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
+using LetsClip.Services.Integration;
 using LetsShared.Desktop.Updates;
 
 namespace LetsClip.Desktop;
@@ -176,13 +176,8 @@ public sealed partial class Tray
                     await InstallUpdateAsync(release, null);
                 }
                 catch (Exception exception)
-                    when (exception
-                            is HttpRequestException
-                                or IOException
-                                or InvalidDataException
-                                or OperationCanceledException
-                                or UnauthorizedAccessException
-                                or Win32Exception
+                    when (NetworkTrouble.IsPassing(exception, CancellationToken.None)
+                        || exception is UnauthorizedAccessException or Win32Exception
                     )
                 {
                     s_logger.Warn(

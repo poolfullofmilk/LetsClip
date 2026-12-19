@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Globalization;
-using LetsClip.Data.Helpers;
 
 namespace LetsClip.Services.Media;
 
