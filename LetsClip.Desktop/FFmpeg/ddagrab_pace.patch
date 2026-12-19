@@ -1,0 +1,23 @@
+--- a/libavfilter/vsrc_ddagrab.c
++++ b/libavfilter/vsrc_ddagrab.c
+@@ -859,6 +859,7 @@
+     FilterLink *l = ff_filter_link(outlink);
+     AVFilterContext *avctx = outlink->src;
+     DdagrabContext *dda = avctx->priv;
++    unsigned (WINAPI *begin_period)(unsigned);
+     int ret;
+ 
+     if (avctx->hw_device_ctx) {
+@@ -904,6 +905,12 @@
+     dda->width -= FFMAX(dda->width - dda->raw_width + dda->offset_x, 0);
+     dda->height -= FFMAX(dda->height - dda->raw_height + dda->offset_y, 0);
+ 
++    // Sleeps last whole steps of 15.6 ms until the process asks for finer ones,
++    // which made 80 frames of 120 and spaced 60 unevenly
++    begin_period = (unsigned (WINAPI *)(unsigned))dlsym(dlopen("winmm.dll", 0), "timeBeginPeriod");
++    if (begin_period)
++        begin_period(1);
++
+     dda->time_base  = av_inv_q(dda->framerate);
+     dda->time_frame = av_gettime_relative() / av_q2d(dda->time_base);
+     dda->time_timeout = av_rescale_q(1, dda->time_base, (AVRational) { 1, 1000 }) / 2;
