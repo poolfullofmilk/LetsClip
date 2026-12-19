@@ -56,6 +56,7 @@ public sealed partial class ReplayRecorder : IDisposable
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private static readonly TimeSpan s_saveTimeout = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan s_segmentWait = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan s_healthPeriod = TimeSpan.FromSeconds(1);
 
     private static readonly TimeSpan s_stallTimeout = TimeSpan.FromSeconds(20);

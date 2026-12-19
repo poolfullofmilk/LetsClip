@@ -37,62 +37,54 @@ public static class ClipSaver
     }
 
     public static async Task<ClipInfo> SaveAsync(
-        IReadOnlyList<Segment> video,
-        IReadOnlyList<Segment> audio,
-        double from,
-        double to,
-        DateTimeOffset recordedAt,
-        int frameRate,
-        (int Width, int Height) size,
-        string? game,
-        int? monitor,
-        IReadOnlyList<string> stems,
+        SavedSpan span,
+        ClipMetadata details,
         ClipLibrary library
     )
     {
         var clipsFolder = FolderFor(library.Folder);
-
-        var needed = video.Sum(segment => segment.Bytes) + audio.Sum(segment => segment.Bytes);
-        if (FreeBytes(clipsFolder) < needed + DiskMargin)
+        if (FreeBytes(clipsFolder) < span.Bytes + DiskMargin)
         {
             throw new IOException("Not Enough Space For The Clip", DiskFullCode);
         }
 
         var temporary = ClipLibrary.PartialPathIn(clipsFolder);
-        var length = to - from;
+        double length;
         try
         {
             for (var attempt = 1; ; attempt++)
             {
+                length = span.Length();
                 try
                 {
                     Directory.CreateDirectory(clipsFolder);
                     var missing = await RemuxAsync(
-                        video,
-                        audio,
-                        from,
-                        to,
-                        frameRate,
-                        stems,
-                        needed,
+                        span,
+                        length,
                         FFmpeg.IndexInFront(
-                            to - from,
-                            frameRate,
-                            stems.Count + 1,
-                            attempt == 1 ? needed : 0
+                            length,
+                            span.FrameRate,
+                            span.Stems.Count + 1,
+                            attempt == 1 ? span.Bytes : 0
                         ),
                         temporary
                     );
+                    if (span.Length() < length)
+                    {
+                        s_logger.Info("Began A Save Again: Reason=Recording Ended Meanwhile");
+                        continue;
+                    }
+
                     if (missing > 0)
                     {
                         var written = await MediaProbe.ProbeAsync(
                             temporary,
                             CancellationToken.None
                         );
-                        length = written?.Duration ?? length;
                         s_logger.Warn(
-                            $"Saved A Short Clip: Missing={missing}, Length={Formatter.FormatDuration(length)}, Asked={Formatter.FormatDuration(to - from)}"
+                            $"Saved A Short Clip: Missing={missing}, Length={Formatter.FormatDuration(written?.Duration ?? length)}, Asked={Formatter.FormatDuration(length)}"
                         );
+                        length = written?.Duration ?? length;
                     }
 
                     break;
@@ -109,26 +101,10 @@ public static class ClipSaver
 
             var finalPath = UniquePath(
                 clipsFolder,
-                ClipNames.For(ClipNames.SourceOf(game, monitor), recordedAt)
+                ClipNames.For(ClipNames.SourceOf(details.Game, details.Monitor), details.RecordedAt)
             );
             await ClipLibrary.ReplaceWhileBusyAsync(() => File.Move(temporary, finalPath));
-            ClipLibrary.WriteMetadata(
-                finalPath,
-                new ClipMetadata(
-                    recordedAt,
-                    length,
-                    null,
-                    null,
-                    0,
-                    default,
-                    frameRate,
-                    null,
-                    game,
-                    size.Width,
-                    size.Height,
-                    Monitor: monitor
-                )
-            );
+            ClipLibrary.WriteMetadata(finalPath, details with { Duration = length });
             return await library.GetAsync(finalPath, CancellationToken.None)
                 ?? throw new InvalidDataException("The saved clip did not read back");
         }
@@ -139,28 +115,23 @@ public static class ClipSaver
     }
 
     private static async Task<int> RemuxAsync(
-        IReadOnlyList<Segment> video,
-        IReadOnlyList<Segment> audio,
-        double from,
-        double to,
-        int frameRate,
-        IReadOnlyList<string> stems,
-        long needed,
+        SavedSpan span,
+        double length,
         IReadOnlyList<string> index,
         string temporary
     )
     {
         var name = $"LetsClip-{Guid.NewGuid():N}";
         using var feeding = new CancellationTokenSource();
-        List<Task<int>> feeders = [FeedAsync($"{name}-video", video, feeding.Token)];
+        List<Task<int>> feeders = [FeedAsync($"{name}-video", span.Video, feeding.Token)];
         IReadOnlyList<string> audioInput = ["-map", "0:v"];
-        if (audio.Count > 0)
+        if (span.Audio is { } audio)
         {
             feeders.Add(FeedAsync($"{name}-audio", audio, feeding.Token));
             audioInput =
             [
                 "-itsoffset",
-                FFmpeg.Seconds(-from),
+                FFmpeg.Seconds(-span.From),
                 "-f",
                 "mpegts",
                 "-i",
@@ -172,14 +143,13 @@ public static class ClipSaver
             ];
         }
 
-        IReadOnlyList<string> heldPicture =
-            video[0].End < from
-                ?
-                [
-                    "-bsf:v",
-                    $"setts={FFmpeg.HeldPicture(frameRate, $"ld(0)+(N/{frameRate}-2)/TB")}",
-                ]
-                : [];
+        IReadOnlyList<string> heldPicture = span.StartsHeld
+            ?
+            [
+                "-bsf:v",
+                $"setts={FFmpeg.HeldPicture(span.FrameRate, $"ld(0)+(N/{span.FrameRate}-2)/TB")}",
+            ]
+            : [];
 
         try
         {
@@ -193,7 +163,7 @@ public static class ClipSaver
                     "pipe:1",
                     "-copyts",
                     "-itsoffset",
-                    FFmpeg.Seconds(-from),
+                    FFmpeg.Seconds(-span.From),
                     "-f",
                     "mpegts",
                     "-i",
@@ -202,15 +172,15 @@ public static class ClipSaver
                     "-c",
                     "copy",
                     .. heldPicture,
-                    .. TrackNames(stems),
+                    .. TrackNames(span.Stems),
                     "-to",
-                    FFmpeg.Seconds(to - from),
+                    FFmpeg.Seconds(length),
                     .. index,
                     "-f",
                     "mp4",
                     temporary,
                 ],
-                FFmpeg.CopyLimit(needed),
+                FFmpeg.CopyLimit(span.Bytes),
                 CancellationToken.None
             );
 
@@ -232,7 +202,7 @@ public static class ClipSaver
     {
         var name = $"LetsClip-{Guid.NewGuid():N}-still";
         using var feeding = new CancellationTokenSource();
-        var feeder = FeedAsync(name, [segment], feeding.Token);
+        var feeder = FeedAsync(name, new[] { segment }.ToAsyncEnumerable(), feeding.Token);
         try
         {
             var result = await FFmpeg.RunAsync(
@@ -266,7 +236,7 @@ public static class ClipSaver
 
     private static async Task<int> FeedAsync(
         string pipeName,
-        IReadOnlyList<Segment> segments,
+        IAsyncEnumerable<Segment> segments,
         CancellationToken token
     )
     {
@@ -283,7 +253,7 @@ public static class ClipSaver
         try
         {
             await pipe.WaitForConnectionAsync(token);
-            foreach (var segment in segments)
+            await foreach (var segment in segments.WithCancellation(token))
             {
                 try
                 {

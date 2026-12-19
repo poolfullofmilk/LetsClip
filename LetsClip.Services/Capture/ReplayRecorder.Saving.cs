@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
@@ -384,45 +385,85 @@ public sealed partial class ReplayRecorder
         double? since = null
     )
     {
-        var ahead = TimeSpan.FromSeconds(Math.Max(0, end - session.MediaNow()));
+        var from = since ?? end - session.Options.Seconds;
+        var limit = s_saveTimeout + TimeSpan.FromSeconds(Math.Max(0, end - session.MediaNow()));
         var waited = Stopwatch.StartNew();
-        while (
-            !session.HasEnded
-            && !session.WaitsForWindow
-            && session.NewestEnd < end
-            && waited.Elapsed < s_saveTimeout + ahead
-        )
+        bool StillGrows()
         {
-            await CaptureSession.WaitAtMostAsync(
-                session.SegmentAdded,
-                TimeSpan.FromMilliseconds(100)
-            );
+            return !session.HasEnded && !session.WaitsForWindow && waited.Elapsed < limit;
         }
 
-        s_logger.Debug($"Waited For The Press's Segments: Took={waited.ElapsedMilliseconds} ms");
-        var from = since ?? end - session.Options.Seconds;
-        var video = session.Video?.Segments.Covering(from, end) ?? [];
-        if (video.Count == 0)
+        while (StillGrows() && session.NewestEnd <= Math.Max(from, 0))
+        {
+            await CaptureSession.WaitAtMostAsync(session.SegmentAdded, s_segmentWait);
+        }
+
+        if (
+            session.Video?.Segments is not { } pictures
+            || pictures.Covering(from, end) is not [var first, ..] video
+        )
         {
             throw new InvalidDataException("Nothing recorded yet");
         }
 
         var audio = session.Audio?.Segments.Covering(from, end) ?? [];
-        var history = Math.Max(video[0].Start, audio.Count > 0 ? audio[0].Start : 0);
+        var history = Math.Max(first.Start, audio.Count > 0 ? audio[0].Start : 0);
         var wanted = Math.Max(from, CaptureSession.LeadSeconds);
         var start = history - wanted > CaptureSession.SegmentSeconds ? history : wanted;
 
+        async IAsyncEnumerable<Segment> ReadAsync(
+            SegmentCache segments,
+            [EnumeratorCancellation] CancellationToken token = default
+        )
+        {
+            var read = double.NegativeInfinity;
+            while (!token.IsCancellationRequested)
+            {
+                var added = session.SegmentAdded;
+                var isLast = !StillGrows() || segments.NewestEnd >= end;
+                foreach (var segment in segments.Covering(from, end))
+                {
+                    if (segment.Start > read)
+                    {
+                        read = segment.Start;
+                        yield return segment;
+                    }
+                }
+
+                if (isLast)
+                {
+                    yield break;
+                }
+
+                await CaptureSession.WaitAtMostAsync(added, s_segmentWait);
+            }
+        }
+
         return await ClipSaver.SaveAsync(
-            video,
-            audio,
-            start,
-            Math.Min(end, session.NewestEnd),
-            recordedAt,
-            session.Options.FrameRate,
-            session.Size,
-            session.Options.GameName ?? gameInFront,
-            monitor,
-            audio.Count > 0 ? session.Options.Stems : [],
+            new SavedSpan(
+                ReadAsync(pictures),
+                audio.Count > 0 ? ReadAsync(session.Audio!.Segments) : null,
+                audio.Count > 0 ? session.Options.Stems : [],
+                session.Options.FrameRate,
+                start,
+                () => (StillGrows() ? end : Math.Min(end, session.NewestEnd)) - start,
+                video.Concat(audio).Sum(segment => segment.Bytes),
+                first.End < start
+            ),
+            new ClipMetadata(
+                recordedAt,
+                0,
+                null,
+                null,
+                0,
+                default,
+                session.Options.FrameRate,
+                null,
+                session.Options.GameName ?? gameInFront,
+                session.Size.Width,
+                session.Size.Height,
+                Monitor: monitor
+            ),
             _library
         );
     }
