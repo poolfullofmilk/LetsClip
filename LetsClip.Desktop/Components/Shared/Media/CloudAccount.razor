@@ -13,7 +13,9 @@
     {
         @if (IsSignedOut(Controller.Settings))
         {
-            <ProblemChip Text="Signed Out" />
+            <ProblemChip Text="Signed Out"
+                         Tip="Connect Again"
+                         OnClick="ConnectAsync" />
         }
         <MudButton Variant="Variant.Filled"
                    Color="Color.Info"

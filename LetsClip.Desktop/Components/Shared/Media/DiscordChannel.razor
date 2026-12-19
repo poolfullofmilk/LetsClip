@@ -13,7 +13,9 @@
     {
         @if (IsGone)
         {
-            <ProblemChip Text="Link Stopped Working" />
+            <ProblemChip Text="Link Stopped Working"
+                         Tip="Connect Again"
+                         OnClick="SignInAsync" />
         }
         <MudButton Variant="Variant.Filled"
                    Color="Color.Info"
