@@ -1,0 +1,38 @@
+---
+paths:
+  - "LetsClip.Desktop/Components/Pages/ClipEditor*"
+  - "LetsClip.Desktop/Components/Shared/Media/ExportPanel*"
+  - "LetsClip.Desktop/wwwroot/JS/Editor.js"
+  - "LetsClip.Desktop/wwwroot/CSS/Editor.css"
+  - "LetsClip.Services/Media/ClipLibrary*.cs"
+  - "LetsClip.Services/Media/FFmpeg.cs"
+  - "LetsClip.Services/Media/MediaProbe.cs"
+  - "LetsClip.Data/Helpers/TrimRange.cs"
+  - "LetsClip.Data/ViewModels/PacketMap.cs"
+---
+
+# Editor
+
+- Trim points are frame starts from the packet listing; Set End Here takes the next frame's start, and the player seeks half a millisecond inside each edge.
+- A lossless cut is `-ss` before `-i` with `-c copy`, the pre-roll hidden by the MP4 edit list, starting 1 ms early (`TrimRange.EdgeMargin`), no `-shortest`, the last frame capped with `setts`. A part from the very start has no `-ss` (`FFmpeg.PartOf`), which would jump to the first picture and lose the sound before it, and a length counts from 0 even where the picture starts later (`MediaProbe`). Encodes read with `-noaccurate_seek` and filters that keep the frame on screen (`KeptFilters`, `ShownSince`), or a still window's cut had no picture.
+- Every save over a clip is one `File.Replace` once the probed length matches (`SaveOverAsync`), its details written in one step before the old file leaves (`ReplaceClipAsync`). A crop always encodes at the clip's own bits per pixel (`ReencodeAsync`, `RunRemadeAsync`).
+- A cut out part (`GapStart`, `GapEnd`) always encodes, with simple filters, since `filter_complex` loses track names (`RunWithoutGapAsync`).
+- The name is locked while the clip downloads, saves, exports, uploads or renames its link (`CanRename`), and an exporting clip cannot change (`Changeable`).
+- Every visit starts anew (`StartPicks`): whole clip, nothing picked, only the preview's volume remembered. Each clip gets its own `_lifetime` and keyed `ExportPanel`.
+- One filled button does everything left (`ExportPanel.NextText`): Save, Upload, Send, less what is done or not possible; when nothing is left it copies the link or file. Shorter steps sit in the More menu beside it (`SharingSteps`, `FileSteps`). With anything changed every step saves first, and leaving the editor never drops what follows (`PassOnSavedAsync`).
+- A clip over Longest Cloud Clip shows `Over 30s Limit`, which opens the setting (`CloudUpload.LimitUnder`).
+- Undo gives back the file that save replaced (`UndoSaveAsync`); Restore Original gives the first recording. The one question left is for a cloud copy about to be replaced.
+- The editor has no header: Back and the name stand over Details, which takes the width the clip leaves, up to half the page.
+- Resting on a card for 250 ms reads the clip ahead (`ClipLibrary.PrepareAsync`), so the editor opens whole; pressed at once it starts from what the list knows (`Listed`). `ShareAsync` makes each picture once.
+- The window takes the clip's colours from one blurred 160 x 90 canvas, half grey (`letsClip.tint`), never a live blur.
+
+## Looks Wrong But Is Not
+
+- A clip holds up to a second of hidden pre-roll, so a short selection's Size reads high and a still window's video can end before its audio.
+- The probe reads the nominal rate, so a 32 FPS game reads 60.
+- Save Crop takes seconds, Save Cut is instant. Restore Original hides while a cloud copy exists.
+- Thumbnails use `-noaccurate_seek` without `-skip_frame nokey`, which left short cuts bare.
+- The player's address is set once per load (`VideoUrl`), since a changed `src` starts over; a reload goes on where it was (`left` in `Editor.js`).
+- The player is `object-fit: cover` with no background, or a hairline shows; its frame loop runs only while playing or seeking.
+- The trim frame is padding and a spread on `--device-pixel`, never borders; `--grabber` is nearly the panel's grey on purpose.
+- Shrink Clips skips clips under 4 Mbps and cloud copies. A file the Recycle Bin cannot hold is deleted for good without a dialog, the owner's pick.

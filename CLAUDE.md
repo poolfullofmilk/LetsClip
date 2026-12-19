@@ -11,7 +11,7 @@ An instant replay recorder for Windows 11, a lightweight Medal.tv: a WPF window 
 
 Other docs: `Docs/Verify.md` (sandbox, tests, baselines), `Docs/Release.md` (publishing, signing, install, updates, screenshots), `LetsClip.Desktop/FFmpeg/README.md` (the build and what to rerun on an update).
 
-**No comments anywhere in the code** (the owner, 18 December 2026): no C#, Razor, CSS, JavaScript, XAML, project or script comment, which overrides the comment rules of the global file. A reason worth keeping goes into this file. The reasons once held in comments are at `git show 59d2c2d:<file>`, the longer text of this file with its measurements at `59d2c2d:CLAUDE.md`, and the older history at `278989f:Docs/History.md` (also `Capture.md`, `Export.md`, `Layout.md`, `Behaviour.md`, `Recovery.md`). Search those before changing a behaviour that looks odd.
+**No comments anywhere in the code** (the owner, 18 December 2026): no C#, Razor, CSS, JavaScript, XAML, project or script comment, which overrides the comment rules of the global file. A reason worth keeping goes into this file or its area's rule file. The reasons once held in comments are at `git show 59d2c2d:<file>`, the longer text of this file with its measurements at `59d2c2d:CLAUDE.md`, and the older history at `278989f:Docs/History.md` (also `Capture.md`, `Export.md`, `Layout.md`, `Behaviour.md`, `Recovery.md`). Search those before changing a behaviour that looks odd.
 
 Licence: MIT. FFmpeg stays GPL v2 or later as a separate program, `Voice` and sherpa-onnx Apache 2.0; `THIRD-PARTY-NOTICES.txt` stays whole.
 
@@ -101,136 +101,12 @@ A Debug build uses `LetsClip Debug` (`AppInfo.FolderName`). `LETSCLIP_ROOT` move
 
 ## How It Works
 
-### Capture
-
-- Recording has no switch: `CaptureController` starts it at launch and after an unlock, wake or display return; only Exit ends it. Screens say Recording, never Buffering, Starting or Stopping.
-- Every ask runs `CaptureController.StepAsync` alone under one semaphore and restarts only when the wanted `CaptureOptions` differ. Settings reach capture 2 s after the last change, since a restart clears the replay.
-- A failure retries after 2, 5, 15, 30 s, then each minute, and shows after four quiet ones, or at once for what only the person can fix (`CaptureBlockedException`).
-- Holds (locked, asleep, display off, exiting) clear the history. Any other end keeps the replay for its length plus 15 s (`KeptReplay`) as its own clip, so one press can give two; nothing splices across sessions.
-- Video and audio are two FFmpeg processes, since one let a lagging audio pipe hold video to 6 FPS. Children are opted out of power throttling.
-- Segments are one second MPEG-TS files through named pipes, read by blocking threads into native memory, never the thread pool or the .NET heap.
-- Monitor frames are timed by count (`setpts`), since `ddagrab` stamps double up under load; window frames keep their stamps.
-- The encoder is the first that encodes test frames (`VideoEncoders.WorksAsync`), the recorded monitor's card first, x264 last with 4 threads. One second GOP, no B frames, BT.709, H.264 only. Forced keyframes count from the last one (`prev_forced_t`). AMF runs without preanalysis, gets two starts, and `UpgradeAsync` moves back to a better encoder by itself.
-- Windows are sized by `gfxcapture`'s patched Lanczos and converted on the GPU (`scale_d3d11`); a monitor only upright at its own size (`ConvertsOnGpu`), else on the CPU. A failed GPU start falls back silently.
-- Games Only records the game's window, never the desktop. Games come from the launchers' libraries, `Games` folders, what Windows saw run and added apps; a launcher is never the game, and a game outranks an added app.
-- The window is the largest visible, uncloaked, unowned one, never `MainWindowHandle`. A refused window is skipped 30 s; refused twice is a lasting error naming the game. A different listed game filling a monitor for two checks takes over, as a starting game does from an added app, never during Record or a save. A recorded app hidden for two looks gives way to a shown one.
-- A switched off game stays listed in `RemovedGames`. The red Remove shows only for an exe added by hand. An exe under the Windows folder is never offered or added.
-- With two listed apps open the recorded one stays and the other is said to wait (`GameWatcher.PassedOver`). An unknown app filling a monitor is offered once ever (`OfferedApps`, `MayBeGame`).
-- Refresh rates come from `QueryDisplayConfig`, rounded. A stall is 20 s without a segment. Idle wakes nothing.
-
-### Sound
-
-- Parts travel to FFmpeg in a fake `5.0` or `7.1` layout, each volume on a channel of its own, so a change applies within 40 ms without a restart. A clip holds the mix first, then Game, Microphone and Voice Chat.
-- Process loopback covers a process and its direct children only. `SoundPlan` places recorders so every sounding process below the game or a voice app is heard exactly once, and `AudioMixer.FollowProcesses` looks again every 2 s. A second recorder of one process nearly cancels the first. Steam is no voice app.
-- A process Windows meters as playing but heard silent gets a new recorder, then the status says `Game Audio Not Heard` (`AudioSource.CompareWithWindows`), never for voice chat.
-- The pipe is 32 bit float; only the mix, voice chat and a microphone above 100% end in a limiter. Audio threads run in Windows' `Audio` class and logs go out on NLog's own thread.
-- The microphone opens raw where offered (`WithRawWhereOffered`): Windows' processing cost 21% of a core on the work laptop. Echo cancelling goes with it.
-- The chime mutes the loopback while it plays, and an idle output is woken with half a second of silence.
-- `VoiceTrigger` listens on the picked microphone only while recording, recorded or not, and nothing leaves the PC. The phrase's spellings and sound-alikes (`~` names) are in `Voice/keywords.txt`: 86% heard clean, one false save in 3 hours of talk, 1.7% of a core. A higher threshold or gain only lost phrases. Files load by bare name from their own folder.
-- A game clip with a silent game track says so once per game and run (`Tray.WarnIfBrokenAsync`).
-- Noise Cancellation is one measured chain (`CaptureSession.VoiceCleaning`): the gate does the work, `speechnorm` ends it, voice chat skips `speechnorm`. `adeclick`, `anlmdn` and `arnndn` crash FFmpeg 9.0.2. Measure any change first.
-
-### Saves And Record
-
-- A save ends two seconds after the press and keeps exactly its replay length. It writes a hidden `.LetsClip-<guid>.mp4`, renamed only once FFmpeg reports its end; a leftover is ignored, never deleted. `CacheFolders.Delete` deletes only segment files in a GUID folder under the cache.
-- A still window sends no pictures, so a segment lasts until the next one begins (`SegmentCache`) and the last picture before the start goes onto the clip's first frame (`FFmpeg.HeldPicture`, in cuts and copies through `CopyRangeAsync`): players drop a picture that starts before the edit list. Without both, such a clip came out short or opened black.
-- Free space counts only what spills; a save checks its size plus 50 MB on the clips drive.
-- Record Until Stopped sits in Save's arrow menu, which then holds Stop and Save. It pins its segments, and a restart, update, Exit, shutdown or sign out saves it first. A press during a start waits up to 15 s (`StartRecordingAsync`). Encoder upgrades and background updates wait for it, and it stops before the drive fills.
-- Shutdown during a save answers no with `Saving the recording`, saves, then exits (`Tray.EndSession`), through a plain message window (`WindowMessages`), since WPF's `SessionEnding` alone was not enough.
-
-### Editor
-
-- Trim points are frame starts from the packet listing; Set End Here takes the next frame's start, and the player seeks half a millisecond inside each edge.
-- A lossless cut is `-ss` before `-i` with `-c copy`, the pre-roll hidden by the MP4 edit list, starting 1 ms early (`TrimRange.EdgeMargin`), no `-shortest`, the last frame capped with `setts`. A part from the very start has no `-ss` (`FFmpeg.PartOf`), which would jump to the first picture and lose the sound before it, and a length counts from 0 even where the picture starts later (`MediaProbe`). Encodes read with `-noaccurate_seek` and filters that keep the frame on screen (`KeptFilters`, `ShownSince`), or a still window's cut had no picture.
-- Every save over a clip is one `File.Replace` once the probed length matches (`SaveOverAsync`), its details written in one step before the old file leaves (`ReplaceClipAsync`). A crop always encodes at the clip's own bits per pixel (`ReencodeAsync`, `RunRemadeAsync`).
-- A cut out part (`GapStart`, `GapEnd`) always encodes, with simple filters, since `filter_complex` loses track names (`RunWithoutGapAsync`).
-- The name is locked while the clip downloads, saves, exports, uploads or renames its link (`CanRename`), and an exporting clip cannot change (`Changeable`).
-- Every visit starts anew (`StartPicks`): whole clip, nothing picked, only the preview's volume remembered. Each clip gets its own `_lifetime` and keyed `ExportPanel`.
-- One filled button does everything left (`ExportPanel.NextText`): Save, Upload, Send, less what is done or not possible; when nothing is left it copies the link or file. Shorter steps sit in the More menu beside it (`SharingSteps`, `FileSteps`). With anything changed every step saves first, and leaving the editor never drops what follows (`PassOnSavedAsync`).
-- A clip over Longest Cloud Clip shows `Over 30s Limit`, which opens the setting (`CloudUpload.LimitUnder`).
-- Undo gives back the file that save replaced (`UndoSaveAsync`); Restore Original gives the first recording. The one question left is for a cloud copy about to be replaced.
-- The editor has no header: Back and the name stand over Details, which takes the width the clip leaves, up to half the page.
-- Resting on a card for 250 ms reads the clip ahead (`ClipLibrary.PrepareAsync`), so the editor opens whole; pressed at once it starts from what the list knows (`Listed`). `ShareAsync` makes each picture once.
-- The window takes the clip's colours from one blurred 160 x 90 canvas, half grey (`letsClip.tint`), never a live blur.
-
-### Clips And Page Scripts
-
-- Cards: 10 px round the picture, source and length on it, name, then time. A clip within 12% of 16 by 9 fills the card (`FillsCard`).
-- `Shared.js` holds what the app and the website share (the hover preview, the level of every player, `tint`) and loads before `AppShell.js` and `Editor.js`, which add to its `window.letsClip`. It must run without them.
-- The preview starts 250 ms after the pointer itself moves onto a card and plays once at the level `letsClip.setVolume` got last, muted where a browser refuses sound. Leaving hushes it over its fade, and opening a clip ends a playing or waiting one first (`letsClip.leave`), so two sounds never play at once and no file loads twice. The volume button is drawn on a card's first hover, replaces the length chip while it plays, never ends the preview, and a slide on it never drags the card.
-- Pages blend with a view transition of the whole document (`MainLayout.TurnPageAsync`, `letsClip.turn`); a press ends the blend and is passed on.
-- A picture flies between its card and the player (`lift`, `land`): one canvas in the top layer, started only once the next page is drawn, hidden targets (`data-landing`), its frame dissolving into what it lands on, anchored (`--landing`) so it follows a scroll, masked under the app bar and title. It has its own `view-transition-name`, or the blend shows it twice. `lift` is never awaited.
-- The thumbnail is `:scope > img` of `.clip-thumb`, since the source chip holds an image too.
-- A newly recorded clip slides in and glows once (`IsArriving`).
-- Group titles are sticky positioning and `scroll-state` alone, opaque only while stuck, with their shadow and cover as elements of their own (`Clips.css`).
-- Cards carry a `view-transition-name` only up to 120 drawn; changes animate inside `.page-scroll`, since a document wide transition swallows clicks.
-- No card render touches the disk. A card redraws only when `Shown` changes (`ShouldRender`), so anything it shows belongs in that tuple; its menu is built on the first press.
-- A card's and the editor's menu is one `ClipMenu` ordered by `ClipMenu.Place`; a new item gets its place there. It closes before its step runs.
-- A name is typed where it stands (`ClipName`): Enter or leaving saves, Escape keeps the old one, empty gives the default back.
-- Search ignores capitals and accents (`Formatter.Finds`); a typed time may be `90`, `1m30s` or `1:30`.
-- An unreadable video shows as an amber chip, never a card. A deleted clip waits for its Undo snackbar (`RequireInteraction = false`, or it never closes); Exit and Recently Deleted finish pending deletes first.
-
-### Export And Discord
-
-- Copy File is what was recorded without loss; only a crop, a sound pick, the sound alone or a needed Discord fit encodes. The sweep of leftover exports bins only dated names that no details name and no clip matches, since a person may keep videos in a folder called Exports: never widen it.
-- A Discord fit is HEVC (`hvc1`) on the graphics card, then H.264, then x264 two pass, stepping down resolution and rate (`SizeBudget`); never Too Long while anything smaller fits. No AV1.
-- AMF exports stay `-quality quality -rc vbr_peak`. A pass ends only after 15 s without progress. Frames are thinned with `fps=<rate>:round=up`.
-- Sound alone is Ogg Opus. A re-encoded sound is evened toward -14 LUFS.
-- Upload tries the selection as it is (up to 100 MB as a trial), then the size the channel took (`DiscordLimit`), then 20 MB. With a current cloud copy Discord gets the link alone.
-- Shown sizes and the encoder share `ClipExporter.WeighEncode`.
-
-### Cloud
-
-- Both sign ins share one loopback page (`BrowserSignIn`, PKCE, no secret), on `127.0.0.1` ports 47611 to 47613 as registered. Discord's public application is `1581473135918588007`; Disconnect deletes its webhook once Undo is gone. Discord tells the server's name, never the channel's.
-- The cloud is the owner's alone (single tenant), its row hidden until someone signed in on that install. Account `poolfullofmilk`, container `clips`, public blobs under random 96 bit names, `x-ms-version` 2021-08-06 so ranges answer 206. Pictures and clips are immutable, pages `no-cache`.
-- An upload up to Longest Cloud Clip moves the clip there: the file goes to the Recycle Bin, the details stay as a card. A later cut marks it behind (`IsCloudBehind`) and the next upload replaces it under a new link. Removed from the PC while behind, its details go to the bin too and the next sync lists the cloud's own version (`CloudCardLost`).
-- A sync removes cards only from a listing read whole and a link that answers 404; ask before letting it remove more. Blob metadata is outside input (`textContent` only). Names not yet sent wait as `CloudRenamed`.
-- Only a refused key signs out; anything else is passing trouble. Signed out keeps `CloudUser` without `CloudToken`.
-- Disconnect leaves storage alone and nothing on the PC (`DisconnectCloudAsync`, `DropCloud`); connecting again gives links back (`TwinOf`).
-- A link is written to `cloud-leftovers.txt` before its first byte and leaves once the details hold it; the next sync removes what stays. A removal deletes the video first, the page last. A clip leaves the cloud through `ClipLibrary.LeaveCloud`.
-- A clip's blobs all start with its link: `.mp4`, `.small.mp4` (over 25 MB, since Discord draws no card for a big `og:video`), `.jpg`, `.strip40.jpg`, `.sound.txt`, `.icon.png` (its game's icon, `ClipLibrary.IconOf`), `.json` (oEmbed) and the page itself. A new kind goes into `SharedSuffixes` or `RemoveAsync`, or a removal leaves it behind.
-- The page is written together with its details, as metadata for the listing and as `<meta name="clip">` for itself. While a cut clip's cloud copy is behind, its page keeps that copy's length and size and takes only a new name (`CloudPageOf`).
-- Some networks slow each connection, so downloads run 32 parts (`DownloadParts`) and a stalled preview or player plays a fetched copy (`StreamCopies`).
-- Links stay on `blob.core.windows.net`, since a custom domain needs a paid front.
-
-### Website
-
-- `Integration/Site` (`Site.html`, `Site.js`, `Site.css`, `TouchIcon.png`) and `CloudUpload.Site.cs`, which packs them with MudBlazor's, the shared look's and the app's own stylesheets, the theme, the fonts, the icons named in the markup, `Look.js` and `Shared.js` into `site.css` and `site.js`. A sync writes them when `GalleryVersion` was raised, `gallery` last, and every clip's page when `PageVersion` was. Any change to one of those files raises `GalleryVersion`, one to `PageOf` or `Shell` raises `PageVersion`.
-- It looks and behaves like the app, the owner's order of 19 December 2026. `gallery` is the Clips page for who signed in (PKCE, keys in `localStorage`): sort, filter, search, the hover preview with its volume, and a card's menu with Copy Link, Download and the facts. A shared link is his pick Big Picture: the clip as large as fits, name, game and date on one line under it, Download, and Get LetsClip top right. No timeline, no Details. Signed in, the same page has Copy Link and the way back.
-- On a phone Copy Link is Share, and no preview plays.
-- Text from names and metadata reaches the page through `textContent` alone.
-- A clip's page is a bare `<video controls>` until the script takes over, so it plays without the script or the stylesheet.
-- A browser refuses sound before the first press on the page: the first preview is silent and its button says Unmute.
-- Menus and tooltips are native popovers with CSS anchors. They carry `mud-popover-open` all the time, since MudBlazor takes the pointer away without it. A press outside an open menu only closes it, also on a phone.
-- `.page-scroll` has `view-transition-scope: none` there, or the picture does not fly between card and player.
-- `.no-filter` blurs the backdrop by CSS where a canvas cannot (Safari).
-
-### Updates
-
-- The shared updater runs in the tray with 3 minute waits (`Docs/Release.md`). A background update needs 10 minutes hidden with nothing running (`Tray.InstallWhenIdleAsync`), never during Record; Update Now stops and saves Record and waits for all work (`CaptureHolds.Exiting`).
+Each area's rules live in `.claude/rules/` and load with the files they are about: `capture.md`, `sound.md`, `saves.md`, `editor.md`, `clips-page.md`, `export-discord.md`, `cloud.md`, `website.md`, `updates.md`. Read an area's file whole before changing the area, and keep it true.
 
 ## Looks Wrong But Is Not
 
-- A clip holds up to a second of hidden pre-roll, so a short selection's Size reads high and a still window's video can end before its audio.
-- A CPU route window capture opens a second, unused D3D11 device (`d3d11va=spare`): sharing one crashed AMD's driver. About 2300 handles is normal.
-- The reader skips standard error lines not starting with `[`. FFmpeg pipes are closed by hand (`FFmpeg.Release`), since .NET leaks them.
-- `ExtendedLimits` and `AdapterDescription` lay out only the fields read, x64 only.
-- The preview plays with sound while recording, so All Audio records it. `applySound` sets `muted` itself, since the attribute never mutes an element Blazor adds.
-- The probe reads the nominal rate, so a 32 FPS game reads 60.
-- Save Crop takes seconds, Save Cut is instant. Restore Original hides while a cloud copy exists.
-- The filter binds a copy (`_draft`), or boxes flick back during the transition.
-- Thumbnails use `-noaccurate_seek` without `-skip_frame nokey`, which left short cuts bare.
-- The player's address is set once per load (`VideoUrl`), since a changed `src` starts over; a reload goes on where it was (`left` in `Editor.js`).
-- The player is `object-fit: cover` with no background, or a hairline shows; its frame loop runs only while playing or seeking.
-- The trim frame is padding and a spread on `--device-pixel`, never borders; `--grabber` is nearly the panel's grey on purpose.
-- No `scroll-timeline` or `animation-timeline`: one stalled trackpads.
-- Shrink Clips skips clips under 4 Mbps and cloud copies. A file the Recycle Bin cannot hold is deleted for good without a dialog, the owner's pick.
-- A cloud card can vanish by itself, and a `(2)` card met a name already taken.
 - The hidden page suspends after 1 s and is released after 10 minutes. Never set WebView2's memory target to Low.
 - `--autoplay-policy=no-user-gesture-required` stays: previews play with sound without a press, and changed flags refuse a profile still in use.
-- With no microphone or output the switch stays on, Automatic records silence and connects when a device appears.
-- Undo after Disconnect never replaces a sign in made meanwhile; Connect and Restore ignore a second click within 600 ms.
-- A webhook Discord calls gone is cleared while the channel name stays: Link Stopped Working (`DiscordPost.Gone`).
 - A `MudButton` in a menu's `ActivatorContent` opens it itself (`ToggleMenuAsync`).
 - `settings.json` differs on every save, since DPAPI bytes are new each time.
 - `Microsoft.Web.WebView2` and `System.Numerics.Tensors` are referenced only to lift transitive versions. The manifest declares `maxversiontested` 10.0.26300.0.

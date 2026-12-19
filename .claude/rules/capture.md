@@ -1,0 +1,31 @@
+---
+paths:
+  - "LetsClip.Services/Capture/**"
+  - "LetsClip.Services/Games/**"
+  - "LetsClip.Services/Media/VideoEncoders.cs"
+  - "LetsClip.Services/Media/FFmpeg.cs"
+  - "LetsClip.Desktop/FFmpeg/**"
+---
+
+# Capture
+
+- Recording has no switch: `CaptureController` starts it at launch and after an unlock, wake or display return; only Exit ends it. Screens say Recording, never Buffering, Starting or Stopping.
+- Every ask runs `CaptureController.StepAsync` alone under one semaphore and restarts only when the wanted `CaptureOptions` differ. Settings reach capture 2 s after the last change, since a restart clears the replay.
+- A failure retries after 2, 5, 15, 30 s, then each minute, and shows after four quiet ones, or at once for what only the person can fix (`CaptureBlockedException`).
+- Holds (locked, asleep, display off, exiting) clear the history. Any other end keeps the replay for its length plus 15 s (`KeptReplay`) as its own clip, so one press can give two; nothing splices across sessions.
+- Video and audio are two FFmpeg processes, since one let a lagging audio pipe hold video to 6 FPS. Children are opted out of power throttling.
+- Segments are one second MPEG-TS files through named pipes, read by blocking threads into native memory, never the thread pool or the .NET heap.
+- Monitor frames are timed by count (`setpts`), since `ddagrab` stamps double up under load; window frames keep their stamps.
+- The encoder is the first that encodes test frames (`VideoEncoders.WorksAsync`), the recorded monitor's card first, x264 last with 4 threads. One second GOP, no B frames, BT.709, H.264 only. Forced keyframes count from the last one (`prev_forced_t`). AMF runs without preanalysis, gets two starts, and `UpgradeAsync` moves back to a better encoder by itself.
+- Windows are sized by `gfxcapture`'s patched Lanczos and converted on the GPU (`scale_d3d11`); a monitor only upright at its own size (`ConvertsOnGpu`), else on the CPU. A failed GPU start falls back silently.
+- Games Only records the game's window, never the desktop. Games come from the launchers' libraries, `Games` folders, what Windows saw run and added apps; a launcher is never the game, and a game outranks an added app.
+- The window is the largest visible, uncloaked, unowned one, never `MainWindowHandle`. A refused window is skipped 30 s; refused twice is a lasting error naming the game. A different listed game filling a monitor for two checks takes over, as a starting game does from an added app, never during Record or a save. A recorded app hidden for two looks gives way to a shown one.
+- A switched off game stays listed in `RemovedGames`. The red Remove shows only for an exe added by hand. An exe under the Windows folder is never offered or added.
+- With two listed apps open the recorded one stays and the other is said to wait (`GameWatcher.PassedOver`). An unknown app filling a monitor is offered once ever (`OfferedApps`, `MayBeGame`).
+- Refresh rates come from `QueryDisplayConfig`, rounded. A stall is 20 s without a segment. Idle wakes nothing.
+
+## Looks Wrong But Is Not
+
+- A CPU route window capture opens a second, unused D3D11 device (`d3d11va=spare`): sharing one crashed AMD's driver. About 2300 handles is normal.
+- The reader skips standard error lines not starting with `[`. FFmpeg pipes are closed by hand (`FFmpeg.Release`), since .NET leaks them.
+- `ExtendedLimits` and `AdapterDescription` lay out only the fields read, x64 only.
