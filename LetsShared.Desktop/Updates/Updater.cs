@@ -10,7 +10,6 @@ namespace LetsShared.Desktop.Updates;
 
 public static partial class Updater
 {
-    // Signal Names And Switches Every Copy Understands
     public const string ShowSignal = "Show";
     public const string ExitSignal = "Exit";
     public const string UninstallArgument = "--uninstall";
@@ -18,23 +17,19 @@ public static partial class Updater
     private const string AfterUpdateArgument = "--after-update";
     private const string InstalledFromArgument = "--installed-from";
 
-    // The Event The Version Being Replaced Waits On
     private const string StartedArgument = "--started";
     private static readonly TimeSpan s_startWait = TimeSpan.FromMinutes(2);
 
-    // The Setup Window's Twin And The Desktop Shortcut Asked For
     internal const string SetupArgument = "--setup";
     internal const string DesktopArgument = "--desktop";
 
-    // The Downloaded Copy Needs A Moment To Exit
     private const int DownloadDeleteAttempts = 10;
+    private const int PutBackAttempts = 5;
 
-    // One Set Wakes One Copy, Never This Many At Once
     private const int MostCopies = 16;
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    // Checks Read The Redirect, Downloads Follow It, Never Off HTTPS
     private static readonly HttpClient s_checkClient = new(
         new HttpClientHandler { AllowAutoRedirect = false }
     )
@@ -47,7 +42,6 @@ public static partial class Updater
     };
     private static readonly TimeSpan s_stallTimeout = TimeSpan.FromMinutes(1);
 
-    // A Release That Failed Its Checks Fails Them Again
     private static readonly ConcurrentDictionary<string, bool> s_refusedTags = new();
 
     static Updater()
@@ -55,7 +49,6 @@ public static partial class Updater
         Debug.Assert(SelfTestPasses(), "Updater SelfTest Failed");
     }
 
-    // Set Once At Start, Before Any Other Call
     public static ReleasedApp App
     {
         get => field ?? throw new InvalidOperationException("Updater.Use Was Not Called");
@@ -64,7 +57,6 @@ public static partial class Updater
 
     public static void Use(ReleasedApp app)
     {
-        // The App's Own Constants, Checked In Debug Builds
         Debug.Assert(
             app.Name.Length > 0
                 && app.Name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
@@ -79,7 +71,6 @@ public static partial class Updater
     {
         try
         {
-            // The Latest Release Url Redirects To The Tagged Release
             using var response = await s_checkClient.GetAsync(
                 App.ReleasePage,
                 HttpCompletionOption.ResponseHeadersRead
@@ -92,7 +83,6 @@ public static partial class Updater
                 return new ReleaseInfo(tag, latest);
             }
 
-            // No Redirect Means GitHub Lists No Release Right Now
             s_logger.Info(
                 $"Failed To Check For Updates: Status={(int)response.StatusCode}, Reason={(location.Length == 0 ? "No Release" : "Unreadable Tag")}"
             );
@@ -101,7 +91,6 @@ public static partial class Updater
         catch (Exception exception)
             when (exception is HttpRequestException or TaskCanceledException)
         {
-            // Unreachable Means Unknown, Never Up To Date
             s_logger.Info($"Failed To Check For Updates: Error={exception.GetType().Name}");
             return null;
         }
@@ -109,19 +98,16 @@ public static partial class Updater
 
     public static async Task<IReadOnlyList<string>?> FindChangesAsync(string? seenCommit)
     {
-        // Null Keeps The Seen Commit, A List Replaces It
         if (!CanInstall || App.Commit is not { Length: > 0 } commit || seenCommit == commit)
         {
             return null;
         }
 
-        // After An Update Without A Record, This Build Alone Shows
         return await ChangesAsync(seenCommit ?? (IsAfterUpdate ? commit + "^" : null), commit);
     }
 
     private static async Task<IReadOnlyList<string>?> ChangesAsync(string? from, string to)
     {
-        // Commit Titles Between Two Builds, Newest First, Null When Unreadable
         if (from is null || !IsCommit(from) || !IsCommit(to))
         {
             return [];
@@ -129,7 +115,6 @@ public static partial class Updater
 
         try
         {
-            // Ponytail: GitHub Compares 250 Commits At Most, Page Beyond That
             using var request = new HttpRequestMessage(
                 HttpMethod.Get,
                 $"https://api.github.com/repos/{App.Repository}/compare/{from}...{to}"
@@ -137,7 +122,6 @@ public static partial class Updater
             request.Headers.UserAgent.ParseAdd(App.Name);
             using var response = await s_checkClient.SendAsync(request);
 
-            // Adopts A Commit GitHub Never Saw, Others Ask Again
             if (!response.IsSuccessStatusCode)
             {
                 var unknown = response.StatusCode == HttpStatusCode.NotFound;
@@ -176,7 +160,6 @@ public static partial class Updater
                         or InvalidOperationException
             )
         {
-            // The Changes Are Extra, Asked Again Next Time
             s_logger.Info($"Failed To Read What Changed: Error={exception.GetType().Name}");
             return null;
         }
@@ -187,29 +170,24 @@ public static partial class Updater
         IProgress<(long Received, long Total)>? progress
     )
     {
-        // Only A Newer, Plainly Tagged Release, Never A Downgrade
         if (VersionOfTag(release.Tag) != release.Version || release.Version <= App.Version)
         {
             throw new InvalidDataException($"Not An Update: {release.Tag}");
         }
 
-        // Refused Once, Never Downloaded Again Until The Next Start
         if (s_refusedTags.ContainsKey(release.Tag))
         {
             throw new InvalidDataException($"Refused Before: {release.Tag}");
         }
 
-        // Named Here From The Checked Version, Never Taken From GitHub
         var started = Stopwatch.StartNew();
         var asset = $"{App.ExecutablePrefix}{release.Version}.exe";
         Directory.CreateDirectory(App.InstallDirectory);
         var targetPath = Path.Combine(App.InstallDirectory, asset);
 
-        // A Name Only This Attempt Owns, Removed If It Fails
         var partialPath = $"{targetPath}.{Guid.NewGuid():N}.download";
         var (expectedDigest, signature) = await ExpectedDetailsAsync(release.Tag, asset);
 
-        // A Body Stalled For A Minute Is Given Up
         using var stall = new CancellationTokenSource(s_stallTimeout);
         try
         {
@@ -230,7 +208,6 @@ public static partial class Updater
                 )
             )
             {
-                // Zero Total Means GitHub Sent No Length
                 var total = response.Content.Headers.ContentLength ?? 0;
                 await using var download = await response.Content.ReadAsStreamAsync(stall.Token);
                 var buffer = new byte[81920];
@@ -243,9 +220,10 @@ public static partial class Updater
                     received += read;
                     progress?.Report((received, total));
                 }
+
+                file.Flush(flushToDisk: true);
             }
 
-            // A Download That Differs From GitHub's Checksum Never Runs
             await using (var downloaded = File.OpenRead(partialPath))
             {
                 var digest = Convert.ToHexStringLower(await SHA256.HashDataAsync(downloaded));
@@ -254,7 +232,6 @@ public static partial class Updater
                     throw new InvalidDataException($"Checksum Mismatch For {release.Tag}");
                 }
 
-                // GitHub Vouches For The Download, The Signature For Its Author
                 downloaded.Position = 0;
                 if (!IsSigned(downloaded, signature, App.SigningKey))
                 {
@@ -262,13 +239,11 @@ public static partial class Updater
                 }
             }
 
-            // Signed Is Not Tagged, An Older Exe Is Refused
             if (!IsSameVersion(VersionOf(partialPath), release.Version))
             {
                 throw new InvalidDataException($"Wrong Version Inside {release.Tag}");
             }
 
-            // Only A Complete Download Gets The Real Name
             File.Move(partialPath, targetPath, overwrite: true);
             s_logger.Info(
                 FormattableString.Invariant(
@@ -279,13 +254,11 @@ public static partial class Updater
         }
         catch (Exception exception)
         {
-            // Only Its Checks Refuse A Release, Passing Trouble Never
             if (exception is InvalidDataException)
             {
                 s_refusedTags.TryAdd(release.Tag, true);
             }
 
-            // The Real Failure Is Thrown, Never A Locked Leftover's
             TryDelete(partialPath);
             throw;
         }
@@ -296,7 +269,6 @@ public static partial class Updater
         string asset
     )
     {
-        // GitHub Hashes Every Release Asset, The Body Holds The Signature
         string? digest = null;
         string? signature = null;
         try
@@ -340,7 +312,6 @@ public static partial class Updater
 
     private static bool IsSigned(Stream file, string? signature, string publicKey)
     {
-        // An ECDSA P-256 Signature Of The Exe, OpenSSL's Form
         var bytes = new byte[128];
         using var key = KeyOf(publicKey);
         if (key is null || !Convert.TryFromBase64String(signature ?? "", bytes, out var length))
@@ -359,14 +330,12 @@ public static partial class Updater
         }
         catch (CryptographicException)
         {
-            // A Malformed Signature Proves Nothing
             return false;
         }
     }
 
     private static ECDsa? KeyOf(string publicKey)
     {
-        // Only The Owner's Kind Of Key, A P-256 One
         var key = ECDsa.Create();
         try
         {
@@ -377,9 +346,7 @@ public static partial class Updater
             }
         }
         catch (Exception exception) when (exception is CryptographicException or FormatException)
-        {
-            // A Broken Key Verifies Nothing
-        }
+        { }
 
         key.Dispose();
         return null;
@@ -393,7 +360,6 @@ public static partial class Updater
 
     private static Version? VersionOfTag(string tag)
     {
-        // A Plain Version After The V, Tags Never Bring Paths
         return
             tag.StartsWith('v')
             && Version.TryParse(tag[1..], out var version)
@@ -404,7 +370,6 @@ public static partial class Updater
 
     private static bool IsSameVersion(Version file, Version tag)
     {
-        // 2.0.14.0 Against 2.0.14 Or 2.1, Missing Parts Zero
         return file.Major == tag.Major
             && file.Minor == tag.Minor
             && Math.Max(file.Build, 0) == Math.Max(tag.Build, 0)
@@ -413,14 +378,12 @@ public static partial class Updater
 
     private static bool IsCommit(string text)
     {
-        // A Hash Or Its Parent, Nothing Else Reaches The Url
         var hash = text.EndsWith('^') ? text[..^1] : text;
         return hash.Length is >= 7 and <= 40 && hash.All(char.IsAsciiHexDigit);
     }
 
     private static bool IsRepository(string repository)
     {
-        // Owner And Name, Letters, Digits And A Few Marks
         return repository.Split('/') is [{ Length: > 0 } owner, { Length: > 0 } name]
             && (owner + name).All(character =>
                 char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.'
@@ -434,14 +397,11 @@ public static partial class Updater
             File.Delete(path);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // A Locked Leftover Harms Nothing, The Next Cleanup Takes It
-        }
+        { }
     }
 
     private static bool SelfTestPasses()
     {
-        // A Fresh Key Signs, A Changed Byte Fails
         using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var publicKey = Convert.ToBase64String(signer.ExportSubjectPublicKeyInfo());
         var signed = Convert.ToBase64String(

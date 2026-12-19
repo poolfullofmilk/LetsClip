@@ -6,18 +6,15 @@ public partial class FilterButton
 {
     private bool _open;
 
-    // The Tooltip And The Name Screen Readers Hear
     [Parameter]
     public required string Text { get; set; }
 
-    // How Much The Filter Narrows, Zero When It Shows All
     [Parameter]
     public int Count { get; set; }
 
     [Parameter]
     public bool Disabled { get; set; }
 
-    // Before It Opens, So A Draft Can Start
     [Parameter]
     public EventCallback Opening { get; set; }
 
@@ -27,7 +24,6 @@ public partial class FilterButton
     [Parameter]
     public string ResetText { get; set; } = "Reset";
 
-    // Its Checkbox Rows
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 

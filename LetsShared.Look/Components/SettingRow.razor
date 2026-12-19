@@ -1,4 +1,3 @@
-@* Setting Row *@
 <MudStack Row
           AlignItems="AlignItems.Center"
           Spacing="4"
@@ -17,7 +16,6 @@
     @ChildContent
     @if (Switch is { } on)
     {
-        @* Row Switch *@
         <MudSwitch T="bool"
                    Value="on"
                    ValueChanged="SwitchChanged"

@@ -6,7 +6,6 @@ public sealed class PageWebView : WebView2
 {
     protected override void Dispose(bool disposing)
     {
-        // Blazor Disposes From A Pool Thread, WebView2 Needs Its Own
         if (disposing && !Dispatcher.CheckAccess())
         {
             _ = Dispatcher.InvokeAsync(Dispose);

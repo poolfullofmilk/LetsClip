@@ -13,7 +13,6 @@
             </MudText>
             @if (IsDownloading)
             {
-                @* Download Progress *@
                 <ProgressRow Text="@_progressText"
                              Detail="@(IsStarting || _total == 0 ? null : $"{_percent}%")"
                              Value="@_percent"
@@ -22,12 +21,10 @@
         </MudStack>
     </DialogContent>
     <DialogActions>
-        @* Later Button *@
         <MudButton Disabled="@_isInstalling"
                    OnClick="() => MudDialog.Cancel()">
             Later
         </MudButton>
-        @* Update Button *@
         <MudButton @ref="_updateButton"
                    Variant="Variant.Filled"
                    Color="Color.Info"

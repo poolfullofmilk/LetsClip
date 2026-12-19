@@ -1,7 +1,6 @@
 <MudDialog>
 
     <DialogContent>
-        @* Question *@
         <MudText Typo="Typo.body2"
                  Class="text-relaxed">
             @Parts[0]
@@ -13,11 +12,9 @@
         </MudText>
     </DialogContent>
     <DialogActions>
-        @* No Button *@
         <MudButton OnClick="() => MudDialog.Cancel()">
             @NoText
         </MudButton>
-        @* Yes Button *@
         <MudButton Variant="Variant.Filled"
                    Color="@(Removes ? Color.Error : Color.Info)"
                    OnClick="() => MudDialog.Close(DialogResult.Ok(true))">

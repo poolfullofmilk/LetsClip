@@ -14,7 +14,6 @@ public partial class UpdateDialog
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    // One Offer At A Time, A Reloaded Page Offers Again
     private static IDialogService? s_offeringIn;
 
     [CascadingParameter]
@@ -26,7 +25,6 @@ public partial class UpdateDialog
     [Parameter]
     public required ReleaseInfo Release { get; set; }
 
-    // Starts The New Version, False When It Did Not
     [Parameter]
     public required Func<
         ReleaseInfo,
@@ -34,7 +32,6 @@ public partial class UpdateDialog
         Task<bool>
     > Install { get; set; }
 
-    // What Else The Restart Brings, After The Shared Sentence
     [Parameter]
     public string? RestartNote { get; set; }
 
@@ -45,13 +42,10 @@ public partial class UpdateDialog
     private long _total;
     private string _progressText = "";
 
-    // A Question The App Asks First Shows No Empty Download
     private bool IsDownloading => _progressText.Length > 0;
 
-    // The New Version Unpacks, So The Bar Slides
     private bool IsStarting => _progressText == Starting;
 
-    // The Button Reads What The Row Says, Starting Once Downloaded
     private string ButtonText =>
         IsStarting ? Starting
         : IsDownloading ? "Downloading"
@@ -90,7 +84,6 @@ public partial class UpdateDialog
         }
         finally
         {
-            // A Stale Page's Offer Never Frees A Newer One
             if (s_offeringIn == dialogs)
             {
                 s_offeringIn = null;
@@ -100,7 +93,6 @@ public partial class UpdateDialog
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // A Failed Try Hands Focus Back To Update Now
         if (_refocus && _updateButton is not null)
         {
             _refocus = false;
@@ -121,7 +113,6 @@ public partial class UpdateDialog
             var percent =
                 report.Total > 0 ? (int)Math.Min(100, report.Received * 100 / report.Total) : 0;
 
-            // Redrawn Once Per Percent, Never After A Failure
             if (!_isInstalling || (percent == _percent && text == _progressText))
             {
                 return;
@@ -139,7 +130,6 @@ public partial class UpdateDialog
         }
         finally
         {
-            // Whatever Stopped It, The Dialog Answers Again
             if (!started)
             {
                 _isInstalling = false;
@@ -152,7 +142,6 @@ public partial class UpdateDialog
 
     private async Task<bool> TryInstallAsync(IProgress<(long Received, long Total)> progress)
     {
-        // Debug Or Renamed Builds Have No Release Exe To Replace
         if (!Updater.CanInstall)
         {
             OpenReleasePage();
@@ -165,7 +154,6 @@ public partial class UpdateDialog
         }
         catch (InvalidDataException exception)
         {
-            // An Unverified Download Never Runs, By Hand Neither
             s_logger.Error(exception, "Failed To Verify An Update");
             Snackbar.Add(
                 "The update could not be verified and was not installed",
@@ -174,7 +162,6 @@ public partial class UpdateDialog
         }
         catch (UnauthorizedAccessException exception)
         {
-            // A Protected Folder Takes A Manual Download
             s_logger.Error(exception, "Failed To Update: Reason=App Folder Is Protected");
             Snackbar.Add(
                 $"{Updater.App.Name} cannot write to its own folder so download the update from the page that opened",
@@ -191,7 +178,6 @@ public partial class UpdateDialog
                         or Win32Exception
             )
         {
-            // Passing Trouble, The Next Try May Work
             s_logger.Warn($"Failed To Update: Error={exception.GetType().Name}");
             Snackbar.Add("The update did not work this time", Severity.Warning);
         }
@@ -212,7 +198,6 @@ public partial class UpdateDialog
 
     private static string FormatProgress(long received, long total)
     {
-        // Megabytes Of A Million Bytes, Then Starting Once Downloaded
         const long Megabyte = 1_000_000;
         if (total > 0 && received >= total)
         {

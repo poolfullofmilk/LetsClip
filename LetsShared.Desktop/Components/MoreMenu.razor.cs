@@ -18,35 +18,29 @@ public partial class MoreMenu
     [Inject]
     public required ISnackbar Snackbar { get; set; }
 
-    // A Newer Release Waits
     [Parameter]
     public bool Dot { get; set; }
 
-    // A Newer Release For The App To Offer
     [Parameter]
     public EventCallback<ReleaseInfo> UpdateFound { get; set; }
 
     [Parameter]
     public required string LogsFolder { get; set; }
 
-    // Heads The Copied Log, What It Names Besides Errors
     [Parameter]
     public required string PrivacyNote { get; set; }
 
-    // A Logger Whose Entries Never Reach A Report
     [Parameter]
     public string? PrivateLogger { get; set; }
 
     [Parameter]
     public required string Description { get; set; }
 
-    // Read When About Opens, Like What Records Now
     [Parameter]
     public Func<string?>? Detail { get; set; }
 
     private Task ToggleAsync()
     {
-        // A MudBlazor Button Keeps Its Press From The Activator
         return _menu?.ToggleMenuAsync(EventArgs.Empty) ?? Task.CompletedTask;
     }
 
@@ -60,7 +54,6 @@ public partial class MoreMenu
         _checking = true;
         var latest = await Updater.CheckAsync();
 
-        // The Spinner Stops Before An Offer Opens
         _checking = false;
         StateHasChanged();
         if (latest is null)
@@ -76,7 +69,6 @@ public partial class MoreMenu
         }
         else
         {
-            // The Offer Opens Over The Page, Not Over This Menu
             if (_menu is not null)
             {
                 await _menu.CloseMenuAsync();
@@ -88,7 +80,6 @@ public partial class MoreMenu
 
     private async Task ReportProblemAsync()
     {
-        // Log To The Clipboard, Then The Issue In The Browser
         var log = await Task.Run(() =>
             ProblemReport.RecentLog(LogsFolder, PrivacyNote, PrivateLogger)
         );
@@ -98,7 +89,6 @@ public partial class MoreMenu
         }
         catch (ExternalException)
         {
-            // Another App Holds The Clipboard, No Issue Opens Without It
             Snackbar.Add("The clipboard is busy right now", Severity.Warning);
             return;
         }

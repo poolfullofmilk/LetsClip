@@ -11,7 +11,6 @@ public static partial class WindowIcon
 
     public static void Apply(nint window)
     {
-        // WPF Hands Over 32 Px And The Taskbar Shrinks It
         var pixels = (int)(TaskbarIconSize * GetDpiForSystem() / 96);
         if (Extract(Environment.ProcessPath!, pixels) is var icon and not 0)
         {
@@ -29,7 +28,6 @@ public static partial class WindowIcon
 
     public static void Refresh()
     {
-        // Windows Keeps An Exe's Old Icon Until Told
         SHChangeNotify(IconsChanged, 0, 0, 0);
     }
 

@@ -13,12 +13,10 @@
     UseLayoutRounding="True"
 >
     <Window.Resources>
-        <!-- The App's Page Colours, Text Steps And Accent -->
         <SolidColorBrush x:Key="Medium" Color="#99FFFFFF" />
         <SolidColorBrush x:Key="Accent" Color="#B1D1FE" />
         <SolidColorBrush x:Key="Danger" Color="#F64E62" />
 
-        <!-- Text Buttons Tint On Hover, 15 Px Round Like The App's -->
         <Style x:Key="TextButton" TargetType="Button">
             <Setter Property="Foreground" Value="#D9FFFFFF" />
             <Setter Property="Background" Value="Transparent" />
@@ -50,7 +48,6 @@
             </Setter>
         </Style>
 
-        <!-- The One Answer, Tonal Blue Like A Filled Button In The App -->
         <Style x:Key="FilledButton" TargetType="Button" BasedOn="{StaticResource TextButton}">
             <Setter Property="Foreground" Value="{StaticResource Accent}" />
             <Setter Property="Template">
@@ -78,7 +75,6 @@
             </Setter>
         </Style>
 
-        <!-- A Filled Accent Box With A Dark Tick, Empty When Off -->
         <Style x:Key="Check" TargetType="CheckBox">
             <Setter Property="Foreground" Value="#D9FFFFFF" />
             <Setter Property="Cursor" Value="Hand" />
@@ -123,9 +119,6 @@
                                 />
                                 <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
                             </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.4" />
-                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -134,7 +127,6 @@
     </Window.Resources>
 
     <StackPanel Margin="24,20,24,24">
-        <!-- The App's Icon, What Happens And To Which Version -->
         <DockPanel>
             <Image
                 x:Name="Picture"
@@ -161,10 +153,8 @@
             Margin="0,16,0,0"
         />
 
-        <!-- Where It Goes, Changed Only Before A First Install -->
         <DockPanel x:Name="FolderRow" Margin="0,16,0,0">
             <Button
-                x:Name="ChangeButton"
                 DockPanel.Dock="Right"
                 Style="{StaticResource TextButton}"
                 Content="Change"
@@ -192,7 +182,6 @@
             Margin="0,16,0,0"
         />
 
-        <!-- Uninstall Apart On The Left, The Answer Rightmost -->
         <DockPanel x:Name="Buttons" Margin="0,24,0,0" LastChildFill="False">
             <Button
                 x:Name="UninstallButton"
@@ -219,7 +208,6 @@
             />
         </DockPanel>
 
-        <!-- Working, A Bar Slides Until The App's Window Shows -->
         <Border
             x:Name="Track"
             Height="4"

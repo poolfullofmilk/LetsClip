@@ -1,4 +1,3 @@
-@* More Menu *@
 <MudBadge Dot
           Color="Color.Error"
           Overlap
@@ -8,7 +7,6 @@
              Dense
              AnchorOrigin="Origin.BottomLeft">
         <ActivatorContent>
-            @* More Button *@
             <IconButton Icon="@Icons.Material.Rounded.MoreVert"
                         Text="More"
                         Placement="Placement.Bottom"
@@ -16,21 +14,17 @@
                         OnClick="ToggleAsync" />
         </ActivatorContent>
         <ChildContent>
-            @* Check For Updates *@
             <MudMenuItem Icon="@AppTheme.UpdateIcon"
                          Label="Check for Updates"
                          Class="@(Dot ? "update-dot" : null)"
                          OnClick="CheckForUpdatesAsync" />
-            @* Report A Problem *@
             <MudMenuItem Icon="@Icons.Material.Rounded.BugReport"
                          Label="Report a Problem"
                          OnClick="ReportProblemAsync" />
-            @* Open Logs *@
             <MudMenuItem Icon="@Icons.Material.Rounded.Folder"
                          Label="Open Logs Folder"
                          OnClick="OpenLogs" />
             <MudDivider />
-            @* About *@
             <MudMenuItem Icon="@AppTheme.InfoIcon"
                          Label="About"
                          OnClick="ShowAboutAsync" />

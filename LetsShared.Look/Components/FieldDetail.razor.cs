@@ -5,7 +5,6 @@ namespace LetsShared.Look.Components;
 
 public partial class FieldDetail
 {
-    // A Closed Select Shows Its Item's Colour And Greyed Detail
     [Parameter]
     public string? Detail { get; set; }
 

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using LetsShared.Desktop.Updates;
 
@@ -6,7 +7,6 @@ namespace LetsShared.Desktop;
 
 internal static partial class ProblemReport
 {
-    // The Log's End, Within What A GitHub Issue Takes
     private const int LogLines = 400;
     private const int MostCharacters = 60_000;
 
@@ -17,7 +17,6 @@ internal static partial class ProblemReport
 
     public static string IssueUrl()
     {
-        // Version And Windows Build Filled In, The Log Pasted Later
         var app = Updater.App;
         var body =
             $"{app.Name} {app.VersionText} on Windows 11 Build {Environment.OSVersion.Version.Build}\n\nWhat happened:\n\n\nPaste the log from your clipboard here:\n";
@@ -38,10 +37,8 @@ internal static partial class ProblemReport
                 return "No log yet";
             }
 
-            // Private Entries Leave Whole, Before Any Cut Or Scrub
             var entries = WithoutLogger(LinesOf(files[0]), privateLogger).ToList();
 
-            // Soon After Midnight, The Day Before Fills A Short Log
             if (entries.Count < LogLines && files.Length > 1)
             {
                 entries.InsertRange(0, WithoutLogger(LinesOf(files[1]), privateLogger));
@@ -49,7 +46,6 @@ internal static partial class ProblemReport
 
             var text = string.Join('\n', entries);
 
-            // The Newest Whole Entries, Each Starting With Its Time
             var lines = Scrub(text[Math.Max(0, text.Length - MostCharacters)..]).Split('\n');
             var kept = lines[Math.Max(0, lines.Length - LogLines)..]
                 .SkipWhile(line => !EntryStart().IsMatch(line));
@@ -57,14 +53,12 @@ internal static partial class ProblemReport
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // An Unreadable Log Still Lets The Issue Open
             return $"The log could not be read, {exception.GetType().Name}";
         }
     }
 
     private static string[] LinesOf(FileInfo file)
     {
-        // The Logger Keeps Today's File Open, So It Is Shared
         using var stream = file.Open(FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd().Split('\n');
@@ -72,7 +66,6 @@ internal static partial class ProblemReport
 
     private static IEnumerable<string> WithoutLogger(IEnumerable<string> lines, string? logger)
     {
-        // An Entry's Later Lines, Like An Exception, Go With It
         var dropping = false;
         foreach (var line in lines)
         {
@@ -90,15 +83,14 @@ internal static partial class ProblemReport
 
     private static string Scrub(string text)
     {
-        // The Profile Folder Reads As Its Name, Nobody's Account Shows
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        text = Address()
-            .Replace(
-                text.Replace(profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase),
-                "[Address]"
-            );
+        foreach (var written in new[] { profile, JsonEncodedText.Encode(profile).ToString() })
+        {
+            text = text.Replace(written, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
+        }
 
-        // Neither The PC's Name Nor The Account's Leaves It
+        text = Address().Replace(text, "[Address]");
+
         foreach (var name in new[] { Environment.MachineName, Environment.UserName })
         {
             if (name.Length > 2)
@@ -128,7 +120,6 @@ internal static partial class ProblemReport
 
     private static bool SelfTestPasses()
     {
-        // A Private Entry Leaves With Every Line Under It
         string[] log =
         [
             "2026-12-12 10:22:33.4444|INFO|App.Page|Gave Ben A Seat",
@@ -137,7 +128,10 @@ internal static partial class ProblemReport
             "    Started",
             "2026-12-12 10:22:35.0000|INFO|App.Page|Turned Away Ben",
         ];
-        return WithoutLogger(log, "App.Page").SequenceEqual(log[2..4])
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return Scrub($"{profile}\\A {JsonEncodedText.Encode(profile)}\\\\B")
+                == @"%USERPROFILE%\A %USERPROFILE%\\B"
+            && WithoutLogger(log, "App.Page").SequenceEqual(log[2..4])
             && WithoutLogger(log, "App").SequenceEqual([log[0], log[1], log[4]])
             && WithoutLogger(log, null).SequenceEqual(log)
             && Address()

@@ -18,7 +18,6 @@ public partial class SegmentedButtonGroup<TValue>
 
     private async Task OnOptionSelectedAsync(TValue optionValue)
     {
-        // Skip When The Choice Is Already Active
         if (IsSelected(optionValue))
         {
             return;

@@ -14,11 +14,9 @@ public partial class EmptyState
     [Parameter]
     public string? Text { get; set; }
 
-    // Actions Or Prompts Below The Text
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
-    // A Panel On A Page, Flat Inside A Dialog
     [CascadingParameter]
     public IMudDialogInstance? Dialog { get; set; }
 

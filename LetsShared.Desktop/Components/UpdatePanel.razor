@@ -1,4 +1,3 @@
-@* Update Panel *@
 <Panel Title="@($"Update {Updater.App.Name}")"
        Class="fade-in">
     <MudStack Row
@@ -9,7 +8,6 @@
             @Text
         </MudText>
         <MudSpacer />
-        @* Update Button *@
         <MudButton Variant="Variant.Filled"
                    Color="Color.Info"
                    StartIcon="@(_checking ? null : AppTheme.UpdateIcon)"

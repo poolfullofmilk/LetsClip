@@ -6,7 +6,6 @@ namespace LetsShared.Desktop.Components;
 
 public sealed partial class SelfHealingBoundary
 {
-    // A Page Failing Again This Soon Shows Its Panel
     private static readonly TimeSpan s_quietGap = TimeSpan.FromSeconds(10);
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
@@ -15,11 +14,9 @@ public sealed partial class SelfHealingBoundary
     [Inject]
     public required NavigationManager NavigationManager { get; set; }
 
-    // The Home Page, Relative To The Base
     [Parameter]
     public string Home { get; set; } = "";
 
-    // The Panel's Way Back, Try Again On The Home Page Itself
     [Parameter]
     public required string HomeText { get; set; }
 
@@ -33,7 +30,6 @@ public sealed partial class SelfHealingBoundary
             return Task.CompletedTask;
         }
 
-        // Back Home, Once The Boundary Holds The Error
         _lastHealed = DateTime.UtcNow;
         _ = InvokeAsync(async () =>
         {
@@ -57,7 +53,6 @@ public sealed partial class SelfHealingBoundary
 
     private void OnArrived(object? sender, LocationChangedEventArgs eventArgs)
     {
-        // Only Now, The Failed Page Would Throw Again
         NavigationManager.LocationChanged -= OnArrived;
         _ = InvokeAsync(Recover);
     }

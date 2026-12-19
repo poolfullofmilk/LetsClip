@@ -4,7 +4,6 @@ namespace LetsShared.Desktop.Components;
 
 public partial class ServerOffline
 {
-    // Amber Text Then The Button, In The App's Own Row
     [Parameter]
     public required string Text { get; set; }
 

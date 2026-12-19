@@ -7,7 +7,6 @@ public partial class FilterRow
     [Parameter]
     public required string Text { get; set; }
 
-    // Greyed On The Right, How Many Items It Matches
     [Parameter]
     public int? Count { get; set; }
 
@@ -19,4 +18,7 @@ public partial class FilterRow
 
     [Parameter]
     public bool Disabled { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
 }

@@ -8,15 +8,12 @@ public partial class ConfirmDialog
     [CascadingParameter]
     public required IMudDialogInstance MudDialog { get; set; }
 
-    // Asked Under The Action's Title
     [Parameter]
     public required string Question { get; set; }
 
-    // Shown In Bold Where The Question Says {0}
     [Parameter]
     public string? Name { get; set; }
 
-    // A Removal Answers Yes In Red
     [Parameter]
     public bool Removes { get; set; }
 

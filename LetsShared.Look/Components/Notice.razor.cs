@@ -11,11 +11,9 @@ public partial class Notice
     [Parameter]
     public Severity Severity { get; set; } = Severity.Warning;
 
-    // Spacing From Whatever Sits Around It
     [Parameter]
     public string? Class { get; set; }
 
-    // MudBlazor Defaults To Outlined Icons, The Look Uses Rounded
     private string Icon =>
         Severity switch
         {

@@ -17,11 +17,9 @@ public partial class Tooltip
     [Parameter]
     public bool Disabled { get; set; }
 
-    // Most Tooltips Wrap One Button In A Row
     [Parameter]
     public string RootClass { get; set; } = "d-flex";
 
-    // Shown In Place Of Text, A Picture Among It
     [Parameter]
     public RenderFragment? Content { get; set; }
 

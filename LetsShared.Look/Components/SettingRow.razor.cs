@@ -7,7 +7,6 @@ public partial class SettingRow
     [Parameter]
     public required string Title { get; set; }
 
-    // What A Harder Setting Does, In One Short Line
     [Parameter]
     public string? Description { get; set; }
 
@@ -17,7 +16,6 @@ public partial class SettingRow
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
-    // A Switch At The Row's End, Named By Its Title
     [Parameter]
     public bool? Switch { get; set; }
 

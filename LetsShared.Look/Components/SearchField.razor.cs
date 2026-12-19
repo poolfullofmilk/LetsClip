@@ -13,7 +13,6 @@ public partial class SearchField
     [Parameter]
     public double DebounceInterval { get; set; }
 
-    // Placeholder, Disabled, Class And Label Pass Straight Through
     [Parameter(CaptureUnmatchedValues = true)]
     public Dictionary<string, object>? Attributes { get; set; }
 }

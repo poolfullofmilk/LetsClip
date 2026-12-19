@@ -11,7 +11,6 @@ public static class Paths
 
     public static bool AreSame(string? first, string? second)
     {
-        // Windows Paths Ignore Case, A Trailing Slash And Dots
         return NormalPath(first) is { } one
             && NormalPath(second) is { } other
             && string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
@@ -19,7 +18,6 @@ public static class Paths
 
     public static bool IsInside(string? path, string? folder)
     {
-        // The Folder Or Anything Below, Never A Similar Sibling
         if (NormalPath(path) is not { } full || NormalPath(folder) is not { } root)
         {
             return false;
@@ -43,7 +41,6 @@ public static class Paths
         catch (Exception exception)
             when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            // A Path Windows Cannot Read Matches Nothing
             return null;
         }
     }

@@ -1,7 +1,5 @@
-@* Filter *@
 <MudElement HtmlTag="div"
             Class="d-flex">
-    @* Filter Button *@
     <MudBadge Content="Count"
               Color="Color.Info"
               Overlap
@@ -12,14 +10,12 @@
                     Disabled="Disabled"
                     OnClick="OpenAsync" />
     </MudBadge>
-    @* Filter Popover *@
     <FormPopover Open="_open"
                  Closed="Close">
         <ChildContent>
             @ChildContent
         </ChildContent>
         <Footer>
-            @* Reset Button *@
             <MudButton Color="Color.Error"
                        Size="Size.Small"
                        Disabled="@(Count == 0)"

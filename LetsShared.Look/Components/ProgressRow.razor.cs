@@ -10,7 +10,6 @@ public partial class ProgressRow
     [Parameter]
     public string? Detail { get; set; }
 
-    // Percent Done
     [Parameter]
     public double Value { get; set; }
 

@@ -7,14 +7,12 @@ public partial class AppShell
     [Parameter]
     public required string Name { get; set; }
 
-    // Where A Failed Page Goes Back To, And Its Button
     [Parameter]
     public string Home { get; set; } = "";
 
     [Parameter]
     public required string HomeText { get; set; }
 
-    // The App Bar's Left After The Name, Centre And Right
     [Parameter]
     public RenderFragment? BarStart { get; set; }
 

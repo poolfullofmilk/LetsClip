@@ -8,7 +8,6 @@ public partial class IconButton
     [Parameter]
     public required string Icon { get; set; }
 
-    // The Tooltip And The Name Screen Readers Hear
     [Parameter]
     public required string Text { get; set; }
 
@@ -18,22 +17,18 @@ public partial class IconButton
     [Parameter]
     public Color Color { get; set; } = Color.Default;
 
-    // A Solid Circle, Only Over Pictures
     [Parameter]
     public bool Filled { get; set; }
 
-    // Placed Or Shown On Hover By Its Card
     [Parameter]
     public string? Class { get; set; }
 
     [Parameter]
     public bool Disabled { get; set; }
 
-    // A Spinner In The Icon's Place While Its Work Runs
     [Parameter]
     public bool Busy { get; set; }
 
-    // A Link Instead Of A Press, Target Opens A Tab
     [Parameter]
     public string? Href { get; set; }
 
@@ -45,7 +40,6 @@ public partial class IconButton
 
     private Task PressAsync()
     {
-        // A Press While It Works Does Nothing
         return Busy ? Task.CompletedTask : OnClick.InvokeAsync();
     }
 }

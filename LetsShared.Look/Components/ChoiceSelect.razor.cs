@@ -19,7 +19,6 @@ public partial class ChoiceSelect<T>
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
-    // Label, Disabled And Placeholder Reach The Select As Given
     [Parameter(CaptureUnmatchedValues = true)]
     public Dictionary<string, object>? Attributes { get; set; }
 }

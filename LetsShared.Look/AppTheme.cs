@@ -4,11 +4,9 @@ namespace LetsShared.Look;
 
 public static class AppTheme
 {
-    // Shared Icons, Details And About, Then Updates
     public const string InfoIcon = Icons.Material.Rounded.Notes;
     public const string UpdateIcon = Icons.Material.Rounded.SystemUpdateAlt;
 
-    // Application Font First, System Fonts Until It Loads
     private static readonly string[] s_fontFamily =
     [
         "Nunito",
@@ -18,97 +16,78 @@ public static class AppTheme
         "Arial",
     ];
 
-    // Three Weight Steps Across The Whole App
     private const string LabelWeight = "500";
     private const string HeadingWeight = "700";
     private const string NormalLetterSpacing = "normal";
 
-    // Shared Dark Surfaces, Bars Sit Darkest
     private const string ChromeSurface = "#141414";
     private const string PageBackground = "#202020";
     private const string RaisedSurface = "#2a2a2a";
 
-    // Light Blue Accents, The Strong Blue Tints Tonal Fills
     private const string AccentBlue = "#3d8bfd";
     private const string AccentLight = "#b1d1fe";
 
-    // Shared White Overlay Steps
     private const string TextStrong = "rgba(255,255,255, 0.85)";
     private const string TextMedium = "rgba(255,255,255, 0.60)";
     private const string TextFaint = "rgba(255,255,255, 0.35)";
     private const string LineStrong = "rgba(255,255,255, 0.15)";
     private const string LineFaint = "rgba(255,255,255, 0.10)";
 
-    // One Soft Layer Each, Even All Around, Stacked Ones Band
     private const string SlightShadow = "0 0 10px rgba(0,0,0, 0.2)";
     private const string PanelShadow = "0 0 20px rgba(0,0,0, 0.4)";
 
-    // The Panel's, Grown Past The Window's Edges
     private const string BarShadow = "0 -16px 20px 20px rgba(0,0,0, 0.4)";
 
     public static readonly MudTheme Custom = new()
     {
         PaletteDark = new PaletteDark
         {
-            // Core Colors
             Primary = Colors.Gray.Lighten1,
             Secondary = AccentBlue,
             Tertiary = TextMedium,
 
-            // Status Colors
             Info = AccentLight,
             Warning = "#f5b544",
 
-            // Light Fills Carry The Bar's Dark Text
             PrimaryContrastText = ChromeSurface,
             InfoContrastText = ChromeSurface,
 
-            // UI Elements
             AppbarBackground = ChromeSurface,
             AppbarText = TextStrong,
             DrawerIcon = TextStrong,
 
-            // Content Areas
             Background = PageBackground,
             Surface = RaisedSurface,
             BackgroundGray = PageBackground,
 
-            // Text Colors
             TextPrimary = TextStrong,
             TextSecondary = TextMedium,
             TextDisabled = TextFaint,
 
-            // Icons And Disabled Controls Share The Text Greys
             ActionDefault = TextMedium,
             ActionDisabled = TextFaint,
 
-            // Hover Tints Over Buttons And Rows
             HoverOpacity = 0.12,
 
-            // Steps For Hovered And Pressed Fills
             PrimaryDarken = Colors.Gray.Darken2,
             PrimaryLighten = Colors.Gray.Lighten4,
             TertiaryDarken = Colors.Gray.Darken3,
             TertiaryLighten = Colors.Gray.Lighten2,
 
-            // Lines And Dividers
             Divider = LineStrong,
             DividerLight = LineFaint,
             LinesDefault = LineStrong,
             LinesInputs = LineStrong,
 
-            // Dark Fills, Like Chips On A Picture
             Dark = RaisedSurface,
             DarkContrastText = TextStrong,
             DarkLighten = Colors.Gray.Darken3,
             DarkDarken = PageBackground,
 
-            // Tables
             TableLines = LineStrong,
             TableStriped = "rgba(255,255,255, 0.05)",
             TableHover = "rgba(0,0,0, 0.12)",
 
-            // System
             OverlayDark = "rgba(0, 0, 0, 0.5)",
             Black = "#000000",
             GrayLight = Colors.Gray.Lighten2,
@@ -116,7 +95,6 @@ public static class AppTheme
         },
         Shadows = new Shadow
         {
-            // One Lifts Chips, The Last Bars, The Rest Panels
             Elevation = ["none", SlightShadow, .. Enumerable.Repeat(PanelShadow, 23), BarShadow],
         },
         Typography = BuildTypography(),
@@ -129,7 +107,6 @@ public static class AppTheme
 
     public static void SetSnackbars(SnackbarConfiguration snackbars)
     {
-        // Rounded Icons, No Close X, Bottom Right
         snackbars.ShowCloseIcon = false;
         snackbars.SuccessIcon = Icons.Material.Rounded.CheckCircle;
         snackbars.WarningIcon = Icons.Material.Rounded.Warning;
@@ -137,7 +114,6 @@ public static class AppTheme
         snackbars.ErrorIcon = Icons.Material.Rounded.Error;
         snackbars.PositionClass = Defaults.Classes.Position.BottomRight;
 
-        // Slightly See-Through With A Quick Fade
         snackbars.MaximumOpacity = 90;
         snackbars.ShowTransitionDuration = 220;
         snackbars.HideTransitionDuration = 220;
@@ -145,11 +121,9 @@ public static class AppTheme
 
     private static Typography BuildTypography()
     {
-        // Inherited Text Keeps A 16 Pixel Body
         var typography = new Typography
         {
             Default = new DefaultTypography { FontSize = "1rem", LineHeight = "1.5" },
-            // Whole Pixels, Small Buttons 32 High And The Rest 36
             Button = new ButtonTypography { LineHeight = "24px", TextTransform = "none" },
         };
         BaseTypography[] headings =
@@ -180,7 +154,6 @@ public static class AppTheme
         typography.Subtitle2.FontWeight = LabelWeight;
         typography.Button.FontWeight = LabelWeight;
 
-        // Every Variant Takes The Font
         foreach (var variant in headings.Concat(others))
         {
             variant.FontFamily = s_fontFamily;

@@ -1,9 +1,7 @@
-@* Theme *@
 <MudThemeProvider Theme="AppTheme.Custom"
                   IsDarkMode
                   DefaultScrollbar />
 
-@* Bar, Dialogs And Menus *@
 <SelfHealingBoundary Home="@Home"
                      HomeText="@HomeText">
     <MudPopoverProvider />
@@ -25,7 +23,6 @@
                     @BarStart
                     @if (ShowsNavigation)
                     {
-                        @* Navigation *@
                         <MudNavMenu Color="Color.Info"
                                     Rounded
                                     Class="bar-navigation fade-in">
@@ -42,9 +39,7 @@
             </MudElement>
         </MudAppBar>
 
-        @* Main Content *@
         <MudMainContent Class="page-gutter">
-            @* Page *@
             <MudElement HtmlTag="section"
                         Class="page">
                 <SelfHealingBoundary Home="@Home"

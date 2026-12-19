@@ -8,14 +8,25 @@ public static partial class Updater
 {
     public static bool Uninstall(IReadOnlyList<string> folders, string? keptFolder = null)
     {
-        // A Picked Folder Is Known Only Through This Entry
         _ = App.InstallDirectory;
 
-        // Every Running Copy Exits First, So Its Files Let Go
-        SignalExit();
-        if (CopyStillRunning() is { } running)
+        string? running;
+        try
         {
-            // A Live Copy Keeps Its Folders, Entry And Shortcuts
+            using (var exitSignal = OpenExitSignal())
+            {
+                SignalExit(exitSignal);
+            }
+
+            running = CopyStillRunning();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            running = App.Name;
+        }
+
+        if (running is not null)
+        {
             s_logger.Warn(
                 $"Refused To Uninstall: Running={running}, Waited={App.UninstallWait.TotalSeconds:0} s"
             );
@@ -24,7 +35,6 @@ public static partial class Updater
 
         Unregister();
 
-        // Rebuilt By Any Start, Never A Folder Holding What Stays
         foreach (var folder in folders.Where(folder => !Paths.IsInside(keptFolder, folder)))
         {
             DeleteFolder(folder);
@@ -39,13 +49,11 @@ public static partial class Updater
         string? keptFolder = null
     )
     {
-        // A Running Exe Cannot Delete Itself, Cmd Does It After
         if (!CanInstall)
         {
             return;
         }
 
-        // The Install, Folders Once Let Go, This Exe's Unpacked Files
         List<string> removed = [App.InstallDirectory, .. folders];
         var unpacked = new DirectoryInfo(
             Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)
@@ -55,11 +63,9 @@ public static partial class Updater
             removed.Add(unpacked.FullName);
         }
 
-        // Never A Folder Holding What Stays
         removed.RemoveAll(folder => Paths.IsInside(keptFolder, folder));
         var removals = string.Join(" & ", removed.Select(folder => $"rmdir /s /q \"{folder}\""));
 
-        // Cmd Reads Its Line Raw, Ping Resolves In System32
         Process
             .Start(
                 new ProcessStartInfo(
@@ -77,13 +83,11 @@ public static partial class Updater
 
     private static string? CopyStillRunning()
     {
-        // Debug And Sandboxed Runs Never Wait On The Installed Copy
         if (!IsReleaseRun)
         {
             return null;
         }
 
-        // Every Other Copy, Any Version, Was Asked At Once
         var waited = Stopwatch.StartNew();
         string? running = null;
         foreach (var process in Process.GetProcesses())
@@ -101,16 +105,12 @@ public static partial class Updater
                         }
                     }
                     catch (Exception exception)
-                        when (exception is Win32Exception or InvalidOperationException)
-                    {
-                        // Gone Meanwhile, Or Another Account's Copy
-                    }
+                        when (exception is Win32Exception or InvalidOperationException) { }
                 }
             }
         }
 
-        // A Renamed Copy Still Holds The Exit Signal
-        while (EventWaitHandle.TryOpenExisting(App.ExitSignalName, out var exitSignal))
+        while (OpenExitSignal() is { } exitSignal)
         {
             exitSignal.Dispose();
             if (waited.Elapsed >= App.UninstallWait)
@@ -128,14 +128,9 @@ public static partial class Updater
     {
         try
         {
-            if (Directory.Exists(folder))
-            {
-                Directory.Delete(folder, recursive: true);
-            }
+            Directory.Delete(folder, recursive: true);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // A Locked Leftover Harms Nothing
-        }
+        { }
     }
 }
