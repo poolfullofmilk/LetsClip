@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
+using LetsClip.Data.Helpers;
 
 namespace LetsClip.Services.Integration;
 
@@ -106,7 +107,8 @@ public static partial class CloudUpload
         CancellationToken cancel
     )
     {
-        if ((listed.GetValueOrDefault(GalleryUrl)?.Version ?? 0) >= GalleryVersion)
+        var stamp = StampOf(AppInfo.Version);
+        if (listed.GetValueOrDefault(GalleryUrl)?.Version >= stamp)
         {
             return;
         }
@@ -129,7 +131,7 @@ public static partial class CloudUpload
                     Changing,
                     cancel,
                     packed: type.StartsWith("text/", StringComparison.Ordinal),
-                    version: address == GalleryUrl ? GalleryVersion : null
+                    version: address == GalleryUrl ? stamp : null
                 );
                 if (refused is not null)
                 {
@@ -140,13 +142,18 @@ public static partial class CloudUpload
                 }
             }
 
-            s_logger.Info($"Wrote The Cloud Gallery: Version={GalleryVersion}");
+            s_logger.Info($"Wrote The Cloud Gallery: Version={AppInfo.VersionText}");
         }
         catch (Exception exception)
             when (exception is HttpRequestException or IOException or OperationCanceledException)
         {
             s_logger.Warn($"Failed To Write The Cloud Gallery: Error={exception.GetType().Name}");
         }
+    }
+
+    private static int StampOf(Version version)
+    {
+        return (version.Major * 1_000_000) + (version.Minor * 1_000) + Math.Max(0, version.Build);
     }
 
     private static async Task<HttpStatusCode?> PutPageAsync(

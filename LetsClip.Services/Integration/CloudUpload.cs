@@ -65,8 +65,6 @@ public static partial class CloudUpload
     private const string DetailsName = "details";
     private const string VersionName = "version";
 
-    private const int GalleryVersion = 9;
-
     public const int PageVersion = 4;
 
     private const string Tenant = "59163363-79db-4c9d-a5d8-7babebfec208";
@@ -369,6 +367,8 @@ public static partial class CloudUpload
             && listed[$"{Storage}/clips/Q"] == new CloudBlob("e30=", 0)
             && listed[$"{Storage}/clips/Q.mp4"] == new CloudBlob(null, 0)
             && listed[GalleryUrl] == new CloudBlob(null, 2)
+            && StampOf(new Version(2, 1, 55, 0)) == 2001055
+            && StampOf(new Version(2, 2)) == 2002000
             && SiteSelfTestPasses()
             && ListedIn(XDocument.Parse("<EnumerationResults><Blobs /></EnumerationResults>"), [])
                 == ""
