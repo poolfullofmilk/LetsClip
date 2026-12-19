@@ -5,23 +5,18 @@ using LetsClip.Services.Media;
 
 namespace LetsClip.Desktop.Interop;
 
-// Cloud Clips Copied Here Side By Side: Some Networks Slow Each
-// Connection, One Stream Played A 35 Mbps Clip At A Seventh Of Its Speed
 public static class StreamCopies
 {
-    // The Newest Copies Stay Up To This, A Start Sweeps Them Within An Hour
     private const long KeptBytes = 1L << 30;
 
     private static readonly ConcurrentDictionary<string, Task<bool>> s_fetching = new(
         StringComparer.Ordinal
     );
 
-    // Copies Known Without A Disk Read, So No Card's Render Touches It
     private static readonly ConcurrentDictionary<string, byte> s_copied = new(
         StringComparer.OrdinalIgnoreCase
     );
 
-    // Once A Stream Stalled, This Network Fetches Each Opened Cloud Clip
     private static bool s_slow;
 
     public static bool IsFetching => !s_fetching.IsEmpty;
@@ -40,7 +35,6 @@ public static class StreamCopies
 
     public static async Task<string?> FetchAsync(string link, bool stalled)
     {
-        // A Stall Fetches, Unstalled Only Once Streams Proved Slow
         s_slow |= stalled;
         if (!s_slow || !CloudUpload.IsOurs(link))
         {
@@ -63,7 +57,6 @@ public static class StreamCopies
         var copy = PathOf(link);
         Directory.CreateDirectory(AppInfo.ThumbnailsDirectory);
 
-        // Timed Now, So The Sweep And The Budget Keep The Last Used
         if (File.Exists(copy))
         {
             File.SetLastWriteTimeUtc(copy, DateTime.UtcNow);
@@ -80,7 +73,6 @@ public static class StreamCopies
 
     public static void Clear()
     {
-        // Disconnected, No Cloud Clip Stays On This PC
         s_copied.Clear();
         if (Directory.Exists(AppInfo.ThumbnailsDirectory))
         {
@@ -93,7 +85,6 @@ public static class StreamCopies
 
     private static void KeepNewest()
     {
-        // The One Just Used Stays, Even Alone Over The Budget
         long kept = 0;
         foreach (
             var file in new DirectoryInfo(AppInfo.ThumbnailsDirectory)

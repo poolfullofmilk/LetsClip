@@ -1,22 +1,17 @@
-/* LetsClip's Own Tokens */
 :root {
     --shade: var(--mud-palette-overlay-dark);
-    /* Frames And Grips: A Contact Under A Soft Shadow */
     --edge-dark: rgb(0 0 0 / 45%);
     --edge-soft: rgb(0 0 0 / 20%);
     --edge-shadow: 0 0 2px var(--edge-dark), 0 0 10px var(--edge-soft);
     --edge-shadow-inset: inset 0 0 2px var(--edge-dark), inset 0 0 10px var(--edge-soft);
     --edge-filter: drop-shadow(0 0 1px var(--edge-dark)) drop-shadow(0 0 5px var(--edge-soft));
-    /* Cut And Crop Frames Are Nearly The Panel's Grey */
     --grabber: rgb(52 52 52 / 88%);
-    /* A Clip's Tint Is Half Grey, It Never Glares */
     --tint-grey: rgb(64 64 64 / 50%);
     --tint-amount: 0.28;
-    /* What Crosses The Page, A Picture Or A New Clip */
-    --travel-time: 420ms;
+    --travel-time: 340ms;
+    --travel-ease: linear(0, 0.059, 0.185, 0.328, 0.464, 0.583, 0.682, 0.761, 0.823, 0.87, 0.907, 0.934, 0.954, 0.968, 0.979, 0.987, 0.993, 0.997, 1);
 }
 
-/* The Open Clip's Colours Behind The Whole Window */
 body {
     isolation: isolate;
 }
@@ -32,28 +27,22 @@ body {
     animation: fade-in var(--travel-time) var(--ease);
 }
 
-/* Pages Blend Into Each Other, Never Through Nothing */
 .page > * {
     animation: none;
 }
 
-/* Cards Slide Among Themselves, Never Named In A Page Turn */
 .page-scroll {
     view-transition-scope: all;
 }
 
-/* A Blend Never Takes A Click */
 ::view-transition {
     pointer-events: none;
 }
 
-/* Looks Only LetsClip Uses, First So Its Overrides Still Win */
-/* The Submenu Arrow Drawn Rounded, Like Every Other Icon */
 .mud-menu-submenu-icon path:first-child {
     d: path("M11.71 15.29l2.59-2.59c.39-.39.39-1.02 0-1.41L11.71 8.7c-.63-.62-1.71-.18-1.71.71v5.17c0 .9 1.08 1.34 1.71.71z");
 }
 
-/* Dialog Tables Scroll Inside A Box Rounded Like Fields */
 .mud-table.fit {
     max-height: 50vh;
     display: flex;
@@ -68,7 +57,6 @@ body {
         overflow: auto;
     }
 
-/* Two Columns Side By Side At Every Window Width */
 .split {
     --split-gap: 24px;
     display: flex;
@@ -76,14 +64,12 @@ body {
     gap: var(--split-gap);
 }
 
-/* Keyboard Focus Shows Wherever Focus Lands, Key Picking Too */
 [data-keyclick]:focus-visible,
 .mud-button-root.waiting {
     outline: 2px solid var(--mud-palette-info);
     outline-offset: 2px;
 }
 
-/* Swaps Blend As Quickly And Smoothly As Everything Else */
 ::view-transition-group(*),
 ::view-transition-old(*),
 ::view-transition-new(*) {
@@ -91,17 +77,12 @@ body {
     animation-timing-function: var(--ease);
 }
 
-/* A Picture Flying Between Its Card And The Player */
 .flying-picture {
     position: absolute;
     inset: 50% auto auto 50%;
     max-width: none;
     max-height: none;
-    margin: 0;
-    padding: 0;
-    border: 0;
     border-radius: var(--radius-inner);
-    background: none;
     object-fit: cover;
     overflow: hidden;
     pointer-events: none;
@@ -109,7 +90,6 @@ body {
     translate: -50% -50%;
 }
 
-/* Its Top Edge Fades Under The Bars */
 .flying-layer {
     inset: 0;
     width: auto;
@@ -122,12 +102,10 @@ body {
     mask: linear-gradient(transparent, black 16px) no-repeat;
 }
 
-    /* Fixed, Or It Finds No Anchor Outside Its Layer */
     .flying-layer > .flying-picture {
         position: fixed;
     }
 
-/* Apart From The Blending Pages, Or It Leaves A Ghost */
 .flying-layer:not([data-landed]) {
     view-transition-name: flying-picture;
 }
@@ -141,18 +119,15 @@ body {
     display: none;
 }
 
-/* Never Seen Twice While It Is On Its Way */
 [data-landing] > :is(img, video, .clip-preview) {
     visibility: hidden;
 }
 
-/* A Fixed Option Heads The Filter's Rows */
 .filter-option {
     padding: 4px 12px;
     border-bottom: 1px solid var(--mud-palette-lines-default);
 }
 
-/* When Windows Shows No Animations, Swaps Do Not Blend */
 @media (prefers-reduced-motion: reduce) {
     ::view-transition-group(*),
     ::view-transition-old(*),
@@ -161,7 +136,6 @@ body {
     }
 }
 
-/* Settings Keep To One Centred Column */
 .settings-page {
     --column-inset: max(var(--page-gutter), calc(50% + var(--page-gutter) - 480px));
 }
@@ -174,7 +148,6 @@ body {
         padding-inline: var(--column-inset) calc(var(--column-inset) - var(--scrollbar-width));
     }
 
-/* Editor Panels Sit Closer, Rows As Tall As Fields */
 .compact {
     --row-height: var(--field-height);
 }
@@ -184,14 +157,12 @@ body {
         padding-block: 0;
     }
 
-/* Short Windows Keep Every Row On Screen, No Scrollbar */
 @media (max-height: 720px) {
     .compact {
         --row-height: 32px;
     }
 }
 
-/* The Old Value Struck Through, The New One Beside It */
 .changed-value {
     display: flex;
     flex-wrap: wrap;
@@ -206,13 +177,11 @@ body {
         transition: color var(--fade), opacity var(--fade), display var(--fade) allow-discrete;
     }
 
-    /* An Equal Value Shows Once, Grey, A Changed One Green */
     .changed-value:not([data-changed]) > :not(:last-child) {
         display: none;
         opacity: 0;
     }
 
-    /* The Old Value Fades In Beside The New One, And Out */
     @starting-style {
         .changed-value[data-changed] > :not(:last-child) {
             opacity: 0;
@@ -223,13 +192,11 @@ body {
         color: var(--mud-palette-success);
     }
 
-/* A Chip That Opens Its Fix Is Underlined */
 .mud-chip.action-chip .mud-chip-content {
     text-decoration: underline;
     text-underline-offset: 2px;
 }
 
-/* Named Tabs Read Like Buttons, The Picked One Bright */
 .mud-tab {
     color: var(--mud-palette-text-secondary);
     font-size: var(--mud-typography-body2-size);
@@ -242,42 +209,35 @@ body {
         color: var(--mud-palette-text-primary);
     }
 
-/* An End Tab's Fill Follows The Bar's Corners */
 .mud-tabs-rounded .mud-tabs-tabbar-content {
     border-radius: inherit;
 }
 
-/* The Tab Line And Field Labels Move Alike */
 .mud-tab-slider,
 .mud-input-label {
     transition-timing-function: var(--ease) !important;
 }
 
-/* A Switch's Track Turns With Its Thumb */
 .mud-switch-span .mud-switch-track {
     transition: background-color var(--fade), opacity var(--fade);
 }
 
-/* Filled Buttons And The Page's Link Lift Like Chips */
 .mud-button-root.mud-button-filled:not(.mud-icon-button, :disabled, .save-group *),
 .bar-navigation .mud-nav-link.active,
 .save-group {
     box-shadow: var(--mud-elevation-1);
 }
 
-    /* A Hairline Between Save And Its Arrow */
     .save-group .save-arrow {
         min-width: 0;
         padding-inline: 0;
         border-left: 1px solid var(--edge-soft);
     }
 
-/* Page Links Lighten On The Dark App Bar */
 .bar-navigation .mud-nav-link:not(.active):hover {
     background-color: var(--mud-palette-action-default-hover);
 }
 
-/* A Long Problem Or Source Ends In Dots */
 .bar-center,
 .notice-chip {
     min-width: 0;
@@ -291,12 +251,30 @@ body {
         text-overflow: ellipsis;
     }
 
-/* Game Switches End Flush Like Setting Rows */
+    .source-chip .mud-chip-content:has(> .ellipsis) {
+        display: flex;
+        min-width: 0;
+        overflow: visible;
+    }
+
+    .source-chip .game-picture {
+        flex: none;
+    }
+
+.game-picture {
+    border-radius: 25%;
+}
+
+.space-bar {
+    height: 8px;
+    border-radius: var(--radius-pill);
+    background: linear-gradient(90deg, var(--mud-palette-info) var(--clips), var(--mud-palette-text-disabled) 0 var(--used), var(--inset-fill) 0);
+}
+
 .game-switch .mud-switch-span {
     margin-inline: -9px;
 }
 
-/* A Microphone Test Shows Its Level Along The Field */
 .level-meter {
     position: absolute;
     right: 12px;
@@ -315,17 +293,14 @@ body {
         transition: width 50ms linear;
     }
 
-/* Shown Only While A Player Or Preview Waits On Data */
 .waiting-spinner {
     z-index: 1;
     display: none;
     opacity: 0;
     pointer-events: none;
-    /* Arriving The Spinner Fades In Itself, Leaving It Fades Out Here */
     transition: opacity var(--fade), display var(--fade) allow-discrete;
 }
 
-    /* Leaving Before It Showed, It Never Starts To */
     :not([data-waiting]) > .waiting-spinner .mud-progress-circular-svg {
         animation-play-state: paused;
     }
@@ -335,7 +310,6 @@ body {
         opacity: 1;
     }
 
-/* The Clips Folder Button Shows Its Path, Long Ones Shortened */
 .path-button {
     min-width: 0;
     max-width: 340px;
@@ -347,7 +321,6 @@ body {
         max-width: 100%;
     }
 
-/* Facts Read As Label And Value, Inset Like Menu Items */
 .info-facts {
     display: grid;
     grid-template-columns: auto auto;
@@ -362,7 +335,6 @@ body {
         text-align: end;
     }
 
-/* What Records Now, Above The Status Chip's Words */
 .status-still {
     width: min(240px, calc(160px * var(--still-aspect)));
     aspect-ratio: var(--still-aspect);
@@ -376,4 +348,56 @@ body {
         display: block;
         width: 100%;
         height: 100%;
+    }
+
+.volume {
+    display: flex;
+    anchor-name: --volume;
+    anchor-scope: --volume;
+}
+
+.volume-pop {
+    position: fixed;
+    position-anchor: --volume;
+    position-area: top;
+    position-try-fallbacks: flip-block;
+    top: var(--mud-appbar-height);
+    align-self: end;
+    z-index: 10;
+    padding-block: 8px;
+    visibility: hidden;
+    transition: visibility var(--fade);
+}
+
+    .volume:is(:hover, :has(:focus-visible)) :is(.volume-pop, .volume-paper) {
+        visibility: visible;
+        opacity: 1;
+    }
+
+.volume-paper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 144px;
+    padding-top: 24px;
+    opacity: 0;
+    background-color: color-mix(in srgb, var(--mud-palette-surface) var(--popover-opacity), transparent);
+    backdrop-filter: var(--glass-blur);
+    transition: opacity var(--fade);
+}
+
+    .volume-level {
+        position: absolute;
+        top: 6px;
+        inset-inline: 0;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .volume-paper .mud-slider {
+        flex: none;
+        width: 100px;
+        height: auto;
     }

@@ -1,0 +1,7 @@
+@inherits LiveComponent
+
+<VolumeButton Text="@(Controller.Settings.PlayerMuted ? "Unmute Preview" : "Mute Preview")"
+              Disabled="Disabled"
+              OnClick="Toggle"
+              Value="@(Controller.Settings.PlayerMuted ? 0 : Controller.Settings.PlayerVolume)"
+              ValueChanged="Set" />

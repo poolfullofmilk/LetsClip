@@ -19,14 +19,12 @@ public partial class ClipCard
     [Parameter]
     public string? Query { get; set; }
 
-    // Its Day And Time, The Time Alone Under Today Or Yesterday
     [Parameter]
     public required string Time { get; set; }
 
     [Parameter]
     public string? CardStyle { get; set; }
 
-    // Just Recorded, It Slides In And Glows Once
     [Parameter]
     public bool Arriving { get; set; }
 
@@ -42,7 +40,6 @@ public partial class ClipCard
     [Parameter]
     public EventCallback<string?> Rename { get; set; }
 
-    // Only In The Cloud, It Comes Back First
     [Parameter]
     public EventCallback Copy { get; set; }
 
@@ -52,22 +49,18 @@ public partial class ClipCard
     [Parameter]
     public EventCallback Delete { get; set; }
 
-    // A Discord Channel Is Connected
     [Parameter]
     public bool HasChannel { get; set; }
 
     [Parameter]
     public EventCallback Discord { get; set; }
 
-    // Signed In To The Cloud
     [Parameter]
     public bool CanCloud { get; set; }
 
-    // The Cloud Takes It, Discord Then Gets Its Link
     [Parameter]
     public bool Uploads { get; set; }
 
-    // The Cloud's Limit, Only When It Keeps The Clip Here
     [Parameter]
     public string? OverLimit { get; set; }
 
@@ -80,7 +73,6 @@ public partial class ClipCard
     [Parameter]
     public EventCallback Download { get; set; }
 
-    // Downloading Or Renaming, Its Menu Waits
     [Parameter]
     public bool Working { get; set; }
 
@@ -93,7 +85,6 @@ public partial class ClipCard
     [Inject]
     public required NavigationManager Navigation { get; set; }
 
-    // Near 16 By 9 Fills The Card, Others Show Whole
     private bool FillsCard =>
         Clip.Height > 0 && Math.Abs((Clip.Width * 9.0 / (Clip.Height * 16)) - 1) < 0.12;
 
@@ -102,14 +93,13 @@ public partial class ClipCard
     private ClipMenu? _menu;
     private ClipName? _title;
 
-    // Sent As The Card Sends It, Read As The Menu Opens
     private bool _sent;
+    private bool _hovered;
 
     private IEnumerable<(string Label, string Value)> Facts
     {
         get
         {
-            // The Editor's Order, Old Metadata May Lack Some
             yield return ("Size", Formatter.FormatSize(Clip.SizeBytes));
             if (Clip.Width > 0)
             {
@@ -123,7 +113,6 @@ public partial class ClipCard
         }
     }
 
-    // Screen Readers Hear The Facts
     private string Description =>
         string.Join(", ", Facts.Select(fact => $"{fact.Label} {fact.Value}"));
 
@@ -141,7 +130,9 @@ public partial class ClipCard
             Uploads,
             OverLimit,
             Working,
-            _sent
+            _sent,
+            _hovered,
+            Controller.GameNamed(Clip.Source)
         );
 
     private string DiscordText =>
@@ -159,7 +150,6 @@ public partial class ClipCard
 
     private IEnumerable<ClipMenu.Step> Steps()
     {
-        // The Editor Names And Orders Them The Same
         if (HasChannel)
         {
             yield return new(ClipMenu.Place.Send, DiscordText, Discord, Exporting);
@@ -218,7 +208,6 @@ public partial class ClipCard
 
     private async Task ReadSentAsync(bool open)
     {
-        // Never While Drawing, The Details Are On Disk
         if (open && HasChannel && !Uploads)
         {
             _sent = await Task.Run(IsSentAsync);
@@ -227,7 +216,6 @@ public partial class ClipCard
 
     private async Task<bool> IsSentAsync()
     {
-        // The Whole Clip As A Card Sends It, Its Link Or Its File
         if (
             Controller.Settings.DiscordWebhook is not { } webhook
             || ClipLibrary.DetailsOf(Clip.Path)?.Uploaded is not { } uploaded
@@ -252,8 +240,7 @@ public partial class ClipCard
                             TrimRange.Whole(media.Duration),
                             new(),
                             true,
-                            null,
-                            ""
+                            null
                         ),
                         webhook
                     );
@@ -274,7 +261,6 @@ public partial class ClipCard
 
     protected override bool ShouldRender()
     {
-        // Only A Card Whose Own Values Changed Draws Again
         var shown = Shown;
         if (Equals(shown, _drawn))
         {

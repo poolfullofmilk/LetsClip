@@ -1,23 +1,15 @@
-/* The Side Panel Takes What The Clip Or Controls Leave */
 .split.editor {
     container-type: size;
-    /* Rows Under The Player Keep Fixed Heights For The Sizing */
     --timeline-height: 72px;
-    /* Cut Start And End Fit 1m59,9s, Icon And Arrows */
     --trim-field-width: 150px;
-    /* Both Fields, The Clock And Five Icon Buttons, 26 Px And A Gap Each */
     --controls-min-width: calc(2 * var(--trim-field-width) + 322px);
-    /* The Selection Lines And The Crop Frame Share One Width */
     --bar-width: round(5px, var(--device-pixel));
-    /* Grips Of The Trim Handles And The Crop Frame */
     --grip-gap: round(5px, var(--device-pixel));
     --grip-width: round(3px, var(--device-pixel));
     --grip-height: round(22px, calc(2 * var(--device-pixel)));
-    /* The Height Left For The Clip In A Full Panel */
     --clip-room: calc(100cqh - 48px - 32px - var(--field-height) - var(--timeline-height));
 }
 
-    /* Takes All The Clip Leaves, So Its Margins Stay Equal */
     .split.editor > .side-panel {
         --side-content: clamp(300px, calc(100cqw - var(--split-gap) - 48px - max(var(--clip-room) * var(--clip-aspect), var(--controls-min-width))), 50cqw);
         flex-shrink: 0;
@@ -29,23 +21,19 @@
         scrollbar-gutter: stable;
     }
 
-/* A Main Column Takes The Room Left, Never Wider */
 .main-panel {
     flex: 1 1 0;
     min-width: 0;
 }
 
-/* As Tall As Its Seven Rows, So Nothing Jumps */
 .details-loading {
     min-height: calc(7 * var(--row-height) + 120px);
 }
 
-/* Its Rows Fade In, The Panel Itself Stays */
 .details > * {
     animation: fade-in var(--fade);
 }
 
-/* As Tall As Its Clip, Up To The Room Left */
 .player {
     position: relative;
     display: flex;
@@ -58,7 +46,6 @@
     max-height: var(--clip-room);
 }
 
-/* The Clip Lifts On The Theme Shadow, Edge To Edge */
 .player video {
     display: block;
     max-width: 100%;
@@ -69,22 +56,18 @@
     object-fit: cover;
 }
 
-    /* Full Screen Keeps Play And Seeking, Not Volume */
     .player video::-webkit-media-controls-mute-button,
     .player video::-webkit-media-controls-volume-slider {
         display: none;
     }
 
-/* The Crop, The Part An Export Keeps, Over The Picture */
 .crop-box {
     position: absolute;
-    /* A Pixel Wider, The Frame Hides The Picture's Rim */
     clip-path: inset(calc(-1 * var(--device-pixel)) round calc(var(--radius-inner) + var(--device-pixel)));
     pointer-events: none;
     transition: opacity var(--fade), visibility var(--fade);
 }
 
-/* Any Part Of The Picture, Shade Spread Round It */
 .crop-frame {
     position: absolute;
     top: calc(100% * var(--crop-top));
@@ -100,17 +83,14 @@
     touch-action: none;
 }
 
-    /* Held While Moved, Not While A Grip Sizes It */
     .crop-frame:active:not([data-whole], :has(.crop-grip:active)) {
         cursor: grabbing;
     }
 
-    /* Over The Whole Picture Nothing Moves, A Click Plays */
     .crop-frame[data-whole] {
         cursor: pointer;
     }
 
-    /* The Kept Part, Rounded Less, Its Spread Paints The Frame */
     .crop-frame::before,
     .timeline-selection::before,
     .timeline-gap::before {
@@ -126,7 +106,6 @@
         inset: calc(var(--bar-width) + var(--device-pixel));
     }
 
-/* An L In Each Corner, Dragged To Size The Box */
 .crop-grip {
     --arm: round(14px, var(--device-pixel));
     --inset: calc(var(--bar-width) + var(--device-pixel) + var(--grip-gap));
@@ -137,7 +116,6 @@
     filter: var(--edge-filter);
 }
 
-    /* Pills Like The Trim Grip, Two Meet In Each Corner */
     .crop-grip::before,
     .crop-grip::after {
         content: "";
@@ -182,7 +160,6 @@
         cursor: nwse-resize;
     }
 
-    /* A Pill Mid Each Side Moves That Side Alone */
     .crop-grip:is([data-grip="n"], [data-grip="e"], [data-grip="s"], [data-grip="w"]) {
         --reach: calc(var(--arm) - var(--grip-width));
     }
@@ -238,7 +215,6 @@
         padding: var(--grip-gap) var(--inset) var(--grip-gap) var(--reach);
     }
 
-    /* Each Compass Letter Sets Its Pills On That Edge */
     .crop-grip[data-grip^="n"]::before,
     .crop-grip[data-grip^="n"]::after {
         top: var(--inset);
@@ -259,7 +235,6 @@
         right: var(--inset);
     }
 
-/* A Held Frame Covers A File Change, Then Fades */
 .player-frozen {
     position: absolute;
     top: 50%;
@@ -281,16 +256,13 @@
     visibility: hidden;
 }
 
-/* The Timeline Lifts Like The Clip, Shadow Outside The Mask */
 .timeline-lift {
     flex-shrink: 0;
     border-radius: var(--radius-inner);
     box-shadow: var(--mud-elevation-4);
 }
 
-/* Thumbnails In A Track, Handles Outside The Kept Part */
 .timeline {
-    /* Whole Screen Pixels, Every Part Snaps Alike At Any Scale */
     --handle-width: calc(2 * var(--grip-gap) + var(--grip-width));
     height: var(--timeline-height);
     position: relative;
@@ -298,12 +270,10 @@
     border-radius: var(--radius-inner);
     background-color: var(--inset-fill);
     user-select: none;
-    /* Rounded Once Over All, Or The Strip Rims Corners */
     mask-image: linear-gradient(#000 0 0);
 }
 
 .timeline-track {
-    /* The Playhead Moves By Its Width */
     container-type: inline-size;
     position: relative;
     height: 100%;
@@ -319,7 +289,6 @@
     pointer-events: none;
 }
 
-/* Handles And Bars Form One Frame, Shadowed Out And In */
 .timeline-selection,
 .timeline-gap {
     position: absolute;
@@ -335,23 +304,19 @@
     transition: opacity var(--fade), visibility var(--fade);
 }
 
-/* What The Cut Leaves Out, Shaded Like The Crop */
 .timeline-selection {
     box-shadow: var(--edge-shadow), 0 0 0 200vmax var(--shade);
 }
 
-    /* The Kept Part Lies Inside The Bars And Handles */
     .timeline-selection::before,
     .timeline-gap::before {
         inset: var(--bar-width) var(--handle-width);
     }
 
-/* A Part Cut Out Is Framed In Muted Red, Striped As Left Out */
 .timeline-gap {
     --grabber: color-mix(in srgb, var(--mud-palette-error) 50%, var(--mud-palette-surface));
 }
 
-    /* What Is Turned Off Fades, Never Caught Meanwhile */
     :is(.crop-box, .timeline-selection, .timeline-gap, .timeline-handle)[data-hidden] {
         visibility: hidden;
         opacity: 0;
@@ -363,7 +328,6 @@
         background-image: repeating-linear-gradient(135deg, transparent 0 5px, var(--edge-dark) 5px 10px);
     }
 
-/* Each Handle's Inner Edge On The Frame Is The Time */
 .timeline-handle {
     position: absolute;
     top: 0;
@@ -373,7 +337,6 @@
     transition: opacity var(--fade), visibility var(--fade);
 }
 
-    /* The Frame Waits For The First Frame, Then Fades In */
     .timeline.loading .timeline-selection,
     .timeline.loading .timeline-gap,
     .timeline.loading .timeline-handle {
@@ -381,12 +344,10 @@
         opacity: 0;
     }
 
-    /* The Start Handle Sits Left Of Its Time */
     .timeline-handle:is([data-handle="start"], [data-handle="gapStart"]) {
         margin-left: calc(-1 * var(--handle-width));
     }
 
-    /* Centred By Layout, A Whole Gap Either Side */
     .timeline-handle::after {
         content: "";
         position: absolute;
@@ -400,26 +361,22 @@
         transition: background-color var(--fade);
     }
 
-/* Locked During An Export, Filled Like A Disabled Button Beside */
 .timeline-track[data-locked],
 .timeline-track[data-locked] .timeline-gap,
 .crop-box[data-locked] {
     --grabber: color-mix(in srgb, var(--mud-palette-white) 12%, var(--mud-palette-background));
 }
 
-    /* Its Pills Faint Like A Disabled Icon */
     .timeline-track[data-locked] .timeline-handle,
     .crop-box[data-locked] {
         --grip: var(--mud-palette-action-disabled);
     }
 
-    /* A Press Only Seeks Or Plays, A Fading Crop Is Never Caught */
     .timeline-track[data-locked] .timeline-handle,
     .crop-box:is([data-locked], [data-hidden]) .crop-frame {
         pointer-events: none;
     }
 
-/* The Playhead Draws Over The Handles */
 .timeline-playhead {
     position: absolute;
     z-index: 1;
@@ -434,7 +391,6 @@
     pointer-events: none;
 }
 
-/* Cutting And Cropping Left, The Player's Buttons Right */
 .player-controls {
     display: flex;
     flex-shrink: 0;
@@ -444,7 +400,6 @@
     height: var(--field-height);
 }
 
-    /* Every Group Is A Centred 40 Px Line */
     .player-controls .control-line {
         display: flex;
         align-items: center;
@@ -452,7 +407,6 @@
         height: var(--field-height);
     }
 
-/* Cut Start And End Side By Side */
 .trim-fields {
     display: flex;
     gap: 8px;
@@ -469,7 +423,6 @@
     width: var(--trim-field-width);
 }
 
-    /* Step Arrows Stacked At The Field's End */
     .trim-spin {
         position: absolute;
         top: 0;
@@ -487,7 +440,6 @@
             border-radius: var(--radius-thumb);
         }
 
-    /* The Set Here Icon Left Of Them */
     .trim-set {
         position: absolute;
         top: 0;
@@ -496,70 +448,7 @@
         align-items: center;
     }
 
-    /* Typed Times Keep Their Digits In Place, Before The Icons */
     .trim-field .mud-input {
         padding-right: 64px;
         font-variant-numeric: tabular-nums;
-    }
-
-/* The Volume Slider Opens Above Its Button, Below Without Room */
-.volume {
-    display: flex;
-    anchor-name: --volume;
-    anchor-scope: --volume;
-}
-
-/* Fixed, So No Scroll Area Cuts It, Never Behind The App Bar */
-.volume-pop {
-    position: fixed;
-    position-anchor: --volume;
-    position-area: top;
-    position-try-fallbacks: flip-block;
-    top: var(--mud-appbar-height);
-    /* Beside Its Button, The Inset Only Keeps It Below The App Bar */
-    align-self: end;
-    z-index: 10;
-    /* Its Padding Keeps The Hover On The Way */
-    padding-block: 8px;
-    visibility: hidden;
-    transition: visibility var(--fade);
-}
-
-    /* Keyboard Focus Too, A Click Must Not Keep It Open */
-    .volume:is(:hover, :has(:focus-visible)) :is(.volume-pop, .volume-paper) {
-        visibility: visible;
-        opacity: 1;
-    }
-
-/* The Rotated Slider Keeps 10 Px Clear At Both Ends, Its Level Above */
-.volume-paper {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 144px;
-    padding-top: 24px;
-    /* It Fades Itself, Or Its Frost Shows Only Once Faded In */
-    opacity: 0;
-    /* Frosts Like A Menu */
-    background-color: color-mix(in srgb, var(--mud-palette-surface) var(--popover-opacity), transparent);
-    backdrop-filter: var(--glass-blur);
-    transition: opacity var(--fade);
-}
-
-    /* Every Volume Says Its Level While Slid, Digits In Place */
-    .volume-level {
-        position: absolute;
-        top: 6px;
-        inset-inline: 0;
-        text-align: center;
-        font-variant-numeric: tabular-nums;
-    }
-
-    /* Turns About Its Centre, Only The Track May Be Tall */
-    .volume-paper .mud-slider {
-        flex: none;
-        width: 100px;
-        height: auto;
     }

@@ -14,13 +14,7 @@ public static class PageScript
         {
             await javaScript.InvokeVoidAsync(function, arguments);
         }
-        catch (JSDisconnectedException)
-        {
-            // The Window Is Closing, Its Page Goes With It
-        }
-        catch (ObjectDisposedException)
-        {
-            // A Component That Left Passed Its Own Reference
-        }
+        catch (JSDisconnectedException) { }
+        catch (ObjectDisposedException) { }
     }
 }

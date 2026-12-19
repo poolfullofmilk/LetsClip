@@ -1,7 +1,51 @@
-// Resting On A Card Plays Its Clip
-(() => {
+window.letsClip = (() => {
+    const sound = { volume: 0.5, muted: true };
+    const applySound = (video) => Object.assign(video, sound);
+    const setVolume = (volume, muted) => {
+        Object.assign(sound, { volume, muted });
+        document.querySelectorAll(".player video, .clip-preview video:not([data-hushed])").forEach(applySound);
+    };
+    const hush = (video) => {
+        if ("hushed" in video.dataset) return;
+        video.dataset.hushed = "";
+        let level = video.volume;
+        const timer = setInterval(() => {
+            video.volume = level *= 0.7;
+            if (level > 0.01) return;
+            clearInterval(timer);
+            video.muted = true;
+        }, 20);
+    };
+    const play = (video) =>
+        video
+            .play()
+            .catch((error) => error.name === "NotAllowedError" && Object.assign(video, { muted: true }).play())
+            .catch(() => {});
+
+    let tinted = null;
+    const tint = async (url) => {
+        tinted = url;
+        const last = document.querySelectorAll(".backdrop");
+        if (url) {
+            const still = new Image();
+            still.src = url;
+            await still.decode().catch(() => {});
+            if (tinted !== url || !still.naturalWidth) return;
+            const backdrop = document.createElement("canvas");
+            backdrop.className = "backdrop";
+            [backdrop.width, backdrop.height] = [160, 90];
+            const pen = backdrop.getContext("2d");
+            pen.filter = "blur(12px)";
+            pen.drawImage(still, -24, -14, 208, 118);
+            pen.fillStyle = getComputedStyle(document.body).getPropertyValue("--tint-grey");
+            pen.filter = "none";
+            pen.fillRect(0, 0, 160, 90);
+            document.body.prepend(backdrop);
+        }
+        last.forEach(letsFade);
+    };
+
     let previewed = null;
-    // Copies Of Cloud Clips, Played From The Next Hover
     const copies = new Map();
 
     const stopPreview = () => {
@@ -14,7 +58,7 @@
         delete holder.dataset.playing;
         holder.parentElement?.removeAttribute("data-waiting");
         if (!video) return;
-        // After Its Fade, Then The File Is Let Go
+        hush(video);
         setTimeout(() => {
             video.removeAttribute("src");
             video.load();
@@ -23,42 +67,39 @@
         }, 300);
     };
 
+    const leave = () => (previewed?.video ? hush(previewed.video) : stopPreview());
+
     const startPreview = (holder) => {
         const entry = { holder, frame: 0 };
         previewed = entry;
-        // A Pointer Only Passing Over Loads Nothing
         entry.timer = setTimeout(() => {
+            if (!holder.isConnected) return;
             const video = document.createElement("video");
-            video.muted = true;
+            applySound(video);
             const { link, file } = holder.closest(".hover-card")?.dataset ?? {};
-            window.letsClip?.prepare(file);
+            window.letsClip.prepare?.(file);
             video.src = copies.get(link) ?? holder.dataset.clip;
             const bar = document.createElement("div");
             bar.className = "clip-preview-bar";
             const fill = bar.appendChild(document.createElement("div"));
             holder.append(video, bar);
             Object.assign(entry, { video, bar });
-            // Left Before It Played, The Picture Stays
             video.addEventListener("playing", () => previewed === entry && (holder.dataset.playing = ""), { once: true });
-            // Played Once, The Picture Returns Until The Next Hover
             video.addEventListener("ended", () => {
                 if (previewed !== entry) return;
                 stopPreview();
                 previewed = { holder };
             });
-            // Waiting On Data Shows The Spinner, Delayed To Never Flash
             const wait = (on) => previewed === entry && holder.parentElement?.toggleAttribute("data-waiting", on);
-            // Waiting A Second, A Cloud Clip Plays From A Copy
             const copy = async () => {
-                const url = link && !copies.has(link) && (await window.letsClip?.copyCloud(link));
+                const url = link && !copies.has(link) && (await window.letsClip.copyCloud?.(link));
                 if (!url) return;
                 copies.set(link, url);
                 if (previewed !== entry) return;
-                // Goes On Where It Was, Never From The Start
                 const { currentTime } = video;
                 video.src = url;
                 video.currentTime = currentTime;
-                video.play().catch(() => {});
+                play(video);
             };
             video.addEventListener("waiting", () => {
                 wait(true);
@@ -70,7 +111,8 @@
                     wait(false);
                     clearTimeout(entry.slow);
                 });
-            video.play().catch(() => {});
+            video.addEventListener("error", () => copies.delete(link));
+            play(video);
             const follow = () => {
                 if (previewed !== entry) return;
                 if (!holder.isConnected) return stopPreview();
@@ -81,16 +123,13 @@
         }, 250);
     };
 
-    // Anywhere On The Card, Never On Its Buttons
     let pointer = null;
     const hover = (event) => {
-        // A Tap Opens, It Never Hovers
-        if (event.pointerType === "touch") return;
-        // Cards Scrolling Under A Still Pointer Start Nothing, Saving Frames
+        if (event.pointerType === "touch" || event.buttons) return;
         const moved = pointer?.x !== event.clientX || pointer?.y !== event.clientY;
         pointer = { x: event.clientX, y: event.clientY };
         const target = event.target instanceof Element ? event.target : null;
-        const card = target && !target.closest("button") ? target.closest(".hover-card") : null;
+        const card = target && (target.closest(".clip-volume") || !target.closest("button")) ? target.closest(".hover-card") : null;
         const holder = card?.querySelector(".clip-preview") ?? null;
         if (holder === (previewed?.holder ?? null)) return;
         stopPreview();
@@ -99,9 +138,22 @@
     document.addEventListener("pointerover", hover);
     document.addEventListener("pointermove", hover);
 
-    // A Menu, A Drag, Leaving Or Hiding Ends One
+    let pressed = null;
+    document.addEventListener("pointerdown", (event) => (pressed = event.target), true);
+    document.addEventListener(
+        "dragstart",
+        (event) => {
+            if (!(pressed instanceof Element) || !pressed.closest(".clip-volume")) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        },
+        true
+    );
+
     document.addEventListener("contextmenu", stopPreview);
     document.addEventListener("dragstart", stopPreview);
     document.addEventListener("visibilitychange", stopPreview);
     document.documentElement.addEventListener("pointerleave", stopPreview);
+
+    return { applySound, setVolume, leave, tint };
 })();

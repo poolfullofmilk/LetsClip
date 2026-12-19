@@ -1,4 +1,3 @@
-@* Clip Card *@
 <MudPaper Elevation="4"
           Class="@(Arriving ? "rounded-panel clip-card hover-card arriving" : "rounded-panel clip-card hover-card")"
           role="button"
@@ -11,6 +10,7 @@
           data-link="@(Clip.IsCloudOnly ? Clip.CloudLink : null)"
           Style="@($"--picture:url({DesktopShell.ThumbnailUrl(Clip.ThumbnailPath)});{CardStyle}")"
           @onclick="Open"
+          @onpointerenter="@(() => _hovered = true)"
           @oncontextmenu="@(() => _menu?.OpenAsync() ?? Task.CompletedTask)">
     <MudElement HtmlTag="div"
                 Class="@(FillsCard ? "clip-thumb filled rounded-inner" : "clip-thumb rounded-inner")">
@@ -26,7 +26,6 @@
         }
         else if (MakingPicture)
         {
-            @* Picture Spinner *@
             <MudProgressCircular Color="Color.Info"
                                  Size="Size.Small"
                                  Indeterminate
@@ -35,18 +34,15 @@
         <MudElement HtmlTag="div"
                     Class="clip-preview"
                     data-clip="@DesktopShell.ClipUrl(Clip)" />
-        @* Preview Spinner *@
         <MudProgressCircular Color="Color.Info"
                              Size="Size.Small"
                              Indeterminate
                              Class="centred-spinner waiting-spinner" />
-        @* Top Chips *@
         <MudElement HtmlTag="div"
                     Class="clip-top-chips picture-chips">
             <SourceChip Clip="Clip"
                         OnPicture />
         </MudElement>
-        @* Length Chip *@
         <MudElement HtmlTag="div"
                     Class="clip-chips picture-chips">
             <MudChip T="string"
@@ -56,6 +52,14 @@
                 @Formatter.FormatDuration(Clip.Duration)
             </MudChip>
         </MudElement>
+        @if (_hovered)
+        {
+            <MudElement HtmlTag="div"
+                        Class="clip-volume"
+                        ClickPropagation="false">
+                <PlayerVolume />
+            </MudElement>
+        }
     </MudElement>
     <MudStack Row
               AlignItems="AlignItems.Center"
@@ -63,7 +67,6 @@
               Class="clip-title-row">
         <MudElement HtmlTag="div"
                     Class="clip-text">
-            @* Clip Name *@
             <ClipName @ref="_title"
                       Clip="Clip"
                       Query="@Query"
@@ -76,7 +79,6 @@
         </MudElement>
         @if (Clip.CloudLink is not null)
         {
-            @* Cloud Icon *@
             <Tooltip Text="In the Cloud">
                 <MudIcon Icon="@Icons.Material.Rounded.Cloud"
                          Size="Size.Small"
@@ -86,7 +88,6 @@
         }
         @if (Clip.CloudLink is not null && !Clip.IsCloudOnly)
         {
-            @* On PC Icon *@
             <Tooltip Text="On This PC">
                 <MudIcon Icon="@Icons.Material.Rounded.SaveAlt"
                          Size="Size.Small"
@@ -94,7 +95,6 @@
                          aria-label="On This PC" />
             </Tooltip>
         }
-        @* Clip Menu *@
         <MudElement HtmlTag="span"
                     Class="d-flex"
                     ClickPropagation="false">
@@ -102,7 +102,6 @@
                       Steps="Steps()"
                       Working="Working"
                       OpenChanged="ReadSentAsync">
-                @* Details Menu *@
                 <MudMenu StartIcon="@AppTheme.InfoIcon"
                          Label="Details"
                          Dense>
