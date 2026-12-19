@@ -93,8 +93,7 @@ public sealed partial class ReplayRecorder
                     "Replay"
                 );
 
-                var neverDrawn = session.Options.GameWindow != 0 && session.VideoEnd == 0;
-                if (saved.Clip is not null || kept is null || !neverDrawn)
+                if (saved.Clip is not null || kept is null || !session.WaitsForWindow)
                 {
                     outcomes.Add(saved);
                 }
@@ -385,16 +384,13 @@ public sealed partial class ReplayRecorder
         double? since = null
     )
     {
-        var isWindow = session.Options.GameWindow != 0;
         var ahead = TimeSpan.FromSeconds(Math.Max(0, end - session.MediaNow()));
         var waited = Stopwatch.StartNew();
         while (
             !session.HasEnded
+            && !session.WaitsForWindow
+            && session.NewestEnd < end
             && waited.Elapsed < s_saveTimeout + ahead
-            && (
-                session.AudioEnd < end
-                || (session.VideoEnd < end && !(isWindow && waited.Elapsed > s_windowWait + ahead))
-            )
         )
         {
             await CaptureSession.WaitAtMostAsync(
@@ -406,47 +402,29 @@ public sealed partial class ReplayRecorder
         s_logger.Debug($"Waited For The Press's Segments: Took={waited.ElapsedMilliseconds} ms");
         var from = since ?? end - session.Options.Seconds;
         var video = session.Video?.Segments.Covering(from, end) ?? [];
-        var to = Math.Min(end, session.NewestEnd);
-
-        var open = isWindow && session.VideoEnd < end ? session.OpenVideoSegment() : null;
-        try
+        if (video.Count == 0)
         {
-            if (open is not null)
-            {
-                video = [.. video, open];
-                to = Math.Min(end, session.AudioEnd);
-            }
-
-            if (video.Count == 0)
-            {
-                throw new InvalidDataException(
-                    isWindow ? "Nothing has moved in the window yet" : "Nothing recorded yet"
-                );
-            }
-
-            var audio = session.Audio?.Segments.Covering(from, end) ?? [];
-            var history = Math.Max(video[0].Start, audio.Count > 0 ? audio[0].Start : 0);
-            var wanted = Math.Max(from, CaptureSession.LeadSeconds);
-            var start = history - wanted > CaptureSession.SegmentSeconds ? history : wanted;
-
-            return await ClipSaver.SaveAsync(
-                video,
-                audio,
-                start,
-                to,
-                recordedAt,
-                session.Options.FrameRate,
-                session.Size,
-                session.Options.GameName ?? gameInFront,
-                monitor,
-                audio.Count > 0 ? session.Options.Stems : [],
-                _library
-            );
+            throw new InvalidDataException("Nothing recorded yet");
         }
-        finally
-        {
-            open?.Release();
-        }
+
+        var audio = session.Audio?.Segments.Covering(from, end) ?? [];
+        var history = Math.Max(video[0].Start, audio.Count > 0 ? audio[0].Start : 0);
+        var wanted = Math.Max(from, CaptureSession.LeadSeconds);
+        var start = history - wanted > CaptureSession.SegmentSeconds ? history : wanted;
+
+        return await ClipSaver.SaveAsync(
+            video,
+            audio,
+            start,
+            Math.Min(end, session.NewestEnd),
+            recordedAt,
+            session.Options.FrameRate,
+            session.Size,
+            session.Options.GameName ?? gameInFront,
+            monitor,
+            audio.Count > 0 ? session.Options.Stems : [],
+            _library
+        );
     }
 
     private const string RecorderBroken = "Reinstall LetsClip because the recorder could not start";

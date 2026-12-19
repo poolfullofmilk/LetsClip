@@ -53,41 +53,20 @@ public sealed partial class ReplayRecorder
             return false;
         }
 
-        return await TryStandbyAsync(
-            current,
-            encoder,
-            async standby =>
-            {
-                await CaptureSession.WaitAtMostAsync(
-                    Task.WhenAny(standby.Ended, current.Ended),
-                    TimeSpan.FromSeconds(options.Seconds + CaptureSession.SegmentSeconds)
-                );
-
-                return !standby.HasEnded
-                    && !current.HasEnded
-                    && standby.Video!.SinceLastSegment < s_stallTimeout;
-            },
-            isUpgrade: true
-        );
-    }
-
-    private async Task<bool> TryStandbyAsync(
-        CaptureSession current,
-        VideoEncoder encoder,
-        Func<CaptureSession, Task<bool>> readyAsync,
-        bool isUpgrade
-    )
-    {
-        var standby = new CaptureSession(
-            current.Options,
-            encoder,
-            current.Size.Width,
-            current.Size.Height
-        );
+        var standby = new CaptureSession(options, encoder, current.Size.Width, current.Size.Height);
         try
         {
             await standby.LaunchAsync();
-            if (await readyAsync(standby) && await SwapAsync(current, standby, isUpgrade))
+            await CaptureSession.WaitAtMostAsync(
+                Task.WhenAny(standby.Ended, current.Ended),
+                TimeSpan.FromSeconds(options.Seconds + CaptureSession.SegmentSeconds)
+            );
+            if (
+                !standby.HasEnded
+                && !current.HasEnded
+                && standby.Video!.SinceLastSegment < s_stallTimeout
+                && await SwapAsync(current, standby)
+            )
             {
                 return true;
             }
@@ -95,7 +74,7 @@ public sealed partial class ReplayRecorder
         catch (Exception exception) when (IsStartFailure(exception))
         {
             s_logger.Info(
-                $"{(isUpgrade ? "Failed To Try A Better Encoder" : "Failed To Probe The Window")}: Encoder={encoder.Name}, Error={exception.GetType().Name}"
+                $"Failed To Try A Better Encoder: Encoder={encoder.Name}, Error={exception.GetType().Name}"
             );
         }
 
@@ -103,11 +82,7 @@ public sealed partial class ReplayRecorder
         return false;
     }
 
-    private async Task<bool> SwapAsync(
-        CaptureSession current,
-        CaptureSession standby,
-        bool isUpgrade
-    )
+    private async Task<bool> SwapAsync(CaptureSession current, CaptureSession standby)
     {
         await _transition.WaitAsync();
         try
@@ -120,7 +95,7 @@ public sealed partial class ReplayRecorder
                     return false;
                 }
 
-                if (isUpgrade && _manual?.Session == current)
+                if (_manual?.Session == current)
                 {
                     s_logger.Info(
                         $"Kept The Encoder: Encoder={current.Encoder.Name}, Reason=Recording Until Stopped"
@@ -136,16 +111,10 @@ public sealed partial class ReplayRecorder
             _ = WatchEndAsync(standby);
             _ = Task.Run(() => UpgradeAsync(standby));
             UpdateStatus(standby, null);
-            FinishRecordingOf(current);
 
-            await Task.Run(() => current.Shutdown(keepReplay: !isUpgrade));
-            if (!isUpgrade)
-            {
-                Keep(current);
-            }
-
+            await Task.Run(() => current.Shutdown());
             s_logger.Info(
-                $"Moved Recording: From={current.Encoder.Name}, To={standby.Encoder.Name}, Reason={(isUpgrade ? "Better Encoder" : "Hung Capture")}, Ran={RanFor(current)}"
+                $"Moved Recording: From={current.Encoder.Name}, To={standby.Encoder.Name}, Reason=Better Encoder, Ran={RanFor(current)}"
             );
             return true;
         }
@@ -153,41 +122,5 @@ public sealed partial class ReplayRecorder
         {
             _transition.Release();
         }
-    }
-
-    private async Task ProbeWindowAsync(CaptureSession current)
-    {
-        var encoders = new[] { current.Encoder, VideoEncoders.Software }.Distinct();
-        foreach (var encoder in encoders)
-        {
-            if (current.Stopping || current.HasEnded)
-            {
-                return;
-            }
-
-            var swapped = await TryStandbyAsync(
-                current,
-                encoder,
-                async standby =>
-                {
-                    await CaptureSession.WaitAtMostAsync(
-                        Task.WhenAny(standby.Video!.FirstSegment, current.Ended),
-                        s_windowProbe
-                    );
-
-                    await Task.Delay(s_windowWait);
-                    return standby.Video.FirstSegment.IsCompletedSuccessfully
-                        && current.Video!.SinceLastSegment > s_stallTimeout;
-                },
-                isUpgrade: false
-            );
-            if (swapped)
-            {
-                return;
-            }
-        }
-
-        _probeAfterSeconds = Math.Min(_probeAfterSeconds * 2, LongestProbeWaitSeconds);
-        s_logger.Debug($"Kept The Capture Of A Still Window: NextProbe={_probeAfterSeconds} s");
     }
 }

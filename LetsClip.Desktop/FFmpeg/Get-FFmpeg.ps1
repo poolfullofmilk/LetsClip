@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 $url = 'https://github.com/poolfullofmilk/LetsClip/releases/download/ffmpeg/ffmpeg.zip'
-$expected = '906CC2CE8602F0D3EE33A3C58FEB982E478C833F564A76E079875931911D010F'
+$expected = '2F71200D9AD5F33CC798C5B876D1782DDC39E7A2975D76D37BA38728810F6EB4'
 $target = $PSScriptRoot
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("LetsClip-FFmpeg-" + [guid]::NewGuid().ToString('N'))
 

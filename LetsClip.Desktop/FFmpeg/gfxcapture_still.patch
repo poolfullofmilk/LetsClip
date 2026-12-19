@@ -1,0 +1,82 @@
+--- a/libavfilter/vsrc_gfxcapture_winrt.cpp
++++ b/libavfilter/vsrc_gfxcapture_winrt.cpp
+@@ -73,6 +73,11 @@
+ 
+ #define CAPTURE_POOL_SIZE 2
+ 
++// A still picture is sent again this often, stamped this far behind the clock,
++// since a frame the compositor just made arrives with an older time
++#define REPEAT_PERIOD_MS 100
++#define REPEAT_DELAY     (TIMESPAN_RES64 / 20)
++
+ enum {
+     WM_WGC_THREAD_SHUTDOWN = WM_APP + 1
+ };
+@@ -163,6 +168,7 @@
+     AVHWFramesContext *frames_ctx { nullptr };
+     AVD3D11VAFramesContext *frames_hwctx { nullptr };
+ 
++    AVFrame *last_frame { nullptr };
+     int64_t first_pts { 0 };
+     int64_t last_pts { 0 };
+ };
+@@ -980,6 +986,7 @@
+ 
+     ctx->d3d.reset();
+ 
++    av_frame_free(&ctx->last_frame);
+     av_buffer_unref(&ctx->frames_ref);
+     av_buffer_unref(&ctx->device_ref);
+ 
+@@ -1453,11 +1460,34 @@
+         frame->colorspace      = AVCOL_SPC_RGB;
+     }
+ 
+-    ctx->last_pts = frame->pts;
++    // A repeated picture can carry a later time than a frame that came in late
++    ctx->last_pts = FFMAX(frame->pts, ctx->last_pts + 1);
+ 
+     if (!ctx->first_pts)
+-        ctx->first_pts = frame->pts;
+-    frame->pts -= ctx->first_pts;
++        ctx->first_pts = ctx->last_pts;
++    frame->pts = ctx->last_pts - ctx->first_pts;
++
++    av_frame_free(&ctx->last_frame);
++    ctx->last_frame = av_frame_clone(frame);
++
++    return ff_filter_frame(outlink, frame);
++}
++
++static int repeat_last_frame(AVFilterLink *outlink)
++{
++    GfxCaptureContextCpp *ctx = CCTX(outlink->src->priv)->ctx;
++    LARGE_INTEGER now, frequency;
++
++    QueryPerformanceCounter(&now);
++    QueryPerformanceFrequency(&frequency);
++
++    AVFrame *frame = av_frame_clone(ctx->last_frame);
++    if (!frame)
++        return AVERROR(ENOMEM);
++
++    ctx->last_pts = FFMAX(av_rescale(now.QuadPart, TIMESPAN_RES64, frequency.QuadPart) - REPEAT_DELAY,
++                          ctx->last_pts + 1);
++    frame->pts = ctx->last_pts - ctx->first_pts;
+ 
+     return ff_filter_frame(outlink, frame);
+ }
+@@ -1492,10 +1522,11 @@
+             break;
+         }
+ 
+-        if (!wgctx->frame_arrived_cond.wait_for(frame_lock, std::chrono::seconds(1), [&]() {
++        auto patience = std::chrono::milliseconds(ctx->last_frame ? REPEAT_PERIOD_MS : 1000);
++        if (!wgctx->frame_arrived_cond.wait_for(frame_lock, patience, [&]() {
+             return wgctx->frame_seq != last_seq || wgctx->window_closed;
+         }))
+-            break;
++            return ctx->last_frame ? repeat_last_frame(outlink) : 0;
+     }
+ 
+     return 0;

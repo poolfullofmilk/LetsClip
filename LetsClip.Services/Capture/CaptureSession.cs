@@ -22,6 +22,25 @@ public sealed class CaptureSession(
 
     private const string Limiter = ",alimiter=limit=0.95:level=0";
 
+    private static readonly string[] s_segmentArguments =
+    [
+        "-copyts",
+        "-f",
+        "segment",
+        "-segment_time",
+        SegmentSeconds.ToString(CultureInfo.InvariantCulture),
+        "-segment_format",
+        "mpegts",
+        "-segment_format_options",
+        "mpegts_copyts=1",
+        "-segment_list",
+        "pipe:1",
+        "-segment_list_type",
+        "csv",
+        "-reset_timestamps",
+        "0",
+    ];
+
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private static readonly TimeSpan s_startTimeout = TimeSpan.FromSeconds(12);
     private static readonly TimeSpan s_endLimit = TimeSpan.FromSeconds(3);
@@ -97,9 +116,12 @@ public sealed class CaptureSession(
 
     public double VideoEnd => Video?.Segments.NewestEnd ?? 0;
 
-    public double AudioEnd => Audio?.Segments.NewestEnd ?? double.MaxValue;
+    public double NewestEnd => Math.Min(VideoEnd, Audio?.Segments.NewestEnd ?? double.MaxValue);
 
-    public double NewestEnd => Math.Min(VideoEnd, AudioEnd);
+    public bool WaitsForWindow =>
+        Options.GameWindow != 0
+        && VideoEnd == 0
+        && MonitorCatalog.ClientSizeOf(Options.GameWindow) is null;
 
     public Task SegmentAdded => Volatile.Read(ref _segmentAdded).Task;
 
@@ -144,13 +166,12 @@ public sealed class CaptureSession(
             Folder,
             OnSegmentAdded
         );
-        var isWindow = Options.GameWindow != 0;
-        var ready =
-            isWindow && Audio is not null
-                ? Audio.FirstSegment
-                : Task.WhenAll(Video.FirstSegment, Audio?.FirstSegment ?? Task.CompletedTask);
+        var ready = Task.WhenAll(
+            WaitsForWindow ? Task.CompletedTask : Video.FirstSegment,
+            Audio?.FirstSegment ?? Task.CompletedTask
+        );
         await WaitAtMostAsync(Task.WhenAny(ready, Ended), s_startTimeout);
-        if (!ready.IsCompleted && !(isWindow && !HasEnded))
+        if (!ready.IsCompleted)
         {
             s_logger.Warn(
                 $"Failed To Start Capture: Reason=Waited Too Long, Frames={Video.FramesSoFar}, VideoStarted={Video.FirstSegment.IsCompleted}, AudioStarted={Audio?.FirstSegment.IsCompleted}, Error={Video.LastError ?? Audio?.LastError ?? "None"}"
@@ -210,13 +231,6 @@ public sealed class CaptureSession(
         Video?.Segments.ReleaseAll();
         Audio?.Segments.ReleaseAll();
         CacheFolders.Delete(Folder);
-    }
-
-    public Segment? OpenVideoSegment()
-    {
-        return Video?.OpenBytes() is { } bytes
-            ? new Segment(Path.Combine(Folder, "seg_open.ts"), VideoEnd, VideoEnd, bytes)
-            : null;
     }
 
     public void Pin(double from)
@@ -389,7 +403,7 @@ public sealed class CaptureSession(
             .. VideoEncoders.ColourTags,
             "-bsf:v",
             "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
-            .. SegmentArguments(flushPackets: isWindow),
+            .. s_segmentArguments,
         ];
     }
 
@@ -450,7 +464,7 @@ public sealed class CaptureSession(
             "128k",
             "-output_ts_offset",
             LeadSeconds.ToString(CultureInfo.InvariantCulture),
-            .. SegmentArguments(),
+            .. s_segmentArguments,
         ];
     }
 
@@ -511,27 +525,5 @@ public sealed class CaptureSession(
                 CultureInfo.InvariantCulture,
                 $"pan=stereo|c0=c{first}|c1=c{first + 1}"
             );
-    }
-
-    private static List<string> SegmentArguments(bool flushPackets = false)
-    {
-        return
-        [
-            "-copyts",
-            "-f",
-            "segment",
-            "-segment_time",
-            SegmentSeconds.ToString(CultureInfo.InvariantCulture),
-            "-segment_format",
-            "mpegts",
-            "-segment_format_options",
-            flushPackets ? "mpegts_copyts=1:flush_packets=1" : "mpegts_copyts=1",
-            "-segment_list",
-            "pipe:1",
-            "-segment_list_type",
-            "csv",
-            "-reset_timestamps",
-            "0",
-        ];
     }
 }

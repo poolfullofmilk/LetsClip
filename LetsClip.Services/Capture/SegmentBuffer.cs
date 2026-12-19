@@ -36,7 +36,6 @@ public sealed unsafe class SegmentBuffer : SafeHandle
 
 public sealed unsafe class SegmentBuilder(int capacity) : IDisposable
 {
-    private readonly Lock _gate = new();
     private byte* _memory = (byte*)NativeMemory.Alloc((nuint)Math.Max(capacity, 1));
     private int _capacity = Math.Max(capacity, 1);
 
@@ -44,52 +43,32 @@ public sealed unsafe class SegmentBuilder(int capacity) : IDisposable
 
     public void Append(ReadOnlySpan<byte> bytes)
     {
-        lock (_gate)
+        if (Length + bytes.Length > _capacity)
         {
-            if (Length + bytes.Length > _capacity)
-            {
-                _capacity = Math.Max(_capacity * 2, Length + bytes.Length);
-                _memory = (byte*)NativeMemory.Realloc(_memory, (nuint)_capacity);
-            }
-
-            bytes.CopyTo(new Span<byte>(_memory + Length, bytes.Length));
-            Length += bytes.Length;
+            _capacity = Math.Max(_capacity * 2, Length + bytes.Length);
+            _memory = (byte*)NativeMemory.Realloc(_memory, (nuint)_capacity);
         }
-    }
 
-    public SegmentBuffer? Copy()
-    {
-        lock (_gate)
-        {
-            return _memory is null || Length == 0
-                ? null
-                : SegmentBuffer.Of(new ReadOnlySpan<byte>(_memory, Length));
-        }
+        bytes.CopyTo(new Span<byte>(_memory + Length, bytes.Length));
+        Length += bytes.Length;
     }
 
     public SegmentBuffer? Finish()
     {
-        lock (_gate)
+        if (Length == 0)
         {
-            if (_memory is null || Length == 0)
-            {
-                return null;
-            }
-
-            var memory = (byte*)NativeMemory.Realloc(_memory, (nuint)Length);
-            _memory = null;
-            return new SegmentBuffer(memory, Length);
+            return null;
         }
+
+        var memory = (byte*)NativeMemory.Realloc(_memory, (nuint)Length);
+        _memory = null;
+        return new SegmentBuffer(memory, Length);
     }
 
     public void Dispose()
     {
-        lock (_gate)
-        {
-            NativeMemory.Free(_memory);
-            _memory = null;
-        }
-
+        NativeMemory.Free(_memory);
+        _memory = null;
         GC.SuppressFinalize(this);
     }
 }

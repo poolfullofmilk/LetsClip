@@ -6,15 +6,15 @@ LetsClip ships its own slim FFmpeg build beside itself and never looks on `PATH`
 |---|---|
 | Version | FFmpeg 9.0.2, the release tarball `ffmpeg-9.0.2.tar.xz` (SHA-256 `8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e`) |
 | Build | `Build-FFmpeg.ps1` in this folder, MSYS2 MINGW64 with GCC, shared libraries with every dependency linked in |
-| Patches | `scale_d3d11.patch`: single textures instead of an array of 10, which AMD and Intel refuse for an encoder, and BT.709 studio range output; `gfxcapture_lanczos.patch`: a `lanczos` scale mode for window capture, a Lanczos-2 shader whose reach grows with the shrink; `ddagrab_reopen.patch`: a monitor capture whose Desktop Duplication is lost to a display change (a dock, another monitor switched off or on, a secure desktop) opens it again and repeats its last frame meanwhile, instead of ending |
+| Patches | `scale_d3d11.patch`: single textures instead of an array of 10, which AMD and Intel refuse for an encoder, and BT.709 studio range output; `gfxcapture_lanczos.patch`: a `lanczos` scale mode for window capture, a Lanczos-2 shader whose reach grows with the shrink; `gfxcapture_still.patch`: a window that stands still has its last picture sent again ten times a second, stamped 50 ms behind the clock; `ddagrab_reopen.patch`: a monitor capture whose Desktop Duplication is lost to a display change (a dock, another monitor switched off or on, a secure desktop) opens it again and repeats its last frame meanwhile, instead of ending |
 | Release | [FFmpeg](https://github.com/poolfullofmilk/LetsClip/releases/tag/ffmpeg), the one pre-release tagged `ffmpeg`, which the update check never sees |
 | Asset | `ffmpeg.zip` |
-| SHA-256 | `906cc2ce8602f0d3ee33a3c58feb982e478c833f564a76e079875931911d010f` |
+| SHA-256 | `2f71200d9ad5f33cc798c5b876d1782ddc39e7a2975d76d37ba38728810f6eb4` |
 | Size | 29 MB unpacked (`avcodec` 14.9 MB), 11.5 MB zipped, against 181 MB for the BtbN build it replaced |
 | Licence | GPL v2 or later (`--enable-gpl`, includes libx264), text in `LICENSE.txt` |
-| Source | FFmpeg 9.0.2 plus the three patches, MSYS2 MINGW64 GCC 16.2.0, x264 0.165.r3222.b35605a, dav1d 1.5.5, libvpl 2.17.0, opus 1.6.1, zlib 1.4, AMF headers 1.5.3, NVENC headers 13.0.19.0 |
+| Source | FFmpeg 9.0.2 plus the four patches, MSYS2 MINGW64 GCC 16.2.0, x264 0.165.r3222.b35605a, dav1d 1.5.5, libvpl 2.17.0, opus 1.6.1, zlib 1.4, AMF headers 1.5.3, NVENC headers 13.0.19.0 |
 
-Only `ffmpeg.exe`, `ffprobe.exe`, their DLLs and `LICENSE.txt` are kept. The binaries are not in git: run `Get-FFmpeg.ps1` once after cloning, which downloads the asset above, refuses it unless the SHA-256 matches, deletes the previous build's files and unpacks it here. A build without these files fails with a message saying so, and one with an older build's files fails on the hash of `avfilter-12.dll`, the library all three patches are in (`RequireFFmpeg`): run `Get-FFmpeg.ps1` again.
+Only `ffmpeg.exe`, `ffprobe.exe`, their DLLs and `LICENSE.txt` are kept. The binaries are not in git: run `Get-FFmpeg.ps1` once after cloning, which downloads the asset above, refuses it unless the SHA-256 matches, deletes the previous build's files and unpacks it here. A build without these files fails with a message saying so, and one with an older build's files fails on the hash of `avfilter-12.dll`, the library all four patches are in (`RequireFFmpeg`): run `Get-FFmpeg.ps1` again.
 
 The pre-release is never deleted, since `Get-FFmpeg.ps1` and CI download it, and `releases/latest` skips it. A rebuild replaces its `ffmpeg.zip` in place and pins the new SHA-256, so older commits no longer fetch theirs.
 
@@ -27,8 +27,6 @@ The pre-release is never deleted, since `Get-FFmpeg.ps1` and CI download it, and
 - Every native filter, among them the microphone's `highpass`, `afftdn`, `sidechaingate`, `speechnorm`, `alimiter`, `pan`, `amix` and `asplit`, and `aeval` for the timeline's sound
 - Files: `mov` and `mp4`, `mpegts`, `segment`, `ogg`, raw `f32le`, `null`, the `file` and `pipe` protocols
 - Probing: `ffprobe` JSON output, packet times included when the editor opens a clip
-
-The current zip still holds the `png` decoder, `image2` and `png_pipe` (captions), `wav` (speech search) and the `concat` demuxer and protocol (the old segment join) from removed features; the next rebuild leaves them out.
 
 ## Making A New Build
 
@@ -48,7 +46,7 @@ Not used, measured on AMD with 9.0.2: AMF takes no D3D11 BGRA and `vpp_amf` no D
 |---|---|---|---|
 | `scale_d3d11` | `-init_hw_device d3d11va=cap:0 -filter_hw_device cap -f lavfi -i ddagrab=output_idx=0:framerate=30:draw_mouse=0 -vf scale_d3d11=width=1280:height=720:format=nv12 -c:v h264_amf -frames:v 30 -f null -`, also via `hwdownload` and alone | Stock fails with `80070057` on AMD and Intel (a texture array pool of 10); the patch makes single textures and BT.709 limited range, 65 dB from the CPU's conversion; untested on Intel and NVIDIA | If stock runs, drop the patch and measure colour; the downscale stays Lanczos |
 | `gfxcapture`'s bicubic | Bilinear against bicubic with `psnr` | Byte for byte the same | Would give Lanczos quality at GPU cost |
-| A still window | Save after 10 s and 40 s | The save joins the open segment after 1.5 s (`flush_packets=1`) | Simplify only if segments close by themselves |
+| A still window | The still window harness (`Docs/Verify.md`) | Stock sends nothing until the window draws, so no segment closes and `q` is never heard; with `gfxcapture_still.patch` a picture every 100 to 133 ms | Drop the patch if stock repeats a still picture |
 | `-itsoffset` on raw audio | A 20 ms beep against a flash | Ignored on `f32le`, so `-output_ts_offset`; 11 to 54 ms after the flash | Keep it unless the offset moves |
 | The index in front | `-moov_size` on a save and a cut, the boxes walked | `ftyp`, `moov`, `free`, `mdat`; too small a room ends the run with -22, and the second try takes `+faststart` | Keep the second try |
 | The lossless cut | Frames carrying their number, counted and hashed | `-ss` before `-i` with `-c copy` is frame exact through the edit list | Check `ClipLibrary.CopyRangeAsync` |

@@ -64,10 +64,6 @@ public sealed partial class ReplayRecorder : IDisposable
 
     internal const double PressWaitSeconds = 15;
 
-    private static readonly TimeSpan s_windowWait = TimeSpan.FromSeconds(1.5);
-
-    private static readonly TimeSpan s_windowProbe = TimeSpan.FromSeconds(5);
-
     private static readonly TimeSpan s_ranLong = TimeSpan.FromSeconds(30);
 
     private static readonly TimeSpan[] s_upgradeWaits =
@@ -96,12 +92,6 @@ public sealed partial class ReplayRecorder : IDisposable
     private int _checking;
     private bool _healthFailed;
     private int _problemTicks;
-    private bool _windowProbed;
-
-    private const int LongestProbeWaitSeconds = 80;
-    private volatile int _probeAfterSeconds;
-    private long _probedOrigin;
-
     private long _stalledOrigin;
 
     public ReplayRecorder(ClipLibrary library)
@@ -633,8 +623,12 @@ public sealed partial class ReplayRecorder : IDisposable
             return;
         }
 
-        var isWindow = session.Options.GameWindow != 0;
-        var videoSince = isWindow ? TimeSpan.Zero : video.SinceLastSegment;
+        if (session.WaitsForWindow)
+        {
+            video.MarkAlive();
+        }
+
+        var videoSince = video.SinceLastSegment;
         var audioSince = session.Audio?.SinceLastSegment ?? TimeSpan.Zero;
         if ((videoSince > audioSince ? videoSince : audioSince) > s_stallTimeout)
         {
@@ -647,23 +641,6 @@ public sealed partial class ReplayRecorder : IDisposable
                 $"Recording stopped because nothing was recorded for {s_stallTimeout.TotalSeconds:0} seconds"
             );
             return;
-        }
-
-        var quietFor = isWindow ? video.SinceLastSegment : TimeSpan.Zero;
-        if (session.OriginTimestamp != _probedOrigin)
-        {
-            _probedOrigin = session.OriginTimestamp;
-            _probeAfterSeconds = (int)s_stallTimeout.TotalSeconds;
-        }
-
-        if (quietFor <= s_stallTimeout)
-        {
-            _windowProbed = false;
-        }
-        else if (!_windowProbed && quietFor.TotalSeconds > _probeAfterSeconds)
-        {
-            _windowProbed = true;
-            _ = ProbeWindowAsync(session);
         }
 
         if (_healthTicks % 10 == 0 && RecordingNeedsStop(session))
@@ -687,7 +664,7 @@ public sealed partial class ReplayRecorder : IDisposable
 
         _problemTicks = session.Mixer?.Problem is null ? 0 : _problemTicks + 1;
 
-        if (!isWindow)
+        if (session.Options.GameWindow == 0)
         {
             video.JudgeFrameRate(session.Options.FrameRate);
         }

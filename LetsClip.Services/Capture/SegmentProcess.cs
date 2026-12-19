@@ -43,7 +43,6 @@ public sealed class SegmentProcess
     private int _lastLength = 1 << 16;
     private bool _stopped;
     private int _connecting = -1;
-    private SegmentBuilder? _receiving;
 
     private readonly byte[] _chunk = new byte[1 << 16];
 
@@ -121,6 +120,11 @@ public sealed class SegmentProcess
 
     public bool WindowRefused { get; private set; }
 
+    public void MarkAlive()
+    {
+        Interlocked.Exchange(ref _lastSegmentTimestamp, Stopwatch.GetTimestamp());
+    }
+
     public void AskToEnd(string lastInput)
     {
         _askedTimestamp = Stopwatch.GetTimestamp();
@@ -196,11 +200,6 @@ public sealed class SegmentProcess
         }
         catch (Exception exception)
             when (exception is IOException or TimeoutException or UnauthorizedAccessException) { }
-    }
-
-    public SegmentBuffer? OpenBytes()
-    {
-        return Volatile.Read(ref _receiving)?.Copy();
     }
 
     private string PipeName(string number)
@@ -306,22 +305,14 @@ public sealed class SegmentProcess
                 }
             }
 
-            using var receiving = new SegmentBuilder(Volatile.Read(ref _lastLength) * 5 / 4);
-            Volatile.Write(ref _receiving, receiving);
-            try
+            using var receiving = new SegmentBuilder(_lastLength * 5 / 4);
+            int read;
+            while ((read = server.Read(_chunk)) > 0)
             {
-                int read;
-                while ((read = server.Read(_chunk)) > 0)
-                {
-                    receiving.Append(_chunk.AsSpan(0, read));
-                }
-            }
-            finally
-            {
-                Interlocked.CompareExchange(ref _receiving, null, receiving);
+                receiving.Append(_chunk.AsSpan(0, read));
             }
 
-            Volatile.Write(ref _lastLength, Math.Max(receiving.Length, 1 << 16));
+            _lastLength = Math.Max(receiving.Length, 1 << 16);
             return receiving.Finish();
         }
         catch (Exception exception) when (exception is IOException or ObjectDisposedException)
@@ -373,12 +364,17 @@ public sealed class SegmentProcess
                 continue;
             }
 
+            if (number == 0)
+            {
+                start = Math.Max(start, end - CaptureSession.SegmentSeconds);
+            }
+
             var path = Path.Combine(
                 _folder,
                 $"{_prefix}_{number.ToString("000000", CultureInfo.InvariantCulture)}.ts"
             );
             _added(this, new Segment(path, start, end, received));
-            Interlocked.Exchange(ref _lastSegmentTimestamp, Stopwatch.GetTimestamp());
+            MarkAlive();
             _firstSegment.TrySetResult();
         }
     }
