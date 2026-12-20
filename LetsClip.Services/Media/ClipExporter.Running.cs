@@ -157,25 +157,16 @@ public static partial class ClipExporter
             throw new ExportException(TooSmallMessage);
         }
 
-        var encoders = new List<VideoEncoder>();
         var hardware = VideoEncoders
             .Candidates()
             .Where(candidate => video && candidate.IsHardware && !candidate.GpuFrames)
             .ToList();
-        var newer = request.PlaysAnywhere ? [] : hardware.Select(VideoEncoders.HevcOf);
-        foreach (var family in new[] { newer, hardware })
-        {
-            foreach (var candidate in family)
-            {
-                if (await VideoEncoders.WorksAsync(candidate, width, height, (int)frameRate, token))
-                {
-                    encoders.Add(candidate);
-                    break;
-                }
-            }
-        }
-
-        encoders.Add(VideoEncoders.Software);
+        IEnumerable<VideoEncoder> encoders =
+        [
+            .. request.PlaysAnywhere ? [] : hardware.Select(VideoEncoders.HevcOf),
+            .. hardware,
+            VideoEncoders.Software,
+        ];
         var gain = track is { } measured
             ? await LoudnessGainAsync(request, measured, balanced, token)
             : 0;
@@ -192,6 +183,20 @@ public static partial class ClipExporter
             var attempts = 0;
             foreach (var encoder in encoders)
             {
+                if (
+                    encoder.IsHardware
+                    && !await VideoEncoders.WorksAsync(
+                        encoder,
+                        width,
+                        height,
+                        (int)frameRate,
+                        token
+                    )
+                )
+                {
+                    continue;
+                }
+
                 var bitrate = !video
                     ? budget.AudioBitsPerSecond
                     : budget.VideoBitsPerSecond * (encoder.IsHardware ? HardwareAim : 1);
@@ -320,7 +325,7 @@ public static partial class ClipExporter
                     "[sound]",
                     .. codec,
                     "-b:a",
-                    string.Create(CultureInfo.InvariantCulture, $"{(int)(sound / 1000)}k"),
+                    Kilobits(sound),
                     "-ac",
                     sound < SizeBudget.StereoBitsPerSecond ? "1" : "2",
                     "-ar",
@@ -445,18 +450,7 @@ public static partial class ClipExporter
                 streams,
                 temporary,
                 token,
-                balanced
-                    ?
-                    [
-                        "-c:a",
-                        "aac",
-                        "-b:a",
-                        string.Create(
-                            CultureInfo.InvariantCulture,
-                            $"{(int)(SizeBudget.AudioBitsPerSecond / 1000)}k"
-                        ),
-                    ]
-                    : null
+                balanced ? ["-c:a", "aac", "-b:a", Kilobits(SizeBudget.AudioBitsPerSecond)] : null
             );
             if (
                 output is null

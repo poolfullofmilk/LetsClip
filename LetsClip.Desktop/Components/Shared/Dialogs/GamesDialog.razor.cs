@@ -171,11 +171,6 @@ public partial class GamesDialog : IDisposable
         });
     }
 
-    private void SetRecorded(AddedGame row, bool on)
-    {
-        Controller.SetRecorded([row], on);
-    }
-
     private string AllIcon(IReadOnlyList<AddedGame> shown)
     {
         var recorded = shown.Count(IsRecorded);

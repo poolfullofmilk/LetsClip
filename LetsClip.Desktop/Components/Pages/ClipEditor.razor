@@ -72,7 +72,7 @@ else
                         <MudStack Row
                                   AlignItems="AlignItems.Center"
                                   Spacing="2">
-                            <Notice Text="@(_cloudOnly ? "This clip needs a working connection to stream" : "This clip could not play and may be in use or damaged")"
+                            <Notice Text="@(IsStreamed ? "This clip needs a working connection to stream" : "This clip could not play and may be in use or damaged")"
                                     Class="flex-grow-1" />
                             <MudButton Variant="Variant.Filled"
                                        Color="Color.Info"

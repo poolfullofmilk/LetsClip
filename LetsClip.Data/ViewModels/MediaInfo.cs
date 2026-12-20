@@ -41,7 +41,7 @@ public sealed record MediaInfo(
 
     public int? TrackOf(string stem)
     {
-        var index = Parts.ToList().IndexOf(stem);
+        var index = Array.IndexOf(Stems ?? [], stem);
         return index < 0 ? null : index + 1;
     }
 }

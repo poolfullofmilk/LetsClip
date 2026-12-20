@@ -360,13 +360,6 @@ public sealed record UserSettings(
         }
     }
 
-    private static double LevelOf(double level, double most, double fallback, bool mutes = false)
-    {
-        return mutes && level == 0 ? 0
-            : double.IsFinite(level) ? Math.Clamp(Math.Round(level, 1), 0.1, most)
-            : fallback;
-    }
-
     private UserSettings Normalized()
     {
         var defaults = new UserSettings();
@@ -410,14 +403,15 @@ public sealed record UserSettings(
             MicrophoneDeviceId = MicrophoneDeviceId ?? "",
             Hotkey = HotkeyGesture.Parse(Hotkey).ToString(),
             ClipsFolder = Path.IsPathFullyQualified(ClipsFolder ?? "") ? ClipsFolder : null,
-            SaveSoundVolume = LevelOf(SaveSoundVolume, 1, defaults.SaveSoundVolume),
-            MicrophoneVolume = LevelOf(
-                MicrophoneVolume,
-                MaximumVolume,
-                defaults.MicrophoneVolume,
-                mutes: true
-            ),
-            VoiceVolume = LevelOf(VoiceVolume, MaximumVolume, defaults.VoiceVolume, mutes: true),
+            SaveSoundVolume = SoundMix.Level(SaveSoundVolume, 1, defaults.SaveSoundVolume),
+            MicrophoneVolume =
+                MicrophoneVolume == 0
+                    ? 0
+                    : SoundMix.Level(MicrophoneVolume, MaximumVolume, defaults.MicrophoneVolume),
+            VoiceVolume =
+                VoiceVolume == 0
+                    ? 0
+                    : SoundMix.Level(VoiceVolume, MaximumVolume, defaults.VoiceVolume),
             OfferedApps = OfferedApps?.Where(key => !string.IsNullOrWhiteSpace(key)).ToArray(),
             DiscordWebhook = DiscordPost.WebhookOf(DiscordWebhook),
             DiscordLimit =
@@ -428,7 +422,7 @@ public sealed record UserSettings(
                 DiscordRefused is { } refused && double.IsFinite(refused) && refused >= DiscordLimit
                     ? refused
                     : null,
-            PlayerVolume = LevelOf(PlayerVolume, 1, defaults.PlayerVolume),
+            PlayerVolume = SoundMix.Level(PlayerVolume, 1, defaults.PlayerVolume),
         };
     }
 }

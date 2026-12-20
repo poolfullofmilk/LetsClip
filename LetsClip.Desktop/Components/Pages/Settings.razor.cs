@@ -7,7 +7,6 @@ using LetsClip.Services.Capture;
 using LetsClip.Services.Media;
 using LetsClip.Services.Storage;
 using LetsShared.Desktop;
-using LetsShared.Desktop.Interop;
 using LetsShared.Desktop.Updates;
 using LetsShared.Look.Components;
 using Microsoft.AspNetCore.Components;
@@ -706,16 +705,6 @@ public partial class Settings : IDisposable
         }
 
         await MeasureSpaceAsync();
-    }
-
-    private void OpenFolder()
-    {
-        Explorer.OpenFolder(Controller.Settings.ClipsDirectory);
-    }
-
-    private static void OpenStorageSettings()
-    {
-        Explorer.Open("ms-settings:storagesense");
     }
     #endregion
 

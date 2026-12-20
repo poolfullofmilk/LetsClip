@@ -196,28 +196,18 @@ public sealed class ExportRunner
             _turn.Release();
         }
 
-        if (outcome.File is { } exported)
-        {
-            var name = Path.GetFileName(exported);
-            ClipLibrary.UpdateMetadata(request.SourcePath, stored => stored with { Export = name });
-        }
-
-        if (outcome.SentLimit is not null && request.Done is { } sent)
-        {
-            ClipLibrary.UpdateMetadata(request.SourcePath, stored =>
-                stored with
-                {
-                    Uploaded = sent,
-                }
-            );
-        }
-
-        if (outcome is { LinkSent: true, Link: { } link } && request.Cloud?.Webhook is { } channel)
+        var uploaded =
+            outcome.SentLimit is not null ? request.Done
+            : outcome is { LinkSent: true, Link: { } link } && request.Cloud?.Webhook is { } channel
+                ? ClipExporter.LinkKeyOf(link, channel)
+            : null;
+        if (outcome.File is not null || uploaded is not null)
         {
             ClipLibrary.UpdateMetadata(request.SourcePath, stored =>
                 stored with
                 {
-                    Uploaded = ClipExporter.LinkKeyOf(link, channel),
+                    Export = Path.GetFileName(outcome.File) ?? stored.Export,
+                    Uploaded = uploaded ?? stored.Uploaded,
                 }
             );
         }

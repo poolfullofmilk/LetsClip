@@ -69,7 +69,7 @@
                         <MudTd Class="game-switch">
                             <MudSwitch T="bool"
                                        Value="IsRecorded(context)"
-                                       ValueChanged="on => SetRecorded(context, on)"
+                                       ValueChanged="on => Controller.SetRecorded([context], on)"
                                        Color="Color.Info"
                                        aria-label="@($"Record {context.Name}")"
                                        Class="ma-0" />

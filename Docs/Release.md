@@ -27,7 +27,7 @@ CI (`.github/workflows/build.yml`) runs on every push: it fetches the pinned FFm
 ## Signing
 
 - Each release exe is signed with ECDSA P-256 over SHA-256 of the exe, the body being the base64 DER signature; the public key is `SigningKey` in `App.xaml.cs`.
-- The key is read in place from `~/.letsclip/update-signing.pem` on the gaming PC, or the owner's iCloud copy on the work laptop (`C:\Users\YusufTuncay\iCloudDrive\Backup\Random\LetsClip-UpdateSigning.pem`), and never copied into a repository, committed, uploaded or printed.
+- The key is read in place from `~/.letsclip/update-signing.pem` on the gaming PC, the work laptop reads the owner's backup copy, and it is never copied into a repository, committed, uploaded or printed.
 - The updater checks the asset's digest, the signature and that the exe's version is its tag's (missing parts as zero), since the signature covers the exe and not the tag. A failure says `The update could not be verified and was not installed` and installs nothing. Every install from v2.0.4 refuses an unsigned update, so a mistake here strands every install: watch the first real update after changing these checks.
 - A lost key means no release can be signed; the way out is a release with a new public key that people download themselves.
 

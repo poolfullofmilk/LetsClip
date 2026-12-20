@@ -36,6 +36,17 @@ window.letsClip = (() => {
         return stop;
     };
 
+    const tenthsOf = (seconds) => Math.round(Number((Math.max(0, seconds) * 10).toFixed(6)));
+
+    const lengthText = (seconds, separator) => {
+        const tenths = tenthsOf(seconds);
+        const hours = Math.floor(tenths / 36000);
+        const minutes = Math.floor(tenths / 600) % 60;
+        const rest = (tenths % 600) / 10;
+        const text = (hours ? `${hours}h` : "") + (minutes ? `${minutes}m` : "");
+        return rest > 0 || !text ? `${text}${String(rest).replace(".", separator)}s` : text;
+    };
+
     let tinted = null;
     const tint = async (url) => {
         tinted = url;
@@ -170,5 +181,5 @@ window.letsClip = (() => {
     document.addEventListener("visibilitychange", stopPreview);
     document.documentElement.addEventListener("pointerleave", stopPreview);
 
-    return { applySound, setVolume, leave, tint, nextFrame };
+    return { applySound, setVolume, leave, tint, nextFrame, tenthsOf, lengthText };
 })();

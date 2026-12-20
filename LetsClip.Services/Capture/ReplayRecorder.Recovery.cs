@@ -1,3 +1,4 @@
+using LetsClip.Data.Helpers;
 using LetsClip.Services.Media;
 
 namespace LetsClip.Services.Capture;
@@ -14,7 +15,7 @@ public sealed partial class ReplayRecorder
         {
             var wait = s_upgradeWaits[Math.Min(attempt, s_upgradeWaits.Length - 1)];
 
-            await CaptureSession.WaitAtMostAsync(current.Ended, wait);
+            await Waiting.AtMostAsync(current.Ended, wait);
 
             foreach (var encoder in better)
             {
@@ -29,25 +30,26 @@ public sealed partial class ReplayRecorder
     private async Task<bool> TryMoveToAsync(CaptureSession current, VideoEncoder encoder)
     {
         var options = current.Options;
-        if (
-            RecordingSince is not null
-            || !await VideoEncoders.WorksAsync(
-                encoder,
-                current.Size.Width,
-                current.Size.Height,
-                options.FrameRate,
-                CancellationToken.None
-            )
-        )
-        {
-            return false;
-        }
-
-        var standby = new CaptureSession(options, encoder, current.Size.Width, current.Size.Height);
+        CaptureSession? standby = null;
         try
         {
+            if (
+                RecordingSince is not null
+                || !await VideoEncoders.WorksAsync(
+                    encoder,
+                    current.Size.Width,
+                    current.Size.Height,
+                    options.FrameRate,
+                    CancellationToken.None
+                )
+            )
+            {
+                return false;
+            }
+
+            standby = new CaptureSession(options, encoder, current.Size.Width, current.Size.Height);
             await standby.LaunchAsync();
-            await CaptureSession.WaitAtMostAsync(
+            await Waiting.AtMostAsync(
                 Task.WhenAny(standby.Ended, current.Ended),
                 TimeSpan.FromSeconds(options.Seconds + CaptureSession.SegmentSeconds)
             );
@@ -61,14 +63,14 @@ public sealed partial class ReplayRecorder
                 return true;
             }
         }
-        catch (Exception exception) when (IsStartFailure(exception))
+        catch (Exception exception)
         {
             s_logger.Info(
                 $"Failed To Try A Better Encoder: Encoder={encoder.Name}, Error={exception.GetType().Name}"
             );
         }
 
-        standby.Shutdown();
+        standby?.Shutdown();
         return false;
     }
 
@@ -80,7 +82,7 @@ public sealed partial class ReplayRecorder
             await WaitForSavesAsync(TimeSpan.FromSeconds(5));
             lock (_gate)
             {
-                if (_session != current)
+                if (_session != current || _saves > 0)
                 {
                     return false;
                 }

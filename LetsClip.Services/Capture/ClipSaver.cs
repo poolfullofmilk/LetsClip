@@ -11,7 +11,6 @@ public static class ClipSaver
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
-    private const int RemuxAttempts = 2;
     private static readonly TimeSpan s_retryWait = TimeSpan.FromSeconds(1);
 
     private const int DiskFullCode = unchecked((int)0x80070070);
@@ -50,9 +49,10 @@ public static class ClipSaver
 
         var temporary = ClipLibrary.PartialPathIn(clipsFolder);
         double length;
+        var failed = false;
         try
         {
-            for (var attempt = 1; ; attempt++)
+            while (true)
             {
                 length = span.Length();
                 try
@@ -65,7 +65,7 @@ public static class ClipSaver
                             length,
                             span.FrameRate,
                             span.Stems.Count + 1,
-                            attempt == 1 ? span.Bytes : 0
+                            failed ? 0 : span.Bytes
                         ),
                         temporary
                     );
@@ -90,11 +90,10 @@ public static class ClipSaver
                     break;
                 }
                 catch (Exception exception)
-                    when (attempt < RemuxAttempts && exception is IOException or TimeoutException)
+                    when (!failed && exception is IOException or TimeoutException)
                 {
-                    s_logger.Info(
-                        $"Retried A Save: Error={exception.GetType().Name}, Tries={attempt}"
-                    );
+                    failed = true;
+                    s_logger.Info($"Retried A Save: Error={exception.GetType().Name}");
                     await Task.Delay(s_retryWait);
                 }
             }

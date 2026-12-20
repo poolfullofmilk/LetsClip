@@ -56,15 +56,15 @@ public static partial class CacheFolders
                 return;
             }
             catch (Exception exception)
-                when (exception is IOException or UnauthorizedAccessException && attempt < 10)
-            {
-                Thread.Sleep(200);
-            }
-            catch (Exception exception)
                 when (exception is IOException or UnauthorizedAccessException)
             {
-                s_logger.Warn($"Failed To Clean The Cache: Error={exception.GetType().Name}");
-                return;
+                if (attempt == 10)
+                {
+                    s_logger.Warn($"Failed To Clean The Cache: Error={exception.GetType().Name}");
+                    return;
+                }
+
+                Thread.Sleep(200);
             }
         }
     }
@@ -79,7 +79,10 @@ public static partial class CacheFolders
 
         foreach (var file in directory.EnumerateFiles())
         {
-            if (IsOwnedFile(file.Name) && !file.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            if (
+                OwnedFile().IsMatch(file.Name)
+                && !file.Attributes.HasFlag(FileAttributes.ReparsePoint)
+            )
             {
                 file.Delete();
             }
@@ -99,13 +102,8 @@ public static partial class CacheFolders
             && Guid.TryParseExact(Path.GetFileName(full), "N", out _);
     }
 
-    private static bool IsOwnedFile(string name)
-    {
-        return OwnedFileName().IsMatch(name);
-    }
-
     [GeneratedRegex(@"^((seg|aud)_\d{6,}\.ts|export-pass(-\d+)?\.log(\.mbtree)?(\.temp)?)$")]
-    private static partial Regex OwnedFileName();
+    private static partial Regex OwnedFile();
 
     private static bool SelfTestPasses()
     {
@@ -117,12 +115,12 @@ public static partial class CacheFolders
             && !IsOwnedFolder(Path.Combine(root, "Clips"), root)
             && !IsOwnedFolder(Path.Combine(session, "..", "..", "Videos"), root)
             && !IsOwnedFolder(Path.Combine(root, Guid.NewGuid().ToString("N"), "Inner"), root)
-            && IsOwnedFile("seg_000123.ts")
-            && IsOwnedFile("aud_000001.ts")
-            && IsOwnedFile("seg_1000000.ts")
-            && !IsOwnedFile("seg_12345.ts")
-            && IsOwnedFile("export-pass-0.log.mbtree")
-            && !IsOwnedFile("clip.mp4")
-            && !IsOwnedFile("seg_1.ts.mp4");
+            && OwnedFile().IsMatch("seg_000123.ts")
+            && OwnedFile().IsMatch("aud_000001.ts")
+            && OwnedFile().IsMatch("seg_1000000.ts")
+            && !OwnedFile().IsMatch("seg_12345.ts")
+            && OwnedFile().IsMatch("export-pass-0.log.mbtree")
+            && !OwnedFile().IsMatch("clip.mp4")
+            && !OwnedFile().IsMatch("seg_1.ts.mp4");
     }
 }

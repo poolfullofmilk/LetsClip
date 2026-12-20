@@ -11,6 +11,11 @@ public sealed record SoundMix(
     double VoiceVolume = 1
 )
 {
+    public static double Level(double level, double most = 1, double fallback = 1)
+    {
+        return double.IsFinite(level) ? Math.Clamp(Math.Round(level, 1), 0.1, most) : fallback;
+    }
+
     public bool Keeps(string stem)
     {
         return stem switch

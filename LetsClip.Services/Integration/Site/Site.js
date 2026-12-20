@@ -180,14 +180,7 @@ const when = (time) => {
 
 const shown = (number, digits) => number.toLocaleString(undefined, { maximumFractionDigits: digits, useGrouping: false });
 
-const lengthText = (seconds) => {
-    const tenths = Math.round(Number((Math.max(0, seconds) * 10).toFixed(6)));
-    const hours = Math.floor(tenths / 36000);
-    const minutes = Math.floor(tenths / 600) % 60;
-    const rest = (tenths % 600) / 10;
-    const text = (hours > 0 ? `${hours}h` : "") + (minutes > 0 ? `${minutes}m` : "");
-    return rest > 0 || !text ? `${text}${shown(rest, 1)}s` : text;
-};
+const lengthText = (seconds) => letsClip.lengthText(seconds, shown(0.5, 1)[1]);
 
 const sizeText = (bytes) => (bytes >= 999_950_000 ? `${shown(bytes / 1e9, 2)} GB` : bytes >= 999_500 ? `${shown(bytes / 1e6, 1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`);
 

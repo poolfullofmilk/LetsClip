@@ -113,7 +113,7 @@
                                            Size="Size.Small"
                                            StartIcon="@Icons.Material.Rounded.FolderOpen"
                                            Disabled="Controller.Library.IsUnavailable"
-                                           OnClick="OpenFolder">
+                                           OnClick="@(() => Explorer.OpenFolder(Controller.Settings.ClipsDirectory))">
                                     <MudElement HtmlTag="span"
                                                 Class="ellipsis">
                                         @ClipsFolderText
@@ -133,7 +133,7 @@
                             {
                                 <ProblemChip Text="Almost Full"
                                              Tip="Open Storage Settings"
-                                             OnClick="OpenStorageSettings" />
+                                             OnClick="@(() => Explorer.Open("ms-settings:storagesense"))" />
                             }
                             @if (_canShrink)
                             {

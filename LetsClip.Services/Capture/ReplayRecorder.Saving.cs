@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
@@ -395,7 +394,7 @@ public sealed partial class ReplayRecorder
 
         while (StillGrows() && session.NewestEnd <= Math.Max(from, 0))
         {
-            await CaptureSession.WaitAtMostAsync(session.SegmentAdded, s_segmentWait);
+            await Waiting.AtMostAsync(session.SegmentAdded, s_segmentWait);
         }
 
         if (
@@ -435,7 +434,7 @@ public sealed partial class ReplayRecorder
                     yield break;
                 }
 
-                await CaptureSession.WaitAtMostAsync(added, s_segmentWait);
+                await Waiting.AtMostAsync(added, s_segmentWait);
             }
         }
 
@@ -494,17 +493,5 @@ public sealed partial class ReplayRecorder
             TimeoutException => "Recording did not start in time",
             _ => "Recording could not start",
         };
-    }
-
-    private static bool IsStartFailure(Exception exception)
-    {
-        return exception
-            is TimeoutException
-                or IOException
-                or UnauthorizedAccessException
-                or Win32Exception
-                or InvalidOperationException
-                or COMException
-                or NotSupportedException;
     }
 }

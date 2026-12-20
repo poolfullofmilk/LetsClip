@@ -86,8 +86,6 @@ public partial class ClipEditor : IAsyncDisposable
 
     private readonly List<IDialogReference> _questions = [];
 
-    private bool _cloudOnly;
-
     private (string Path, Task<bool> Task)? _bringing;
 
     private bool _dragging;
@@ -183,7 +181,9 @@ public partial class ClipEditor : IAsyncDisposable
 
     private string TimelineClass => _ready ? "timeline" : "timeline loading";
 
-    private bool Fetching => _cloudOnly && _bringing is not null;
+    private bool IsStreamed => _clip is { IsCloudOnly: true };
+
+    private bool Fetching => IsStreamed && _bringing is not null;
 
     protected override void OnInitialized()
     {
@@ -238,7 +238,7 @@ public partial class ClipEditor : IAsyncDisposable
                 && _path is { } path
                 && !Clips.IsDeleting(path)
                 && (
-                    (_clip?.CloudLink is not null && IsCloudOnly(path) != _cloudOnly)
+                    (_clip?.CloudLink is not null && IsCloudOnly(path) != IsStreamed)
                     || (IsCloudOnly(path) && ClipLibrary.CloudCardAt(path) is null)
                 )
             )
@@ -277,7 +277,7 @@ public partial class ClipEditor : IAsyncDisposable
 
     private void RefreshLink()
     {
-        if (!_cloudOnly && _clip is { } clip && _path is { } path)
+        if (!IsStreamed && _clip is { } clip && _path is { } path)
         {
             var stored = ClipLibrary.MetadataOf(path);
             _clip = clip with
@@ -340,7 +340,7 @@ public partial class ClipEditor : IAsyncDisposable
 
         var media =
             clip is not null
-            && !_cloudOnly
+            && !IsStreamed
             && _media is { Packets: not null } known
             && _clip is { } shown
             && shown.SizeBytes == clip.SizeBytes
@@ -481,8 +481,7 @@ public partial class ClipEditor : IAsyncDisposable
                 details?.Box,
                 null,
                 opening,
-                token,
-                CloudOnly: true
+                token
             ),
             seamless
         );
@@ -553,9 +552,9 @@ public partial class ClipEditor : IAsyncDisposable
         (_clip, _media, _path) = (loaded.Clip, loaded.Media, loaded.Path);
         (_stripUrl, _range) = (loaded.StripUrl, loaded.Range);
         (_crop, _cropping, _placeCrop) = (loaded.Crop, loaded.Crop is not null, true);
-        (_wholeClip, _cloudOnly) = (loaded.WholeClip, loaded.CloudOnly);
+        _wholeClip = loaded.WholeClip;
         VideoUrl =
-            loaded.CloudOnly && _streamCopy is { } copy && copy.Path == loaded.Path
+            IsStreamed && _streamCopy is { } copy && copy.Path == loaded.Path
                 ? copy.Url
                 : DesktopShell.ClipUrl(loaded.Clip);
         _keepsVideo = KeepsVideoOf(loaded.Path, loaded.Media);
@@ -735,7 +734,7 @@ public partial class ClipEditor : IAsyncDisposable
     private IEnumerable<ClipMenu.Step> FileSteps()
     {
         var locked = Exporting || _swapping || Duplicating || Fetching;
-        yield return _cloudOnly
+        yield return IsStreamed
             ? new(
                 ClipMenu.Place.Download,
                 "Download to PC",
@@ -748,7 +747,7 @@ public partial class ClipEditor : IAsyncDisposable
                 EventCallback.Factory.Create(this, DuplicateAsync),
                 locked
             );
-        if (!_cloudOnly && _wholeClip is not null && _clip is { CloudLink: null })
+        if (!IsStreamed && _wholeClip is not null && _clip is { CloudLink: null })
         {
             yield return new(
                 ClipMenu.Place.Restore,
@@ -768,7 +767,7 @@ public partial class ClipEditor : IAsyncDisposable
             );
         }
 
-        if (!_cloudOnly && _clip is { } clip)
+        if (!IsStreamed && _clip is { } clip)
         {
             yield return new(
                 ClipMenu.Place.Delete,
@@ -838,7 +837,6 @@ public partial class ClipEditor : IAsyncDisposable
         string? WholeClip,
         bool Opening,
         CancellationToken Token,
-        bool CloudOnly = false,
         string? StripUrl = null,
         string? WaveFile = null
     );

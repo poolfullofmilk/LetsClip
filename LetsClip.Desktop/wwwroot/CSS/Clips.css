@@ -74,7 +74,7 @@
 
 .clip-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
     gap: 12px;
 }
 
@@ -419,4 +419,17 @@
         border-radius: var(--radius-pill);
         background-color: var(--mud-palette-error);
         translate: -100%;
+    }
+
+.player video {
+    display: block;
+    border-radius: var(--radius-inner);
+    box-shadow: var(--mud-elevation-4);
+    object-fit: cover;
+}
+
+    .player video:fullscreen {
+        border-radius: 0;
+        box-shadow: none;
+        object-fit: contain;
     }

@@ -154,35 +154,39 @@ public static partial class ClipExporter
         return Math.Round(gain, 1);
     }
 
-    private static List<string> VideoArguments(
-        VideoEncoder encoder,
-        double bitrate,
-        double frameRate
-    )
+    private static string[] VideoArguments(VideoEncoder encoder, double bitrate, double frameRate)
     {
-        string Kilobits(double share) =>
-            ((int)Math.Max(1, bitrate * share / 1000)).ToString(CultureInfo.InvariantCulture) + "k";
+        return
+        [
+            "-c:v",
+            encoder.Codec,
+            .. QualityArguments(encoder),
+            .. encoder.IsHardware && !encoder.IsHevc ? ["-bf", "3"] : Array.Empty<string>(),
+            .. encoder.IsHevc ? HevcProfile : ["-profile:v", "high"],
+            .. RateArguments(bitrate, FitKeyframeSeconds * frameRate),
+        ];
+    }
 
-        var group = (FitKeyframeSeconds * frameRate).ToString(CultureInfo.InvariantCulture);
-        List<string> rate =
+    internal static string[] HevcProfile => ["-profile:v", "main", "-tag:v", "hvc1"];
+
+    internal static string[] RateArguments(double bitrate, double keyframeGap)
+    {
+        return
         [
             "-b:v",
-            Kilobits(1),
+            Kilobits(bitrate),
             "-maxrate",
-            Kilobits(1.5),
+            Kilobits(bitrate * 1.5),
             "-bufsize",
-            Kilobits(2),
+            Kilobits(bitrate * 2),
             "-g",
-            group,
+            keyframeGap.ToString(CultureInfo.InvariantCulture),
         ];
-        var specific = QualityArguments(encoder);
+    }
 
-        string[] frames = encoder.IsHardware && !encoder.IsHevc ? ["-bf", "3"] : [];
-
-        string[] profile = encoder.IsHevc
-            ? ["-profile:v", "main", "-tag:v", "hvc1"]
-            : ["-profile:v", "high"];
-        return ["-c:v", encoder.Codec, .. specific, .. frames, .. profile, .. rate];
+    internal static string Kilobits(double bitrate)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"{(int)Math.Max(1, bitrate / 1000)}k");
     }
 
     internal static string[] QualityArguments(VideoEncoder encoder)

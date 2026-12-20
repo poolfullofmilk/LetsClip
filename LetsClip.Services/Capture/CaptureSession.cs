@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using LetsClip.Data.Helpers;
 using LetsClip.Services.Media;
 using NLog;
 
@@ -139,11 +140,6 @@ public sealed class CaptureSession(
         return Math.Clamp(end - LeadSeconds, 0, Options.Seconds);
     }
 
-    internal static async Task WaitAtMostAsync(Task task, TimeSpan limit)
-    {
-        await task.WaitAsync(limit).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-    }
-
     public async Task LaunchAsync()
     {
         OriginTimestamp = Stopwatch.GetTimestamp();
@@ -174,7 +170,7 @@ public sealed class CaptureSession(
             WaitsForWindow ? Task.CompletedTask : Video.FirstSegment,
             Audio?.FirstSegment ?? Task.CompletedTask
         );
-        await WaitAtMostAsync(Task.WhenAny(ready, Ended), s_startTimeout);
+        await Waiting.AtMostAsync(Task.WhenAny(ready, Ended), s_startTimeout);
         if (!ready.IsCompleted)
         {
             s_logger.Warn(

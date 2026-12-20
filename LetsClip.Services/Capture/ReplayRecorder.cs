@@ -363,13 +363,9 @@ public sealed partial class ReplayRecorder : IDisposable
         }
     }
 
-    public async Task WaitForSavesAsync(TimeSpan timeout)
+    public Task WaitForSavesAsync(TimeSpan timeout)
     {
-        var waited = Stopwatch.StartNew();
-        while (Volatile.Read(ref _saves) > 0 && waited.Elapsed < timeout)
-        {
-            await Task.Delay(100);
-        }
+        return Waiting.WhileAsync(() => Volatile.Read(ref _saves) > 0, timeout);
     }
 
     private static async Task<CaptureSession> LaunchAsync(CaptureOptions options)
@@ -458,7 +454,7 @@ public sealed partial class ReplayRecorder : IDisposable
                 await session.LaunchAsync();
                 return session;
             }
-            catch (Exception exception) when (IsStartFailure(exception))
+            catch (Exception exception)
             {
                 skipped.Add($"{encoder.Name} failed");
                 s_logger.Warn(
@@ -641,13 +637,14 @@ public sealed partial class ReplayRecorder : IDisposable
             return;
         }
 
-        if (_healthTicks % 10 == 0 && RecordingNeedsStop(session))
+        var looksCloser = ++_healthTicks % 10 == 0;
+        if (looksCloser && RecordingNeedsStop(session))
         {
             _ = EndRecordingAsync();
         }
 
         if (
-            ++_healthTicks % 10 == 0
+            looksCloser
             && SegmentMemory.SpilledLastMinute()
             && (ClipSaver.FreeBytes(session.Folder) ?? 0) < StopFreeBytes
         )

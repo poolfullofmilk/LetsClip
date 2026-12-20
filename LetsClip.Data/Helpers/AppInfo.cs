@@ -28,9 +28,9 @@ public static class AppInfo
         $"Windows 11 Build {Environment.OSVersion.Version.Build}";
 
 #if DEBUG
-    public const string FolderName = "LetsClip Debug";
+    private const string FolderName = "LetsClip Debug";
 #else
-    public const string FolderName = "LetsClip";
+    private const string FolderName = "LetsClip";
 #endif
 
     public static readonly string? SandboxRoot = Environment.GetEnvironmentVariable("LETSCLIP_ROOT")

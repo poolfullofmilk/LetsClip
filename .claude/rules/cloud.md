@@ -7,7 +7,7 @@ paths:
 
 # Cloud
 
-- Both sign ins share one loopback page (`BrowserSignIn`, PKCE, no secret), on `127.0.0.1` ports 47611 to 47613 as registered. Discord's public application is `1581473135918588007`; Disconnect deletes its webhook once Undo is gone. Discord tells the server's name, never the channel's.
+- Both sign ins share one loopback page on `127.0.0.1` (`BrowserSignIn`, PKCE, no secret): Discord on ports 47611 to 47613 as registered, Microsoft on any free one. Discord's public application is `1581473135918588007`; Disconnect deletes its webhook once Undo is gone. Discord tells the server's name, never the channel's.
 - The cloud is the owner's alone (single tenant), its row always shown. Account `poolfullofmilk`, container `clips`, public blobs under random 96 bit names, `x-ms-version` 2021-08-06 so ranges answer 206. Pictures and clips are immutable, pages `no-cache`.
 - An upload moves the clip there: the file goes to the Recycle Bin, the details stay as a card. A later cut marks it behind (`IsCloudBehind`) and the next upload replaces it under a new link. Removed from the PC while behind, its details go to the bin too and the next sync lists the cloud's own version (`CloudCardLost`).
 - A sync removes cards only from a listing read whole and a link that answers 404; ask before letting it remove more. Blob metadata is outside input (`textContent` only). Names not yet sent wait as `CloudRenamed`.

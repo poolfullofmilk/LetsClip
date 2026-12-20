@@ -120,22 +120,12 @@ public sealed partial class ClipLibrary
         var (width, height, left, top) = crop?.PixelsOf(media.Width, media.Height)
             ?? (media.Width, media.Height, 0, 0);
         var rate = (int)(MetadataOf(path)?.FrameRate ?? ClipExporter.FrameRateOf(media, false));
+        var whole = range ?? TrimRange.Whole(media.Duration);
+        var size = new FileInfo(path).Length;
         var sound = media.AudioTrackCount * SizeBudget.AudioBitsPerSecond / 8 * media.Duration;
-        var picture = Math.Max(0, new FileInfo(path).Length - sound) * 8 / media.Duration;
-        var bitrate = Math.Max(1_000_000, picture * ShrinkShare);
-        if (!shrinks)
-        {
-            bitrate = ClipExporter
-                .WeighEncode(
-                    new FileInfo(path).Length,
-                    media,
-                    range ?? TrimRange.Whole(media.Duration),
-                    crop,
-                    []
-                )
-                .VideoBits;
-        }
-
+        var bitrate = shrinks
+            ? Math.Max(1_000_000, (size - sound) * 8 / media.Duration * ShrinkShare)
+            : ClipExporter.WeighEncode(size, media, whole, crop, []).VideoBits;
         var plain = VideoEncoders.Candidates().Where(encoder => !encoder.GpuFrames).ToList();
         var hevc = shrinks || media.VideoCodec == "hevc";
         IEnumerable<VideoEncoder> candidates =
@@ -169,15 +159,10 @@ public sealed partial class ClipLibrary
         Task EncodeWithAsync(VideoEncoder encoder)
         {
             var aim = !shrinks && encoder.IsHardware ? bitrate * ClipExporter.HardwareAim : bitrate;
-            string Kilobits(double times) =>
-                string.Create(CultureInfo.InvariantCulture, $"{(int)(aim * times / 1000)}k");
             string[] part = range is { } kept
                 ? ["-noaccurate_seek", .. FFmpeg.PartOf(path, kept)]
                 : ["-i", path];
-            var (pictures, sounds) = KeptFilters(
-                media.Packets,
-                range ?? TrimRange.Whole(media.Duration)
-            );
+            var (pictures, sounds) = KeptFilters(media.Packets, whole);
             var cropping = string.Create(
                 CultureInfo.InvariantCulture,
                 $",crop={width}:{height}:{left}:{top}"
@@ -193,13 +178,12 @@ public sealed partial class ClipLibrary
                     "-c:a",
                     "aac",
                     "-b:a",
-                    $"{(int)(SizeBudget.AudioBitsPerSecond / 1000)}k",
+                    ClipExporter.Kilobits(SizeBudget.AudioBitsPerSecond),
                 ];
             var purpose =
                 shrinks ? "Shrink"
                 : crop is null ? "Cut"
                 : "Crop";
-            string[] profile = encoder.IsHevc ? ["-profile:v", "main", "-tag:v", "hvc1"] : [];
             return ClipExporter.RunPassAsync(
                 [
                     .. part,
@@ -217,26 +201,19 @@ public sealed partial class ClipLibrary
                     .. ClipExporter.QualityArguments(encoder),
                     "-bf",
                     "0",
-                    "-g",
-                    rate.ToString(CultureInfo.InvariantCulture),
-                    "-b:v",
-                    Kilobits(1),
-                    "-maxrate",
-                    Kilobits(1.5),
-                    "-bufsize",
-                    Kilobits(2),
-                    .. profile,
+                    .. ClipExporter.RateArguments(aim, rate),
+                    .. encoder.IsHevc ? ClipExporter.HevcProfile : [],
                     .. VideoEncoders.ColourTags,
                     .. sound,
                     "-bsf:v",
-                    $"setts=duration={LeftAfter(range?.Length ?? media.Duration)}",
+                    $"setts=duration={LeftAfter(whole.Length)}",
                     "-movflags",
                     "+faststart",
                     "-f",
                     "mp4",
                     output,
                 ],
-                range?.Length ?? media.Duration,
+                whole.Length,
                 purpose,
                 0,
                 1,

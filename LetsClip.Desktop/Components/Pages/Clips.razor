@@ -91,7 +91,7 @@
             {
                 <ProblemChip Text="@($"{unreadable.Count} Unreadable")"
                              Tip="@($"Not listed: {string.Join(", ", unreadable)}")"
-                             OnClick="OpenFolder" />
+                             OnClick="@(() => Explorer.OpenFolder(Controller.Library.ShownFolder))" />
             }
         </MudStack>
         @if (s_clips is null)

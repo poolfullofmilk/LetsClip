@@ -180,7 +180,7 @@ public static partial class FFmpeg
             {
                 var killed = Stopwatch.GetTimestamp();
                 Kill(process);
-                await CaptureSession.WaitAtMostAsync(
+                await Waiting.AtMostAsync(
                     process.WaitForExitAsync(CancellationToken.None),
                     s_killLimit
                 );

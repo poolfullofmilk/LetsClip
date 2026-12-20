@@ -189,24 +189,16 @@ public sealed partial class Tray
 
         _window.IsExiting = true;
         _window.Hide();
-        while (_controller.IsMovingClips)
-        {
-            await Task.Delay(s_busyCheck);
-        }
+        await Waiting.WhileAsync(() => _controller.IsMovingClips, TimeSpan.MaxValue);
 
         await StopForExitAsync("Stopped because LetsClip is closing");
 
         _controller.Exports.Cancel();
         CloudUpload.EndDownloads();
-        for (
-            var waited = 0;
-            (_controller.Exports.IsBusy || CloudUpload.IsDownloading) && waited < 50;
-            waited++
-        )
-        {
-            await Task.Delay(100);
-        }
-
+        await Waiting.WhileAsync(
+            () => _controller.Exports.IsBusy || CloudUpload.IsDownloading,
+            TimeSpan.FromSeconds(5)
+        );
         await Clips.FinishDeletesAsync();
 
         if (_endingSaid is { } said && reason != WindowsEnding)

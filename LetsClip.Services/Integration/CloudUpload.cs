@@ -57,7 +57,7 @@ public static partial class CloudUpload
 
     public const double PreviewMegabytes = 25;
 
-    public const string Unsaved = "The clip's details could not be saved this time";
+    private const string Unsaved = "The clip's details could not be saved this time";
 
     private const string PreviewSuffix = ".small.mp4";
 

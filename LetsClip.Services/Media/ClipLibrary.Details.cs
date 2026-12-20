@@ -182,6 +182,20 @@ public sealed partial class ClipLibrary
             .Select(file => (file, Path.Combine(folder, Path.GetFileNameWithoutExtension(file))));
     }
 
+    private static IEnumerable<(string Path, ClipMetadata Stored)> StoredIn(
+        string folder,
+        Func<string, bool> isWanted
+    )
+    {
+        foreach (var (file, path) in DetailsIn(folder))
+        {
+            if (isWanted(path) && ReadJson(file) is { } stored)
+            {
+                yield return (path, stored);
+            }
+        }
+    }
+
     private static List<(string Path, ClipMetadata Stored)> CloudOnlyIn(
         string folder,
         HashSet<string>? listed = null
@@ -189,13 +203,10 @@ public sealed partial class ClipLibrary
     {
         return
         [
-            .. DetailsIn(folder)
-                .Where(clip =>
-                    !(listed?.Contains(FilePaths.KeyOf(clip.Path)) ?? File.Exists(clip.Path))
+            .. StoredIn(folder, path =>
+                    !(listed?.Contains(FilePaths.KeyOf(path)) ?? File.Exists(path))
                 )
-                .Select(clip => (clip.Path, Stored: ReadJson(clip.File)))
-                .Where(clip => StaysInCloud(clip.Stored))
-                .Select(clip => (clip.Path, clip.Stored!)),
+                .Where(clip => StaysInCloud(clip.Stored)),
         ];
     }
 

@@ -117,14 +117,7 @@ public sealed partial class ClipLibrary
 
     private static List<(string Path, ClipMetadata Stored)> UnlinkedIn(string folder)
     {
-        return
-        [
-            .. DetailsIn(folder)
-                .Where(clip => File.Exists(clip.Path))
-                .Select(clip => (clip.Path, Stored: ReadJson(clip.File)))
-                .Where(clip => clip.Stored is { CloudLink: null })
-                .Select(clip => (clip.Path, clip.Stored!)),
-        ];
+        return [.. StoredIn(folder, File.Exists).Where(clip => clip.Stored.CloudLink is null)];
     }
 
     private static (string Path, ClipMetadata Stored)? TwinOf(
@@ -203,20 +196,19 @@ public sealed partial class ClipLibrary
 
     public static CloudPage CloudPageOf(string path, ClipMetadata stored, string? shared = null)
     {
+        var shown =
+            stored.CloudBehind && CardOf(shared) is { } card
+                ? card.Details with
+                {
+                    Title = stored.Title,
+                }
+                : stored;
         return new(
             TitleOf(path, stored),
-            stored.Width,
-            stored.Height,
+            shown.Width,
+            shown.Height,
             stored.RecordedAt,
-            EncodedCardOf(
-                path,
-                stored.CloudBehind && CardOf(shared) is { } card
-                    ? card.Details with
-                    {
-                        Title = stored.Title,
-                    }
-                    : stored
-            )
+            EncodedCardOf(path, shown)
         );
     }
 
@@ -229,10 +221,9 @@ public sealed partial class ClipLibrary
     {
         return
         [
-            .. DetailsIn(folder)
-                .Select(clip => (clip.Path, Stored: ReadJson(clip.File)))
-                .Where(clip => clip.Stored?.CloudLink is { } link && CloudUpload.IsOurs(link))
-                .Select(clip => (clip.Path, clip.Stored!, clip.Stored!.CloudLink!)),
+            .. StoredIn(folder, _ => true)
+                .Where(clip => clip.Stored.CloudLink is { } link && CloudUpload.IsOurs(link))
+                .Select(clip => (clip.Path, clip.Stored, clip.Stored.CloudLink!)),
         ];
     }
 
@@ -302,7 +293,9 @@ public sealed partial class ClipLibrary
         {
             Game = "Overwatch",
             Export = "Kept.mp4",
+            Width = 1920,
         };
+        var behind = stored with { Title = "Ace", Duration = 3, Width = 640, CloudBehind = true };
         static string Named(string name, object? details = null) =>
             Convert.ToBase64String(
                 JsonSerializer.SerializeToUtf8Bytes(
@@ -327,19 +320,9 @@ public sealed partial class ClipLibrary
             && CardOf(EncodedCardOf(@"C:\Clips\Overwatch 2026-12-03 21-05-33.mp4", stored))
                 is { Name: "Overwatch 2026-12-03 21-05-33.mp4", Details: var read }
             && read == stored with { Export = null }
-            && CardOf(
-                CloudPageOf(
-                    @"C:\Clips\Kept.mp4",
-                    stored with
-                    {
-                        Title = "Ace",
-                        Duration = 3,
-                        CloudBehind = true,
-                    },
-                    Named("Kept.mp4", stored)
-                ).Details
-            )
+            && CardOf(CloudPageOf(@"C:\Clips\Kept.mp4", behind, Named("Kept.mp4", stored)).Details)
                 is { Details: { Title: "Ace", Duration: 12 } }
+            && CloudPageOf(@"C:\Clips\Kept.mp4", behind, Named("Kept.mp4", stored)).Width == 1920
             && CardOf(null) is null
             && CardOf(Named("Clip.mp4", stored with { WholeClip = @"C:\Elsewhere.mp4" }))
                 is { Details: { Export: null, WholeClip: null, Game: "Overwatch" } }

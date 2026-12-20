@@ -126,7 +126,6 @@ public partial class ClipEditor
         }
 
         _range = range;
-        StateHasChanged();
         ScheduleTrimSave();
     }
 

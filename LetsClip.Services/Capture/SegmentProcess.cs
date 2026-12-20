@@ -460,7 +460,7 @@ public sealed class SegmentProcess
             s_logger.Debug(
                 $"Exited FFmpeg: Purpose={_name}, Id={Process.Id}, Code={ExitCode}, Ran={Formatter.FormatDuration(Stopwatch.GetElapsedTime(_startedTimestamp).TotalSeconds)}{(_askedTimestamp == 0 ? "" : $", Ended={Stopwatch.GetElapsedTime(_askedTimestamp).TotalMilliseconds:0} ms")}"
             );
-            await CaptureSession.WaitAtMostAsync(_readers, s_drainLimit);
+            await Waiting.AtMostAsync(_readers, s_drainLimit);
         }
         finally
         {

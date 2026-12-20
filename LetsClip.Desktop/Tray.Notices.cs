@@ -103,18 +103,25 @@ public sealed partial class Tray
             }
 
             looked = window;
-            if (
-                GameWatcher.ForegroundApp() is { } app
-                && !IsListed(app)
-                && _controller.Settings.OfferedApps?.Contains(
-                    app.Key,
-                    StringComparer.OrdinalIgnoreCase
-                ) != true
-                && GameWatcher.MayBeGame(app)
-                && !await FindsAsync(app)
-            )
+            try
             {
-                Offer(app);
+                if (
+                    GameWatcher.ForegroundApp() is { } app
+                    && !IsListed(app)
+                    && _controller.Settings.OfferedApps?.Contains(
+                        app.Key,
+                        StringComparer.OrdinalIgnoreCase
+                    ) != true
+                    && GameWatcher.MayBeGame(app)
+                    && !await FindsAsync(app)
+                )
+                {
+                    Offer(app);
+                }
+            }
+            catch (Exception exception)
+            {
+                s_logger.Warn($"Failed To Offer An App: Error={exception.GetType().Name}");
             }
         }
     }

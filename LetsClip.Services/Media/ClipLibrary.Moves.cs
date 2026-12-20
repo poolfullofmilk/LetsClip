@@ -226,7 +226,8 @@ public sealed partial class ClipLibrary
 
     private static async Task MoveFileAsync(string source, string target, Action<long> moved)
     {
-        var length = new FileInfo(source).Length;
+        var file = new FileInfo(source);
+        var length = file.Length;
         var folder = Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         if (IsSameDrive(source, target))
         {
@@ -238,7 +239,6 @@ public sealed partial class ClipLibrary
         var temporary = PartialPathIn(folder.FullName);
         try
         {
-            var times = new FileInfo(source);
             await using (
                 var input = new FileStream(
                     source,
@@ -278,8 +278,8 @@ public sealed partial class ClipLibrary
                 output.Flush(flushToDisk: true);
             }
 
-            File.SetCreationTimeUtc(temporary, times.CreationTimeUtc);
-            File.SetLastWriteTimeUtc(temporary, times.LastWriteTimeUtc);
+            File.SetCreationTimeUtc(temporary, file.CreationTimeUtc);
+            File.SetLastWriteTimeUtc(temporary, file.LastWriteTimeUtc);
             File.Move(temporary, target);
             try
             {
@@ -302,21 +302,17 @@ public sealed partial class ClipLibrary
     {
         lock (s_metadataGate)
         {
-            if (ReadStored(from) is { } stored)
+            if (
+                ReadStored(from) is { } stored
+                && (
+                    File.Exists(to)
+                        ? WriteMetadata(to, stored)
+                        : WriteJson(MetadataPathOf(to), stored)
+                )
+                && !Paths.AreSame(from, to)
+            )
             {
-                var sameFile = Paths.AreSame(from, to);
-
-                if (File.Exists(to))
-                {
-                    if (WriteMetadata(to, stored) && !sameFile)
-                    {
-                        TryDelete(MetadataPathOf(from));
-                    }
-                }
-                else if (WriteJson(MetadataPathOf(to), stored) && !sameFile)
-                {
-                    TryDelete(MetadataPathOf(from));
-                }
+                TryDelete(MetadataPathOf(from));
             }
         }
 

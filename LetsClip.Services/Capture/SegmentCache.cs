@@ -236,8 +236,13 @@ public sealed class SegmentCache
     {
         var cache = new SegmentCache();
         var held = SegmentMemory.Held;
-        static Segment SegmentAt(int second, int bytes = 100) =>
-            new($"{second}", second, second + 1, SegmentBuffer.Of(new byte[bytes]));
+        static Segment SegmentAt(int second, int bytes = 100)
+        {
+            using var builder = new SegmentBuilder(bytes);
+            builder.Append(new byte[bytes]);
+            return new($"{second}", second, second + 1, builder.Finish()!);
+        }
+
         var aged = new List<Segment>();
         for (var second = 0; second < 70; second++)
         {

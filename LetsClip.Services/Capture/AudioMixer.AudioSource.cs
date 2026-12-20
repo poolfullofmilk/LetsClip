@@ -77,11 +77,9 @@ public sealed partial class AudioMixer
         public bool Wants(string changedId)
         {
             var isPicked = string.Equals(changedId, deviceId, StringComparison.OrdinalIgnoreCase);
+            var isFailing = Problem is not null || _offDefault;
             return processId == 0
-                && (
-                    ((Problem is not null || _offDefault) && (FollowsDefault || isPicked))
-                    || (FollowsDefault && isPicked)
-                );
+                && (FollowsDefault ? isFailing || isPicked : isFailing && isPicked);
         }
 
         public void Connect()

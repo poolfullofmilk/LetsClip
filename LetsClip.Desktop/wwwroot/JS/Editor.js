@@ -209,24 +209,13 @@ Object.assign(
             showTimes({ start, end });
         };
 
-        const tenthsOf = (seconds) => Math.round(Number((Math.max(0, seconds) * 10).toFixed(6)));
-
-        const formatTime = (seconds) => {
-            const tenths = tenthsOf(seconds);
-            const hours = Math.floor(tenths / 36000);
-            const minutes = Math.floor(tenths / 600) % 60;
-            const rest = (tenths % 600) / 10;
-            const text = (hours ? `${hours}h` : "") + (minutes ? `${minutes}m` : "");
-            return rest > 0 || !text ? `${text}${String(rest).replace(".", state.separator)}s` : text;
-        };
-
         const showTimes = ({ start, end }) => {
             for (const [edge, time] of [["Start", start], ["End", end]]) {
                 const field = document.querySelector(`.trim-field[data-edge="${edge}"]`);
                 const input = field?.querySelector("input");
                 if (!input || input === document.activeElement) continue;
-                input.value = formatTime(time);
-                field.dataset.seconds = String(tenthsOf(time) / 10).replace(".", state.separator);
+                input.value = window.letsClip.lengthText(time, state.separator);
+                field.dataset.seconds = String(window.letsClip.tenthsOf(time) / 10).replace(".", state.separator);
             }
         };
 

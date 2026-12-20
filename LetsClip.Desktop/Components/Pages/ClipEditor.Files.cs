@@ -134,7 +134,7 @@ public partial class ClipEditor
             )
         )
         {
-            if (_cloudOnly)
+            if (IsStreamed)
             {
                 Back();
                 return;
@@ -153,7 +153,7 @@ public partial class ClipEditor
     private async Task CopyStreamAsync(bool stalled)
     {
         if (
-            !_cloudOnly
+            !IsStreamed
             || _copying
             || _clip is not { CloudLink: { } link }
             || _path is not { } path
@@ -170,7 +170,7 @@ public partial class ClipEditor
                 await StreamCopies.FetchAsync(link, stalled) is not { } url
                 || _closed
                 || _path != path
-                || !_cloudOnly
+                || !IsStreamed
                 || _swapping
             )
             {
@@ -203,9 +203,9 @@ public partial class ClipEditor
 
     private Task<bool> BringBackAsync(bool quiet = true)
     {
-        if (!_cloudOnly || _clip is not { } clip || _path is not { } path)
+        if (!IsStreamed || _clip is not { } clip || _path is not { } path)
         {
-            return Task.FromResult(!_cloudOnly);
+            return Task.FromResult(!IsStreamed);
         }
 
         if (_bringing is not { } bringing || bringing.Path != path)
@@ -234,11 +234,7 @@ public partial class ClipEditor
                 return;
             }
 
-            for (var waited = 0; _dragging && waited < 300; waited++)
-            {
-                await Task.Delay(100);
-            }
-
+            await Waiting.WhileAsync(() => _dragging, TimeSpan.FromSeconds(30));
             if (_closed || _path != path)
             {
                 here = _closed && _path == path;
@@ -249,17 +245,13 @@ public partial class ClipEditor
             var picked = range == TrimRange.Whole(Duration) ? (TrimRange?)null : range;
             ClipLibrary.UpdateMetadata(path, metadata => metadata.WithBox(crop).WithRange(picked));
 
-            if (_cloudOnly && !_swapping)
+            if (IsStreamed && !_swapping)
             {
                 await LoadAsync(opening: false);
             }
 
-            for (var waited = 0; (_swapping || _cloudOnly) && waited < 100; waited++)
-            {
-                await Task.Delay(100);
-            }
-
-            here = !_closed && _path == path && !_cloudOnly && !_swapping;
+            await Waiting.WhileAsync(() => _swapping || IsStreamed, TimeSpan.FromSeconds(10));
+            here = !_closed && _path == path && !IsStreamed && !_swapping;
             if (here)
             {
                 if (cropping && !_cropping)

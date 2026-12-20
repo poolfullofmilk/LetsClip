@@ -232,7 +232,17 @@ public sealed partial class ClipLibrary : IDisposable
     {
         while (!_closing.IsCancellationRequested && NextPicture() is { } clip)
         {
-            if (await ThumbnailAsync(clip.Path, clip.Duration) is { } picture)
+            string? picture = null;
+            try
+            {
+                picture = await ThumbnailAsync(clip.Path, clip.Duration);
+            }
+            catch (Exception exception)
+            {
+                s_logger.Warn($"Failed To Make A Picture: Error={exception.GetType().Name}");
+            }
+
+            if (picture is not null)
             {
                 PictureMade?.Invoke(clip.Path, picture);
             }

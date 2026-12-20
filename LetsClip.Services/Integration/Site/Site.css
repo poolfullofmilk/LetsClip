@@ -18,10 +18,6 @@ body.owner .guest {
     height: calc(100dvh - var(--page-top) - var(--page-bottom));
 }
 
-.clip-grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
-}
-
 .page-scroll {
     view-transition-scope: none;
 }
@@ -190,20 +186,10 @@ body.owner .guest {
 }
 
     .player video {
-        display: block;
         width: 100%;
         height: 100%;
-        border-radius: var(--radius-inner);
-        box-shadow: var(--mud-elevation-4);
-        object-fit: cover;
         view-transition-name: clip;
     }
-
-        .player video:fullscreen {
-            border-radius: 0;
-            box-shadow: none;
-            object-fit: contain;
-        }
 
     .player > .start {
         display: grid;

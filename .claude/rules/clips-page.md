@@ -14,7 +14,7 @@ paths:
 - Pages blend with a view transition of the whole document (`MainLayout.TurnPageAsync`, `letsClip.turn`); a press ends the blend and is passed on.
 - A picture flies between its card and the player (`lift`, `land`): one canvas in the top layer, started only once the next page is drawn, hidden targets (`data-landing`), its frame dissolving into what it lands on, anchored (`--landing`) so it follows a scroll, masked under the app bar and title. It has its own `view-transition-name`, or the blend shows it twice. `lift` is never awaited.
 - The thumbnail is `:scope > img` of `.clip-thumb`, since the source chip holds an image too.
-- A newly recorded clip slides in and glows once (`IsArriving`).
+- A newly recorded clip slides in and glows once (`Arriving`).
 - Group titles are sticky positioning and `scroll-state` alone, opaque only while stuck, with their shadow and cover as elements of their own (`Clips.css`).
 - Cards carry a `view-transition-name` only up to 120 drawn; changes animate inside `.page-scroll`, since a document wide transition swallows clicks.
 - No card render touches the disk. A card redraws only when `Shown` changes (`ShouldRender`), so anything it shows belongs in that tuple; its menu is built on the first press.

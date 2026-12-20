@@ -15,13 +15,6 @@ public sealed unsafe class SegmentBuffer : SafeHandle
 
     public override bool IsInvalid => handle == 0;
 
-    public static SegmentBuffer Of(ReadOnlySpan<byte> bytes)
-    {
-        var memory = (byte*)NativeMemory.Alloc((nuint)Math.Max(bytes.Length, 1));
-        bytes.CopyTo(new Span<byte>(memory, bytes.Length));
-        return new SegmentBuffer(memory, bytes.Length);
-    }
-
     public ReadOnlySpan<byte> Read(int offset, int count)
     {
         return new ReadOnlySpan<byte>((byte*)handle + offset, count);

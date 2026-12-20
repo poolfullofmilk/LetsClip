@@ -338,8 +338,6 @@ public partial class ExportPanel : IDisposable
         Exports.RequestOf(Clip.Path) is { } request
         && (request.Send is not null || request.Cloud is not null);
 
-    private double ClipFrameRate => ClipExporter.FrameRateOf(Media, planned: false);
-
     private long ExportBytes =>
         (
             Encodes
@@ -582,7 +580,7 @@ public partial class ExportPanel : IDisposable
             path,
             Range,
             null,
-            ClipFrameRate,
+            ClipExporter.FrameRateOf(Media, planned: false),
             Track,
             ClipLibrary.ExportsOf(path),
             Crop: IsCropped ? Crop : null,

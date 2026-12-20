@@ -182,7 +182,7 @@ public partial class CloudAccount
 
         if (controller.Settings.CloudToken is not { } token)
         {
-            snackbar.Add("Sign in to the cloud in Settings first", Severity.Warning);
+            snackbar.Add("Connect to the cloud in Settings first", Severity.Warning);
             return false;
         }
 
@@ -283,11 +283,10 @@ public partial class CloudAccount
             Controller.Exports.Cancel(upload!.SourcePath);
         }
 
-        while (CloudUpload.IsDownloading || Controller.Exports.Running?.Cloud is not null)
-        {
-            await Task.Delay(100);
-        }
-
+        await Waiting.WhileAsync(
+            () => CloudUpload.IsDownloading || Controller.Exports.Running?.Cloud is not null,
+            TimeSpan.MaxValue
+        );
         var before = await Controller.DisconnectCloudAsync();
         _disconnectedAt = Stopwatch.GetTimestamp();
         StreamCopies.Clear();

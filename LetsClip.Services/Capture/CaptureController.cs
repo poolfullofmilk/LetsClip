@@ -728,21 +728,16 @@ public sealed class CaptureController : IDisposable
         return Recorder.StartRecording(MonitorNumberOf(Recorder.Options));
     }
 
-    private async Task WaitForStartAsync(bool settled = false)
+    private Task WaitForStartAsync(bool settled = false)
     {
-        var waited = Stopwatch.StartNew();
-        while (
-            (
+        return Waiting.WhileAsync(
+            () =>
                 (settled && Volatile.Read(ref _settled) != Volatile.Read(ref _settings))
                 || _steps.CurrentCount == 0
                 || Recorder.Status.State is CaptureState.Starting or CaptureState.Stopping
-                || RetriesQuietly
-            )
-            && waited.Elapsed.TotalSeconds < ReplayRecorder.PressWaitSeconds
-        )
-        {
-            await Task.Delay(100);
-        }
+                || RetriesQuietly,
+            TimeSpan.FromSeconds(ReplayRecorder.PressWaitSeconds)
+        );
     }
 
     private int? MonitorNumberOf(CaptureOptions? recorded)

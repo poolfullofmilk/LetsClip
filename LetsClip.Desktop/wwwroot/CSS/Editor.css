@@ -47,20 +47,10 @@
 }
 
 .player video {
-    display: block;
     max-width: 100%;
     max-height: 100%;
-    border-radius: var(--radius-inner);
-    box-shadow: var(--mud-elevation-4);
     cursor: pointer;
-    object-fit: cover;
 }
-
-    .player video:fullscreen {
-        border-radius: 0;
-        box-shadow: none;
-        object-fit: contain;
-    }
 
     .player video::-webkit-media-controls-mute-button,
     .player video::-webkit-media-controls-volume-slider {

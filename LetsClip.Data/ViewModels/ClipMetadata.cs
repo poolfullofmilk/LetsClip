@@ -37,16 +37,11 @@ public sealed record ClipMetadata(
         Sound is { } sound
             ? sound with
             {
-                GameVolume = LevelOf(sound.GameVolume),
-                MicrophoneVolume = LevelOf(sound.MicrophoneVolume),
-                VoiceVolume = LevelOf(sound.VoiceVolume),
+                GameVolume = SoundMix.Level(sound.GameVolume),
+                MicrophoneVolume = SoundMix.Level(sound.MicrophoneVolume),
+                VoiceVolume = SoundMix.Level(sound.VoiceVolume),
             }
             : new();
-
-    private static double LevelOf(double level)
-    {
-        return double.IsFinite(level) ? Math.Clamp(Math.Round(level, 1), 0.1, 1) : 1;
-    }
 
     public ClipMetadata WithPicks(SoundMix sound, bool video)
     {

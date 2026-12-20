@@ -92,7 +92,8 @@ public static class CloudLeftovers
             }
 
             Directory.CreateDirectory(AppInfo.DataDirectory);
-            File.WriteAllLines(s_filePath, s_links);
+            File.WriteAllLines(s_filePath + ".tmp", s_links);
+            File.Move(s_filePath + ".tmp", s_filePath, overwrite: true);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         { }

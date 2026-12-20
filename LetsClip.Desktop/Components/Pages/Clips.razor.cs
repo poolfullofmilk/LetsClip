@@ -9,7 +9,6 @@ using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
-using LetsShared.Desktop.Interop;
 using LetsShared.Look.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -316,15 +315,11 @@ public partial class Clips : IDisposable
         if (firstRender)
         {
             await JavaScript.CallAsync("letsClip.dragClips", Reference);
-        }
+            if (s_clips is not null && !s_fromTop)
+            {
+                await JavaScript.CallAsync("letsClip.restoreScroll");
+            }
 
-        if (firstRender && s_clips is not null && !s_fromTop)
-        {
-            await JavaScript.CallAsync("letsClip.restoreScroll");
-        }
-
-        if (firstRender)
-        {
             _ = JavaScript.CallAsync("letsClip.land");
         }
 
@@ -859,11 +854,6 @@ public partial class Clips : IDisposable
             ];
     }
     #endregion
-
-    private void OpenFolder()
-    {
-        Explorer.OpenFolder(Controller.Library.ShownFolder);
-    }
 
     public void Dispose()
     {
