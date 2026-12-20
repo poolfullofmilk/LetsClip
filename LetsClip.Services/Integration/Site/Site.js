@@ -626,12 +626,6 @@ const goHome = () => {
     history.pushState(null, "", gallery);
     route();
 };
-for (const home of document.querySelectorAll(".home"))
-    home.onclick = (event) => {
-        if (event.ctrlKey || event.shiftKey || event.metaKey) return;
-        event.preventDefault();
-        goHome();
-    };
 
 document.querySelector("#sign-out").onclick = () => {
     store?.removeItem(kept);

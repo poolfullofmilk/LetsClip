@@ -14,6 +14,7 @@ paths:
 - Every clip of a game shows the newest icon any of them brought, its time in the address, since a browser keeps pictures for a year.
 - On a phone Copy Link is Share, and no preview plays.
 - On a phone the titles drop their counts, which would run under Sort, Filter and Search.
+- The app bar has no Clips link, since the site is one page and a clip has its own Back.
 - Text from names and metadata reaches the page through `textContent` alone.
 - A clip's page is a bare `<video controls>` until the script takes over, so it plays without the script or the stylesheet.
 - A browser refuses sound before the first press on the page: the first preview is silent and its button says Unmute.
