@@ -483,9 +483,13 @@ document.querySelector("#filter-reset").onclick = () => {
 const listElement = () => {
     const part = made("list");
     const field = part.querySelector(".clip-search input");
+    let typing = 0;
     field.oninput = () => {
-        view.query = field.value;
-        drawList(true);
+        clearTimeout(typing);
+        typing = setTimeout(() => {
+            view.query = field.value;
+            drawList(true);
+        }, 250);
     };
     part.querySelector(".clear").onclick = () => {
         view.query = field.value = "";
