@@ -175,6 +175,8 @@ public partial class ClipEditor : IAsyncDisposable
 
     private bool _keepsVideo = true;
 
+    private SoundMix _sound = new();
+
     private bool Audible => Editable && _media?.HasAudio == true;
 
     private string PlayTip => _paused ? "Play" : "Pause";
@@ -558,6 +560,7 @@ public partial class ClipEditor : IAsyncDisposable
                 ? copy.Url
                 : DesktopShell.ClipUrl(loaded.Clip);
         _keepsVideo = KeepsVideoOf(loaded.Path, loaded.Media);
+        _sound = ClipLibrary.DetailsOf(loaded.Path)?.Mix ?? new();
         _waveFile = loaded.WaveFile;
         if (loaded.Media.HasAudio && _waveFile is null)
         {
@@ -654,6 +657,7 @@ public partial class ClipEditor : IAsyncDisposable
             opening,
             _waits
         );
+        await PlaySoundAsync();
     }
 
     private async Task DetachAsync(bool holdFrame = false)

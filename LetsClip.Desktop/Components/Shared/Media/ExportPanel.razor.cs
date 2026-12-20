@@ -58,7 +58,7 @@ public partial class ExportPanel : IDisposable
     public CropBox? KeptCrop { get; set; }
 
     [Parameter]
-    public EventCallback<bool> StreamsChanged { get; set; }
+    public EventCallback<(bool KeepsVideo, SoundMix Sound)> StreamsChanged { get; set; }
 
     [Parameter]
     public IEnumerable<ClipMenu.Step> FileSteps { get; set; } = [];
@@ -372,7 +372,7 @@ public partial class ExportPanel : IDisposable
         _ = Task.Run(() =>
             ClipLibrary.UpdateMetadata(path, metadata => metadata.WithPicks(Sound, VideoPicked))
         );
-        await StreamsChanged.InvokeAsync(KeepsVideo);
+        await StreamsChanged.InvokeAsync((KeepsVideo, Sound));
     }
 
     private SoundMix Effective(SoundMix sound)

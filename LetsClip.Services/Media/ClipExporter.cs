@@ -211,6 +211,22 @@ public static partial class ClipExporter
         };
     }
 
+    public static double[] LevelsOf(MediaInfo media, SoundMix mix)
+    {
+        var (picked, balance) = SoundOf(media, mix);
+        return
+        [
+            .. Enumerable
+                .Range(0, media.Parts.Count + 1)
+                .Select(track =>
+                    balance is not null
+                        ? balance.FirstOrDefault(pick => pick.Track == track)?.Volume ?? 0
+                    : track == picked ? 1
+                    : 0
+                ),
+        ];
+    }
+
     public static bool KeepsVideo(MediaInfo media, bool video, SoundMix mix)
     {
         return video || SoundOf(media, mix).Track is null;
@@ -490,6 +506,10 @@ public static partial class ClipExporter
             && SoundOf(parts, new SoundMix(MicrophoneVolume: 0.5))
                 is (0, [{ Track: 1, Volume: 1 }, { Track: 2, Volume: 0.5 }])
             && SoundOf(quietMicrophone, new SoundMix()) is (0, null)
-            && SoundOf(quietMicrophone, new SoundMix(GameVolume: 0.5)) is (0, null);
+            && SoundOf(quietMicrophone, new SoundMix(GameVolume: 0.5)) is (0, null)
+            && LevelsOf(parts, new SoundMix()) is [1, 0, 0]
+            && LevelsOf(parts, new SoundMix(Microphone: false)) is [0, 1, 0]
+            && LevelsOf(parts, new SoundMix(MicrophoneVolume: 0.5)) is [0, 1, 0.5]
+            && LevelsOf(parts, new SoundMix(false, false, false)) is [0, 0, 0];
     }
 }

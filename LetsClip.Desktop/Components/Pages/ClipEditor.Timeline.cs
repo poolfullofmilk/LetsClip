@@ -82,9 +82,32 @@ public partial class ClipEditor
         }
     }
 
-    private void OnStreamsChanged(bool keepsVideo)
+    private async Task OnStreamsChanged((bool KeepsVideo, SoundMix Sound) picked)
     {
-        (_keepsVideo, _placeCrop) = (keepsVideo, true);
+        (_keepsVideo, _sound, _placeCrop) = (picked.KeepsVideo, picked.Sound, true);
+        await PlaySoundAsync();
+    }
+
+    private async Task PlaySoundAsync()
+    {
+        if (_path is not { } path || _media is not { } media || _lifetime is not { } lifetime)
+        {
+            return;
+        }
+
+        var tracks = ClipExporter.LevelsOf(media, _sound).Skip(1).Any(level => level > 0)
+            ? await Task.WhenAll(
+                media.Parts.Select((_, index) => ClipLibrary.EnsureTrackAsync(path, index + 1))
+            )
+            : [];
+        if (!lifetime.IsCancellationRequested && !tracks.Contains(null))
+        {
+            await JavaScript.CallAsync(
+                "letsClip.balance",
+                ClipExporter.LevelsOf(media, _sound),
+                tracks.Select(DesktopShell.ThumbnailUrl)
+            );
+        }
     }
 
     private static string CropStyle(CropBox crop)

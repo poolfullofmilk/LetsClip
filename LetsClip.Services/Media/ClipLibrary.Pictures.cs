@@ -193,6 +193,16 @@ public sealed partial class ClipLibrary
             .WaitAsync(token);
     }
 
+    public static Task<string?> EnsureTrackAsync(string path, int track)
+    {
+        return RenderAsync(
+            "Sound",
+            PicturePathOf(path, $".track{track}.mp4"),
+            ["-i", path, "-map", $"0:a:{track}", "-c", "copy", "-f", "mp4"],
+            TimeSpan.FromSeconds(60)
+        );
+    }
+
     private static Task<string?> RenderAsync(
         string purpose,
         string target,
@@ -411,9 +421,8 @@ public sealed partial class ClipLibrary
 
     private static string KindOf(string picture)
     {
-        return picture.EndsWith(s_stripSuffix, StringComparison.Ordinal) ? s_stripSuffix
-            : picture.EndsWith(".txt", StringComparison.Ordinal) ? WaveSuffix
-            : ThumbnailSuffix;
+        var name = Path.GetFileName(picture);
+        return name[name.IndexOf('.')..];
     }
 
     private static void DeleteOlderPictures(string target)

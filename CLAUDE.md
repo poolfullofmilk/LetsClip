@@ -41,7 +41,7 @@ dotnet publish LetsClip.Desktop -c Release -p:BaseOutputPath=<scratch folder>\
 | A saved cut's original | `<clips folder>\.Originals` for `File.Replace`, then the Recycle Bin for Restore Original |
 | Deleted clips | The Recycle Bin. Recently Deleted reads its `$I` records and moves the `$R` file home. Its Clear deletes for good only the listed clips, their details, the original each of those details names and every recycled copy from `Exports` with a dated or a clip's name (`ClipLibrary.ClearDeleted`); anything else in the bin stays |
 | Replay | Native memory up to 1.25 GB or a sixteenth of the PC's (`SegmentMemory.Budget`), then `%LocalAppData%\LetsClip\Cache\<guid>` |
-| Thumbnails, strips, waveforms, game icons and their list (`game-icons.tsv`), cloud copies | `%LocalAppData%\LetsClip\Thumbnails`, named by path, size and write time |
+| Thumbnails, strips, waveforms, game icons and their list (`game-icons.tsv`), cloud copies, the sound tracks of a clip whose Audio was changed (`.track1.mp4`, gone at a start an hour later) | `%LocalAppData%\LetsClip\Thumbnails`, named by path, size and write time |
 | Logs, the crash mark | `%LocalAppData%\LetsClip\Logs` (30 days, Debug), `...\running` |
 | WebView2 profile, cloud links to remove | `%AppData%\LetsClip\WebView2`, `...\cloud-leftovers.txt` |
 | The install | `%LocalAppData%\Programs\LetsClip\LetsClip.exe` or the folder picked at the first install (the Uninstall entry's `InstallLocation`), the Run value with `--tray`, the Start menu shortcut |

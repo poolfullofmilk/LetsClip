@@ -1,9 +1,9 @@
 window.letsClip = (() => {
     const sound = { volume: 0.5, muted: true };
-    const applySound = (video) => Object.assign(video, sound);
+    const applySound = (media) => Object.assign(media, { volume: sound.volume * (media.dataset.level ?? 1), muted: sound.muted });
     const setVolume = (volume, muted) => {
         Object.assign(sound, { volume, muted });
-        document.querySelectorAll(".player video, .clip-preview video:not([data-hushed])").forEach(applySound);
+        document.querySelectorAll(".player :is(video, audio), .clip-preview video:not([data-hushed])").forEach(applySound);
     };
     const hush = (video) => {
         if ("hushed" in video.dataset) return;

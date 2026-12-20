@@ -4,6 +4,7 @@ Object.assign(
         const step = 0.1;
 
         const inside = 0.0005;
+        const startup = 0.07;
         let state = null;
 
         let left = null;
@@ -22,6 +23,7 @@ Object.assign(
                 video.currentTime = Math.max(0, range.end - inside);
             }
             if (!video.paused && inGap(range, video.currentTime)) video.currentTime = range.gapEnd + inside;
+            follow();
             const time = video.currentTime;
             const place = `${(time / duration()) * 100}cqw`;
             playhead.style.translate = video.paused ? `round(${place}, var(--device-pixel))` : place;
@@ -37,9 +39,48 @@ Object.assign(
             state.rest = window.letsClip.nextFrame(video, loop, Math.min(100, ...ahead));
         };
 
-        const wakers = ["play", "pause", "seeking", "seeked"];
+        const follow = () => {
+            const { video, parts, levels } = state;
+            const plays = !video.paused && !video.seeking && video.readyState > 2;
+            let together = true;
+            parts.forEach((part, index) => {
+                if (!levels[index + 1]) return part.pause();
+                const late = video.currentTime - part.currentTime;
+                const lost = !part.seeking && Math.abs(late) > (part.paused ? 0.01 : 0.3);
+                if (lost) part.currentTime = video.currentTime + (plays ? startup : 0);
+                part.playbackRate = lost || part.seeking ? 1 : 1 + Math.round(late * 20) / 20;
+                if (plays === part.paused) plays ? part.play().catch(() => {}) : part.pause();
+                if (plays && (part.seeking || part.readyState < 3 || Math.abs(late) > 0.05)) together = false;
+            });
+            if (!together || state.shown === levels) return;
+            state.shown = levels;
+            [video, ...parts].forEach((media, index) => {
+                media.dataset.level = levels[index] ?? 0;
+                window.letsClip.applySound(media);
+            });
+        };
+
+        const balance = (levels, sources) => {
+            if (!state) return;
+            state.levels = levels;
+            if (!state.parts.length) {
+                state.parts = sources.map((source) => {
+                    const part = document.createElement("audio");
+                    part.dataset.level = 0;
+                    part.preload = "auto";
+                    part.src = source;
+                    window.letsClip.applySound(part);
+                    state.video.parentElement.append(part);
+                    return part;
+                });
+            }
+            follow();
+        };
+
+        const wakers = ["play", "pause", "seeking", "seeked", "waiting"];
         const kick = () => {
             if (!state) return;
+            follow();
             state.rest?.();
             const frame = requestAnimationFrame(loop);
             state.rest = () => cancelAnimationFrame(frame);
@@ -55,14 +96,13 @@ Object.assign(
             const bounds = boundsOf(frames, length);
             const listening = new AbortController();
             const { signal } = listening;
-            state = { video, playhead, timeline, dotnet, separator, bounds, listening, duration: length, reported: 0, sent: -1, paused: true, stops: false, rest: null, plays: opening || (!waits && kept?.playing), drag: null, timelineBox: null, live: { busy: false, next: null } };
+            state = { video, playhead, timeline, dotnet, separator, bounds, listening, duration: length, reported: 0, sent: -1, paused: true, stops: false, rest: null, plays: opening || (!waits && kept?.playing), drag: null, timelineBox: null, live: { busy: false, next: null }, parts: [], levels: [1], shown: null };
             const saved = { start, end, gapStart, gapEnd };
             const range = snapped(saved);
             paint(range);
             if (edges.some((edge) => range[edge] !== saved[edge])) commit(range);
             const hadData = video.readyState >= 2;
             video.currentTime = kept && Math.abs(kept.duration - length) <= step / 2 ? kept.time : range.start + inside;
-            window.letsClip.applySound(video);
             const failed = () => {
                 release(video);
                 dotnet.invokeMethodAsync("OnPlayerError").catch(() => {});
@@ -87,6 +127,7 @@ Object.assign(
             timeline.addEventListener("pointerup", up, { signal });
             timeline.addEventListener("pointercancel", up, { signal });
             for (const name of wakers) video.addEventListener(name, kick, { signal });
+            video.addEventListener("volumechange", () => video.volume && !state.shown[0] && window.letsClip.applySound(video), { signal });
             video.addEventListener("play", () => (state.plays = true), { signal });
             video.addEventListener("pause", () => (state.plays &&= !!video.error), { signal });
             video.addEventListener("play", () => document.fullscreenElement && play(), { signal });
@@ -137,9 +178,12 @@ Object.assign(
             if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
             else if (holdFrame) hold(video);
             video.controls = false;
-            video.pause();
-            video.removeAttribute("src");
-            video.load();
+            for (const media of [video, ...state.parts]) {
+                media.pause();
+                media.removeAttribute("src");
+                media.load();
+            }
+            state.parts.forEach((part) => part.remove());
             state = null;
         };
 
@@ -547,6 +591,6 @@ Object.assign(
             frame.addEventListener("pointercancel", done, { signal: dragged.signal, once: true });
         };
 
-        return { attach, detach, play, pause, place, cutOut, stepEdge, mark, setFrames, showStrip, showWave, fullScreen, placeCrop };
+        return { attach, detach, balance, play, pause, place, cutOut, stepEdge, mark, setFrames, showStrip, showWave, fullScreen, placeCrop };
     })()
 );
