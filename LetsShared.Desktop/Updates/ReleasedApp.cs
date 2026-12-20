@@ -24,7 +24,7 @@ public sealed record ReleasedApp
     public TimeSpan PreviousExitWait { get; init; } = TimeSpan.FromSeconds(30);
     public TimeSpan UninstallWait { get; init; } = TimeSpan.FromSeconds(5);
 
-    public string VersionText => "v" + Version.ToString(Version.Build > 0 ? 3 : 2);
+    public string VersionText => "v" + Version.ToString(3);
 
     public string RepositoryUrl => $"https://github.com/{Repository}";
 

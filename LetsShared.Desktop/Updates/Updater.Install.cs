@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using LetsShared.Desktop.Interop;
 
 namespace LetsShared.Desktop.Updates;

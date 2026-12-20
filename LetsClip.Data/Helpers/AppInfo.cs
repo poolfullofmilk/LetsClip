@@ -10,7 +10,7 @@ public static class AppInfo
     public const string RepositoryUrl = "https://github.com/poolfullofmilk/LetsClip";
 
     public static Version Version { get; } =
-        Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0);
+        Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0, 0);
 
     public static string? Commit { get; } =
         Assembly
@@ -22,7 +22,7 @@ public static class AppInfo
             ? commit
             : null;
 
-    public static string VersionText { get; } = "v" + Version.ToString(Version.Build > 0 ? 3 : 2);
+    public static string VersionText { get; } = "v" + Version.ToString(3);
 
     public static string WindowsText { get; } =
         $"Windows 11 Build {Environment.OSVersion.Version.Build}";
