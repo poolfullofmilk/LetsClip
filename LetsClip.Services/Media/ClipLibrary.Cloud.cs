@@ -63,8 +63,10 @@ public sealed partial class ClipLibrary
                         token,
                         link,
                         [
-                            .. SharedPicturesOf(path)
-                                .Where(picture => !cloud.ContainsKey(link + picture.Suffix)),
+                            .. (await SharedPicturesOfAsync(path)).Where(picture =>
+                                !cloud.TryGetValue(link + picture.Suffix, out var sent)
+                                || (picture.Suffix == IconSuffix && IsOutdated(sent, picture.File))
+                            ),
                         ],
                         cancel
                     );
@@ -113,6 +115,12 @@ public sealed partial class ClipLibrary
         {
             Changed?.Invoke();
         }
+    }
+
+    private static bool IsOutdated(CloudBlob sent, string file)
+    {
+        var picture = new FileInfo(file);
+        return picture.Length != sent.Size && picture.LastWriteTimeUtc > sent.WrittenUtc;
     }
 
     private static List<(string Path, ClipMetadata Stored)> UnlinkedIn(string folder)

@@ -4,15 +4,20 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class GameIcon
+public partial class GameIcon : IDisposable
 {
-    private static readonly ConcurrentDictionary<string, Task<string>> s_urls =
-    [
-        with(StringComparer.OrdinalIgnoreCase),
-    ];
+    private static readonly ConcurrentDictionary<
+        (string? Path, string? Name),
+        Task<string>
+    > s_urls = [];
+
+    private static event Action? Renewed;
 
     [Parameter]
     public string? Path { get; set; }
+
+    [Parameter]
+    public string? Name { get; set; }
 
     [Parameter]
     public required string Fallback { get; set; }
@@ -25,21 +30,49 @@ public partial class GameIcon
 
     private string _url = "";
 
-    protected override async Task OnParametersSetAsync()
+    public static void Renew()
     {
-        var path = Path;
-        var reading = s_urls.GetOrAdd(path ?? "", _ =>
-            Task.Run(() => DesktopShell.ThumbnailUrl(DesktopShell.IconFile(path)))
-        );
-        if (!reading.IsCompleted)
-        {
-            _url = "";
-        }
+        s_urls.Clear();
+        Renewed?.Invoke();
+    }
 
-        var url = await reading;
-        if (path == Path)
+    protected override void OnInitialized()
+    {
+        Renewed += Redraw;
+    }
+
+    protected override Task OnParametersSetAsync()
+    {
+        _url = "";
+        return ReadAsync();
+    }
+
+    private async Task ReadAsync()
+    {
+        var game = (Path, Name);
+        var url = await s_urls.GetOrAdd(game, _ =>
+            Task.Run(async () =>
+                DesktopShell.ThumbnailUrl(await GameTile.FileAsync(game.Path, game.Name))
+            )
+        );
+        if (game == (Path, Name))
         {
             _url = url;
         }
+    }
+
+    private void Redraw()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await ReadAsync();
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        Renewed -= Redraw;
+        GC.SuppressFinalize(this);
     }
 }

@@ -13,7 +13,12 @@ using NLog;
 
 namespace LetsClip.Services.Integration;
 
-public sealed record CloudBlob(string? Details, int Version);
+public sealed record CloudBlob(
+    string? Details,
+    int Version,
+    long Size = 0,
+    DateTime WrittenUtc = default
+);
 
 public static partial class CloudUpload
 {
@@ -42,9 +47,9 @@ public static partial class CloudUpload
         return (LimitUnder(seconds, settings), replaces) switch
         {
             ({ } limit, false) =>
-                $"This clip is longer than the {limit} limit set in Settings, are you sure",
+                $"This clip is over the {limit} limit set in Settings, are you sure",
             ({ } limit, true) =>
-                $"This clip is longer than the {limit} limit set in Settings and replaces the cloud copy, which stops the links already shared, are you sure",
+                $"This clip is over the {limit} limit set in Settings and replaces the cloud copy, which stops the links already shared, are you sure",
             (null, true) => "Replacing the cloud copy stops the links already shared",
             _ => null,
         };
@@ -383,12 +388,13 @@ public static partial class CloudUpload
             && SizeOf("<meta>", "width") == 0
             && ListedIn(
                 XDocument.Parse(
-                    "<EnumerationResults><Blobs><Blob><Name>Q</Name><Metadata><Details>e30=</Details></Metadata></Blob><Blob><Name>Q.mp4</Name></Blob><Blob><Name>gallery</Name><Metadata><version>2</version></Metadata></Blob></Blobs><NextMarker>2!8</NextMarker></EnumerationResults>"
+                    "<EnumerationResults><Blobs><Blob><Name>Q</Name><Metadata><Details>e30=</Details></Metadata></Blob><Blob><Name>Q.mp4</Name><Properties><Last-Modified>Sat, 19 Dec 2026 12:00:00 GMT</Last-Modified><Content-Length>7</Content-Length></Properties></Blob><Blob><Name>gallery</Name><Metadata><version>2</version></Metadata></Blob></Blobs><NextMarker>2!8</NextMarker></EnumerationResults>"
                 ),
                 listed
             ) == "2!8"
             && listed[$"{Storage}/clips/Q"] == new CloudBlob("e30=", 0)
-            && listed[$"{Storage}/clips/Q.mp4"] == new CloudBlob(null, 0)
+            && listed[$"{Storage}/clips/Q.mp4"]
+                == new CloudBlob(null, 0, 7, new DateTime(2026, 12, 19, 12, 0, 0))
             && listed[GalleryUrl] == new CloudBlob(null, 2)
             && StampOf(new Version(2, 1, 55, 0)) == 2001055
             && StampOf(new Version(2, 2)) == 2002000

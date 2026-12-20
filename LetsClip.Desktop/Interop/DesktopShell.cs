@@ -7,7 +7,6 @@ using LetsShared.Desktop.Updates;
 using Microsoft.Win32;
 using MudBlazor;
 using NLog;
-using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
 
 namespace LetsClip.Desktop.Interop;
@@ -197,47 +196,6 @@ public sealed class DesktopShell
     private static string UrlOf(string host, string path)
     {
         return $"https://{host}/{Uri.EscapeDataString(Path.GetFileName(path))}";
-    }
-
-    public static string? IconFile(string? executablePath)
-    {
-        if (executablePath is null || !File.Exists(executablePath))
-        {
-            return null;
-        }
-
-        var file = Path.Combine(
-            AppInfo.ThumbnailsDirectory,
-            $"icon-{FilePaths.KeyOf(executablePath)}.png"
-        );
-        try
-        {
-            if (!File.Exists(file))
-            {
-                using var icon = Drawing.Icon.ExtractIcon(executablePath, 0, 48);
-                if (icon is null)
-                {
-                    return null;
-                }
-
-                using var bitmap = icon.ToBitmap();
-                var temporary = $"{file}.{Guid.NewGuid():N}.tmp";
-                bitmap.Save(temporary, Drawing.Imaging.ImageFormat.Png);
-                File.Move(temporary, file, overwrite: true);
-            }
-        }
-        catch (Exception exception)
-            when (exception
-                    is IOException
-                        or UnauthorizedAccessException
-                        or ExternalException
-                        or ArgumentException
-            )
-        {
-            return null;
-        }
-
-        return file;
     }
 
     public static string CopyFile(string path, ISnackbar snackbar)

@@ -137,7 +137,7 @@ const expire = () => {
 };
 
 const list = async (key) => {
-    const names = new Set();
+    const names = new Map();
     const clips = [];
     let marker = "";
     do {
@@ -147,15 +147,15 @@ const list = async (key) => {
         for (const blob of listing.querySelectorAll("Blob")) {
             const name = blob.querySelector(":scope > Name").textContent;
             const details = [...(blob.querySelector(":scope > Metadata")?.children ?? [])].find((entry) => entry.localName.toLowerCase() === "details")?.textContent;
-            names.add(name);
+            names.set(name, Date.parse(blob.querySelector(":scope > Properties > Last-Modified").textContent));
             if (details) clips.push({ name, details });
         }
         marker = listing.querySelector("NextMarker")?.textContent ?? "";
     } while (marker);
-    return clips
-        .map(({ name, details }) => cardOf(name, details))
-        .filter(Boolean)
-        .map((card) => ({ ...card, icon: names.has(`${card.name}.icon.png`) ? card.icon : null, preview: names.has(`${card.name}.small.mp4`) ? `${card.link}.small.mp4` : card.video }));
+    const cards = clips.map(({ name, details }) => cardOf(name, details)).filter(Boolean);
+    const sent = (card) => names.get(`${card.name}.icon.png`);
+    const icons = new Map(cards.filter(sent).sort((one, other) => sent(one) - sent(other)).map((card) => [card.source, `${card.icon}?${sent(card)}`]));
+    return cards.map((card) => ({ ...card, icon: icons.get(card.source), preview: names.has(`${card.name}.small.mp4`) ? `${card.link}.small.mp4` : card.video }));
 };
 
 const generated = /^\S.* \d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}( \(\d+\))?$/;

@@ -23,4 +23,5 @@
 
 ## Technical details
 - .NET 11, WPF, Blazor and MudBlazor in one self-contained exe, with its own FFmpeg build
+- Game icons come from Discord's public list of games
 - MIT, see [LICENSE.txt](LICENSE.txt); the bundled FFmpeg stays GPL, see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)

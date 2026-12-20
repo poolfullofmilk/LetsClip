@@ -9,7 +9,6 @@ using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
-using LetsShared.Look.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;

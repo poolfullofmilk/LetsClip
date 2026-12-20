@@ -81,11 +81,20 @@ public static partial class CloudUpload
                             entry.Name.LocalName.Equals(key, StringComparison.OrdinalIgnoreCase)
                         )
                         ?.Value;
+                var properties = blob.Element("Properties");
                 listed[$"{Storage}/clips/{name}"] = new(
                     Read(DetailsName),
                     int.TryParse(Read(VersionName), CultureInfo.InvariantCulture, out var version)
                         ? version
-                        : 0
+                        : 0,
+                    (long?)properties?.Element("Content-Length") ?? 0,
+                    DateTimeOffset.TryParse(
+                        properties?.Element("Last-Modified")?.Value,
+                        CultureInfo.InvariantCulture,
+                        out var written
+                    )
+                        ? written.UtcDateTime
+                        : default
                 );
             }
         }

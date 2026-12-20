@@ -69,19 +69,19 @@ public sealed partial class ClipLibrary
 
     public static string[] SharedSuffixes => [s_stripSuffix, WaveSuffix, IconSuffix];
 
-    public static Func<string, string?> IconOf { get; set; } = _ => null;
+    public static Func<string, Task<string?>> IconOf { get; set; } =
+        _ => Task.FromResult<string?>(null);
 
-    public static List<(string Suffix, string File)> SharedPicturesOf(string path)
+    public static async Task<List<(string Suffix, string File)>> SharedPicturesOfAsync(string path)
     {
+        var icon = DetailsOf(path)?.Game is { } game ? await IconOf(game) : null;
         return
         [
             .. SharedSuffixes
                 .Select(suffix =>
                     (
                         Suffix: suffix,
-                        File: suffix != IconSuffix ? PicturePathOf(path, suffix)
-                        : DetailsOf(path)?.Game is { } game ? IconOf(game)
-                        : null
+                        File: suffix == IconSuffix ? icon : PicturePathOf(path, suffix)
                     )
                 )
                 .Where(picture => File.Exists(picture.File))

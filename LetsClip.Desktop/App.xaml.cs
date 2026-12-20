@@ -169,7 +169,10 @@ public partial class App : Application
         );
         var controller = new CaptureController();
         LetsClip.Services.Media.ClipLibrary.IconOf = source =>
-            DesktopShell.IconFile(controller.GameNamed(source)?.Path);
+        {
+            var game = controller.GameNamed(source);
+            return GameTile.FileAsync(game?.Path, game is { IsGame: false } ? null : source);
+        };
         s_logger.Info(
             $"Read Settings: {System.Text.Json.JsonSerializer.Serialize(controller.Settings.ForLog())}"
         );

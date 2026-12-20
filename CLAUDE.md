@@ -41,7 +41,7 @@ dotnet publish LetsClip.Desktop -c Release -p:BaseOutputPath=<scratch folder>\
 | A saved cut's original | `<clips folder>\.Originals` for `File.Replace`, then the Recycle Bin for Restore Original |
 | Deleted clips | The Recycle Bin. Recently Deleted reads its `$I` records and moves the `$R` file home. Its Clear deletes for good only the listed clips, their details, the original each of those details names and every recycled copy from `Exports` with a dated or a clip's name (`ClipLibrary.ClearDeleted`); anything else in the bin stays |
 | Replay | Native memory up to 1.25 GB or a sixteenth of the PC's (`SegmentMemory.Budget`), then `%LocalAppData%\LetsClip\Cache\<guid>` |
-| Thumbnails, strips, waveforms, game icons, cloud copies | `%LocalAppData%\LetsClip\Thumbnails`, named by path, size and write time |
+| Thumbnails, strips, waveforms, game icons and their list (`game-icons.tsv`), cloud copies | `%LocalAppData%\LetsClip\Thumbnails`, named by path, size and write time |
 | Logs, the crash mark | `%LocalAppData%\LetsClip\Logs` (30 days, Debug), `...\running` |
 | WebView2 profile, cloud links to remove | `%AppData%\LetsClip\WebView2`, `...\cloud-leftovers.txt` |
 | The install | `%LocalAppData%\Programs\LetsClip\LetsClip.exe` or the folder picked at the first install (the Uninstall entry's `InstallLocation`), the Run value with `--tray`, the Start menu shortcut |
@@ -81,7 +81,8 @@ A Debug build uses `LetsClip Debug` (`AppInfo.FolderName`). `LETSCLIP_ROOT` move
 - The window is at least 1280 wide; a smaller screen zooms the page (`FitToScreen`), never a stacked layout.
 - Tooltips open above, the app bar's below, the volume buttons' to the left.
 - The app icon is Rewind: two solid rounded triangles pointing left, `#F2F2F2` and `#A8A8A8`, a 1 px gap at 30 px, two thirds of the `#444444` tile, each size drawn for itself on whole pixels. `Tray.cs` recolours by those greys (`TileGrey`, `GlyphGrey`), so change them together.
-- A game's icon shows through `GameIcon` (an exe's path) or `SourceIcon` (a clip's source) everywhere: the games list, the filter, a card's chip and the editor. An exe's icon is read once off the page thread; a game no longer installed shows the plain icon.
+- A game's icon shows through `GameIcon` (an exe's path, a game's name) or `SourceIcon` (a clip's source) everywhere: the games list, the filter, a card's chip and the editor. It is the one Discord shows, his pick, from its public list of games read once a week (`GameIcons`), found by the exe's path and then by name, so a game no longer installed has one too.
+- `GameTile` puts every icon on one rounded tile: a full square fills it, its own frame cut away (Sons Of The Forest's red one), and a loose shape sits on a dark tone of its own colour. An app, or a game the list lacks, gets its exe's own icon on that tile, also while there is no connection. Icons are made off the page thread and again once the exe or the list changed, looked at whenever the window or the games list opens and a clip is saved (`GameIcon.Renew`).
 
 **Pages**
 - The Clips header holds only Search, Sort Clips and Filter by Source.

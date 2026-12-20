@@ -1,4 +1,5 @@
 <GameIcon Path="@Game?.Path"
+          Name="@(Game is { IsGame: false } ? null : Clip.Game)"
           Fallback="@Fallback"
           Size="Size"
           Class="@Class" />

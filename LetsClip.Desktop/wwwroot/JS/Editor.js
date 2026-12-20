@@ -412,7 +412,7 @@ Object.assign(
             commit(range);
 
             const input = document.querySelector(`.trim-field[data-edge="${edge === "start" ? "Start" : "End"}"] input`);
-            if (input) input.value = formatTime(range[edge]);
+            if (input) input.value = window.letsClip.lengthText(range[edge], state.separator);
         };
 
         const cutOut = () => {

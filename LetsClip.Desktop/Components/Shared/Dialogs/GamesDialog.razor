@@ -44,6 +44,7 @@
                     <RowTemplate>
                         <MudTd Class="game-icon">
                             <GameIcon Path="@context.Path"
+                                      Name="@(_showApps ? null : context.Name)"
                                       Fallback="@(_showApps ? Icons.Material.Rounded.Apps : Icons.Material.Rounded.SportsEsports)"
                                       Class="mud-text-secondary" />
                         </MudTd>

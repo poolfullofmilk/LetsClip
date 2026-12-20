@@ -478,7 +478,7 @@ public sealed class ExportRunner
                         ClipLibrary.EnsureStripAsync(path, request.Range.Length, token),
                         ClipLibrary.EnsureWaveAsync(path, request.Range.Length, token)
                     );
-                    var pictures = ClipLibrary.SharedPicturesOf(path);
+                    var pictures = await ClipLibrary.SharedPicturesOfAsync(path);
                     if (await making is { } still)
                     {
                         pictures.Add((CloudUpload.PosterSuffix, still));

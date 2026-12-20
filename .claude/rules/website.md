@@ -11,6 +11,7 @@ paths:
 
 - `Integration/Site` (`Site.html`, `Site.js`, `Site.css`, `TouchIcon.png`) and `CloudUpload.Site.cs`, which packs them with MudBlazor's, the shared look's and the app's own stylesheets, the theme, the fonts, the icons named in the markup, `Look.js` and `Shared.js` into `site.css` and `site.js`. The site carries the app's version (`StampOf`): the first sync of a newer version writes it once, `gallery` last, and an older app never overwrites it. A change to `PageOf` or `Shell` raises `PageVersion`, which writes every clip's page again.
 - It looks and behaves like the app, the owner's order of 19 December 2026. `gallery` is the Clips page for who signed in (PKCE, keys in `localStorage`): sort, filter, search, the hover preview with its volume, and a card's menu with Copy Link, Download and the facts. A shared link is his pick Big Picture: the clip as large as fits, name, game and date on one line under it, Download, and Get LetsClip top right. No timeline, no Details. Signed in, the same page has Copy Link and the way back.
+- Every clip of a game shows the newest icon any of them brought, its time in the address, since a browser keeps pictures for a year.
 - On a phone Copy Link is Share, and no preview plays.
 - Text from names and metadata reaches the page through `textContent` alone.
 - A clip's page is a bare `<video controls>` until the script takes over, so it plays without the script or the stylesheet.

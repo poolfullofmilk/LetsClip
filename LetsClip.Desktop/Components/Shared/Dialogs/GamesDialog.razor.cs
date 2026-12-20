@@ -1,6 +1,7 @@
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Shared.Common;
+using LetsClip.Desktop.Components.Shared.Media;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Games;
@@ -71,6 +72,7 @@ public partial class GamesDialog : IDisposable
     protected override async Task OnInitializedAsync()
     {
         Controller.Changed += OnChanged;
+        GameIcon.Renew();
         _ = Controller.ScanGamesAsync();
         (_apps, _installed) = await Task.Run(GameWatcher.FindApps);
         Refresh();

@@ -2,8 +2,10 @@ using System.Diagnostics;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Desktop.Components.Pages;
+using LetsClip.Desktop.Components.Shared.Media;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
+using LetsClip.Services.Games;
 using LetsClip.Services.Integration;
 using LetsShared.Desktop.Interop;
 using LetsShared.Desktop.Updates;
@@ -127,6 +129,7 @@ public sealed partial class Tray
                 s_logger.Info($"Said A Recording Ended By Itself: Length={length}");
                 return NotifyRecordingEndedAsync("Recording Stopped", $"Saved {length}");
             });
+        controller.Recorder.ClipSaved += _ => GameIcon.Renew();
         controller.Recorder.ClipSaved += clip =>
             _window.Dispatcher.InvokeAsync(() => NotifySaved(clip));
 
@@ -155,6 +158,7 @@ public sealed partial class Tray
         {
             if (_window.IsVisible)
             {
+                _ = RenewIconsAsync();
                 _ = FindUpdateAsync();
                 _ = _controller.ScanGamesAsync();
             }
@@ -177,6 +181,15 @@ public sealed partial class Tray
         )
         {
             Notify("Save Hotkey Taken", problem, isProblem: true);
+        }
+    }
+
+    private static async Task RenewIconsAsync()
+    {
+        GameIcon.Renew();
+        if (await Task.Run(GameIcons.RenewAsync))
+        {
+            GameIcon.Renew();
         }
     }
 
