@@ -44,8 +44,8 @@ public sealed partial class Tray
     private const ConfigureAwaitOptions Waited =
         ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext;
 
-    private const int TileGrey = 0x44;
-    private const int GlyphGrey = 0xF2;
+    private const int TileGrey = 0xDB;
+    private const int GlyphGrey = 0x00;
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
     private readonly MainWindow _window;
