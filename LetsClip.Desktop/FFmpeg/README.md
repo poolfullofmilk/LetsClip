@@ -58,8 +58,8 @@ Not used, measured on AMD with 9.0.2: AMF takes no D3D11 BGRA and `vpp_amf` no D
 | The lossless cut | Frames carrying their number, counted and hashed | `-ss` before `-i` with `-c copy` is frame exact through the edit list | Check `ClipLibrary.CopyRangeAsync` |
 | Quick Sync keyframes | Segments must close each second on Intel | Needs `-forced_idr 1` | Drop only if segments still close |
 | Quick Sync's first use | Time the encoder test after an update | 6 to 9 s once, hidden by the launch warm up | Nothing |
-| Size and files | The hash, `FFmpeg.HoldFiles`, this file | 29 MB; the exe 107 MB, unpacked about 233 MB | Update them and `CLAUDE.md` |
-| Capture cost | 1080p60 for 30 s (`Docs/Verify.md`) | Monitor 59% of a core, window 32% (7800X3D, AMF, CPU route); 1440p on the GPU route 15.6% | A few points more wants a reason |
+| Size and files | The hash, `FFmpeg.HoldFiles`, this file | 29 MB; the exe 112 MB, unpacked about 245 MB | Update them and `CLAUDE.md` |
+| Capture cost | 1080p60 for 30 s (`Docs/Verify.md`) | Monitor 3% of a core, window 4% (7800X3D, AMF); on the CPU route 62% and 16% | A few points more wants a reason |
 | `vpp_amf` on BGRA D3D11 | `gfxcapture` into `vpp_amf` or `h264_amf` | `error 10` and `error 18` | A GPU path for windows; measure against Lanczos |
 | The encoder's device on a window | AMF at `-loglevel verbose` | With `d3d11va=spare`, AMF makes its own device; sharing crashed AMD's driver on a resize | Keep the spare device |
 | AMD's runtime lines | AMF's standard error | onnxruntime's lines first; the reader skips lines not starting with `[` | Nothing |

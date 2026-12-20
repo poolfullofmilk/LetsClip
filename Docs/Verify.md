@@ -99,11 +99,11 @@ Run only the rows the change reaches. Drivers are throwaway Node scripts over CD
 | A lock with a kept replay | No Save button, nothing saved, the kept replay gone |
 | 16 CPU burners for 70 s | No audio dropped, frames even, a save in about 5 s |
 | The page's browser crashed | Page rebuilt, recording untouched |
-| `LETSCLIP_MEMORY_MB=150`, Record 3 minutes | Oldest segments spill past 157 MB, Stop saves about 182 MB in about 1.1 s, the clip decodes clean |
+| `LETSCLIP_MEMORY_MB=150`, Record 3 minutes | Oldest segments spill past 157 MB, Stop saves about 700 MB of a noisy picture in about 1.8 s, the clip decodes clean |
 | A thousand clips | First cards in about 10 s, every thumbnail in 12.4 s, back from the editor near the top in under 150 ms |
 | The second monitor switched off mid recording | Recording on the other monitor 2 s later, the replay kept |
-| The storm for an hour | Recording throughout, FFmpeg handles and memory flat |
-| A 25 minute soak: a save every 2.5 minutes, an editor visit every third, a Record every fifth | No full collection after the start, heap about 150 MB, private about 495 MB with the window open, handles about 1900; the video FFmpeg about 74 MB and 1170 handles |
+| The storm for an hour, 400 times | Recording throughout, FFmpeg handles and memory flat |
+| A 25 minute soak: a save every 2.5 minutes, an editor visit every third, a Record every fifth | At most one full collection, heap 60 to 110 MB, private 183 to 266 MB with the window open, handles about 1900; the video FFmpeg flat at 80 MB and 1160 handles |
 
 ## Baselines
 
@@ -111,14 +111,15 @@ Run only the rows the change reaches. Drivers are throwaway Node scripts over CD
 
 | What | Baseline |
 |---|---|
-| Recording 1080p60 with system audio | Monitor: video FFmpeg 59 to 65% (CPU route), 587 MB; a 1600 x 900 window 32%; audio FFmpeg 0.2 to 2%, the app 0.1 to 0.2%; every frame, longest gap 16.7 ms. i5-1335U on its GPU route: 19.4% in all |
-| By setting | 480p30 21%, 720p60 37%, 1080p30 25%, 1080p120 102%, 1440p60 70%, 1440p144 117%, each rate held; 240 FPS reaches 205 to 228 FPS, the GPU readback limit (slow capture warning below 216) |
-| Window capture | Follows the window's redraw rate: 19% at 60 FPS, 51% at 144, 74% at 240 |
+| Recording 1080p60 with system audio | Video FFmpeg 3% and 75 MB on a monitor, 4% and 81 MB for a 1600 x 900 window, all on the graphics card; on the CPU route 62% and 113 MB, the window 16%; audio FFmpeg 0.2 to 2%, the app up to 1%; every frame, longest gap 16.7 ms. i5-1335U on its GPU route: 19.4% in all |
+| By setting | 480p30 2%, 720p60 5%, 1080p30 2%, 1080p120 9%, 1440p60 5%, 1440p144 9%, 1080p240 10%, 1440p240 21%, every frame at each rate |
+| Window capture | Follows the window's redraw rate, 23% at 240 FPS with 235 recorded; 144 FPS on a 240 Hz monitor records 120, 120 on a 165 Hz one 115 |
 | Idle | Waiting for a game 0.2 to 0.4%; Noise Cancellation about 1%, over half of it RNNoise in LetsClip itself; hidden in the tray 0.10% plus 0.10% for its suspended page |
-| Saves and exports | Saves 0.8 to 2 s; exports land under every limit on AMF's first try in 4 to 8 s; Shrink Clips 3.8 times real time at 1080p60 |
+| Saves and exports | A replay lands 3.3 to 3.9 s after the press, two of them its own end, at 1 minute as at 5; a 3 minute Record in 1.6 s; exports land under every limit on AMF's first try in 4 to 8 s; Shrink Clips 3.8 times real time at 1080p60 |
+| A changed recording setting | Nothing recorded for 2.3 s (3.1 s at most), each FFmpeg ending by itself |
 | Memory | Tray start waiting 41 MB private; the page release after 10 minutes compacts about 240 MB to 94 MB |
-| Start and pages | Warm start 0.43 s (2.1 s for a new version's first), a clip playing in 0.12 to 0.25 s, Clips with 346 clips in 44 to 60 ms |
-| Playback | A 1080p60 clip plays at 19% for WebView2 and 0.6% for LetsClip; a trim drag's frames 4.2 ms median |
+| Start and pages | Warm start 0.43 s (2.1 s for a new version's first), a clip playing in 0.12 to 0.25 s, Clips with 346 clips in 44 to 60 ms, a 30 minute clip in the editor in 0.14 to 0.24 s |
+| Playback | A 1080p60 clip in the editor plays at 25% for WebView2 and 0.3% for LetsClip, on a hovered card at 27%; a trim drag's frames 4.2 ms median |
 
 ## Breaking The Cloud On Purpose
 

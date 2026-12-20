@@ -25,7 +25,7 @@ dotnet publish LetsClip.Desktop -c Release -p:BaseOutputPath=<scratch folder>\
 ```
 
 - Fetch FFmpeg after cloning and whenever its pin moves; `RequireFFmpeg` stops a build without it. A worktree needs the binaries copied in.
-- A Release is one self contained ReadyToRun exe of about 105 MB, unpacked once under `%Temp%\.net\LetsClip`. Keep `PublishReadyToRunComposite` off: a composite is one big unsigned file that Defender rescans for 20 to 42 s.
+- A Release is one self contained ReadyToRun exe of about 112 MB, unpacked once under `%Temp%\.net\LetsClip`. Keep `PublishReadyToRunComposite` off: a composite is one big unsigned file that Defender rescans for 20 to 42 s.
 - Publish to a scratch `BaseOutputPath`, since a running exe locks `bin\Release`, and from the release commit, since What Changed compares from `AppInfo.Commit`.
 - Razor errors in unchanged files in Release alone: `dotnet build-server shutdown`.
 
