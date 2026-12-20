@@ -1,6 +1,6 @@
 using MudBlazor;
 
-namespace LetsClip.Desktop.Components.Shared.Common;
+namespace LetsShared.Look.Components;
 
 public static class UndoSnackbar
 {
@@ -8,7 +8,8 @@ public static class UndoSnackbar
         this ISnackbar snackbar,
         string text,
         Func<Task> undo,
-        string? key = null
+        string? key = null,
+        string undoText = "Undo"
     )
     {
         return snackbar.Add(
@@ -17,7 +18,7 @@ public static class UndoSnackbar
             options =>
             {
                 options.RequireInteraction = false;
-                options.Action = "Undo";
+                options.Action = undoText;
                 options.ActionVariant = Variant.Text;
                 options.OnClick = _ => undo();
             },

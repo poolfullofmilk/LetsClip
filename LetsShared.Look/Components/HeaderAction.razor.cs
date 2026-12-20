@@ -30,6 +30,9 @@ public partial class HeaderAction
     public bool Busy { get; set; }
 
     [Parameter]
+    public bool Opens { get; set; }
+
+    [Parameter]
     public string? Href { get; set; }
 
     [Parameter]
@@ -42,6 +45,6 @@ public partial class HeaderAction
 
     private Task PressAsync()
     {
-        return Busy ? Task.CompletedTask : OnClick.InvokeAsync();
+        return Busy && !Opens ? Task.CompletedTask : OnClick.InvokeAsync();
     }
 }

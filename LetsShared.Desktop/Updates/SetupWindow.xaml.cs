@@ -50,7 +50,12 @@ public partial class SetupWindow : Window
             var handle = new WindowInteropHelper(this).Handle;
 
             var disabled = 1;
-            _ = DwmSetWindowAttribute(handle, TransitionsForceDisabled, ref disabled, sizeof(int));
+            _ = WindowCaptionTheme.DwmSetWindowAttribute(
+                handle,
+                TransitionsForceDisabled,
+                ref disabled,
+                sizeof(int)
+            );
             if (_place is var (left, top))
             {
                 _ = SetWindowPos(handle, 0, left, top, 0, 0, NoSize | NoZOrder);
@@ -84,40 +89,41 @@ public partial class SetupWindow : Window
     private void AskInstall()
     {
         Heading.Text = $"Install {App.Name}";
-        Subheading.Text = $"Version {Shown(App.Version)}";
+        Subheading.Text = $"Version {ReleasedApp.TextOf(App.Version)}";
         Detail.Text = $"You open {App.Name} from Start";
         FolderText.Text = Shown(App.InstallDirectory);
         MainButton.Content = "Install";
         _main = () => _ = InstallAsync(update: false);
-        Question(folder: true, uninstall: false, cancel: true);
+        Question(folder: true, uninstall: false, leave: "Cancel");
     }
 
     private void AskOpen()
     {
         Heading.Text = $"{App.Name} is Installed";
-        Subheading.Text = $"Version {Shown(_installed!)}";
+        Subheading.Text = $"Version {ReleasedApp.TextOf(_installed!)}";
         Detail.Text = $"You find it in Start and in {Shown(App.InstallDirectory)}";
         MainButton.Content = $"Open {App.Name}";
         _main = () => _ = OpenAsync();
-        Question(folder: false, uninstall: true, cancel: false);
+        Question(folder: false, uninstall: true, leave: "Close");
     }
 
     private void AskUpdate()
     {
         Heading.Text = $"Update {App.Name}";
-        Subheading.Text = $"From {Shown(_installed!)} to {Shown(App.Version)}";
+        Subheading.Text =
+            $"From {ReleasedApp.TextOf(_installed!)} to {ReleasedApp.TextOf(App.Version)}";
         Detail.Text = $"It stays in {Shown(App.InstallDirectory)} and this download goes away";
         MainButton.Content = "Update";
         _main = () => _ = InstallAsync(update: true);
-        Question(folder: false, uninstall: true, cancel: true);
+        Question(folder: false, uninstall: true, leave: "Cancel");
     }
 
-    private void Question(bool folder, bool uninstall, bool cancel)
+    private void Question(bool folder, bool uninstall, string leave)
     {
         FolderRow.Visibility = Shown(folder);
         DesktopBox.Visibility = Shown(folder);
         UninstallButton.Visibility = Shown(uninstall);
-        CancelButton.Visibility = Shown(cancel);
+        LeaveButton.Content = leave;
         Detail.Visibility = Visibility.Visible;
         Buttons.Visibility = Visibility.Visible;
         Problem.Visibility = Shown(Problem.Text.Length > 0);
@@ -163,7 +169,9 @@ public partial class SetupWindow : Window
         var desktop = !update && DesktopBox.IsChecked == true;
         var done = await HandOverAsync(
             update ? $"Updating {App.Name}" : $"Installing {App.Name}",
-            update ? $"To version {Shown(App.Version)}" : $"Into {Shown(App.InstallDirectory)}",
+            update
+                ? $"To version {ReleasedApp.TextOf(App.Version)}"
+                : $"Into {Shown(App.InstallDirectory)}",
             extra =>
                 Updater.Install(
                     _running,
@@ -226,7 +234,7 @@ public partial class SetupWindow : Window
     {
         var name = $"{App.Name}.Setup.{Guid.NewGuid():N}";
         _shown = new EventWaitHandle(false, EventResetMode.ManualReset, name);
-        _ = GetWindowRect(new WindowInteropHelper(this).Handle, out var bounds);
+        _ = WindowPlacement.GetWindowRect(new WindowInteropHelper(this).Handle, out var bounds);
         var place = string.Create(CultureInfo.InvariantCulture, $"{bounds.Left}|{bounds.Top}");
         return [Updater.SetupArgument, $"{name}|{place}|{Heading.Text}|{Subheading.Text}"];
     }
@@ -326,7 +334,21 @@ public partial class SetupWindow : Window
                 [Updater.UninstallArgument, .. HandOverArguments()]
             );
         }
-        catch (Win32Exception) { }
+        catch (Win32Exception)
+        {
+            _shown?.Dispose();
+            Problem.Text = $"Windows did not uninstall {App.Name} this time";
+            if (_installed >= App.Version)
+            {
+                AskOpen();
+            }
+            else
+            {
+                AskUpdate();
+            }
+
+            return;
+        }
 
         _shown?.Dispose();
         Close();
@@ -384,11 +406,6 @@ public partial class SetupWindow : Window
         return visible ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private static string Shown(Version version)
-    {
-        return version.ToString(version.Build > 0 ? 3 : 2);
-    }
-
     private static string Shown(string folder)
     {
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -421,23 +438,6 @@ public partial class SetupWindow : Window
     private const uint NoSize = 0x0001;
     private const uint NoZOrder = 0x0004;
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Bounds
-    {
-        public int Left;
-        public int Top;
-        public int Right;
-        public int Bottom;
-    }
-
-    [LibraryImport("dwmapi.dll")]
-    private static partial int DwmSetWindowAttribute(
-        nint window,
-        int attribute,
-        ref int value,
-        int size
-    );
-
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetWindowPos(
@@ -449,10 +449,6 @@ public partial class SetupWindow : Window
         int height,
         uint flags
     );
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetWindowRect(nint window, out Bounds bounds);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

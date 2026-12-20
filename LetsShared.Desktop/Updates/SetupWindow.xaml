@@ -17,17 +17,46 @@
         <SolidColorBrush x:Key="Accent" Color="#B1D1FE" />
         <SolidColorBrush x:Key="Danger" Color="#F64E62" />
 
+        <Style x:Key="ButtonRing" TargetType="Control">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Border
+                            Margin="6,-2,-2,-2"
+                            CornerRadius="17"
+                            BorderThickness="2"
+                            BorderBrush="{StaticResource Accent}"
+                        />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CheckRing" TargetType="Control">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Border
+                            Margin="-6,-4"
+                            CornerRadius="8"
+                            BorderThickness="2"
+                            BorderBrush="{StaticResource Accent}"
+                        />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="TextButton" TargetType="Button">
             <Setter Property="Foreground" Value="#D9FFFFFF" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource ButtonRing}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border
-                            x:Name="Fill"
                             Background="{TemplateBinding Background}"
                             CornerRadius="15"
                             Padding="20,7,20,8"
@@ -35,50 +64,30 @@
                         >
                             <ContentPresenter HorizontalAlignment="Center" />
                         </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Fill" Property="Background" Value="#14FFFFFF" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Fill" Property="Background" Value="#14FFFFFF" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#14FFFFFF" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <Style x:Key="FilledButton" TargetType="Button" BasedOn="{StaticResource TextButton}">
             <Setter Property="Foreground" Value="{StaticResource Accent}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border
-                            x:Name="Fill"
-                            Background="#26354C"
-                            CornerRadius="15"
-                            Padding="20,7,20,8"
-                            Margin="8,0,0,0"
-                        >
-                            <ContentPresenter HorizontalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Fill" Property="Background" Value="#294062" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Fill" Property="Background" Value="#294062" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+            <Setter Property="Background" Value="#26354C" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#294062" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <Style x:Key="Check" TargetType="CheckBox">
             <Setter Property="Foreground" Value="#D9FFFFFF" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource CheckRing}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
@@ -172,6 +181,7 @@
             Style="{StaticResource Check}"
             Content="Add to the Desktop"
             IsChecked="True"
+            HorizontalAlignment="Left"
             Margin="0,16,0,0"
         />
 
@@ -200,10 +210,9 @@
                 Click="OnMain"
             />
             <Button
-                x:Name="CancelButton"
+                x:Name="LeaveButton"
                 DockPanel.Dock="Right"
                 Style="{StaticResource TextButton}"
-                Content="Cancel"
                 IsCancel="True"
             />
         </DockPanel>

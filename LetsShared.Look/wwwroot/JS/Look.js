@@ -16,10 +16,14 @@ window.addEventListener(
         event.preventDefault();
         event.stopImmediatePropagation();
         (activator ?? overlay).click();
-        activator?.focus();
+        (activator ?? overlay.parentElement.querySelector("button"))?.focus();
     },
     true
 );
+
+document.addEventListener("click", (event) => {
+    if (event.target instanceof Element && !event.target.closest("button")) event.target.closest(".mud-input-adorned-start")?.querySelector("input")?.focus();
+});
 
 document.addEventListener(
     "scroll",
@@ -49,14 +53,6 @@ const fadeGone = (element) => {
     letsFade(element);
 };
 
-new MutationObserver((records) => {
-    for (const { removedNodes } of records) {
-        for (const node of removedNodes) {
-            if (node instanceof HTMLElement && node.matches(":is(.mud-dialog-container, .mud-popover-open):not(.leaving)") && !node.isConnected) fadeGone(node);
-        }
-    }
-}).observe(document.body, { subtree: true, childList: true });
-
 (() => {
     const margin = 8;
     const keepInside = (tip) => {
@@ -70,13 +66,15 @@ new MutationObserver((records) => {
     const observer = new MutationObserver((records) => {
         const left = new Set(records.filter(({ attributeName, oldValue }) => attributeName === "class" && /\bmud-popover-open\b/.test(oldValue)).map((record) => record.target));
         for (const target of new Set(records.map((record) => record.target))) {
+            const own = records.filter((record) => record.target === target);
             if (target.matches(".mud-popover-open")) {
                 standIns.get(target)?.remove();
                 if (target.matches(".mud-tooltip")) keepInside(target);
+                const hasOpened = own.some(({ attributeName, oldValue }) => attributeName === "class" && !/\bmud-popover-open\b/.test(oldValue));
+                if (hasOpened && target.matches(".form-popover") && document.documentElement.dataset.input === "keys") target.querySelector("input, button, a[href]")?.focus({ preventScroll: true });
                 continue;
             }
             if (!left.has(target) || !target.isConnected || getComputedStyle(target).visibility === "hidden") continue;
-            const own = records.filter((record) => record.target === target);
             const copy = target.cloneNode(true);
             copy.removeAttribute("id");
             copy.style.cssText = own.find((record) => record.attributeName === "style")?.oldValue ?? copy.style.cssText;
@@ -95,5 +93,12 @@ new MutationObserver((records) => {
         observer.observe(provider, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style"], attributeOldValue: true });
     };
     watch();
-    new MutationObserver(watch).observe(document.body, { subtree: true, childList: true });
+    new MutationObserver((records) => {
+        watch();
+        for (const { removedNodes } of records) {
+            for (const node of removedNodes) {
+                if (node instanceof HTMLElement && node.matches(":is(.mud-dialog-container, .mud-popover-open):not(.leaving)") && !node.isConnected) fadeGone(node);
+            }
+        }
+    }).observe(document.body, { subtree: true, childList: true });
 })();

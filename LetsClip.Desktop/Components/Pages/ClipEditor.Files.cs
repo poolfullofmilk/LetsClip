@@ -1,10 +1,10 @@
 using System.ComponentModel;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
-using LetsClip.Desktop.Components.Shared.Common;
 using LetsClip.Desktop.Components.Shared.Media;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Media;
+using LetsShared.Look.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
 

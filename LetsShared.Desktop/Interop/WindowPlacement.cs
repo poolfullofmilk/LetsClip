@@ -93,7 +93,7 @@ public static partial class WindowPlacement
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct Rectangle
+    internal struct Rectangle
     {
         public int Left;
         public int Top;
@@ -103,7 +103,7 @@ public static partial class WindowPlacement
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetWindowRect(nint window, out Rectangle rectangle);
+    internal static partial bool GetWindowRect(nint window, out Rectangle rectangle);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

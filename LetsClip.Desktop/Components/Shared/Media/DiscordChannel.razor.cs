@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using LetsClip.Data.Helpers;
-using LetsClip.Desktop.Components.Shared.Common;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Storage;
+using LetsShared.Look.Components;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 

@@ -3,7 +3,8 @@
          RootClass="@($"d-flex {Class}")"
          Disabled="@(Disabled || Busy)">
     <MudIconButton Icon="@(Busy ? null : Icon)"
-                   aria-label="@Text"
+                   aria-label="@(Label ?? Text)"
+                   aria-pressed="@PressedText"
                    Variant="@(Filled ? Variant.Filled : Variant.Text)"
                    Color="Color"
                    Size="Size.Small"

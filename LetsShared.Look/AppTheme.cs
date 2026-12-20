@@ -7,6 +7,8 @@ public static class AppTheme
     public const string InfoIcon = Icons.Material.Rounded.Notes;
     public const string UpdateIcon = Icons.Material.Rounded.SystemUpdateAlt;
 
+    public const string BarOnPage = "#181818";
+
     private static readonly string[] s_fontFamily =
     [
         "Nunito",

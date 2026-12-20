@@ -24,7 +24,8 @@
     --radius-video: 30px;
     --page-gutter: 28px;
     --page-top: 80px;
-    --page-bottom: 28px;
+    --page-bottom: max(28px, env(safe-area-inset-bottom));
+    --page-side: max(var(--page-gutter), env(safe-area-inset-left), env(safe-area-inset-right));
     --field-height: 40px;
     --icon-size: 20px;
     --glass-opacity: 66%;
@@ -51,6 +52,7 @@
     --wait-time: 300ms;
     --picture-chip-fill: color-mix(in srgb, var(--mud-palette-dark) 70%, transparent);
     --picture-chip-shadow: var(--mud-elevation-4);
+    --focus-ring: 2px solid var(--mud-palette-info);
 }
 
 html,
@@ -71,7 +73,7 @@ body {
     }
 
 .mud-toolbar-gutters:has(> .app-bar) {
-    padding-inline: var(--page-gutter);
+    padding-inline: var(--page-side);
 }
 
 .app-bar {
@@ -96,6 +98,43 @@ body {
     }
 }
 
+@media (max-width: 599.98px) {
+    :root {
+        --page-top: 73px;
+    }
+}
+
+@supports (-webkit-touch-callout: none) {
+    @media (display-mode: standalone) {
+        :root {
+            --bar-on-page: color-mix(in srgb, var(--mud-palette-appbar-background) var(--glass-opacity), var(--mud-palette-background));
+        }
+
+        :is(html, body):has(.mud-layout) {
+            background-color: var(--bar-on-page);
+        }
+
+        .mud-layout {
+            min-height: 100dvh;
+            background-color: var(--mud-palette-background);
+        }
+
+        .mud-appbar {
+            background-color: var(--bar-on-page);
+            backdrop-filter: none;
+        }
+    }
+}
+
+:is(a, button, [role="button"], [role="menuitem"], [role="tab"], .mud-chip):focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: 2px;
+}
+
+:is(.mud-menu-item, .mud-tab, .mud-paper > a):focus-visible {
+    outline-offset: -2px;
+}
+
 .mud-popover {
     transition-duration: var(--fade-time) !important;
 }
@@ -113,7 +152,6 @@ body {
         color: var(--mud-palette-info) !important;
     }
 
-    .mud-popover :is(.mud-list-item-clickable, .mud-menu-item):hover,
     .mud-popover .mud-selected-item {
         background-color: var(--row-hover) !important;
     }
@@ -206,7 +244,7 @@ body {
 }
 
 .page-gutter {
-    padding: var(--page-top) var(--page-gutter) var(--page-bottom) !important;
+    padding: var(--page-top) var(--page-side) var(--page-bottom) !important;
 }
 
 .page-fill {
@@ -334,10 +372,6 @@ body {
     transition: background-color var(--quick);
 }
 
-    .hover-card:hover {
-        background-color: color-mix(in srgb, var(--mud-palette-black) var(--row-hover-amount), var(--mud-palette-surface));
-    }
-
 .bar-navigation {
     display: flex;
     gap: 8px;
@@ -449,6 +483,22 @@ body {
 }
 
 @media (hover: hover) and (pointer: fine) {
+    .mud-popover :is(.mud-list-item-clickable, .mud-menu-item):hover {
+        background-color: var(--row-hover) !important;
+    }
+
+    .hover-card:hover {
+        background-color: color-mix(in srgb, var(--mud-palette-black) var(--row-hover-amount), var(--mud-palette-surface));
+    }
+
+    .mud-navmenu.mud-navmenu-info .mud-nav-link.active:not(.mud-nav-link-disabled):hover {
+        background-color: var(--tonal-info-hover);
+    }
+
+    .mud-navmenu .mud-nav-link:not(.active):hover {
+        background-color: var(--row-hover);
+    }
+
     .hover-action {
         opacity: 0;
         transition: opacity var(--fade);
@@ -592,6 +642,11 @@ body {
     box-shadow: var(--mud-elevation-4);
 }
 
+.mud-snackbar-location-bottom-right {
+    right: max(24px, env(safe-area-inset-right));
+    bottom: max(24px, env(safe-area-inset-bottom));
+}
+
 .mud-snackbar[class*="mud-alert-filled-"],
 .mud-alert[class*="mud-alert-text-"] {
     background-color: color-mix(in srgb, var(--severity) 16%, var(--mud-palette-surface));
@@ -638,6 +693,11 @@ body {
         margin-inline-end: 8px;
     }
 
+    .mud-chip.action-chip .mud-chip-content {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
+
     .mud-chip.recording .mud-chip-icon {
         animation: record-pulse 2s steps(1) infinite;
     }
@@ -661,6 +721,15 @@ body {
 .mud-ripple-effect {
     display: none !important;
 }
+
+.mud-input-adorned-start {
+    cursor: text;
+}
+
+    .mud-input-adornment-start > .mud-icon-button {
+        margin-inline: -12px;
+        pointer-events: none;
+    }
 
 .mud-button-root {
     white-space: nowrap;
@@ -703,7 +772,23 @@ body {
 
 .mud-button-filled,
 .mud-button-filled:is(:hover, :focus-visible, :active) {
-    box-shadow: none;
+    box-shadow: var(--mud-elevation-1);
+}
+
+    .mud-button-filled:disabled {
+        box-shadow: none;
+    }
+
+@media (pointer: coarse) {
+    .mud-icon-button {
+        overflow: visible;
+    }
+
+        .mud-icon-button::before {
+            content: "";
+            position: absolute;
+            inset: -8px;
+        }
 }
 
 .mud-switch-button .mud-switch-thumb-medium {
@@ -753,20 +838,6 @@ body {
     from {
         opacity: 0;
         translate: 0 4px;
-    }
-}
-
-.mud-alert.delayed {
-    animation: appear var(--fade) var(--wait-time) backwards;
-}
-
-.leave {
-    animation: leave var(--fade) forwards;
-}
-
-@keyframes leave {
-    to {
-        opacity: 0;
     }
 }
 
@@ -837,20 +908,14 @@ body {
 @media (prefers-reduced-motion: reduce) {
     .appear,
     .mud-alert,
-    .mud-alert.delayed,
     .mud-badge,
     .mud-chip:not(.picture-chips .mud-chip),
     .mud-chip.recording .mud-chip-icon,
-    .leave,
     .fade-in,
     .page > *,
     .mud-tab-panel-active > *,
     .mud-skeleton-wave::after {
         animation: none;
-    }
-
-    .leave {
-        opacity: 0;
     }
 
     .mud-progress-circular .mud-progress-circular-svg {
@@ -904,6 +969,12 @@ body {
     font-size: var(--mud-typography-body2-size);
 }
 
+@media (pointer: coarse) {
+    .mud-input.mud-input-outlined {
+        font-size: 16px;
+    }
+}
+
     .mud-input.mud-input-outlined .mud-input-outlined-border,
     .mud-input.mud-input-outlined.mud-disabled .mud-input-outlined-border {
         border-color: transparent;
@@ -927,17 +998,9 @@ body {
     color: var(--mud-palette-info);
 }
 
-    .mud-navmenu.mud-navmenu-info .mud-nav-link.active:not(.mud-nav-link-disabled):hover {
-        background-color: var(--tonal-info-hover);
-    }
-
     .mud-navmenu.mud-navmenu-info .mud-nav-link.active:not(.mud-nav-link-disabled) .mud-nav-link-icon {
         color: var(--mud-palette-info);
     }
-
-.mud-navmenu .mud-nav-link:not(.active):hover {
-    background-color: var(--row-hover);
-}
 
 .mud-nav-link {
     transition: background-color var(--quick), color var(--quick);

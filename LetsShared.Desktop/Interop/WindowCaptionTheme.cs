@@ -23,7 +23,7 @@ public static partial class WindowCaptionTheme
     }
 
     [LibraryImport("dwmapi.dll")]
-    private static partial int DwmSetWindowAttribute(
+    internal static partial int DwmSetWindowAttribute(
         nint window,
         int attribute,
         ref int value,

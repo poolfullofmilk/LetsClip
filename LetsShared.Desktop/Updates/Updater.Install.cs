@@ -193,7 +193,7 @@ public static partial class Updater
     {
         return Path.Combine(
             App.InstallDirectory,
-            $"{App.ExecutablePrefix}{version.ToString(version.Build > 0 ? 3 : 2)}.exe"
+            $"{App.ExecutablePrefix}{ReleasedApp.TextOf(version)}.exe"
         );
     }
 

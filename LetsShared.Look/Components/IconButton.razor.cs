@@ -12,6 +12,12 @@ public partial class IconButton
     public required string Text { get; set; }
 
     [Parameter]
+    public string? Label { get; set; }
+
+    [Parameter]
+    public bool? Pressed { get; set; }
+
+    [Parameter]
     public Placement Placement { get; set; } = Placement.Top;
 
     [Parameter]
@@ -37,6 +43,8 @@ public partial class IconButton
 
     [Parameter]
     public EventCallback OnClick { get; set; }
+
+    private string? PressedText => Pressed?.ToString().ToLowerInvariant();
 
     private Task PressAsync()
     {

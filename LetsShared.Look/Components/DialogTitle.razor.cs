@@ -13,4 +13,7 @@ public partial class DialogTitle
 
     [Parameter]
     public bool Closable { get; set; } = true;
+
+    [Parameter]
+    public string CloseText { get; set; } = "Close";
 }

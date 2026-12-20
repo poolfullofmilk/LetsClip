@@ -12,7 +12,4 @@ public partial class Header
 
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
-
-    [Parameter]
-    public bool Fills { get; set; }
 }

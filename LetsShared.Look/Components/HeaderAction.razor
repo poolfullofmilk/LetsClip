@@ -7,6 +7,7 @@
                Class="header-action"
                aria-label="@Text"
                aria-pressed="@PressedText"
+               aria-haspopup="@(Opens ? "true" : null)"
                OnClick="PressAsync">
         @if (Busy)
         {

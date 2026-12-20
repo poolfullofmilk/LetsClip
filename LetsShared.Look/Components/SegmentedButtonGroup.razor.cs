@@ -8,6 +8,9 @@ public partial class SegmentedButtonGroup<TValue>
     public required IReadOnlyList<SegmentedButtonOption<TValue>> Options { get; set; }
 
     [Parameter]
+    public string? Label { get; set; }
+
+    [Parameter]
     public TValue? Value { get; set; }
 
     [Parameter]

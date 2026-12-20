@@ -64,7 +64,6 @@ body {
     gap: var(--split-gap);
 }
 
-[data-keyclick]:focus-visible,
 .mud-button-root.waiting {
     outline: 2px solid var(--mud-palette-info);
     outline-offset: 2px;
@@ -192,11 +191,6 @@ body {
         color: var(--mud-palette-success);
     }
 
-.mud-chip.action-chip .mud-chip-content {
-    text-decoration: underline;
-    text-underline-offset: 2px;
-}
-
 .mud-tab {
     color: var(--mud-palette-text-secondary);
     font-size: var(--mud-typography-body2-size);
@@ -222,11 +216,14 @@ body {
     transition: background-color var(--fade), opacity var(--fade);
 }
 
-.mud-button-root.mud-button-filled:not(.mud-icon-button, :disabled, .save-group *),
 .bar-navigation .mud-nav-link.active,
 .save-group {
     box-shadow: var(--mud-elevation-1);
 }
+
+    .save-group .mud-button-root.mud-button-filled {
+        box-shadow: none;
+    }
 
     .save-group .save-arrow {
         min-width: 0;
