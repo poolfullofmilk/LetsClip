@@ -2,6 +2,24 @@ for (const [type, input] of [["pointerdown", "pointer"], ["keydown", "keys"]]) {
     document.addEventListener(type, () => (document.documentElement.dataset.input = input), true);
 }
 
+const PRESSABLE = 'button, a[href], [role="button"]';
+const STOPS = ':is(button, input, select, textarea, a[href], [tabindex]):not(:disabled, [tabindex="-1"])';
+
+const anchorOf = (popover) => document.getElementById(popover.id.replace("popovercontent-", "popover-"))?.parentElement;
+
+document.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || event.defaultPrevented) return;
+    const popover = [...document.querySelectorAll(".form-popover.mud-popover-open")].at(-1);
+    const focused = document.activeElement;
+    const above = focused.closest(".mud-dialog, .mud-popover-open:not(.form-popover)");
+    if (!popover || (above && !above.contains(anchorOf(popover)))) return;
+    const stops = [...popover.querySelectorAll(STOPS)].filter((stop) => stop.checkVisibility());
+    const index = stops.indexOf(focused);
+    if (event.shiftKey ? index > 0 : index >= 0 && index < stops.length - 1) return;
+    event.preventDefault();
+    stops.at(event.shiftKey ? -1 : 0)?.focus();
+});
+
 window.addEventListener(
     "keydown",
     (event) => {
@@ -16,7 +34,7 @@ window.addEventListener(
         event.preventDefault();
         event.stopImmediatePropagation();
         (activator ?? overlay).click();
-        (activator ?? overlay.parentElement.querySelector("button"))?.focus();
+        (activator ?? overlay.parentElement.querySelector(PRESSABLE))?.focus();
     },
     true
 );
@@ -74,6 +92,7 @@ const fadeGone = (element) => {
                 if (hasOpened && target.matches(".form-popover") && document.documentElement.dataset.input === "keys") target.querySelector("input, button, a[href]")?.focus({ preventScroll: true });
                 continue;
             }
+            if (left.has(target) && target.matches(".form-popover") && document.activeElement === document.body && document.documentElement.dataset.input === "keys") anchorOf(target)?.querySelector(PRESSABLE)?.focus();
             if (!left.has(target) || !target.isConnected || getComputedStyle(target).visibility === "hidden") continue;
             const copy = target.cloneNode(true);
             copy.removeAttribute("id");

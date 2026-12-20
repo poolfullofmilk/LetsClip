@@ -13,6 +13,7 @@ paths:
 - It looks and behaves like the app, the owner's order of 19 December 2026. `gallery` is the Clips page for who signed in (PKCE, keys in `localStorage`): sort, filter, search, the hover preview with its volume, and a card's menu with Copy Link, Download and the facts. A shared link is his pick Big Picture: the clip as large as fits, name, game and date on one line under it, Download, and Get LetsClip top right. No timeline, no Details. Signed in, the same page has Copy Link and the way back.
 - Every clip of a game shows the newest icon any of them brought, its time in the address, since a browser keeps pictures for a year.
 - On a phone Copy Link is Share, and no preview plays.
+- On a phone the titles drop their counts, which would run under Sort, Filter and Search.
 - Text from names and metadata reaches the page through `textContent` alone.
 - A clip's page is a bare `<video controls>` until the script takes over, so it plays without the script or the stylesheet.
 - A browser refuses sound before the first press on the page: the first preview is silent and its button says Unmute.

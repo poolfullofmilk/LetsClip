@@ -300,6 +300,10 @@ body.owner .guest {
         padding-inline-start: 148px;
     }
 
+    .clip-title > .mud-text-secondary {
+        display: none;
+    }
+
     #filter-menu {
         position-area: bottom span-all;
         justify-self: start;

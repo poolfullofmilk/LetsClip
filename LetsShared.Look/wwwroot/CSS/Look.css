@@ -87,7 +87,7 @@ body {
         grid-column: 1;
     }
 
-    .app-bar > :last-child {
+    .app-bar > :last-child:not(:first-child) {
         grid-column: 3;
         justify-self: end;
     }
