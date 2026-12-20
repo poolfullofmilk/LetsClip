@@ -235,7 +235,7 @@ public sealed class ExportRunner
 
         if (!CloudUpload.Fits(seconds, settings))
         {
-            return $"The cloud takes clips up to {Formatter.FormatDuration(settings.CloudSeconds)} as set in Settings";
+            return $"The cloud takes clips up to {CloudUpload.LimitUnder(seconds, settings)}";
         }
 
         if (ClipLibrary.MetadataOf(path) is { CloudLink: not null, CloudBehind: false })

@@ -82,9 +82,6 @@ public partial class ClipCard
     [Inject]
     public required ISnackbar Snackbar { get; set; }
 
-    [Inject]
-    public required NavigationManager Navigation { get; set; }
-
     private bool FillsCard =>
         Clip.Height > 0 && Math.Abs((Clip.Width * 9.0 / (Clip.Height * 16)) - 1) < 0.12;
 
@@ -165,9 +162,8 @@ public partial class ClipCard
             yield return new(
                 ClipMenu.Place.OverLimit,
                 $"Over {limit} Cloud Limit",
-                EventCallback.Factory.Create(this, () =>
-                    Navigation.NavigateTo(Settings.SharingRoute)
-                )
+                default,
+                Disabled: true
             );
         }
 

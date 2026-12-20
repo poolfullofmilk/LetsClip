@@ -21,18 +21,33 @@ public static partial class CloudUpload
 
     public const string AlreadyThere = "This clip is already in the cloud";
 
-    public const string ReplacesText = "Replacing the cloud copy stops the links already shared";
+    private const double LimitMargin = 0.05;
 
     public static bool Fits(double seconds, UserSettings settings)
     {
-        return settings.CloudToken is not null && seconds <= settings.CloudSeconds + 0.05;
+        return settings.CloudToken is not null
+            && seconds <= UserSettings.CloudChoices[^1] + LimitMargin;
     }
 
     public static string? LimitUnder(double seconds, UserSettings settings)
     {
-        return settings.CloudToken is null || Fits(seconds, settings)
+        var limit = Fits(seconds, settings) ? settings.CloudSeconds : UserSettings.CloudChoices[^1];
+        return settings.CloudToken is null || seconds <= limit + LimitMargin
             ? null
-            : Formatter.FormatDuration(settings.CloudSeconds);
+            : Formatter.FormatDuration(limit);
+    }
+
+    public static string? QuestionBefore(double seconds, bool replaces, UserSettings settings)
+    {
+        return (LimitUnder(seconds, settings), replaces) switch
+        {
+            ({ } limit, false) =>
+                $"This clip is longer than the {limit} limit set in Settings, are you sure",
+            ({ } limit, true) =>
+                $"This clip is longer than the {limit} limit set in Settings and replaces the cloud copy, which stops the links already shared, are you sure",
+            (null, true) => "Replacing the cloud copy stops the links already shared",
+            _ => null,
+        };
     }
 
     public static bool Takes(ClipInfo clip, UserSettings settings)
@@ -354,7 +369,15 @@ public static partial class CloudUpload
     private static bool SelfTestPasses()
     {
         Dictionary<string, CloudBlob> listed = [];
+        var connected = new UserSettings { CloudToken = "token", CloudSeconds = 30 };
         return NameOf("e30.eyJuYW1lIjoiUG9vbCJ9.c2ln") == "Pool"
+            && Fits(300, connected)
+            && !Fits(301, connected)
+            && !Fits(20, new UserSettings())
+            && LimitUnder(30, connected) is null
+            && LimitUnder(45, connected) == "30s"
+            && LimitUnder(301, connected) == "5m"
+            && QuestionBefore(30, replaces: false, connected) is null
             && NameOf("broken") == "Signed In"
             && NameOf(null) == "Signed In"
             && SizeOf("<meta>", "width") == 0

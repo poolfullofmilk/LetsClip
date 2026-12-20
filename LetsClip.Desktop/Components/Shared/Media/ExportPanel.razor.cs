@@ -75,9 +75,6 @@ public partial class ExportPanel : IDisposable
     [Inject]
     public required IDialogService DialogService { get; set; }
 
-    [Inject]
-    public required NavigationManager Navigation { get; set; }
-
     private TrimRange? _liveRange;
 
     private TrimRange Range => _liveRange ?? KeptRange;
@@ -670,17 +667,24 @@ public partial class ExportPanel : IDisposable
         return Task.CompletedTask;
     }
 
+    public static async Task<bool> MayUploadAsync(
+        IDialogService dialogService,
+        string title,
+        ClipInfo clip,
+        double seconds,
+        UserSettings settings
+    )
+    {
+        var replaces = clip.CloudLink is not null;
+        return CloudUpload.QuestionBefore(seconds, replaces, settings) is not { } question
+            || await ConfirmDialog.AskAsync(dialogService, title, question, removes: replaces);
+    }
+
     private async Task ShareAsync(string title, bool upload, bool send)
     {
         if (
             upload
-            && Clip.CloudLink is not null
-            && !await ConfirmDialog.AskAsync(
-                DialogService,
-                title,
-                CloudUpload.ReplacesText,
-                removes: true
-            )
+            && !await MayUploadAsync(DialogService, title, Clip, Range.Length, Controller.Settings)
         )
         {
             return;

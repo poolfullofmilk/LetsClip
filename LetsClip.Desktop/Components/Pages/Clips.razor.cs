@@ -495,12 +495,12 @@ public partial class Clips : IDisposable
     private async Task ToCloudAsync(ClipInfo clip, string? webhook = null)
     {
         if (
-            clip.CloudLink is not null
-            && !await ConfirmDialog.AskAsync(
+            !await ExportPanel.MayUploadAsync(
                 DialogService,
                 webhook is null ? "Upload to Cloud" : "Upload and Send",
-                CloudUpload.ReplacesText,
-                removes: true
+                clip,
+                clip.Duration,
+                Controller.Settings
             )
         )
         {
