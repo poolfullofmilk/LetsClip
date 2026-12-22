@@ -12,6 +12,9 @@ public partial class DialogTitle
     public required string Text { get; set; }
 
     [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
     public bool Closable { get; set; } = true;
 
     [Parameter]

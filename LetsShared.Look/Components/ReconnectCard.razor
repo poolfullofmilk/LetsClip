@@ -1,0 +1,45 @@
+<MudElement HtmlTag="div"
+            id="reconnect-modal"
+            Class="reconnect-card"
+            role="status"
+            data-nosnippet
+            data-health="@HealthAddress"
+            data-build="@Build">
+    <MudPaper Elevation="4"
+              Class="rounded-panel px-6 py-4">
+        <MudStack Row
+                  AlignItems="AlignItems.Center"
+                  Spacing="4"
+                  Class="reconnect-retrying">
+            <MudProgressCircular Indeterminate
+                                 Size="Size.Small"
+                                 Color="Color.Info" />
+            <MudText Typo="Typo.subtitle2"
+                     Class="reconnect-line">
+                @RetryingText
+            </MudText>
+            <MudText Typo="Typo.subtitle2"
+                     Class="reconnect-update">
+                @UpdatingText
+            </MudText>
+        </MudStack>
+        <MudStack Row
+                  AlignItems="AlignItems.Center"
+                  Spacing="6"
+                  Class="reconnect-failed">
+            <MudText Typo="Typo.subtitle2"
+                     Class="reconnect-line">
+                @LostText
+            </MudText>
+            <MudText Typo="Typo.subtitle2"
+                     Class="reconnect-update">
+                @UpdatedText
+            </MudText>
+            <MudButton Color="Color.Info"
+                       Size="Size.Small"
+                       data-reload>
+                @ReloadText
+            </MudButton>
+        </MudStack>
+    </MudPaper>
+</MudElement>

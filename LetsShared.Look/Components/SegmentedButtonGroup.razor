@@ -6,7 +6,17 @@
             Class="segmented">
     @foreach (var option in Options)
     {
-        @if (option.Icon is null)
+        @if (option.Unavailable is not null)
+        {
+            <Tooltip Text="@option.Unavailable">
+                <MudButton Disabled
+                           StartIcon="@option.Icon"
+                           aria-description="@option.Unavailable">
+                    @option.Label
+                </MudButton>
+            </Tooltip>
+        }
+        else if (option.Icon is null)
         {
             <MudButton aria-pressed="@(IsSelected(option.Value) ? "true" : "false")"
                        OnClick="@(() => OnOptionSelectedAsync(option.Value))">

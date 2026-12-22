@@ -18,6 +18,9 @@ public partial class HeaderAction
     public bool? Pressed { get; set; }
 
     [Parameter]
+    public bool Current { get; set; }
+
+    [Parameter]
     public Color Color { get; set; } = Color.Default;
 
     [Parameter]

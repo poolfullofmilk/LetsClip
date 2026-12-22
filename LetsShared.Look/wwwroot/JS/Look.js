@@ -9,7 +9,7 @@ const anchorOf = (popover) => document.getElementById(popover.id.replace("popove
 
 document.addEventListener("keydown", (event) => {
     if (event.key !== "Tab" || event.defaultPrevented) return;
-    const popover = [...document.querySelectorAll(".form-popover.mud-popover-open")].at(-1);
+    const popover = [...document.querySelectorAll(".form-popover.mud-popover-open")].filter((open) => open.checkVisibility()).at(-1);
     const focused = document.activeElement;
     const above = focused.closest(".mud-dialog, .mud-popover-open:not(.form-popover)");
     if (!popover || (above && !above.contains(anchorOf(popover)))) return;
@@ -19,6 +19,19 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     stops.at(event.shiftKey ? -1 : 0)?.focus();
 });
+
+document.addEventListener("keydown", (event) => {
+    if (/^Arrow(Up|Down)$/.test(event.key) && document.activeElement.closest('.mud-menu [aria-expanded="true"]')) event.preventDefault();
+});
+
+if (navigator.standalone) {
+    const stayDown = () => {
+        if (scrollY < 0) scrollTo(0, 0);
+    };
+    stayDown();
+    addEventListener("scroll", stayDown, { passive: true });
+    addEventListener("touchstart", () => removeEventListener("scroll", stayDown), { once: true, passive: true });
+}
 
 window.addEventListener(
     "keydown",
@@ -50,6 +63,36 @@ document.addEventListener(
     },
     true
 );
+
+window.letsConnect = (holdsReload = () => false) => {
+    const card = document.getElementById("reconnect-modal");
+    const { health, build } = card.dataset;
+    let state = "hide";
+    let checkedAt = 0;
+    const tellUpdate = async () => {
+        if (!health || (state !== "rejected" && Date.now() - checkedAt < 3000)) return;
+        checkedAt = Date.now();
+        const answer = await fetch(health, { cache: "no-store" }).catch(() => null);
+        const text = await answer?.text().catch(() => "");
+        if (state !== "hide") card.classList.toggle("updating", !!answer && (!answer.ok || (!!build && !text.includes(build))));
+    };
+    card.addEventListener("components-reconnect-state-changed", (event) => {
+        state = event.detail?.state;
+        if (state === "hide") card.classList.remove("updating");
+        else void tellUpdate();
+        if (!holdsReload(state) && state === "rejected") location.reload();
+    });
+    card.querySelector("[data-reload]").addEventListener("click", () => location.reload());
+    return Blazor.start({
+        circuit: {
+            reconnectionOptions: {
+                dialogId: card.id,
+                maxRetries: 1000,
+                retryIntervalMilliseconds: (attempt) => (attempt < 10 ? 0 : 3000)
+            }
+        }
+    });
+};
 
 const trackDevicePixel = () => {
     const ratio = devicePixelRatio;

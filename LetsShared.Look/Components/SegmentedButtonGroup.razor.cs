@@ -31,4 +31,9 @@ public partial class SegmentedButtonGroup<TValue>
     }
 }
 
-public sealed record SegmentedButtonOption<TValue>(TValue Value, string Label, string? Icon = null);
+public sealed record SegmentedButtonOption<TValue>(
+    TValue Value,
+    string Label,
+    string? Icon = null,
+    string? Unavailable = null
+);

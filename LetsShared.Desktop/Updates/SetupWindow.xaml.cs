@@ -241,7 +241,7 @@ public partial class SetupWindow : Window
 
     private async Task WaitForTwinAsync(Process child)
     {
-        _ = AllowSetForegroundWindow(child.Id);
+        WindowFocus.HandOver((uint)child.Id);
         var shown = _shown!;
         await Task.WhenAny(Task.Run(() => shown.WaitOne(s_handOverWait)), child.WaitForExitAsync());
         shown.Dispose();
@@ -449,10 +449,6 @@ public partial class SetupWindow : Window
         int height,
         uint flags
     );
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool AllowSetForegroundWindow(int processId);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -34,6 +34,7 @@
     --row-hover: color-mix(in srgb, var(--mud-palette-black) var(--row-hover-amount), transparent);
     --popover-opacity: 92%;
     --inset-fill: color-mix(in srgb, var(--mud-palette-black) 22%, transparent);
+    --inset-fill-hover: color-mix(in srgb, var(--mud-palette-black) 34%, transparent);
     --tonal-info: color-mix(in srgb, var(--mud-palette-secondary) 20%, transparent);
     --tonal-info-hover: color-mix(in srgb, var(--mud-palette-secondary) 30%, transparent);
     --tonal-error: color-mix(in srgb, var(--mud-palette-error) 18%, transparent);
@@ -100,7 +101,24 @@ body {
 
 @media (max-width: 599.98px) {
     :root {
+        --page-gutter: 16px;
         --page-top: 73px;
+    }
+
+    .mud-dialog-width-full {
+        width: calc(100% - 2 * var(--page-side));
+    }
+}
+
+@media (prefers-contrast: more) {
+    html:root {
+        --mud-palette-text-primary: rgb(255 255 255 / 95%);
+        --mud-palette-text-secondary: rgb(255 255 255 / 80%);
+        --mud-palette-text-disabled: rgb(255 255 255 / 55%);
+        --mud-palette-action-default: rgb(255 255 255 / 80%);
+        --mud-palette-divider: rgb(255 255 255 / 40%);
+        --mud-palette-lines-default: rgb(255 255 255 / 40%);
+        --mud-palette-table-lines: rgb(255 255 255 / 40%);
     }
 }
 
@@ -112,6 +130,7 @@ body {
 
         :is(html, body):has(.mud-layout) {
             background-color: var(--bar-on-page);
+            overscroll-behavior-y: none;
         }
 
         .mud-layout {
@@ -132,6 +151,11 @@ body {
 }
 
 :is(.mud-menu-item, .mud-tab, .mud-paper > a):focus-visible {
+    outline-offset: -2px;
+}
+
+.mud-button-root:has(input:focus-visible) {
+    outline: var(--focus-ring);
     outline-offset: -2px;
 }
 
@@ -212,7 +236,7 @@ body {
         border-end-end-radius: var(--mud-default-borderradius);
     }
 
-    .segmented > .mud-button-root {
+    .segmented .mud-button-root:not(.header-action) {
         height: var(--field-height);
     }
 
@@ -220,12 +244,12 @@ body {
         margin-block: -4px;
     }
 
-.mud-button-root[aria-pressed="true"] {
+.mud-button-root:is([aria-pressed="true"], [aria-current="page"]) {
     background-color: var(--tonal-info);
     color: var(--mud-palette-info);
 }
 
-    .mud-button-root[aria-pressed="true"]:is(:hover, :focus-visible, :active) {
+    .mud-button-root:is([aria-pressed="true"], [aria-current="page"]):is(:hover, :focus-visible, :active) {
         background-color: var(--tonal-info-hover);
     }
 
@@ -526,7 +550,8 @@ body {
     overflow-wrap: anywhere;
 }
 
-.tabular {
+.tabular,
+.mud-table-cell {
     font-variant-numeric: tabular-nums;
 }
 
@@ -577,6 +602,7 @@ body {
 }
 
     .mud-tooltip.mud-tooltip-default.mud-tooltip-arrow::after {
+        margin: -1px;
         border-color: var(--lifted-surface) transparent transparent transparent;
     }
 
@@ -586,11 +612,11 @@ body {
 
 @media (hover: none), (pointer: coarse) {
     .mud-tooltip {
-        display: none;
+        display: none !important;
     }
 }
 
-.mud-tooltip-root:has(> :disabled, > .mud-menu > :disabled) {
+.mud-tooltip-root:not(.segmented > *):has(> :disabled, > .mud-menu > :disabled) {
     pointer-events: none;
 }
 
@@ -609,6 +635,36 @@ body {
     #blazor-error-ui .reload {
         color: inherit;
         margin-left: 8px;
+    }
+
+.reconnect-card {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--mud-palette-overlay-dark);
+    backdrop-filter: var(--glass-blur);
+}
+
+    .reconnect-card[class*="components-reconnect-"]:not(.components-reconnect-hide) {
+        display: flex;
+        animation: fade-in var(--fade) var(--wait-time) backwards;
+    }
+
+    .reconnect-card .reconnect-failed,
+    .reconnect-card:is(.components-reconnect-failed, .components-reconnect-paused, .components-reconnect-resume-failed, .components-reconnect-rejected) .reconnect-retrying {
+        display: none !important;
+    }
+
+    .reconnect-card:is(.components-reconnect-failed, .components-reconnect-paused, .components-reconnect-resume-failed, .components-reconnect-rejected) .reconnect-failed {
+        display: flex !important;
+    }
+
+    .reconnect-card:not(.updating) .reconnect-update,
+    .reconnect-card.updating .reconnect-line {
+        display: none;
     }
 
 .mud-tooltip {
@@ -645,6 +701,7 @@ body {
 .mud-snackbar-location-bottom-right {
     right: max(24px, env(safe-area-inset-right));
     bottom: max(24px, env(safe-area-inset-bottom));
+    max-width: calc(100% - 48px);
 }
 
 .mud-snackbar[class*="mud-alert-filled-"],
@@ -906,6 +963,10 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+    * {
+        transition-property: none;
+    }
+
     .appear,
     .mud-alert,
     .mud-badge,
@@ -967,6 +1028,7 @@ body {
     border-radius: var(--mud-default-borderradius);
     background-color: var(--inset-fill);
     font-size: var(--mud-typography-body2-size);
+    transition: background-color var(--quick);
 }
 
 @media (pointer: coarse) {
@@ -983,6 +1045,16 @@ body {
     .mud-input.mud-input-outlined:focus-within .mud-input-outlined-border {
         border-color: var(--mud-palette-info);
     }
+
+@media (hover: hover) and (pointer: fine) {
+    .mud-input.mud-input-outlined:not(.mud-disabled):not(:focus-within):hover {
+        background-color: var(--inset-fill-hover);
+    }
+
+        .mud-input.mud-input-outlined:not(.mud-disabled):not(:focus-within):hover .mud-input-outlined-border {
+            border-color: transparent;
+        }
+}
 
     .mud-input > input.mud-input-root-outlined.mud-input-root:-webkit-autofill,
     div.mud-input-slot.mud-input-root-outlined.mud-input-root:-webkit-autofill {
@@ -1063,6 +1135,13 @@ body {
 
 .form-popover {
     width: 280px;
+}
+
+@media (pointer: coarse) {
+    .form-popover-overlay {
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
 }
 
 .popover-footer {
