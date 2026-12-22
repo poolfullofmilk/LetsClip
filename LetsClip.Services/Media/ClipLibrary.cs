@@ -21,6 +21,8 @@ public sealed partial class ClipLibrary : IDisposable
     private const string ThumbnailSuffix = ".end.jpg";
 
     public const int StripCells = 40;
+    private const double StripReadSeconds = 120;
+    private const double StripWholeSeconds = 2;
     private const int StripHeight = 144;
 
     private const int ReplaceAttempts = 5;
@@ -69,6 +71,11 @@ public sealed partial class ClipLibrary : IDisposable
     private int _painters;
     private volatile HashSet<string> _shownFirst = [];
 
+    private readonly ConcurrentDictionary<
+        (string Path, long Size, DateTime Written),
+        byte
+    > _unreadable = new();
+
     private int _sweptLeftovers;
 
     private bool _watchFailed;
@@ -93,6 +100,8 @@ public sealed partial class ClipLibrary : IDisposable
     }
 
     public event Action? Changed;
+
+    public event Action? Returned;
 
     public event Action? PicturesDone;
 
@@ -119,6 +128,8 @@ public sealed partial class ClipLibrary : IDisposable
 
     public bool IsUnavailable { get; private set; }
 
+    public bool IsMoving { get; set; }
+
     public void SetFolder(string folder)
     {
         if (Paths.AreSame(folder, Folder))
@@ -144,6 +155,12 @@ public sealed partial class ClipLibrary : IDisposable
             ShownFolder = folder;
             Changed?.Invoke();
         }
+
+        var sweeps =
+            !IsUnavailable
+            && !IsMoving
+            && Volatile.Read(ref _sweptLeftovers) == 0
+            && ReturnSetAside(folder);
 
         FileInfo[] files;
         try
@@ -194,7 +211,7 @@ public sealed partial class ClipLibrary : IDisposable
             .OrderByDescending(clip => clip.RecordedAt)
             .ToList();
         FillThumbnails([.. listed.Where(clip => clip.ThumbnailPath is null)]);
-        if (!IsUnavailable && Interlocked.Exchange(ref _sweptLeftovers, 1) == 0)
+        if (sweeps && Interlocked.Exchange(ref _sweptLeftovers, 1) == 0)
         {
             _ = Task.Run(() => Guard(() => SweepLeftovers(folder, paths)), CancellationToken.None);
         }
@@ -408,13 +425,18 @@ public sealed partial class ClipLibrary : IDisposable
             }
 
             _watchFailed = true;
-            _rewatchTimer.Change(s_rewatch, Timeout.InfiniteTimeSpan);
+            WatchAgain();
         }
     }
 
     private void OnWatcherLost()
     {
         Debounce(null);
+        WatchAgain();
+    }
+
+    public void WatchAgain()
+    {
         _rewatchTimer.Change(s_rewatch, Timeout.InfiniteTimeSpan);
     }
 
@@ -426,6 +448,7 @@ public sealed partial class ClipLibrary : IDisposable
             if (!_watchFailed)
             {
                 Changed?.Invoke();
+                Returned?.Invoke();
             }
         }
     }

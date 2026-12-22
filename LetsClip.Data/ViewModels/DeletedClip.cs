@@ -5,5 +5,6 @@ public sealed record DeletedClip(
     string OriginalPath,
     DateTimeOffset DeletedAt,
     string Title,
-    DateTimeOffset RecordedAt
+    DateTimeOffset RecordedAt,
+    string? DetailsInfoPath
 );

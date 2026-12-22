@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Services.Media;
+using LetsShared.Desktop;
 using NLog;
 
 namespace LetsClip.Services.Capture;
@@ -98,12 +99,18 @@ public static class ClipSaver
                 }
             }
 
-            var finalPath = UniquePath(
+            var finalPath = await KeepAsync(
+                temporary,
                 clipsFolder,
                 ClipNames.For(ClipNames.SourceOf(details.Game, details.Monitor), details.RecordedAt)
             );
-            await ClipLibrary.ReplaceWhileBusyAsync(() => File.Move(temporary, finalPath));
-            ClipLibrary.WriteMetadata(finalPath, details with { Duration = length });
+            var away = !Paths.AreSame(clipsFolder, library.Folder);
+            ClipLibrary.WriteMetadata(finalPath, details with { Duration = length, Away = away });
+            if (away)
+            {
+                library.WatchAgain();
+            }
+
             return await library.GetAsync(finalPath, CancellationToken.None)
                 ?? throw new InvalidDataException("The saved clip did not read back");
         }
@@ -130,7 +137,7 @@ public static class ClipSaver
             audioInput =
             [
                 "-itsoffset",
-                FFmpeg.Seconds(-span.From),
+                FFmpeg.Seconds(span.AudioShift),
                 "-f",
                 "mpegts",
                 "-i",
@@ -162,7 +169,7 @@ public static class ClipSaver
                     "pipe:1",
                     "-copyts",
                     "-itsoffset",
-                    FFmpeg.Seconds(-span.From),
+                    FFmpeg.Seconds(span.VideoShift),
                     "-f",
                     "mpegts",
                     "-i",
@@ -312,6 +319,22 @@ public static class ClipSaver
         s_logger.Warn("Fell Back To The Default Folder: Reason=Clips Folder Not Writable");
         Directory.CreateDirectory(AppInfo.DefaultClipsDirectory);
         return AppInfo.DefaultClipsDirectory;
+    }
+
+    internal static async Task<string> KeepAsync(
+        string temporary,
+        string folder,
+        string baseName,
+        string extension = ".mp4"
+    )
+    {
+        var path = "";
+        await ClipLibrary.ReplaceWhileBusyAsync(() =>
+        {
+            path = UniquePath(folder, baseName, extension);
+            File.Move(temporary, path);
+        });
+        return path;
     }
 
     public static string UniquePath(string folder, string baseName, string extension = ".mp4")

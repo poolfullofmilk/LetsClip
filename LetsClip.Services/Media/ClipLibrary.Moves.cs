@@ -1,5 +1,6 @@
 using System.Buffers;
 using LetsClip.Data.Helpers;
+using LetsClip.Data.ViewModels;
 using LetsClip.Services.Capture;
 using LetsShared.Desktop;
 
@@ -88,9 +89,20 @@ public sealed partial class ClipLibrary
     public static async Task<(int Moved, int Failed)> MoveAllAsync(
         string from,
         string to,
-        IProgress<(long Moved, long Total)> progress
+        IProgress<(long Moved, long Total)> progress,
+        bool onlyAway = false
     )
     {
+        var stuck = ReturnSetAside(from) ? 0 : 1;
+        foreach (var (_, clip) in DetailsIn(from).ToList())
+        {
+            var landed = Path.Combine(to, Path.GetFileName(clip));
+            if (!File.Exists(clip) && Describes(ReadStored(clip), new FileInfo(landed)))
+            {
+                MoveDetails(clip, landed);
+            }
+        }
+
         var exportsFrom = Path.Combine(from, ExportsFolder);
         var exportsTo = Path.Combine(to, ExportsFolder);
         var total = BytesToMove(from);
@@ -102,8 +114,7 @@ public sealed partial class ClipLibrary
         }
 
         List<string> arrived = [];
-        var stuck = 0;
-        foreach (var clip in ClipsIn(from))
+        foreach (var clip in ClipsIn(from).Where(clip => !onlyAway || IsAway(ReadStored(clip))))
         {
             try
             {
@@ -123,14 +134,26 @@ public sealed partial class ClipLibrary
             }
         }
 
-        foreach (var (clip, _) in CloudOnlyIn(from))
+        foreach (var (clip, _) in CloudOnlyIn(from).Where(clip => !onlyAway || IsAway(clip.Stored)))
         {
             MoveDetails(clip, ClipSaver.UniquePath(to, Path.GetFileNameWithoutExtension(clip)));
         }
 
         Dictionary<string, string> renamed = [with(StringComparer.OrdinalIgnoreCase)];
+        var left = ClipsIn(from);
+        var (stems, named, carried) = (StemsOf(left), NamedBy(left), NamedBy(arrived));
         foreach (var export in ClipsIn(exportsFrom, exports: true))
         {
+            var name = Path.GetFileName(export);
+            if (
+                named.Contains(name)
+                || IsCopyOf(export, stems)
+                || (onlyAway && !carried.Contains(name))
+            )
+            {
+                continue;
+            }
+
             try
             {
                 var target = ClipSaver.UniquePath(
@@ -166,7 +189,11 @@ public sealed partial class ClipLibrary
             );
         }
 
-        RecycleSetAside(from, to);
+        if (stuck == 0 && !onlyAway)
+        {
+            RecycleSetAside(from, to);
+        }
+
         RemoveEmptyFolder(Path.Combine(from, DetailsFolder));
         RemoveEmptyFolder(exportsFrom);
         RemoveEmptyFolder(from);
@@ -174,6 +201,18 @@ public sealed partial class ClipLibrary
             $"Moved Clips: Count={arrived.Count}, Size={Formatter.FormatSize(done)}, Stayed={stuck}"
         );
         return (arrived.Count, stuck);
+    }
+
+    public static bool HasAway(string folder)
+    {
+        return !Paths.AreSame(folder, AppInfo.DefaultClipsDirectory)
+            && StoredIn(AppInfo.DefaultClipsDirectory, _ => true).Any(clip => IsAway(clip.Stored))
+            && CanWriteTo(folder);
+    }
+
+    private static bool IsAway(ClipMetadata? stored)
+    {
+        return stored?.Away == true;
     }
 
     public static long BytesToMove(string from)
@@ -303,7 +342,14 @@ public sealed partial class ClipLibrary
         lock (s_metadataGate)
         {
             if (
-                ReadStored(from) is { } stored
+                ReadStored(from) is { } read
+                && read with
+                {
+                    Away =
+                        read.Away
+                        && Paths.AreSame(Path.GetDirectoryName(from)!, Path.GetDirectoryName(to)!),
+                }
+                    is var stored
                 && (
                     File.Exists(to)
                         ? WriteMetadata(to, stored)

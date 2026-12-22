@@ -58,7 +58,9 @@ public partial class MoveDialog
         var progress = new Progress<(long Moved, long Total)>(Report);
         try
         {
-            var result = await Task.Run(() => Controller.MoveClipsAsync(To, progress));
+            var result = await Task.Run(() =>
+                Controller.MoveClipsAsync(Controller.Settings.ClipsDirectory, To, progress)
+            );
             MudDialog.Close(DialogResult.Ok(result));
         }
         catch (Exception exception)
@@ -72,7 +74,10 @@ public partial class MoveDialog
     {
         var (done, total) = progress;
         var percent = total > 0 ? (int)Math.Min(100, done * 100 / total) : 0;
-        if ((total, percent) == (_total, _percent))
+        if (
+            (total, percent) == (_total, _percent)
+            && Formatter.FormatSize(done) == Formatter.FormatSize(_done)
+        )
         {
             return;
         }

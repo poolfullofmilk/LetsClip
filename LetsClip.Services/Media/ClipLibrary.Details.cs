@@ -116,13 +116,18 @@ public sealed partial class ClipLibrary
         }
 
         var stems = StemsOf(clips);
-        var named = clips
-            .Select(clip => ReadStored(clip)?.Export)
-            .OfType<string>()
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var named = NamedBy(clips);
         return exports.Count(export =>
             IsOrphanExport(export, stems, named) && Recycle(export, "Clip Gone")
         );
+    }
+
+    private static HashSet<string> NamedBy(IEnumerable<string> clips)
+    {
+        return clips
+            .Select(clip => ReadStored(clip)?.Export)
+            .OfType<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     private static HashSet<string> StemsOf(IEnumerable<string> clips)
@@ -245,7 +250,7 @@ public sealed partial class ClipLibrary
         }
 
         var stem = Path.GetFileNameWithoutExtension(file.Name);
-        var title = ClipNames.DateOf(stem) is null ? stem : null;
+        var title = ClipNames.DateOf(stem) is null ? stem : stored.Title;
         if (title != stored.Title)
         {
             stored = Named(stored, title);
@@ -304,11 +309,27 @@ public sealed partial class ClipLibrary
 
     private async Task<MediaInfo?> ProbeOnceAsync(FileInfo file, CancellationToken token)
     {
+        var version = (file.FullName, file.Length, file.LastWriteTimeUtc);
+        if (_unreadable.ContainsKey(version))
+        {
+            return null;
+        }
+
         await _probing.WaitAsync(token);
         try
         {
             var media = await MediaProbe.ProbeAsync(file.FullName, token);
-            return media is { HasVideo: true, Duration: > 0 } ? media : null;
+            if (media is { HasVideo: true, Duration: > 0 })
+            {
+                return media;
+            }
+
+            if (file.LastWriteTimeUtc < DateTime.UtcNow - s_arriving)
+            {
+                _unreadable[version] = 0;
+            }
+
+            return null;
         }
         catch (Exception exception) when (exception is TimeoutException or Win32Exception)
         {
@@ -325,7 +346,7 @@ public sealed partial class ClipLibrary
     {
         if (
             ReadStored(file.FullName) is not { Duration: > 0 } metadata
-            || !Describes(metadata, file)
+            || metadata.FileSize != file.Length
         )
         {
             return null;
@@ -357,20 +378,27 @@ public sealed partial class ClipLibrary
 
     private static ClipMetadata? ReadJson(string file)
     {
-        if (!File.Exists(file))
+        for (var attempt = 1; File.Exists(file); attempt++)
         {
-            return null;
+            try
+            {
+                return JsonSerializer.Deserialize<ClipMetadata>(File.ReadAllText(file));
+            }
+            catch (Exception exception)
+                when (attempt < ReplaceAttempts
+                    && exception is IOException or UnauthorizedAccessException
+                )
+            {
+                Thread.Sleep(s_detailsRetry);
+            }
+            catch (Exception exception)
+                when (exception is IOException or UnauthorizedAccessException or JsonException)
+            {
+                return null;
+            }
         }
 
-        try
-        {
-            return JsonSerializer.Deserialize<ClipMetadata>(File.ReadAllText(file));
-        }
-        catch (Exception exception)
-            when (exception is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return null;
-        }
+        return null;
     }
 
     public static bool WriteMetadata(string path, ClipMetadata metadata)
@@ -401,7 +429,7 @@ public sealed partial class ClipLibrary
 
     private static bool WriteJson(string target, ClipMetadata metadata)
     {
-        var temporary = $"{target}.{Guid.NewGuid():N}.tmp";
+        var temporary = Path.Combine(Path.GetDirectoryName(target)!, $"{Guid.NewGuid():N}.tmp");
         try
         {
             var folder = Directory.CreateDirectory(Path.GetDirectoryName(target)!);

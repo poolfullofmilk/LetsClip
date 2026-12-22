@@ -284,7 +284,7 @@ public static class SizeBudget
             && packets.ShownSince(0.3) == 0.3
             && packets.ShownSince(40) == 0.9;
 
-        var clip = new ExportShape(30, 1920, 1080, 60, true);
+        var clip = new ExportShape(30, 60, true);
         var longest = LongestSeconds(20, clip);
         var longestHolds =
             Plan(20, clip with { Seconds = longest }).Verdict != BudgetVerdict.TooSmall
@@ -322,16 +322,7 @@ public static class SizeBudget
             && Plan(50, clip with { Seconds = 10 }).Lines == FullLines
             && Plan(20, clip).Lines == FullLines
             && Plan(20, clip with { Seconds = 120 }).Lines == 720
-            && Plan(
-                20,
-                clip with
-                {
-                    Seconds = 120,
-                    Width = 1280,
-                    Height = 720,
-                    FrameRate = 30,
-                }
-            ).Lines == FullLines
+            && Plan(20, clip with { Seconds = 120, FrameRate = 30 }).Lines == FullLines
             && Plan(0.05, clip with { Seconds = 10 }).Verdict == BudgetVerdict.TooSmall
             && Plan(20, clip with { Seconds = 0 }).Verdict == BudgetVerdict.TooSmall
             && Plan(20, clip with { Seconds = 2400 }).Verdict == BudgetVerdict.Blurry

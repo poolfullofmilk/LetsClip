@@ -61,7 +61,6 @@ public sealed class CaptureController : IDisposable
 
     private int _presses;
     private CaptureHolds _holds;
-    private string? _lastGame;
     private IReadOnlyDictionary<string, AddedGame>? _installedGames;
 
     private NamedGames? _named;
@@ -86,8 +85,9 @@ public sealed class CaptureController : IDisposable
 
         Recorder = new ReplayRecorder(Library);
         Recorder.Failed += failure => _ = RetryAsync(failure);
-        Games.GameChanged += name => _ = OnGameChangedAsync(name);
-        Games.MayTakeOver = () => Recorder.RecordingSince is null && !IsSaving;
+        Recorder.Outgrown += () => _ = StepAsync(null, grew: true);
+        Games.GameChanged += name => _ = StepAsync(() => _refusals = 0);
+        Games.MayTakeOver = () => !Recorder.IsRecordingUntilStopped && !IsSaving;
         Games.WindowChanged += () => _ = StepAsync(null);
         RefreshMonitors();
         _ = ScanGamesAsync();
@@ -98,6 +98,21 @@ public sealed class CaptureController : IDisposable
         Exports.Finished += outcome => _ = outcome.Link is null ? null : SyncCloudAsync();
         ClipLibrary.CloudCardLost += () => _ = SyncCloudAsync();
         _cloudSync = new Timer(_ => _ = SyncCloudAsync(), null, s_firstSync, s_syncEvery);
+        if (
+            Settings.MovingFrom is { } left
+            && Directory.Exists(left)
+            && Directory.Exists(Settings.ClipsDirectory)
+        )
+        {
+            s_logger.Info("Continued Moving Clips: Reason=Some Were Left Behind");
+            _ = Task.Run(() =>
+                MoveClipsAsync(left, Settings.ClipsDirectory, new Progress<(long, long)>())
+            );
+        }
+        else
+        {
+            _ = BringHomeAsync();
+        }
     }
 
     public async Task SyncCloudAsync()
@@ -133,37 +148,91 @@ public sealed class CaptureController : IDisposable
         }
     }
 
-    public bool IsMovingClips { get; private set; }
-
     public async Task<(int Moved, int Failed)> MoveClipsAsync(
+        string from,
         string to,
         IProgress<(long Moved, long Total)> progress
     )
     {
-        IsMovingClips = true;
+        Library.IsMoving = true;
         await _syncing.WaitAsync();
         try
         {
-            var from = Settings.ClipsDirectory;
-            var (moved, _) = await ClipLibrary.MoveAllAsync(from, to, progress);
+            var earlier =
+                Settings.MovingFrom is { } left
+                && !Paths.AreSame(left, from)
+                && !Paths.AreSame(left, to)
+                    ? left
+                    : null;
             UpdateSettings(settings =>
                 settings with
                 {
                     ClipsFolder = Paths.AreSame(to, AppInfo.DefaultClipsDirectory) ? null : to,
+                    MovingFrom = from,
                 }
             );
+            FlushSettings();
+            var (moved, stayed) = await ClipLibrary.MoveAllAsync(from, to, progress);
             await Recorder.WaitForSavesAsync(TimeSpan.MaxValue);
-            var (late, failed) = await ClipLibrary.MoveAllAsync(
-                from,
-                to,
-                new Progress<(long, long)>()
+            var (late, failed) = await BringAsync(from, stayed);
+            var (_, behind) = earlier is null ? (0, 0) : await BringAsync(earlier, 1);
+            await BringAwayAsync(to);
+            UpdateSettings(settings =>
+                settings with
+                {
+                    MovingFrom =
+                        failed > 0 ? from
+                        : behind > 0 ? earlier
+                        : null,
+                }
             );
             return (moved + late, failed);
         }
         finally
         {
             _syncing.Release();
-            IsMovingClips = false;
+            Library.IsMoving = false;
+        }
+
+        async Task<(int Moved, int Failed)> BringAsync(string folder, int left)
+        {
+            return Directory.Exists(folder)
+                ? await ClipLibrary.MoveAllAsync(folder, to, new Progress<(long, long)>())
+                : (0, left);
+        }
+    }
+
+    public async Task BringHomeAsync()
+    {
+        if (!await Task.Run(() => ClipLibrary.HasAway(Library.Folder)) || Library.IsMoving)
+        {
+            return;
+        }
+
+        Library.IsMoving = true;
+        await _syncing.WaitAsync();
+        try
+        {
+            s_logger.Info("Began Moving Clips: Reason=Clips Folder Returned");
+            await Task.Run(() => BringAwayAsync(Library.Folder));
+        }
+        finally
+        {
+            _syncing.Release();
+            Library.IsMoving = false;
+        }
+    }
+
+    private static async Task BringAwayAsync(string folder)
+    {
+        if (ClipLibrary.HasAway(folder))
+        {
+            await ClipLibrary.MoveAllAsync(
+                AppInfo.DefaultClipsDirectory,
+                folder,
+                new Progress<(long, long)>(),
+                onlyAway: true
+            );
         }
     }
 
@@ -277,11 +346,10 @@ public sealed class CaptureController : IDisposable
     public string StatusText =>
         IsSaving ? "Saving Clip"
         : ShowsError ? "Recording Error"
-        : IsRecording
-            ? Settings.GamesOnly && Games.GameName is { } game ? $"Recording {game}"
-                : "Recording"
-        : Settings.GamesOnly ? "Waiting for a Game or App"
-        : "Not Recording";
+        : !Settings.GamesOnly ? "Recording"
+        : !IsRecording ? "Waiting for a Game or App"
+        : Games.GameName is { } game ? $"Recording {game}"
+        : "Recording";
 
     public bool IsFilling => IsRecording && Recorder.HeldSeconds < (Recorder.Options?.Seconds ?? 0);
 
@@ -399,7 +467,13 @@ public sealed class CaptureController : IDisposable
                 (unwritten, _unwritten) = (_unwritten, null);
             }
 
-            unwritten?.Save();
+            if (unwritten?.Save() == false)
+            {
+                lock (_gate)
+                {
+                    _unwritten ??= unwritten;
+                }
+            }
         }
     }
 
@@ -669,7 +743,7 @@ public sealed class CaptureController : IDisposable
         try
         {
             await VideoEncoders.WorksAsync(
-                VideoEncoders.Candidates()[0],
+                VideoEncoders.CaptureCandidates(monitor.AdapterIndex).First(),
                 width,
                 height,
                 FrameRate,
@@ -753,20 +827,13 @@ public sealed class CaptureController : IDisposable
     public Task DisplaysChangedAsync()
     {
         Volatile.Write(ref _displaysChanged, Stopwatch.GetTimestamp());
-        var running = Recorder.Options?.Monitor;
         RefreshMonitors();
-        var now = MonitorCatalog.Find(Monitors, running?.DevicePath);
-        var reason =
-            running is null || now == running ? null
-            : now is null ? $"Stopped because {running.FriendlyName} was disconnected"
-            : $"Stopped because the display settings of {running.FriendlyName} changed";
-
-        return StepAsync(null, reason);
+        return StepAsync(null);
     }
 
-    public Task HoldAsync(CaptureHolds hold, string reason)
+    public Task HoldAsync(CaptureHolds hold)
     {
-        return StepAsync(() => SetHolds(_holds | hold, $"Held Capture: Hold={hold}"), reason);
+        return StepAsync(() => SetHolds(_holds | hold, $"Held Capture: Hold={hold}"));
     }
 
     public Task ReleaseAsync(CaptureHolds hold)
@@ -783,13 +850,6 @@ public sealed class CaptureController : IDisposable
 
         _holds = holds;
         s_logger.Info($"{what}, Holding={holds}");
-    }
-
-    private Task OnGameChangedAsync(string? game)
-    {
-        return game is null
-            ? StepAsync(() => _refusals = 0, $"Stopped because {_lastGame ?? "the app"} closed")
-            : StepAsync(() => (_lastGame, _refusals) = (game, 0));
     }
 
     private bool WasRefused =>
@@ -861,7 +921,7 @@ public sealed class CaptureController : IDisposable
         }
     }
 
-    private async Task StepAsync(Action? change, string? stopReason = null)
+    private async Task StepAsync(Action? change, bool grew = false)
     {
         await _steps.WaitAsync();
         try
@@ -873,17 +933,14 @@ public sealed class CaptureController : IDisposable
 
             change?.Invoke();
             ApplyGames();
-            var wanted = _holds == CaptureHolds.None ? WantedOptions() : null;
-
-            if (_holds != CaptureHolds.None)
-            {
-                Recorder.DiscardKeptReplay();
-            }
+            var held = _holds != CaptureHolds.None;
+            var wanted = held ? null : WantedOptions();
 
             var running = Recorder.Options;
             var clearsError =
                 wanted is null && Recorder.Status.State == CaptureState.Error && !RefusalLasts;
-            if (running == wanted && (stopReason is null || wanted is not null) && !clearsError)
+            var outgrown = grew && Recorder.HasOutgrown;
+            if (running == wanted && !held && !clearsError && !outgrown)
             {
                 return;
             }
@@ -891,7 +948,7 @@ public sealed class CaptureController : IDisposable
             if (
                 wanted is not null
                 && running is not null
-                && stopReason is null
+                && !outgrown
                 && CaptureSession.CanAdjust(running, wanted)
             )
             {
@@ -903,6 +960,7 @@ public sealed class CaptureController : IDisposable
                         ? $"Changed The Voice Chat Volume: From={running.VoiceVolume * 100:0}%, To={wanted.VoiceVolume * 100:0}%"
                     : $"Changed The Microphone Volume: From={running.MicrophoneVolume * 100:0}%, To={wanted.MicrophoneVolume * 100:0}%"
                 );
+                Changed?.Invoke();
                 return;
             }
 
@@ -912,24 +970,20 @@ public sealed class CaptureController : IDisposable
 
             var quietly = wanted is { GameWindow: not 0 } && WasRefused;
             var restarts = false;
-            if (running is not null || stopReason is not null || clearsError)
+            if (running is not null || held || clearsError)
             {
                 var why =
-                    _holds != CaptureHolds.None ? $"Held For {_holds}"
+                    held ? $"Held For {_holds}"
                     : wanted is null ? "Nothing To Record"
                     : running is null ? "Error Cleared"
                     : running.GameWindow != wanted.GameWindow ? "Game Window Changed"
                     : running.Monitor != wanted.Monitor ? "Monitor Changed"
+                    : outgrown ? "Window Grew"
                     : "Settings Changed";
 
                 await Recorder.WaitForSavesAsync(TimeSpan.FromSeconds(5));
                 restarts = wanted is not null && !quietly;
-                await Recorder.StopAsync(
-                    stopReason,
-                    why,
-                    keepReplay: _holds == CaptureHolds.None,
-                    restarts
-                );
+                await Recorder.StopAsync(why, keepReplay: !held, restarts);
             }
 
             if (wanted is not null && (restarts || Recorder.Status.CanStart))

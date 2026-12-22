@@ -8,7 +8,7 @@ public static partial class ClipNames
 {
     private const string DateFormat = "yyyy-MM-dd HH-mm-ss";
 
-    private const int MaximumNameLength = 120;
+    public const int MaximumNameLength = 120;
 
     private static readonly char[] s_refused = Path.GetInvalidFileNameChars();
 
