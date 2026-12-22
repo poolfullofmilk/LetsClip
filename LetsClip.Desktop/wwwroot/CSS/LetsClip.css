@@ -240,8 +240,7 @@ body {
     min-width: 0;
 }
 
-    .notice-chip .mud-chip-content,
-    .clip-thumb .source-chip .mud-chip-content {
+    .notice-chip .mud-chip-content {
         display: block;
         align-content: center;
         overflow: hidden;

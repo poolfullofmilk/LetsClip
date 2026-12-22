@@ -147,7 +147,7 @@ public sealed partial class ClipLibrary
                 return await MediaProbe.ProbeAsync(output, token);
             }
             catch (Exception exception)
-                when (exception is ExportException or TimeoutException && candidate.IsHardware)
+                when (candidate.IsHardware && ClipExporter.IsEncoderFault(exception))
             {
                 s_logger.Warn($"Failed To Reencode A Clip: Encoder={candidate.Name}");
                 failed = exception;
@@ -161,7 +161,7 @@ public sealed partial class ClipLibrary
             var aim = !shrinks && encoder.IsHardware ? bitrate * ClipExporter.HardwareAim : bitrate;
             string[] part = range is { } kept
                 ? ["-noaccurate_seek", .. FFmpeg.PartOf(path, kept)]
-                : ["-i", path];
+                : [.. FFmpeg.OwnTimes, "-i", path];
             var (pictures, sounds) = KeptFilters(media.Packets, whole);
             var cropping = string.Create(
                 CultureInfo.InvariantCulture,

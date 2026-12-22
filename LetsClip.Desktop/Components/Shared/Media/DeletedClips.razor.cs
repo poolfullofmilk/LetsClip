@@ -43,13 +43,8 @@ public partial class DeletedClips
 
     private async Task OpenAsync()
     {
-        foreach (var path in Clips.PendingDeletes)
-        {
-            Snackbar.RemoveByKey(path);
-        }
-
         _listing = true;
-        await Clips.FinishDeletesAsync();
+        await Clips.FinishDeletesAsync(Snackbar);
 
         var folder = Controller.Library.ShownFolder;
         _deleted = await Task.Run(() => ClipLibrary.DeletedFrom(folder));
@@ -79,6 +74,7 @@ public partial class DeletedClips
             return;
         }
 
+        var failed = 0;
         foreach (var clip in clips.ToList())
         {
             _restoring = clip;
@@ -91,9 +87,18 @@ public partial class DeletedClips
             catch (Exception exception)
                 when (exception is IOException or UnauthorizedAccessException)
             {
-                Snackbar.Add("The clip could not be restored and may be in use", Severity.Warning);
-                break;
+                failed++;
             }
+        }
+
+        if (failed > 0)
+        {
+            Snackbar.Add(
+                $"{(clips.Count == 1 ? "The clip" : $"{failed} of {clips.Count} clips")} could not be restored and may be in use",
+                Severity.Warning
+            );
+            var folder = Controller.Library.ShownFolder;
+            _deleted = await Task.Run(() => ClipLibrary.DeletedFrom(folder));
         }
 
         _restoring = null;
@@ -108,7 +113,7 @@ public partial class DeletedClips
             !await ConfirmDialog.AskAsync(
                 DialogService,
                 "Clear Deleted Clips",
-                $"{(clips.Count == 1 ? "1 deleted clip is" : $"{clips.Count} deleted clips are")} removed from the Recycle Bin for good, with their originals and every deleted copy",
+                $"{(clips.Count == 1 ? "1 deleted clip is" : $"{clips.Count} deleted clips are")} removed from the Recycle Bin for good, with {(clips.Count == 1 ? "its original" : "their originals")} and every deleted copy",
                 removes: true
             )
         )

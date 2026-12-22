@@ -12,21 +12,21 @@ public partial class PlayerVolume
     [Inject]
     public required IJSRuntime JavaScript { get; set; }
 
-    private (double Volume, bool Muted)? _applied;
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override Task OnAfterRenderAsync(bool firstRender)
     {
-        var sound = (Controller.Settings.PlayerVolume, Controller.Settings.PlayerMuted);
-        if (sound == _applied)
-        {
-            return;
-        }
-
-        _applied = sound;
-        await JavaScript.CallAsync("letsClip.setVolume", sound.PlayerVolume, sound.PlayerMuted);
+        return firstRender ? ApplyAsync() : Task.CompletedTask;
     }
 
-    private void Toggle()
+    private Task ApplyAsync()
+    {
+        return JavaScript.CallAsync(
+            "letsClip.setVolume",
+            Controller.Settings.PlayerVolume,
+            Controller.Settings.PlayerMuted
+        );
+    }
+
+    private Task Toggle()
     {
         Controller.UpdateSettings(settings =>
             settings with
@@ -34,9 +34,10 @@ public partial class PlayerVolume
                 PlayerMuted = !settings.PlayerMuted,
             }
         );
+        return ApplyAsync();
     }
 
-    private void Set(double level)
+    private Task Set(double level)
     {
         Controller.UpdateSettings(settings =>
             settings with
@@ -45,5 +46,6 @@ public partial class PlayerVolume
                 PlayerVolume = level > 0 ? level : settings.PlayerVolume,
             }
         );
+        return ApplyAsync();
     }
 }

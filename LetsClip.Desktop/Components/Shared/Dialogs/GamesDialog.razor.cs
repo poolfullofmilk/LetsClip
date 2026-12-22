@@ -48,7 +48,12 @@ public partial class GamesDialog : IDisposable
     {
         return dialogService.ShowAsync<GamesDialog>(
             (string?)null,
-            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }
+            new DialogOptions
+            {
+                MaxWidth = MaxWidth.Small,
+                FullWidth = true,
+                DefaultFocus = DefaultFocus.None,
+            }
         );
     }
 

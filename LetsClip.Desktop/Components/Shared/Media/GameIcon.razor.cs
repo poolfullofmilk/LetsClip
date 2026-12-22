@@ -29,6 +29,7 @@ public partial class GameIcon : IDisposable
     public string? Class { get; set; }
 
     private string _url = "";
+    private (string? Path, string? Name) _shown;
 
     public static void Renew()
     {
@@ -43,7 +44,11 @@ public partial class GameIcon : IDisposable
 
     protected override Task OnParametersSetAsync()
     {
-        _url = "";
+        if (_shown != (Path, Name))
+        {
+            (_shown, _url) = ((Path, Name), "");
+        }
+
         return ReadAsync();
     }
 
@@ -65,8 +70,12 @@ public partial class GameIcon : IDisposable
     {
         _ = InvokeAsync(async () =>
         {
+            var shown = _url;
             await ReadAsync();
-            StateHasChanged();
+            if (_url != shown)
+            {
+                StateHasChanged();
+            }
         });
     }
 

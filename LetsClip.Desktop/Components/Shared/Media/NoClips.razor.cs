@@ -30,7 +30,7 @@ public partial class NoClips
 
             var count = Controller.GameList().Count(game => !game.IsRemoved);
             return !Controller.Settings.GamesOnly ? null
-                : Controller.GamesScanned && count > 0
+                : Controller.GamesScanned && count > 1
                     ? $"Records in the background once one of your {count} games and apps starts"
                 : "Records in the background once a game or app starts";
         }

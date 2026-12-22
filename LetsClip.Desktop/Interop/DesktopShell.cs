@@ -29,6 +29,7 @@ public sealed class DesktopShell
     private MonitorOverlay? _flash;
     private DispatcherTimer? _flashTimer;
     private bool _updateOffered;
+    private bool _isPaused;
 
     public event Action? HotkeyChanged;
 
@@ -103,7 +104,7 @@ public sealed class DesktopShell
     #region Hotkey
     public bool ApplyHotkey(Hotkey hotkey)
     {
-        HotkeyText = hotkey.ToString();
+        (HotkeyText, _isPaused) = (hotkey.ToString(), false);
         var registered = Messages.RegisterHotkey(hotkey);
 
         HotkeyProblem = registered
@@ -118,8 +119,23 @@ public sealed class DesktopShell
         return registered;
     }
 
+    public void RetryHotkey()
+    {
+        if (
+            HotkeyProblem is not null
+            && !_isPaused
+            && Messages.RegisterHotkey(Hotkey.Parse(HotkeyText))
+        )
+        {
+            s_logger.Info($"Registered A Hotkey Again: Hotkey={HotkeyText}");
+            HotkeyProblem = null;
+            HotkeyChanged?.Invoke();
+        }
+    }
+
     public void PauseHotkey()
     {
+        _isPaused = true;
         Messages.UnregisterHotkey();
     }
     #endregion

@@ -38,7 +38,7 @@ public partial class ProblemChips
 
         if (System.Windows.Application.Current.MainWindow is { } window)
         {
-            window.IsVisibleChanged += OnVisibleChanged;
+            window.Activated += OnActivated;
         }
 
         Measure();
@@ -49,15 +49,9 @@ public partial class ProblemChips
         Measure();
     }
 
-    private void OnVisibleChanged(
-        object sender,
-        System.Windows.DependencyPropertyChangedEventArgs shown
-    )
+    private void OnActivated(object? sender, EventArgs activated)
     {
-        if (shown.NewValue is true)
-        {
-            Measure();
-        }
+        Measure();
     }
 
     private void Measure()
@@ -85,7 +79,7 @@ public partial class ProblemChips
         s_remeasure -= Measure;
         if (System.Windows.Application.Current.MainWindow is { } window)
         {
-            window.IsVisibleChanged -= OnVisibleChanged;
+            window.Activated -= OnActivated;
         }
     }
 }

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Desktop.Components.Pages;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Media;
 using Microsoft.AspNetCore.Components;
@@ -71,13 +72,17 @@ public partial class ShrinkDialog : IDisposable
         _rows =
         [
             .. clips
-                .Where(clip =>
-                    ClipLibrary.ShrunkBytesOf(clip) is not null
-                    && !Controller.Exports.IsExporting(clip.Path)
-                )
+                .Where(clip => ClipLibrary.ShrunkBytesOf(clip) is not null && !IsBusy(clip))
                 .OrderBy(clip => clip.RecordedAt),
         ];
         _picked.UnionWith(_rows.Where(clip => clip.RecordedAt < weekAgo).Select(clip => clip.Path));
+    }
+
+    private bool HasRecycleBin => ClipLibrary.HasRecycleBin(Controller.Library.ShownFolder);
+
+    private bool IsBusy(ClipInfo clip)
+    {
+        return Controller.Exports.IsExporting(clip.Path) || Clips.IsSaving(clip.Path);
     }
 
     private static string FactsOf(ClipInfo clip)
@@ -117,7 +122,7 @@ public partial class ShrinkDialog : IDisposable
         _cancel = new CancellationTokenSource();
         var token = _cancel.Token;
         await MudDialog.SetOptionsAsync(MudDialog.Options with { CloseOnEscapeKey = false });
-        var (shrunk, saved, failed) = (0, 0L, 0);
+        var (shrunk, saved, failed, cancelled) = (0, 0L, 0, false);
         IsRunning = true;
         try
         {
@@ -126,8 +131,9 @@ public partial class ShrinkDialog : IDisposable
                 var clip = picked[index];
                 _running = new Shrinking(clip.Title, index + 1, picked.Count, 0);
                 StateHasChanged();
-                if (Controller.Exports.IsExporting(clip.Path))
+                if (IsBusy(clip))
                 {
+                    failed++;
                     continue;
                 }
 
@@ -168,6 +174,7 @@ public partial class ShrinkDialog : IDisposable
         {
             _running = null;
             IsRunning = false;
+            cancelled = token.IsCancellationRequested;
             MudDialog.Close();
         }
 
@@ -176,8 +183,15 @@ public partial class ShrinkDialog : IDisposable
             Snackbar.Add(
                 shrunk == 0
                     ? $"{failed} {(failed == 1 ? "clip" : "clips")} could not be shrunk"
-                    : $"Shrank {shrunk} {(shrunk == 1 ? "clip" : "clips")} by {Formatter.FormatSize(saved)}{(failed > 0 ? $" but {failed} could not be shrunk" : ClipLibrary.HasRecycleBin(Controller.Library.ShownFolder) ? " once the Recycle Bin is emptied" : "")}",
+                    : $"Shrank {shrunk} {(shrunk == 1 ? "clip" : "clips")} by {Formatter.FormatSize(saved)}{(failed > 0 ? $" but {failed} could not be shrunk" : HasRecycleBin ? " once the Recycle Bin is emptied" : "")}",
                 failed > 0 ? Severity.Warning : Severity.Success
+            );
+        }
+        else if (!cancelled)
+        {
+            Snackbar.Add(
+                $"The {(picked.Count == 1 ? "clip is" : "clips are")} already as small as possible",
+                Severity.Info
             );
         }
     }

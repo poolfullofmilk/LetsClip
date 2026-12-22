@@ -105,7 +105,7 @@ Object.assign(
             video.currentTime = kept && Math.abs(kept.duration - length) <= step / 2 ? kept.time : range.start + inside;
             const failed = () => {
                 release(video);
-                dotnet.invokeMethodAsync("OnPlayerError").catch(() => {});
+                dotnet.invokeMethodAsync("OnPlayerError", video.currentTime).catch(() => {});
             };
             const loaded = () => {
                 dotnet.invokeMethodAsync("OnPlayerReady").catch(() => {});
@@ -127,6 +127,7 @@ Object.assign(
             timeline.addEventListener("pointerup", up, { signal });
             timeline.addEventListener("pointercancel", up, { signal });
             for (const name of wakers) video.addEventListener(name, kick, { signal });
+            video.addEventListener("seeking", () => (state.stops = video.currentTime <= readRange().end), { signal });
             video.addEventListener("volumechange", () => video.volume && !state.shown[0] && window.letsClip.applySound(video), { signal });
             video.addEventListener("play", () => (state.plays = true), { signal });
             video.addEventListener("pause", () => (state.plays &&= !!video.error), { signal });
@@ -296,7 +297,7 @@ Object.assign(
         };
 
         const seek = (time) => {
-            if (time > readRange().end) state.stops = false;
+            state.stops = time <= readRange().end;
             state.video.currentTime = clamp(time);
         };
 
@@ -322,6 +323,7 @@ Object.assign(
 
         const move = (event) => {
             if (!state?.drag) return;
+            if (!event.buttons) return up(event);
             state.moved = true;
             apply(timeAt(event) - state.grip);
             if (state.drag !== "seek") tell("OnRanging", ...valuesOf(state.range));
@@ -427,6 +429,7 @@ Object.assign(
                 layer.shown = 1 - (1 - done) ** 2;
                 paintStrip(canvas);
                 if (done < 1) requestAnimationFrame(step);
+                else if (name === "strip") canvas.under = null;
             };
             step(start);
         };

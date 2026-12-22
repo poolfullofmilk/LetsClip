@@ -25,6 +25,7 @@ public partial class CaptureChip
     private bool IsRecordingFine => Controller.IsRecording && !IsError;
 
     private Timer? _filling;
+    private bool _tipOpen;
 
     private string? HeldText =>
         IsRecordingFine && Controller.SaveSeconds is >= 1 and var held
@@ -92,7 +93,7 @@ public partial class CaptureChip
 
     protected override void OnAfterRender(bool firstRender)
     {
-        var filling = Controller.IsFilling;
+        var filling = _tipOpen && Controller.IsFilling;
         if (filling == _filling is not null)
         {
             return;
@@ -104,6 +105,7 @@ public partial class CaptureChip
 
     private async Task ShowTipAsync(bool open)
     {
+        _tipOpen = open;
         _stillTimer?.Dispose();
         _stillTimer = null;
         if (!open || !ShowsStill)

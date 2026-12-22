@@ -32,6 +32,10 @@ public static partial class FFmpeg
         "-y",
     ];
 
+    public const string TrustHeader = "-nofind_stream_info";
+
+    public static readonly string[] OwnTimes = ["-seek_timestamp", "1"];
+
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
     private static readonly TimeSpan s_drainLimit = TimeSpan.FromSeconds(2);
@@ -145,6 +149,7 @@ public static partial class FFmpeg
         Action? started = null
     )
     {
+        token.ThrowIfCancellationRequested();
         var process = Start(executable, purpose, arguments);
         started?.Invoke();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -322,7 +327,7 @@ public static partial class FFmpeg
     internal static IReadOnlyList<string> PartOf(string path, TrimRange range)
     {
         IReadOnlyList<string> seek = range.SeekStart > 0 ? ["-ss", Seconds(range.SeekStart)] : [];
-        return [.. seek, "-i", path, "-t", Seconds(range.Length)];
+        return [.. OwnTimes, .. seek, "-i", path, "-t", Seconds(range.Length)];
     }
 
     internal static string HeldPicture(double frameRate, string hidden)

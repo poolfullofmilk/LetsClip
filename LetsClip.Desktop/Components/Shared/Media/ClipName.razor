@@ -9,6 +9,7 @@
                       ValueChanged="Type"
                       Immediate
                       Placeholder="@Clip.DefaultTitle"
+                      MaxLength="ClipNames.MaximumNameLength"
                       Variant="Variant.Outlined"
                       Margin="Margin.Dense"
                       Disabled="@(AsField && Disabled)"
@@ -27,7 +28,7 @@ else
                     ClickPropagation="@Disabled"
                     @onclick="Start">
             <MudHighlighter Text="@Clip.Title"
-                            HighlightedText="@Query" />
+                            HighlightedText="@Query?.Trim()" />
         </MudElement>
     </MudText>
 }

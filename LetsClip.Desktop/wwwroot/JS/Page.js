@@ -14,6 +14,11 @@ window.addEventListener(
     true
 );
 
+const putTimeBack = (input) => {
+    input.value = input.closest("[data-seconds]").dataset.seconds;
+    input.blur();
+};
+
 document.addEventListener("focusin", (event) => {
     const field = event.target instanceof HTMLInputElement ? event.target.closest("[data-seconds]") : null;
     if (!field) return;
@@ -33,8 +38,11 @@ document.addEventListener(
         const target = event.target instanceof Element ? event.target : null;
         const input = target?.closest(".trim-set") ? target.closest(".trim-field")?.querySelector("input") : null;
         if (!input || input !== document.activeElement) return;
-        input.value = input.dataset.shown;
-        input.blur();
+        putTimeBack(input);
     },
     true
 );
+
+document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && event.target instanceof HTMLInputElement && event.target.closest("[data-seconds]")) putTimeBack(event.target);
+});

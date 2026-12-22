@@ -13,8 +13,10 @@
             <MudStack Row
                       Spacing="3">
                 <SegmentedButtonGroup Options="s_kinds"
+                                      Label="Games or Apps"
                                       @bind-Value="_showApps" />
                 <SearchField @bind-Value="_search"
+                             AutoFocus="@true"
                              @bind-Value:after="ShowMatches"
                              aria-label="Search Games and Apps" />
             </MudStack>

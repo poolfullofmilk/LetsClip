@@ -9,7 +9,9 @@
     @if (!Disabled && Slides)
     {
         <MudElement HtmlTag="div"
-                    Class="volume-pop">
+                    Class="volume-pop"
+                    @onpointerdown="() => _from = Value"
+                    @onpointerup="() => _from = 0">
             <MudPaper Elevation="4"
                       Class="volume-paper">
                 <MudText Typo="Typo.caption"
@@ -25,7 +27,7 @@
                            Color="Color.Info"
                            Size="Size.Medium"
                            Variant="Variant.Filled"
-                           aria-label="Volume" />
+                           aria-label="@($"{Text.Split(' ', 2)[^1]} Volume")" />
             </MudPaper>
         </MudElement>
     }

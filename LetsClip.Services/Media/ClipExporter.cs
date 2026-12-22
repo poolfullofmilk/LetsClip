@@ -77,6 +77,8 @@ public static partial class ClipExporter
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private static readonly TimeSpan s_stall = TimeSpan.FromSeconds(15);
 
+    private static readonly TimeSpan s_finish = TimeSpan.FromMinutes(10);
+
     private static readonly TimeSpan s_hardwareStart = TimeSpan.FromSeconds(10);
 
     private const double UnlimitedMegabytes = 1_000_000;
@@ -98,6 +100,11 @@ public static partial class ClipExporter
     static ClipExporter()
     {
         Debug.Assert(SelfTestPasses());
+    }
+
+    internal static bool IsEncoderFault(Exception exception)
+    {
+        return exception is TimeoutException or ExportException { Message: not FullMessage };
     }
 
     internal static double Rounded(double seconds)
@@ -279,58 +286,31 @@ public static partial class ClipExporter
 
     private static DiscordCopy ForDiscord(ExportChoice choice, double limit)
     {
-        var (clip, media, range, mix, video, crop) = choice;
+        var (clip, media, range, mix, video, _) = choice;
         var (track, balance) = SoundOf(media, mix);
         var keepsVideo = KeepsVideo(media, video, mix);
-        var cropped = keepsVideo && crop is { } box && box.Changes(media.Width, media.Height);
-        var balanced = balance is not null;
-        var (frameWidth, frameHeight, _, _) = cropped
-            ? crop!.PixelsOf(media.Width, media.Height)
-            : (media.Width, media.Height, 0, 0);
-
-        var weighed =
-            cropped || (range.HasGap && keepsVideo)
-                ? (long)(
-                    (
-                        WeighEncode(
-                            clip.SizeBytes,
-                            media,
-                            range,
-                            cropped ? crop : null,
-                            []
-                        ).VideoBits + (track is null ? 0 : SizeBudget.AudioBitsPerSecond)
-                    )
-                    / 8
-                    * range.Length
-                )
-                : CopyBytes(
-                    clip.SizeBytes,
-                    media,
-                    range,
-                    track is { } kept ? [kept] : [],
-                    keepsVideo
-                );
+        var weighed = CopyBytes(
+            clip.SizeBytes,
+            media,
+            range,
+            track is { } kept ? [kept] : [],
+            keepsVideo
+        );
 
         var planned = !keepsVideo || weighed > limit * 1e6;
         var everyTrack = media.HasSeparateTracks
-            ? track == 0 && !balanced
+            ? track == 0 && balance is null
             : track is not null == media.HasAudio;
 
         var itself =
-            !cropped && !planned && keepsVideo && everyTrack && !range.CutsShort(media.Duration);
+            !planned
+            && keepsVideo
+            && everyTrack
+            && !range.CutsShort(media.Duration)
+            && clip.SizeBytes <= limit * 1e6;
 
         var frameRate = FrameRateOf(media, planned);
-        var (width, height) = planned
-            ? OutputSize(frameWidth, frameHeight)
-            : (frameWidth, frameHeight);
-        var shape = new ExportShape(
-            range.Length,
-            width,
-            height,
-            frameRate,
-            track is not null,
-            keepsVideo
-        );
+        var shape = new ExportShape(range.Length, frameRate, track is not null, keepsVideo);
         var budget = planned ? SizeBudget.Plan(limit, shape) : null;
         if (budget?.Verdict == BudgetVerdict.TooSmall)
         {
@@ -347,7 +327,6 @@ public static partial class ClipExporter
                 frameRate,
                 track,
                 ClipLibrary.ExportsOf(clip.Path),
-                Crop: cropped ? crop : null,
                 Video: keepsVideo,
                 Balance: balance
             ),
@@ -366,12 +345,13 @@ public static partial class ClipExporter
         double? refused
     )
     {
-        var asIs = ForDiscord(choice, UnlimitedMegabytes)
-            is { Request: { Limit: null, Crop: null } } whole
+        var asIs = ForDiscord(choice, UnlimitedMegabytes) is { Request.Limit: null } whole
             ? whole
             : null;
+        var fitted = ForDiscord(choice, limit);
         var trial =
             asIs is not null
+            && fitted.Request is not { Limit: null }
             && asIs.Megabytes > limit
             && asIs.Megabytes <= SizeBudget.ServerLimits[^1]
             && !(asIs.Megabytes >= refused);
@@ -381,7 +361,6 @@ public static partial class ClipExporter
             tries.Add((asIs, trial));
         }
 
-        var fitted = ForDiscord(choice, limit);
         if (tries is [] || trial)
         {
             if (fitted.Problem is not null)
@@ -459,6 +438,17 @@ public static partial class ClipExporter
             AudioTrackCount = 3,
             Stems = [AudioTracks.Game, AudioTracks.Microphone],
         };
+        var slightlyOver = ToChannel(
+            choice with
+            {
+                Media = parts,
+                Clip = clip with { SizeBytes = 21_400_000 },
+            },
+            "Hook",
+            null,
+            20,
+            null
+        ).Request;
         var quietMicrophone = parts with
         {
             Packets = new PacketMap([], [], [], 0, 0, [16_000, 100]),
@@ -485,6 +475,7 @@ public static partial class ClipExporter
                 }
             && refused is { Limit: 20, Send: { Limit: 20, Trial: false, Smaller: null } }
             && small is { Limit: null, Send: { Itself: true, Smaller: null } }
+            && slightlyOver is { Limit: null, Send: { Itself: false, Trial: false, Smaller: null } }
             && Math.Abs(first - (10_000_000 * 47.5 / 51.4 * 0.97)) < 1
             && second < first * 0.75
             && second >= first / 2

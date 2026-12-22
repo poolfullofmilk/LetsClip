@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
@@ -91,7 +92,7 @@ public partial class ExportPanel : IDisposable
         [
             .. IsCut ? ["Cut"] : Array.Empty<string>(),
             .. IsCropped ? ["Crop"] : Array.Empty<string>(),
-            .. IsAsRecorded ? Array.Empty<string>() : ["Sound"],
+            .. IsAsRecorded ? Array.Empty<string>() : ["Audio"],
         ];
 
     private string SaveCutText => Changes is [var change] ? $"Save {change}" : "Save Changes";
@@ -210,7 +211,14 @@ public partial class ExportPanel : IDisposable
 
     private ExportChoice CurrentChoice()
     {
-        return new(Clip, Media, Range, Sound, VideoPicked, IsCropped ? Crop : null);
+        return new(
+            Clip,
+            Media,
+            IsCut ? Range : TrimRange.Whole(Media.Duration),
+            Sound,
+            VideoPicked,
+            IsCropped ? Crop : null
+        );
     }
 
     private bool Encodes => IsCropped || (Range.HasGap && KeepsVideo);
@@ -334,10 +342,6 @@ public partial class ExportPanel : IDisposable
 
     private const string SavingText = "Saving";
 
-    private bool IsSending =>
-        Exports.RequestOf(Clip.Path) is { } request
-        && (request.Send is not null || request.Cloud is not null);
-
     private long ExportBytes =>
         (
             Encodes
@@ -359,16 +363,18 @@ public partial class ExportPanel : IDisposable
     private string ProgressText(ExportProgress progress)
     {
         var percent = $"{progress.Fraction * 100:0}%";
-        return Exports.LeftText is { } left && IsExporting && !Exports.IsWaiting(Clip.Path)
-            ? $"{percent} · {left}"
-            : percent;
+        var left =
+            Saving is not null ? ExportRunner.LeftAfter(_savingSince, progress.Fraction)
+            : IsExporting && !Exports.IsWaiting(Clip.Path) ? Exports.LeftText
+            : null;
+        return left is null ? percent : $"{percent} · {left}";
     }
 
     private async Task SetPicksAsync(SoundMix sound, bool video)
     {
         sound = Effective(sound);
         _marks = _marks?.WithPicks(sound, video);
-        var path = Clip.Path;
+        var path = await Clips.NowAtAsync(Clip.Path);
         _ = Task.Run(() =>
             ClipLibrary.UpdateMetadata(path, metadata => metadata.WithPicks(Sound, VideoPicked))
         );
@@ -528,6 +534,11 @@ public partial class ExportPanel : IDisposable
 
     protected override void OnParametersSet()
     {
+        _savingSince =
+            Saving is null ? 0
+            : _savingSince == 0 ? Stopwatch.GetTimestamp()
+            : _savingSince;
+
         if (_marks is null || _markedPath != Clip.Path || _markedWrite != Clip.WrittenUtc)
         {
             ReadMarks();
@@ -538,6 +549,8 @@ public partial class ExportPanel : IDisposable
             _ = SetPicksAsync(s_asRecorded, VideoPicked);
         }
     }
+
+    private long _savingSince;
 
     private string? _markedPath;
     private DateTime _markedWrite;
@@ -608,9 +621,10 @@ public partial class ExportPanel : IDisposable
             return;
         }
 
-        if (await SettledPath() is not null)
+        if (await SettledPath() is { } path)
         {
-            SendToDiscord(Exports, CurrentChoice(), Controller.Settings, Snackbar);
+            var choice = CurrentChoice() with { Clip = Clip with { Path = path } };
+            SendToDiscord(Exports, choice, Controller.Settings, Snackbar);
         }
     }
 
@@ -633,7 +647,7 @@ public partial class ExportPanel : IDisposable
             return;
         }
 
-        ClipLibrary.UpdateMetadata(path, stored =>
+        ClipLibrary.UpdateMetadata(await Clips.NowAtAsync(path), stored =>
             stored with
             {
                 Uploaded = ClipExporter.LinkKeyOf(link, webhook),
@@ -698,11 +712,7 @@ public partial class ExportPanel : IDisposable
         var length = Range.Length;
         try
         {
-            if (
-                await SettledPath() is not { } path
-                || path != Clip.Path
-                || !await SaveFileAsync(path)
-            )
+            if (await SettledPath() is not { } path || !await SaveFileAsync(path))
             {
                 return;
             }
@@ -740,6 +750,7 @@ public partial class ExportPanel : IDisposable
 
         var saved = Clip with
         {
+            Path = path,
             SizeBytes = new FileInfo(path).Length,
             WrittenUtc = File.GetLastWriteTimeUtc(path),
         };

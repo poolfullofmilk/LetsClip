@@ -140,7 +140,8 @@ public static class GameTile
         var isSquare = IsSquare(whole, box);
         if (isSquare)
         {
-            box.Inflate(new Size(-FrameOf(whole, box), -FrameOf(whole, box)));
+            var frame = FrameOf(whole, box);
+            box.Inflate(-frame, -frame);
         }
 
         return Drawn(

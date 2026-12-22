@@ -3,6 +3,7 @@ using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
+using LetsShared.Desktop.Interop;
 using LetsShared.Desktop.Updates;
 using LetsShared.Look;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,6 +32,20 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs eventArgs)
     {
         base.OnStartup(eventArgs);
+
+        LogManager
+            .Setup()
+            .LoadConfiguration(configuration =>
+                configuration
+                    .ForLogger()
+                    .FilterMinLevel(NLog.LogLevel.Debug)
+                    .WriteToFile(
+                        Path.Combine(AppInfo.LogsDirectory, "log-${shortdate}.txt"),
+                        LogLayout,
+                        maxArchiveFiles: 30
+                    )
+                    .WithAsync(NLog.Targets.Wrappers.AsyncTargetWrapperOverflowAction.Grow)
+            );
 
         Updater.Use(
             new ReleasedApp
@@ -63,20 +78,6 @@ public partial class App : Application
             return;
         }
 
-        LogManager
-            .Setup()
-            .LoadConfiguration(configuration =>
-                configuration
-                    .ForLogger()
-                    .FilterMinLevel(NLog.LogLevel.Debug)
-                    .WriteToFile(
-                        Path.Combine(AppInfo.LogsDirectory, "log-${shortdate}.txt"),
-                        LogLayout,
-                        maxArchiveFiles: 30
-                    )
-                    .WithAsync(NLog.Targets.Wrappers.AsyncTargetWrapperOverflowAction.Grow)
-            );
-
         AppDomain.CurrentDomain.UnhandledException += (_, exceptionArgs) =>
         {
             s_logger.Fatal(exceptionArgs.ExceptionObject as Exception, "Crashed");
@@ -96,12 +97,24 @@ public partial class App : Application
         catch (UnauthorizedAccessException)
         {
             s_logger.Warn("Left The Start To A Copy Run As Administrator");
+            Updater.EndSetup();
+            if (!eventArgs.Args.Contains(Updater.TrayArgument))
+            {
+                MessageBox.Show(
+                    $"{AppInfo.DisplayName} already runs as administrator so open it from the tray",
+                    AppInfo.DisplayName,
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information
+                );
+            }
+
             Shutdown();
             return;
         }
 
         if (!isFirstInstance)
         {
+            WindowFocus.HandOver();
             _showSignal.Set();
             Shutdown();
             return;
@@ -226,7 +239,6 @@ public partial class App : Application
         }
 
         _ = controller.StartAutomaticallyAsync();
-        Updater.DeleteOtherVersions();
 
         if (
             Version.TryParse(controller.Settings.AttemptedUpdate?.TrimStart('v'), out var attempted)
@@ -242,6 +254,7 @@ public partial class App : Application
         s_logger.Info(
             $"Finished Starting: Took={(DateTime.Now - self.StartTime).TotalMilliseconds:0} ms"
         );
+        Updater.DeleteOtherVersions();
     }
 
     private static EventWaitHandle SignalFor(string signal)
@@ -308,7 +321,10 @@ public partial class App : Application
             MessageBoxButton.OK,
             MessageBoxImage.Information
         );
-        Updater.DeleteInstallAfterExit([Path.Combine(AppInfo.DataDirectory, "WebView2")], clips);
+        Updater.DeleteInstallAfterExit(
+            [Path.Combine(AppInfo.DataDirectory, "WebView2"), AppInfo.LocalDirectory],
+            clips
+        );
         Shutdown();
     }
 
@@ -321,10 +337,7 @@ public partial class App : Application
                 SessionSwitchReason.SessionLock
                 or SessionSwitchReason.ConsoleDisconnect
                 or SessionSwitchReason.RemoteConnect
-                or SessionSwitchReason.SessionLogoff => controller.HoldAsync(
-                    CaptureHolds.Locked,
-                    "Stopped and cleared because Windows was locked"
-                ),
+                or SessionSwitchReason.SessionLogoff => controller.HoldAsync(CaptureHolds.Locked),
                 SessionSwitchReason.SessionUnlock
                 or SessionSwitchReason.ConsoleConnect
                 or SessionSwitchReason.RemoteDisconnect => controller.ReleaseAsync(
@@ -337,10 +350,7 @@ public partial class App : Application
         {
             _ = eventArgs.Mode switch
             {
-                PowerModes.Suspend => controller.HoldAsync(
-                    CaptureHolds.Asleep,
-                    "Stopped and cleared because the PC went to sleep"
-                ),
+                PowerModes.Suspend => controller.HoldAsync(CaptureHolds.Asleep),
                 PowerModes.Resume => controller.ReleaseAsync(CaptureHolds.Asleep),
                 _ => Task.CompletedTask,
             };

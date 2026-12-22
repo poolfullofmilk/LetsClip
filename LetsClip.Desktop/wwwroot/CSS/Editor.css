@@ -11,7 +11,7 @@
 }
 
     .split.editor > .side-panel {
-        --side-content: clamp(300px, calc(100cqw - var(--split-gap) - 48px - max(var(--clip-room) * var(--clip-aspect), var(--controls-min-width))), 50cqw);
+        --side-content: clamp(320px, calc(100cqw - var(--split-gap) - 48px - max(var(--clip-room) * var(--clip-aspect), var(--controls-min-width))), 50cqw);
         flex-shrink: 0;
         width: calc(var(--side-content) + 24px + var(--page-gutter));
         align-self: stretch;

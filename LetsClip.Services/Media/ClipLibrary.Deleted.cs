@@ -90,9 +90,8 @@ public sealed partial class ClipLibrary
                 && Paths.AreSame(Path.GetDirectoryName(original), folder)
             )
             {
-                var details = DetailsWith(recycled, info, original, deletedAt) is { } kept
-                    ? ReadJson(RecycledPathOf(kept))
-                    : null;
+                var detailsInfo = DetailsWith(recycled, info, original, deletedAt);
+                var details = detailsInfo is null ? null : ReadJson(RecycledPathOf(detailsInfo));
                 clips.Add(
                     new DeletedClip(
                         info,
@@ -104,7 +103,8 @@ public sealed partial class ClipLibrary
                             ?? new DateTimeOffset(
                                 File.GetLastWriteTimeUtc(RecycledPathOf(info)),
                                 TimeSpan.Zero
-                            )
+                            ),
+                        detailsInfo
                     )
                 );
             }
@@ -115,11 +115,8 @@ public sealed partial class ClipLibrary
 
     public static string Restore(DeletedClip clip)
     {
-        var recycled = RecycledFrom(Path.GetDirectoryName(clip.OriginalPath)!, "$I*.json");
-        var details = DetailsWith(recycled, clip.InfoPath, clip.OriginalPath, clip.DeletedAt);
         var target = Unrecycle(clip.InfoPath, clip.OriginalPath);
-
-        if (details is not null)
+        if (clip.DetailsInfoPath is { } details && File.Exists(RecycledPathOf(details)))
         {
             Unrecycle(details, MetadataPathOf(target));
         }
@@ -132,17 +129,14 @@ public sealed partial class ClipLibrary
     {
         var recycled = RecycledFrom(
             folder,
-            ["$I*.json", .. s_exportPatterns.Select(pattern => "$I" + pattern)]
+            [.. s_exportPatterns.Select(pattern => "$I" + pattern)]
         );
         var exports = Path.Combine(folder, ExportsFolder);
         var infos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var clip in clips)
         {
             infos.Add(clip.InfoPath);
-            if (
-                DetailsWith(recycled, clip.InfoPath, clip.OriginalPath, clip.DeletedAt)
-                is not { } details
-            )
+            if (clip.DetailsInfoPath is not { } details)
             {
                 continue;
             }
@@ -237,7 +231,8 @@ public sealed partial class ClipLibrary
         DirectoryInfo bin;
         try
         {
-            var user = WindowsIdentity.GetCurrent().User?.Value;
+            using var identity = WindowsIdentity.GetCurrent();
+            var user = identity.User?.Value;
             if (user is null || Path.GetPathRoot(Path.GetFullPath(folder)) is not { } root)
             {
                 return found;

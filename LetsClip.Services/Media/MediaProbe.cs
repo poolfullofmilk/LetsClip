@@ -14,6 +14,8 @@ public static class MediaProbe
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(20);
 
+    private const string HeaderBytes = "100000";
+
     private const double ListingBytesPerSecond = 100_000_000;
     private static readonly TimeSpan s_longestListing = TimeSpan.FromSeconds(60);
 
@@ -133,7 +135,17 @@ public static class MediaProbe
             return FFmpeg.RunAsync(
                 FFmpeg.FFprobePath,
                 "Probe",
-                ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", path],
+                [
+                    "-v",
+                    "error",
+                    "-probesize",
+                    HeaderBytes,
+                    "-print_format",
+                    "json",
+                    "-show_format",
+                    "-show_streams",
+                    path,
+                ],
                 s_timeout,
                 token
             );

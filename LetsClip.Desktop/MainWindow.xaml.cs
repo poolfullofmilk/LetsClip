@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using LetsClip.Data.Helpers;
 using LetsClip.Desktop.Components;
+using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
@@ -39,6 +40,7 @@ public partial class MainWindow : Window
 
     private int _visibility;
     private string? _mappedClipsFolder;
+    private bool _reloads;
     private WindowState _windowedState;
     private Size _windowedSize;
     private double _pageZoom = 1;
@@ -108,7 +110,8 @@ public partial class MainWindow : Window
         _controller.Exports.IsBusy
         || CloudUpload.IsDownloading
         || ShrinkDialog.IsRunning
-        || _controller.IsMovingClips;
+        || ClipEditor.IsReplacing
+        || _controller.Library.IsMoving;
 
     public void RememberPlacement()
     {
@@ -124,6 +127,11 @@ public partial class MainWindow : Window
 
     public void ShowFromTray()
     {
+        if (IsExiting)
+        {
+            return;
+        }
+
         if (WindowState == WindowState.Maximized)
         {
             ShowActivated = true;
@@ -189,7 +197,13 @@ public partial class MainWindow : Window
 
         _page = null;
         _browser = null;
-        _mappedClipsFolder = null;
+        (_mappedClipsFolder, _reloads) = (null, false);
+        Clips.ForgetScroll();
+        if (!browserGone)
+        {
+            Clips.ForgetFilter();
+        }
+
         var released = Stopwatch.StartNew();
         try
         {
@@ -297,6 +311,14 @@ public partial class MainWindow : Window
         browser.NewWindowRequested += (_, eventArgs) => eventArgs.Handled = true;
         browser.ContainsFullScreenElementChanged += (_, _) =>
             ShowFullScreen(browser.ContainsFullScreenElement);
+        browser.SourceChanged += (_, _) =>
+        {
+            if (_reloads)
+            {
+                _reloads = false;
+                browser.Reload();
+            }
+        };
 
         Directory.CreateDirectory(AppInfo.ThumbnailsDirectory);
         browser.SetVirtualHostNameToFolderMapping(
@@ -343,6 +365,7 @@ public partial class MainWindow : Window
             if (_mappedClipsFolder is not null)
             {
                 _browser.ClearVirtualHostNameToFolderMapping(DesktopShell.ClipsHost);
+                _reloads = true;
             }
 
             _browser.SetVirtualHostNameToFolderMapping(

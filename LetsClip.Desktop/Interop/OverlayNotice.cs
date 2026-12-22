@@ -38,6 +38,12 @@ public sealed partial class OverlayNotice : Window
         Height = IconSize,
         VerticalAlignment = VerticalAlignment.Center,
     };
+    private readonly TextBlock _words = new()
+    {
+        Margin = new Thickness(8, 0, 4, 0),
+        VerticalAlignment = VerticalAlignment.Center,
+        TextTrimming = TextTrimming.CharacterEllipsis,
+    };
     private readonly DispatcherTimer _raiser = new() { Interval = s_raiseAgain };
 
     private OverlayNotice(
@@ -122,12 +128,7 @@ public sealed partial class OverlayNotice : Window
     private Border Pill(string title, string? detail, bool isProblem)
     {
         var palette = AppTheme.Custom.PaletteDark;
-        var words = new TextBlock
-        {
-            Margin = new Thickness(8, 0, 4, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        words.Inlines.Add(
+        _words.Inlines.Add(
             new Run(title)
             {
                 Foreground = MonitorOverlay.BrushOf(
@@ -137,7 +138,7 @@ public sealed partial class OverlayNotice : Window
         );
         if (detail is not null)
         {
-            words.Inlines.Add(
+            _words.Inlines.Add(
                 new Run($"   {detail}")
                 {
                     Foreground = MonitorOverlay.BrushOf(palette.TextSecondary),
@@ -162,7 +163,7 @@ public sealed partial class OverlayNotice : Window
             Child = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                Children = { _icon, words },
+                Children = { _icon, _words },
             },
         };
     }
@@ -194,6 +195,7 @@ public sealed partial class OverlayNotice : Window
 
         var scale = GetDpiForWindow(handle) / 96.0;
         _icon.Source = IconAt((int)Math.Round(IconSize * scale));
+        _words.MaxWidth = _monitor.Width / scale * 0.75;
         var width = (int)Math.Round(ActualWidth * scale);
         _ = MonitorOverlay.SetWindowPos(
             handle,

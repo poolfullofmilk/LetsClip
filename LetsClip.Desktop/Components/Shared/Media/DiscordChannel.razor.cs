@@ -83,8 +83,14 @@ public partial class DiscordChannel
             }
         );
         var undo = Snackbar.AddUndo("Disconnected from Discord", () => Reconnect(before));
-        if (webhook is null || undo is null)
+        if (webhook is null)
         {
+            return;
+        }
+
+        if (undo is null)
+        {
+            _ = DiscordPost.RemoveAsync(webhook);
             return;
         }
 

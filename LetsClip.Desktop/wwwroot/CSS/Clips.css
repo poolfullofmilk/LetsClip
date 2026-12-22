@@ -256,8 +256,10 @@
     }
 }
 
-::view-transition-new(.arriving):only-child {
-    animation: arrive var(--travel-time) var(--travel-ease);
+@media (prefers-reduced-motion: no-preference) {
+    ::view-transition-new(.arriving):only-child {
+        animation: arrive var(--travel-time) var(--travel-ease);
+    }
 }
 
 @keyframes arrive {

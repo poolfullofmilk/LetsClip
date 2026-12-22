@@ -46,8 +46,16 @@ public partial class VolumeButton
 
     private string LevelText => Value <= 0 ? "Muted" : $"{Value * 100:0}%";
 
+    private double _from;
+
     private async Task SlideAsync(double value)
     {
-        await ValueChanged.InvokeAsync(Math.Round(value, 1));
+        if (value > 0 || Value <= 0)
+        {
+            await ValueChanged.InvokeAsync(Math.Round(value, 1));
+            return;
+        }
+
+        await Task.WhenAll(ValueChanged.InvokeAsync(Math.Max(_from, Value)), OnClick.InvokeAsync());
     }
 }

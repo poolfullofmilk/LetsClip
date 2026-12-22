@@ -53,7 +53,8 @@ public sealed partial class ClipLibrary
             request.Range.Length,
             async temporary =>
             {
-                File.Move(await ClipExporter.ExportAsync(request, progress, token), temporary);
+                var made = await ClipExporter.ExportAsync(request, progress, token);
+                await ReplaceWhileBusyAsync(() => File.Move(made, temporary));
                 return await MediaProbe.ProbeAsync(temporary, token);
             },
             stored => stored.WithoutPicks(),
@@ -212,6 +213,7 @@ public sealed partial class ClipLibrary
                 "Cut",
                 [
                     .. FFmpeg.Quiet,
+                    FFmpeg.TrustHeader,
                     .. FFmpeg.PartOf(source, range),
                     .. streams,
                     "-c",
@@ -372,7 +374,7 @@ public sealed partial class ClipLibrary
             if (
                 File.Exists(temporary)
                 && Recycle(temporary, "Whole Clip")
-                && before is null or { Cut: false, Shrunk: false }
+                && before is null or { Cut: false, WholeClip: null }
             )
             {
                 UpdateMetadata(path, stored =>
@@ -421,7 +423,7 @@ public sealed partial class ClipLibrary
         {
             if (ReadStored(path) is { } stored)
             {
-                wasWhole = stored is { Cut: false, Shrunk: false };
+                wasWhole = stored is { Cut: false, WholeClip: null };
                 WriteMetadata(path, change(stored));
             }
         }
@@ -442,6 +444,37 @@ public sealed partial class ClipLibrary
         {
             await ThumbnailAsync(path, saved.Duration);
         }
+    }
+
+    private static bool ReturnSetAside(string folder)
+    {
+        var allBack = true;
+        foreach (var file in FilesIn(Path.Combine(folder, OriginalsFolder), "*.mp4"))
+        {
+            var clip = Path.Combine(folder, Path.GetFileName(file));
+            if (File.Exists(clip) || !Describes(ReadStored(clip), new FileInfo(file)))
+            {
+                continue;
+            }
+
+            try
+            {
+                File.Move(file, clip);
+                s_logger.Warn(
+                    $"Brought Back A Clip Left Half Saved: Clip={Path.GetFileName(clip)}"
+                );
+            }
+            catch (Exception exception)
+                when (exception is IOException or UnauthorizedAccessException)
+            {
+                s_logger.Warn(
+                    $"Failed To Bring Back A Clip: Clip={Path.GetFileName(clip)}, Error={exception.GetType().Name}"
+                );
+                allBack = false;
+            }
+        }
+
+        return allBack;
     }
 
     private static void RecycleSetAside(string folder, string? clipsFolder = null)
@@ -470,7 +503,10 @@ public sealed partial class ClipLibrary
     {
         try
         {
-            Directory.Delete(folder);
+            if (!Directory.EnumerateFileSystemEntries(folder).Any())
+            {
+                Directory.Delete(folder);
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         { }

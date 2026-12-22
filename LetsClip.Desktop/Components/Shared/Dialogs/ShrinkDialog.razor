@@ -9,7 +9,7 @@
         <MudStack Spacing="3">
             <MudText Typo="Typo.body2"
                      Class="text-relaxed">
-                Picked clips shrink by more than half and their originals go to the Recycle Bin
+                @($"Picked clips shrink by more than half and their originals {(HasRecycleBin ? "go to the Recycle Bin" : "are deleted for good")}")
             </MudText>
             @if (_rows is null)
             {

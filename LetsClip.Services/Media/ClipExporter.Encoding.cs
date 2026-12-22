@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using LetsClip.Data.Helpers;
 
 namespace LetsClip.Services.Media;
 
@@ -7,9 +8,12 @@ public static partial class ClipExporter
 {
     private static string SoundSource(ExportRequest request, int track, bool balanced)
     {
+        var kept = request.Range.HasGap
+            ? $",{ClipLibrary.KeptFilters(null, request.Range).Sounds}"
+            : "";
         if (!balanced || request.Balance is not { } picks)
         {
-            return string.Create(CultureInfo.InvariantCulture, $"[0:a:{track}]atrim=start=0");
+            return string.Create(CultureInfo.InvariantCulture, $"[0:a:{track}]atrim=start=0{kept}");
         }
 
         var parts = picks.Select(
@@ -20,7 +24,7 @@ public static partial class ClipExporter
                 )
         );
         var inputs = string.Concat(picks.Select((_, index) => $"[part{index}]"));
-        return $"{string.Concat(parts)}{inputs}amix=inputs={picks.Count}:normalize=0";
+        return $"{string.Concat(parts)}{inputs}amix=inputs={picks.Count}:normalize=0{kept}";
     }
 
     private static string SoundGraph(ExportRequest request, int track, bool balanced, double gain)
@@ -77,6 +81,7 @@ public static partial class ClipExporter
                     "-hide_banner",
                     "-nostdin",
                     "-nostats",
+                    FFmpeg.TrustHeader,
                     .. FFmpeg.PartOf(request.SourcePath, request.Range),
                     "-filter_complex",
                     $"{SoundSource(request, track, balanced)},ebur128=peak=true:framelog=quiet[sound]",
@@ -260,7 +265,7 @@ public static partial class ClipExporter
                     }
 
                     lastMicroseconds = microseconds;
-                    stall.CancelAfter(s_stall);
+                    stall.CancelAfter(microseconds / 1e6 > duration * 0.95 ? s_finish : s_stall);
                     var fraction = Math.Clamp(microseconds / 1e6 / duration, 0, 1);
                     var percent = (int)(fraction * 100);
                     if (percent != lastPercent)
@@ -274,9 +279,8 @@ public static partial class ClipExporter
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
-            var waited = lastMicroseconds < 0 ? firstProgress ?? s_stall : s_stall;
             s_logger.Warn(
-                $"Stopped An Encoding Pass: Reason=No Progress, Waited={waited.TotalSeconds:0} s"
+                $"Stopped An Encoding Pass: Reason=No Progress, Reached={Formatter.FormatDuration(Math.Max(0, lastMicroseconds) / 1e6)}, Length={Formatter.FormatDuration(duration)}"
             );
             throw new TimeoutException("The Encoder Stopped Answering");
         }

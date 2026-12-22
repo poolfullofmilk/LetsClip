@@ -17,7 +17,7 @@ public static partial class ClipExporter
     {
         try
         {
-            return request.Range.HasGap || request is { Crop: not null, Limit: null }
+            return request is { Video: true, Range.HasGap: true } or { Crop: not null }
                 ? await RunRemadeAsync(request, progress, token)
                 : await RunAsync(request, progress, token);
         }
@@ -112,18 +112,11 @@ public static partial class ClipExporter
         var started = Stopwatch.StartNew();
 
         var video = request.Video || !withAudio;
-
-        var cropped = video && request.Crop is { } box && box.Changes(source.Width, source.Height);
-        var (frameWidth, frameHeight, cropLeft, cropTop) = cropped
-            ? request.Crop!.PixelsOf(source.Width, source.Height)
-            : (source.Width, source.Height, 0, 0);
-
         var balanced = request.IsBalanced && source.HasSeparateTracks;
 
         var copyRate = video ? sourceRate : SizeBudget.AudioBitsPerSecond / 8;
         if (
-            !cropped
-            && (video || request.Limit is null)
+            (video || request.Limit is null)
             && SizeBudget.KeepsClip(request.Limit, duration, copyRate)
             && await CopyAsync(request, track, video, balanced, progress, token) is { } copied
         )
@@ -134,17 +127,11 @@ public static partial class ClipExporter
             return copied;
         }
 
-        var (fullWidth, fullHeight) = OutputSize(frameWidth, frameHeight);
-        var clip = new ExportShape(
-            duration,
-            fullWidth,
-            fullHeight,
-            request.FrameRate,
-            withAudio,
-            video
+        var budget = SizeBudget.Plan(
+            request.Limit ?? UnlimitedMegabytes,
+            new ExportShape(duration, request.FrameRate, withAudio, video)
         );
-        var budget = SizeBudget.Plan(request.Limit ?? UnlimitedMegabytes, clip);
-        var (width, height) = OutputSize(frameWidth, frameHeight, budget.Lines);
+        var (width, height) = OutputSize(source.Width, source.Height, budget.Lines);
         var frameRate = Math.Min(request.FrameRate, budget.FrameRate);
         var shown = video
             ? $"Picture={width} x {height}, Fps={frameRate}, Sound={(withAudio ? $"{budget.AudioBitsPerSecond / 1000:0} kbps" : "None")}"
@@ -172,12 +159,6 @@ public static partial class ClipExporter
             : 0;
         var workFolder = CacheFolders.NewFolder();
         var temporary = ClipLibrary.PartialPathIn(request.ExportsFolder);
-        var crop = cropped
-            ? string.Create(
-                CultureInfo.InvariantCulture,
-                $"crop={frameWidth}:{frameHeight}:{cropLeft}:{cropTop},"
-            )
-            : "";
         try
         {
             var attempts = 0;
@@ -210,10 +191,7 @@ public static partial class ClipExporter
                         await EncodeAsync(encoder, bitrate);
                     }
                     catch (Exception exception)
-                        when (exception is ExportException or TimeoutException
-                            && encoder.IsHardware
-                            && !restarted
-                        )
+                        when (encoder.IsHardware && !restarted && IsEncoderFault(exception))
                     {
                         s_logger.Warn($"Restarted An Export: Encoder={encoder.Name}");
                         restarted = true;
@@ -221,8 +199,7 @@ public static partial class ClipExporter
                         continue;
                     }
                     catch (Exception exception)
-                        when (exception is ExportException or TimeoutException && encoder.IsHardware
-                        )
+                        when (encoder.IsHardware && IsEncoderFault(exception))
                     {
                         s_logger.Warn(
                             $"Failed To Export With An Encoder: Encoder={encoder.Name}, Reason={exception.Message}"
@@ -244,7 +221,9 @@ public static partial class ClipExporter
                     {
                         if (encoder.IsHardware)
                         {
-                            s_logger.Warn($"Rejected An Export: Encoder={encoder.Name}");
+                            s_logger.Warn(
+                                $"Rejected An Export: Encoder={encoder.Name}, Codec={output?.VideoCodec ?? "None"}, PixelFormat={output?.PixelFormat ?? "None"}, Length={Formatter.FormatDuration(output?.Duration ?? 0)}, Asked={Formatter.FormatDuration(duration)}"
+                            );
                             break;
                         }
 
@@ -253,7 +232,11 @@ public static partial class ClipExporter
 
                     if (size <= budget.TargetBytes)
                     {
-                        var finalPath = Keep(request, temporary, video ? ".mp4" : ".ogg");
+                        var finalPath = await KeepAsync(
+                            request,
+                            temporary,
+                            video ? ".mp4" : ".ogg"
+                        );
                         var codec =
                             !video ? "Opus"
                             : encoder.IsHevc ? "HEVC"
@@ -294,10 +277,15 @@ public static partial class ClipExporter
             var (shown, _) = ClipLibrary.KeptFilters(source.Packets, range);
             var filter = string.Create(
                 CultureInfo.InvariantCulture,
-                $"{shown},{thinned}{crop}scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos,pad={width}:{height}:-1:-1:color=black,setsar=1,format=yuv420p"
+                $"{shown},{thinned}scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos,pad={width}:{height}:-1:-1:color=black,setsar=1,format=yuv420p"
             );
 
-            List<string> input = ["-noaccurate_seek", .. FFmpeg.PartOf(request.SourcePath, range)];
+            List<string> input =
+            [
+                FFmpeg.TrustHeader,
+                "-noaccurate_seek",
+                .. FFmpeg.PartOf(request.SourcePath, range),
+            ];
             List<string> picture =
             [
                 "-map",
@@ -427,11 +415,12 @@ public static partial class ClipExporter
         try
         {
             List<string> streams = video ? ["-map", "0:v:0"] : [];
-            if (balanced)
+            var mixes = balanced || range.HasGap;
+            if (mixes)
             {
                 streams.AddRange([
                     "-filter_complex",
-                    SoundGraph(request, 0, true, gain),
+                    SoundGraph(request, track ?? 0, balanced, gain),
                     "-map",
                     "[sound]",
                 ]);
@@ -450,7 +439,7 @@ public static partial class ClipExporter
                 streams,
                 temporary,
                 token,
-                balanced ? ["-c:a", "aac", "-b:a", Kilobits(SizeBudget.AudioBitsPerSecond)] : null
+                mixes ? ["-c:a", "aac", "-b:a", Kilobits(SizeBudget.AudioBitsPerSecond)] : null
             );
             if (
                 output is null
@@ -464,7 +453,7 @@ public static partial class ClipExporter
 
             return request.Limit is { } limit && new FileInfo(temporary).Length > limit * 1_000_000
                 ? null
-                : Keep(request, temporary, video ? ".mp4" : ".m4a");
+                : await KeepAsync(request, temporary, video ? ".mp4" : ".m4a");
         }
         finally
         {
@@ -479,14 +468,13 @@ public static partial class ClipExporter
             : written - asked <= DurationTolerance;
     }
 
-    private static string Keep(ExportRequest request, string temporary, string extension)
+    private static Task<string> KeepAsync(ExportRequest request, string temporary, string extension)
     {
-        var finalPath = ClipSaver.UniquePath(
+        return ClipSaver.KeepAsync(
+            temporary,
             request.ExportsFolder,
             Path.GetFileNameWithoutExtension(request.SourcePath),
             extension
         );
-        File.Move(temporary, finalPath);
-        return finalPath;
     }
 }
