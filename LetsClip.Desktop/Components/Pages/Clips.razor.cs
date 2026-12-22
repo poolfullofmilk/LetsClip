@@ -41,6 +41,8 @@ public partial class Clips : IDisposable
 
     private const int NamedCards = 2 * BatchSize;
 
+    private const int NamedFiles = 5;
+
     private readonly CancellationTokenSource _closing = new();
     private DotNetObjectReference<Clips>? _reference;
     private Action? _nextChange;
@@ -53,6 +55,8 @@ public partial class Clips : IDisposable
     private int _swapQueued;
 
     private DateTimeOffset? _newestBefore;
+
+    private static DateTimeOffset? s_newest;
 
     private readonly HashSet<string> _preparing = [];
 
@@ -78,6 +82,20 @@ public partial class Clips : IDisposable
     ];
 
     private static readonly HashSet<string> s_renaming = [with(StringComparer.OrdinalIgnoreCase)];
+
+    private static readonly HashSet<string> s_saving = [with(StringComparer.OrdinalIgnoreCase)];
+
+    private static readonly Dictionary<string, Task<string>> s_moves =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
+    ];
+
+    private static readonly Dictionary<string, int> s_keys =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
+    ];
+
+    private static int s_lastKey;
 
     private static readonly HashSet<string> s_duplicating =
     [
@@ -281,7 +299,7 @@ public partial class Clips : IDisposable
 
         await ChangeAsync(() =>
         {
-            _newestBefore = s_clips?.Max(clip => (DateTimeOffset?)clip.RecordedAt);
+            _newestBefore = s_newest;
             s_clips = WithEarlyPictures(clips);
         });
     }
@@ -306,6 +324,7 @@ public partial class Clips : IDisposable
     public void ShowNextChange()
     {
         Interlocked.Exchange(ref _nextChange, null)?.Invoke();
+        s_newest = s_clips?.Select(clip => clip.RecordedAt).Append(s_newest ?? default).Max();
         StateHasChanged();
     }
 
@@ -314,11 +333,7 @@ public partial class Clips : IDisposable
         if (firstRender)
         {
             await JavaScript.CallAsync("letsClip.dragClips", Reference);
-            if (s_clips is not null && !s_fromTop)
-            {
-                await JavaScript.CallAsync("letsClip.restoreScroll");
-            }
-
+            await JavaScript.CallAsync("letsClip.restoreScroll", s_fromTop || s_clips is null);
             _ = JavaScript.CallAsync("letsClip.land");
         }
 
@@ -400,9 +415,12 @@ public partial class Clips : IDisposable
 
     private static string? CardStyle(ClipInfo clip)
     {
-        return s_cards > NamedCards
-            ? null
-            : $"view-transition-name:clip-{(uint)clip.Path.GetHashCode(StringComparison.OrdinalIgnoreCase)}";
+        return s_cards > NamedCards ? null : $"view-transition-name:clip-{KeyOf(clip.Path)}";
+    }
+
+    private static int KeyOf(string path)
+    {
+        return s_keys.TryGetValue(path, out var key) ? key : s_keys[path] = ++s_lastKey;
     }
 
     private static string GroupOf(ClipInfo clip)
@@ -501,6 +519,7 @@ public partial class Clips : IDisposable
             return;
         }
 
+        Snackbar.RemoveByKey(clip.Path);
         if (
             Controller.Exports.Cloud(clip.Path, clip.Duration, Controller.Settings, webhook) is
             { } say
@@ -593,13 +612,12 @@ public partial class Clips : IDisposable
 
     public static void ShowOnly(string source)
     {
-        s_shownGames = SourceNames().SetEquals([source])
-            ? null
-            : new HashSet<string>([source], StringComparer.OrdinalIgnoreCase);
-        s_uneditedOnly = false;
-        s_query = null;
-        s_cards = BatchSize;
-        s_fromTop = true;
+        ForgetFilter();
+        ForgetScroll();
+        if (!SourceNames().SetEquals([source]))
+        {
+            s_shownGames = new HashSet<string>([source], StringComparer.OrdinalIgnoreCase);
+        }
     }
     #endregion
 
@@ -612,7 +630,17 @@ public partial class Clips : IDisposable
 
     public static void ForgetList()
     {
-        s_clips = null;
+        (s_clips, s_newest) = (null, null);
+    }
+
+    public static void ForgetFilter()
+    {
+        (s_shownGames, s_uneditedOnly, s_query) = (null, false, null);
+    }
+
+    public static void ForgetScroll()
+    {
+        (s_cards, s_fromTop) = (BatchSize, true);
     }
 
     public static string EditorOf(string path)
@@ -640,10 +668,18 @@ public partial class Clips : IDisposable
         ISnackbar snackbar
     )
     {
+        snackbar.RemoveByKey(clip.Path);
+        if (s_deleting.Contains(clip.Path))
+        {
+            await RecycleAsync(clip.Path, snackbar);
+        }
+
         string renamed;
         try
         {
-            renamed = await Task.Run(() => ClipLibrary.RenameAsync(clip.Path, title));
+            var move = Task.Run(() => ClipLibrary.RenameAsync(clip.Path, title));
+            s_moves[clip.Path] = move;
+            renamed = await move;
         }
         catch (Exception exception)
             when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -658,8 +694,43 @@ public partial class Clips : IDisposable
             _ = RetitleAsync(token, renamed);
         }
 
+        if (
+            !IsSearched
+            && (
+                await controller.Library.GetAsync(renamed, CancellationToken.None)
+                ?? ClipLibrary.CloudCardAt(renamed)
+            )
+                is { } fresh
+        )
+        {
+            s_clips = s_clips?.Select(shown => shown.Path == clip.Path ? fresh : shown).ToList();
+            if (s_keys.Remove(clip.Path, out var key))
+            {
+                s_keys[renamed] = key;
+            }
+        }
+
         ClipsChanged?.Invoke();
         return renamed;
+    }
+
+    public static async Task<string> NowAtAsync(string path)
+    {
+        if (!s_moves.TryGetValue(path, out var move))
+        {
+            return path;
+        }
+
+        try
+        {
+            var moved = await move;
+            return File.Exists(path) || ClipLibrary.CloudCardAt(path) is not null ? path : moved;
+        }
+        catch (Exception exception)
+            when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return path;
+        }
     }
 
     private static async Task RetitleAsync(string token, string path)
@@ -679,6 +750,24 @@ public partial class Clips : IDisposable
         }
     }
 
+    public static bool IsSavingAny => s_saving.Count > 0;
+
+    public static bool IsSaving(string path)
+    {
+        return s_saving.Contains(path);
+    }
+
+    public static bool StartSaving(string path)
+    {
+        return s_saving.Add(path);
+    }
+
+    public static void EndSaving(string path)
+    {
+        s_saving.Remove(path);
+        ClipsChanged?.Invoke();
+    }
+
     public static bool IsRenaming(string path)
     {
         return s_renaming.Contains(path);
@@ -695,6 +784,7 @@ public partial class Clips : IDisposable
             || CloudAccount.IsRemoving(path)
             || IsRenaming(path)
             || IsDuplicating(path)
+            || IsSaving(path)
             || _preparing.Contains(path);
     }
 
@@ -746,6 +836,7 @@ public partial class Clips : IDisposable
         s_logger.Info($"Deleted A Clip: Clip={Path.GetFileName(path)}");
         ClipsChanged?.Invoke();
         var undone = false;
+        snackbar.RemoveByKey(path);
         var shown = snackbar.AddUndo(
             said,
             () =>
@@ -822,8 +913,13 @@ public partial class Clips : IDisposable
         ClipsChanged?.Invoke();
     }
 
-    public static async Task FinishDeletesAsync()
+    public static async Task FinishDeletesAsync(ISnackbar? snackbar = null)
     {
+        foreach (var path in PendingDeletes)
+        {
+            snackbar?.RemoveByKey(path);
+        }
+
         await Task.WhenAll([.. s_deleting.ToList().Select(path => RecycleAsync(path, null))]);
     }
 

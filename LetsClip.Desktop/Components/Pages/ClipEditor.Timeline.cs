@@ -40,7 +40,7 @@ public partial class ClipEditor
     [JSInvokable]
     public void OnPlayerReady()
     {
-        (_ready, _placeCrop, _retried) = (true, true, false);
+        (_ready, _placeCrop) = (true, true);
         StateHasChanged();
     }
 
@@ -97,7 +97,9 @@ public partial class ClipEditor
 
         var tracks = ClipExporter.LevelsOf(media, _sound).Skip(1).Any(level => level > 0)
             ? await Task.WhenAll(
-                media.Parts.Select((_, index) => ClipLibrary.EnsureTrackAsync(path, index + 1))
+                media.Parts.Select(
+                    (_, index) => Task.Run(() => ClipLibrary.EnsureTrackAsync(path, index + 1))
+                )
             )
             : [];
         if (!lifetime.IsCancellationRequested && !tracks.Contains(null))
@@ -116,24 +118,25 @@ public partial class ClipEditor
     }
 
     [JSInvokable]
-    public async Task OnPlayerError()
+    public async Task OnPlayerError(double time)
     {
         if (_swapping)
         {
             return;
         }
 
-        if (_retried || _path is not { } path)
+        if (Math.Abs(time - _failedAt) < 1 || _path is not { } path)
         {
             (_playError, _ready) = (true, false);
             StateHasChanged();
             return;
         }
 
-        (_retried, _ready) = (true, false);
+        (_failedAt, _ready) = (time, false);
         StateHasChanged();
+        var copied = _streamCopy?.Path == path;
         await CopyStreamAsync(stalled: true);
-        if (!_closed && _path == path && !_swapping && _streamCopy?.Path != path)
+        if (!_closed && _path == path && !_swapping && (copied || _streamCopy?.Path != path))
         {
             await LoadAsync(opening: false);
         }
@@ -153,6 +156,14 @@ public partial class ClipEditor
     }
 
     private bool CanCutOut => _range.End - _range.Start >= 10 * TrimRange.Step;
+
+    private bool CanStartLater =>
+        (_range.HasGap ? _range.GapStart : _range.End) - _range.Start
+        > TrimRange.Step + TrimRange.Tolerance;
+
+    private bool CanEndEarlier =>
+        _range.End - (_range.HasGap ? _range.GapEnd : _range.Start)
+        > TrimRange.Step + TrimRange.Tolerance;
 
     private TrimRange? _fadingGap;
 
@@ -178,7 +189,7 @@ public partial class ClipEditor
             return;
         }
 
-        var range = _range == TrimRange.Whole(Duration) ? (TrimRange?)null : _range;
+        var range = _range.CutsShort(Duration) ? _range : (TrimRange?)null;
         Volatile.Write(ref _pendingTrim, () =>
             ClipLibrary.UpdateMetadata(path, metadata => metadata.WithRange(range))
         );

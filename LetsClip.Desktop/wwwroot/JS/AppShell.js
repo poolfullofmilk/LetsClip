@@ -27,7 +27,7 @@ Object.assign(
                 if (!ended) return;
                 await ended.catch(() => {});
                 const under = document.elementFromPoint(event.clientX, event.clientY);
-                if (!under || !event.target.matches("html, body, .page")) return;
+                if (!under || !event.target.matches("html, body, .page, .mud-main-content")) return;
                 under.closest("input")?.focus();
                 under.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY }));
             },
@@ -53,7 +53,8 @@ Object.assign(
             },
             true
         );
-        const restoreScroll = () => {
+        const restoreScroll = (fromTop) => {
+            if (fromTop) scrolled = 0;
             const scroller = document.querySelector(".clips-page > .page-scroll");
             if (scroller) scroller.scrollTop = scrolled;
         };
@@ -77,6 +78,7 @@ Object.assign(
             });
 
         let lifted = null;
+        let keyed = null;
         const thumbOf = (path) => [...document.querySelectorAll(".clip-card")].find((card) => card.dataset.file === path)?.querySelector(".clip-thumb");
         const placeOf = (holder, width, height) => {
             const box = holder.getBoundingClientRect();
@@ -92,8 +94,10 @@ Object.assign(
             window.letsClip.leave();
             lifted?.layer.remove();
             lifted = null;
-            const flying = document.querySelector(".flying-layer:not([data-landed]) > .flying-picture");
-            path ??= flying?.dataset.path;
+            const inFlight = document.querySelector(".flying-layer:not([data-landed]) > .flying-picture");
+            path ??= inFlight?.dataset.path;
+            keyed = document.activeElement?.matches(":focus-visible") ? path : null;
+            const flying = inFlight?.dataset.path === path ? inFlight : null;
             const thumb = thumbOf(path);
             const source = flying ?? (thumb ? thumb.querySelector(":scope > img") : document.querySelector(".player video"));
             const width = source?.naturalWidth || source?.videoWidth || source?.width;
@@ -121,7 +125,7 @@ Object.assign(
             putAt(picture, from);
             document.body.append(layer);
             layer.showPopover();
-            flying?.parentElement.remove();
+            inFlight?.parentElement.remove();
             (thumb ?? document.querySelector(".player")).dataset.landing = "";
             const entry = { path, layer, picture, from };
             lifted = entry;
@@ -151,6 +155,8 @@ Object.assign(
 
         let anchored = null;
         const land = async () => {
+            thumbOf(keyed)?.closest(".clip-card").focus({ preventScroll: true });
+            keyed = null;
             if (!lifted) return;
             const { path, layer, picture, from } = lifted;
             lifted = null;
@@ -260,6 +266,12 @@ Object.assign(
             };
         };
 
-        return { scrollToRow, transition, dragClips, copyCloud, prepare, watchEnd, stopEnd, restoreScroll, turn, lift, land, watchKeys, stopKeys: () => stopKeys() };
+        const released = () =>
+            document.querySelector(":active") &&
+            new Promise((done) => {
+                for (const over of ["pointerup", "pointercancel"]) window.addEventListener(over, () => setTimeout(done, 100), { once: true, capture: true });
+            });
+
+        return { released, scrollToRow, transition, dragClips, copyCloud, prepare, watchEnd, stopEnd, restoreScroll, turn, lift, land, watchKeys, stopKeys: () => stopKeys() };
     })()
 );

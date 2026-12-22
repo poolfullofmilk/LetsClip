@@ -4,12 +4,14 @@ using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Components.Shared.Media;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
+using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
 using LetsClip.Services.Storage;
 using LetsShared.Desktop;
 using LetsShared.Desktop.Updates;
 using LetsShared.Look.Components;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.JSInterop;
 using MudBlazor;
 using NLog;
@@ -45,6 +47,9 @@ public partial class Settings : IDisposable
 
     [Inject]
     public required IJSRuntime JavaScript { get; set; }
+
+    [Inject]
+    public required NavigationManager Navigation { get; set; }
 
     [Inject]
     public required IDialogService DialogService { get; set; }
@@ -100,16 +105,23 @@ public partial class Settings : IDisposable
         get
         {
             var settings = Controller.Settings;
-            return settings.WithDefaults() with { Hotkey = settings.Hotkey } == settings
+            return settings.WithChoicesOf(new()) with { Hotkey = settings.Hotkey } == settings
                 && (
                     settings.Hotkey == Hotkey.Default.ToString() || settings.Hotkey == s_keptHotkey
                 );
         }
     }
 
-    protected override async Task OnParametersSetAsync()
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs location)
     {
-        await ShowTabAsync(Tab);
+        if (!_closed)
+        {
+            _ = InvokeAsync(async () =>
+            {
+                await ShowTabAsync(Tab);
+                StateHasChanged();
+            });
+        }
     }
 
     private async Task ShowTabAsync(int tab)
@@ -133,21 +145,24 @@ public partial class Settings : IDisposable
         Controller.Changed += OnChanged;
         Shell.HotkeyChanged += OnChanged;
 
+        Navigation.LocationChanged += OnLocationChanged;
         Controller.Library.Changed += OnSpaceChanged;
-        Clips.ClipsChanged += OnChanged;
+        Clips.ClipsChanged += OnSpaceChanged;
         if (System.Windows.Application.Current.MainWindow is { } window)
         {
             window.IsVisibleChanged += OnVisibleChanged;
+            window.Activated += OnActivated;
         }
 
-        await RefreshDevicesAsync();
-        await MeasureSpaceAsync();
         _deviceTimer = new Timer(_ => OnDevicesSettled());
         _deviceWatch = await Task.Run(() => AudioDevices.WatchChanges(OnDevicesChanged));
         if (_closed)
         {
             _deviceWatch.Dispose();
         }
+
+        await RefreshDevicesAsync();
+        await MeasureSpaceAsync();
     }
 
     private async Task RefreshDevicesAsync()
@@ -176,16 +191,10 @@ public partial class Settings : IDisposable
 
     private async Task ShrinkClipsAsync()
     {
-        await FinishDeletesAsync();
+        await Clips.FinishDeletesAsync(Snackbar);
         var dialog = await ShrinkDialog.ShowAsync(DialogService);
         await dialog.Result;
         await MeasureSpaceAsync();
-    }
-
-    private async Task FinishDeletesAsync()
-    {
-        Snackbar.Clear();
-        await Clips.FinishDeletesAsync();
     }
 
     private void OnVisibleChanged(
@@ -193,17 +202,19 @@ public partial class Settings : IDisposable
         System.Windows.DependencyPropertyChangedEventArgs shown
     )
     {
-        if (shown.NewValue is true)
+        if (shown.NewValue is false)
         {
-            OnSpaceChanged();
-            return;
+            _ = InvokeAsync(() =>
+            {
+                StopMicrophoneTest();
+                StateHasChanged();
+            });
         }
+    }
 
-        _ = InvokeAsync(() =>
-        {
-            StopMicrophoneTest();
-            StateHasChanged();
-        });
+    private void OnActivated(object? sender, EventArgs activated)
+    {
+        OnSpaceChanged();
     }
 
     private void OnSpaceChanged()
@@ -318,7 +329,13 @@ public partial class Settings : IDisposable
     private void SetMicrophoneVolume(double level)
     {
         Controller.UpdateSettings(settings => settings with { MicrophoneVolume = level });
-        _testTimer ??= new Timer(_ => _ = InvokeAsync(RestartMicrophoneTestAsync));
+        _testTimer ??= new Timer(_ =>
+            _ = InvokeAsync(async () =>
+            {
+                await RestartMicrophoneTestAsync();
+                StateHasChanged();
+            })
+        );
         _testTimer.Change(s_testSettle, Timeout.InfiniteTimeSpan);
     }
 
@@ -543,42 +560,39 @@ public partial class Settings : IDisposable
     #region Recording And Clips Folder
     private async Task ResetAsync()
     {
+        StopMicrophoneTest();
+        var before = Controller.Settings;
+        await ChooseAsync(new UserSettings());
+        Snackbar.AddUndo(
+            "Reset everything but the clips folder, games, Discord and the cloud",
+            () => InvokeAsync(() => ChooseAsync(before))
+        );
+    }
+
+    private async Task ChooseAsync(UserSettings choices)
+    {
         if (_capturingKey)
         {
             await CancelKeysAsync();
         }
 
-        if (
-            !await ConfirmDialog.AskAsync(
-                DialogService,
-                "Reset to Default",
-                "Everything but the clips folder, games, Discord and the cloud goes back to its default",
-                removes: true
-            )
-        )
-        {
-            return;
-        }
-
-        StopMicrophoneTest();
         var saved = Controller.Settings.Hotkey;
-        var taken = Hotkey.Default.ToString() != saved && !Shell.ApplyHotkey(Hotkey.Default);
+        var wanted = Hotkey.Parse(choices.Hotkey);
+        var taken = choices.Hotkey != saved && !Shell.ApplyHotkey(wanted);
         if (taken)
         {
             RestoreHotkey();
-            Snackbar.Add(
-                $"{Hotkey.Default} is taken by another app so {saved} stays",
-                Severity.Warning
-            );
+            Snackbar.Add($"{wanted} is taken by another app so {saved} stays", Severity.Warning);
         }
 
         s_keptHotkey = taken ? saved : null;
         Controller.UpdateSettings(settings =>
-            settings.WithDefaults() with
+            settings.WithChoicesOf(choices) with
             {
-                Hotkey = taken ? saved : Hotkey.Default.ToString(),
+                Hotkey = taken ? saved : choices.Hotkey,
             }
         );
+        StopTestIfUnheard();
 
         await Task.Run(Controller.FlushSettings);
     }
@@ -590,15 +604,21 @@ public partial class Settings : IDisposable
             return;
         }
 
-        if (
-            (
-                Controller.Exports.Running
-                ?? (Controller.Exports.Waiting is [var first, ..] ? first : null)
-            ) is
-            { } busy
-        )
+        var busy = Controller.Exports.Running
+            ?? (Controller.Exports.Waiting is [var first, ..] ? first : null);
+        var work = busy is not null
+            ? busy.Cloud is not null || busy.Send is not null
+                ? "upload"
+                : "copy"
+            : CloudUpload.IsDownloading
+                ? "download"
+                : Clips.IsSavingAny
+                    ? "save"
+                    : Controller.Library.IsMoving
+                        ? "move"
+                        : null;
+        if (work is not null)
         {
-            var work = busy.Cloud is not null || busy.Send is not null ? "upload" : "copy";
             Snackbar.Add(
                 $"Wait for the {work} to finish before changing the folder",
                 Severity.Warning
@@ -659,7 +679,7 @@ public partial class Settings : IDisposable
             return;
         }
 
-        await FinishDeletesAsync();
+        await Clips.FinishDeletesAsync(Snackbar);
         var bytes = await Task.Run(() => ClipLibrary.BytesToMove(from));
         if (bytes > 0 && !ClipLibrary.HasRoomFor(to, from, bytes))
         {
@@ -677,7 +697,7 @@ public partial class Settings : IDisposable
                 bytes > 0
                     ? await MoveDialog.MoveAsync(DialogService, to)
                     : await Task.Run(() =>
-                        Controller.MoveClipsAsync(to, new Progress<(long, long)>())
+                        Controller.MoveClipsAsync(from, to, new Progress<(long, long)>())
                     );
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -720,11 +740,13 @@ public partial class Settings : IDisposable
         _deviceTimer?.Dispose();
         Controller.Changed -= OnChanged;
         Shell.HotkeyChanged -= OnChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
         Controller.Library.Changed -= OnSpaceChanged;
-        Clips.ClipsChanged -= OnChanged;
+        Clips.ClipsChanged -= OnSpaceChanged;
         if (System.Windows.Application.Current.MainWindow is { } window)
         {
             window.IsVisibleChanged -= OnVisibleChanged;
+            window.Activated -= OnActivated;
         }
 
         StopMicrophoneTest();

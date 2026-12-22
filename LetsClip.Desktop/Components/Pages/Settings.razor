@@ -221,7 +221,8 @@
                                           Value="Controller.Settings.VoiceVolume"
                                           ValueChanged="SetVoiceVolume"
                                           Disabled="@(!RecordsVoiceChat)" />
-                            <FieldDetail Class="fixed-width">
+                            <FieldDetail Class="fixed-width"
+                                         Detail="@(!Controller.Settings.SystemAudio && _playback is not [] ? "Not Used" : null)">
                                 <ChoiceSelect T="bool"
                                               Value="PicksVoiceChat"
                                               ValueChanged="@(only => Controller.UpdateSettings(settings => settings with { OnlyGameAndDiscord = only }))"
@@ -251,7 +252,7 @@
                             <IconButton Icon="@(Testing() ? Icons.Material.Rounded.Stop : Icons.Material.Rounded.Hearing)"
                                         Text="@(Testing() ? "Stop Test" : "Test Microphone")"
                                         Color="@(Testing() ? Color.Info : Color.Default)"
-                                        Disabled="@(!HearsMicrophone || _microphones is [])"
+                                        Disabled="@(!Testing() && (!HearsMicrophone || _microphones is [] || _playback is []))"
                                         OnClick="ToggleMicrophoneTestAsync" />
                             <VolumeButton Text="@(Controller.Settings.MicrophoneVolume > 0 ? "Mute Microphone" : "Unmute Microphone")"
                                           OnIcon="@Icons.Material.Rounded.Mic"

@@ -5,7 +5,7 @@ An instant replay recorder for Windows 11, a lightweight Medal.tv: a WPF window 
 | Project | Holds |
 |---|---|
 | `LetsClip.Data` (`net11.0`) | `Helpers` (`AppInfo`, `Formatter`, `ClipNames`, `SizeBudget`, `TrimRange`, `Hotkey`, `FilePaths`, `AudioTracks`, most with a Debug self test), `ViewModels`, `Enums` |
-| `LetsClip.Services` (`net11.0-windows`) | `Capture` (`CaptureController` is the one entry point; `ReplayRecorder`, `CaptureSession`, `Segment*`, `AudioMixer`, `SoundPlan`, `ClipSaver`, `MonitorCatalog`, `AudioDevices`, `MicrophoneMeter`, `VoiceTrigger`), `Games`, `Integration` (Discord, cloud, sign in, the website in `Site`), `Media` (`FFmpeg`, `MediaProbe`, `VideoEncoders`, `ClipLibrary.*`, `ClipExporter`, `ExportRunner`), `Storage` (`UserSettings`) |
+| `LetsClip.Services` (`net11.0-windows`) | `Capture` (`CaptureController` is the one entry point; `ReplayRecorder`, `CaptureSession`, `Segment*`, `AudioMixer`, `NoiseCleaner`, `SoundPlan`, `ClipSaver`, `MonitorCatalog`, `AudioDevices`, `MicrophoneMeter`, `VoiceTrigger`), `Games`, `Integration` (Discord, cloud, sign in, the website in `Site`), `Media` (`FFmpeg`, `MediaProbe`, `VideoEncoders`, `ClipLibrary.*`, `ClipExporter`, `ExportRunner`), `Storage` (`UserSettings`) |
 | `LetsClip.Desktop` (`net11.0-windows`) | `App`, `MainWindow`, `Tray`, `Interop`, `Components` (pages `Clips`, `ClipEditor`, `Settings`; `Shared` by purpose), `wwwroot`, `FFmpeg` (scripts, patches, fetched binaries), `Voice` (the keyword model and RNNoise, in git) |
 | `LetsShared.Look`, `LetsShared.Desktop` | Copies pinned by `LetsShared.pin`, never edited here: change and commit LetsShared, then `powershell -File ..\LetsShared\Sync.ps1 -App .` |
 
@@ -33,12 +33,12 @@ dotnet publish LetsClip.Desktop -c Release -p:BaseOutputPath=<scratch folder>\
 
 | What | Where |
 |---|---|
-| Settings | `%AppData%\LetsClip\settings.json`, written about 300 ms after a change through a flushed temporary file and a rename, at once before Exit, an update and after Reset. Unreadable: kept as `.damaged`. Still locked: defaults, saving off for that run. The webhook and cloud token are DPAPI encrypted (`dpapi:`) |
-| Clip details | `<clips folder>\.Details\<file name>.json`, matched by size and write time within 2 s; a clip renamed in Explorer adopts them (`ClipLibrary.Adopt`) |
-| Clips | `Videos\LetsClip` or the picked folder, `<source> yyyy-MM-dd HH-mm-ss.mp4` or the given name. Changing the folder moves everything in two passes round the saves still running (`MoveClipsAsync`): new clips land in the new folder at once, and a sync, Exit and shutdown wait for it |
-| A gone clips folder | Saves land in `Videos\LetsClip` meanwhile (`ShownFolder`, `IsFallback`), with a chip in the app bar and Settings; nothing moves back by itself |
+| Settings | `%AppData%\LetsClip\settings.json`, written about 300 ms after a change through a flushed temporary file and a rename, at once before Exit, an update and after Reset; a write that failed goes along with the next. Unreadable: kept as `.damaged`. Still locked: defaults, saving off for that run. The webhook and cloud token are DPAPI encrypted (`dpapi:`) |
+| Clip details | `<clips folder>\.Details\<file name>.json`, matched by name and size; a clip renamed in Explorer adopts them by size and write time within 2 s (`ClipLibrary.Adopt`) |
+| Clips | `Videos\LetsClip` or the picked folder, `<source> yyyy-MM-dd HH-mm-ss.mp4` or the given name. Changing the folder switches first, so new clips land there at once, then moves everything in two passes round the saves still running (`MoveClipsAsync`). A sync, Exit and shutdown wait for it, and what a cut off move, a gone drive or a file in use left behind follows at the next start with its details and copy (`MovingFrom`) |
+| A gone clips folder | Saves land in `Videos\LetsClip` meanwhile (`ShownFolder`, `IsFallback`), with a chip in the app bar and Settings. Once it is back, or at the next start, only what was saved meanwhile goes home (`ClipMetadata.Away`, `BringHomeAsync`) |
 | Exports | `<clips folder>\Exports`, one per clip; a new one sends the last to the Recycle Bin |
-| A saved cut's original | `<clips folder>\.Originals` for `File.Replace`, then the Recycle Bin for Restore Original |
+| A saved cut's original | `<clips folder>\.Originals` for `File.Replace`, then the Recycle Bin for Restore Original. A clip a crash left only there comes back at the next start (`ReturnSetAside`), and nothing is swept until it could |
 | Deleted clips | The Recycle Bin. Recently Deleted reads its `$I` records and moves the `$R` file home. Its Clear deletes for good only the listed clips, their details, the original each of those details names and every recycled copy from `Exports` with a dated or a clip's name (`ClipLibrary.ClearDeleted`); anything else in the bin stays |
 | Replay | Native memory up to 1.25 GB or a sixteenth of the PC's (`SegmentMemory.Budget`), then `%LocalAppData%\LetsClip\Cache\<guid>` |
 | Thumbnails, strips, waveforms, game icons and their list (`game-icons.tsv`), cloud copies, the sound tracks of a clip whose Audio was changed (`.track1.mp4`, gone at a start an hour later) | `%LocalAppData%\LetsClip\Thumbnails`, named by path, size and write time |
@@ -61,7 +61,7 @@ A Debug build uses `LetsClip Debug` (`AppInfo.FolderName`). `LETSCLIP_ROOT` move
 **Defaults**
 - They are his settings, for a first start and Reset to Default: 1 minute, 1080p60, Games and Apps Only, Game and Voice Chat at 80%, the microphone on at 50%, Noise Cancellation, Save Sound, Notifications, Save by Saying "Clip That" and Start with Windows on.
 - An existing install keeps its choices. A new default reaches it only when he asks, through a one-off migration that goes once its release is past.
-- Reset keeps the clips folder, games, Discord, the cloud and what pages remember (`UserSettings.WithDefaults`), so a new setting resets by itself.
+- Reset acts at once and offers Undo. It keeps the clips folder, games, Discord, the cloud and what pages remember (`UserSettings.WithChoicesOf`), so a new setting resets by itself.
 
 **Words**
 - Say clip or copy, never export. No full path on screen (`FilePaths.ShownPath`). Dates read `17th of November at 11h22` (`Formatter.FormatDateTime`), only the time under Today or Yesterday. Group headers: Today, Yesterday, This Week, Last Week, `November`, `October 2025`. Numbers follow the Windows culture.
@@ -87,12 +87,12 @@ A Debug build uses `LetsClip Debug` (`AppInfo.FolderName`). `LETSCLIP_ROOT` move
 **Pages**
 - The Clips header holds only Search, Sort Clips and Filter by Source.
 - Settings has the tabs Recording, Saving, Sharing and Audio in one centred column of at most 960 px. Fix chips open `Settings.SavingRoute` and `SharingRoute`, which are tab numbers.
-- Every volume is `VolumeButton`: a press mutes and gives the level back, a slider above it in steps of 10 shows the level. `PlayerVolume` is the one for playback, in the editor and on a playing card, sharing one saved level (`PlayerVolume`, `PlayerMuted`).
+- Every volume is `VolumeButton`: a press mutes and gives the level back, a slider above it in steps of 10 shows the level, and a slide to zero mutes, so the next press gives back the level it had. `PlayerVolume` is the one for playback, in the editor and on a playing card, sharing one saved level (`PlayerVolume`, `PlayerMuted`).
 - The Storage row shows LetsClip (clips and copies), Used (the whole drive, LetsClip included) and Free over one bar, with Recently Deleted (Restore, Restore All, Clear) left of it and Shrink Clips only while a clip can be shrunk.
 - Games and Apps lists by name. An exe added with Browse scrolls into view in its list, never typed into the search.
-- Closing the window hides it to the tray without a question; only the tray's Exit ends LetsClip.
+- Closing the window hides it to the tray without a question; only the tray's Exit ends LetsClip, once a recording, a cut or a crop being saved is whole and a folder move is through, which a pill then says.
 - Every notice outside the window is one `OverlayNotice` pill: never a Windows notification, never clickable, top middle of what is recorded, only with nothing recorded on the monitor in use (`Tray.Notify`). A save's pill and chime start together. Notifications gates only a save and the game being recorded; problems always show.
-- Never touch hotkeys: no mouse buttons, screenshot key or second save key. A press during a save does nothing, one within 2 s of the last is ignored.
+- Never touch hotkeys: no mouse buttons, screenshot key or second save key. A press during a save does nothing, one within 2 s of the last is ignored. A key another app holds is asked for again every 15 s (`RetryHotkey`).
 
 **Removed, never to return:** 2 second jumps, a capture panel on Clips, Next and Previous clip, editor keys and the wheel, the size beside the clip count, bitrate and verdict chips, the Size Limit info button, Bitrate in Details, Use Default Folder, titles inside Settings tabs, On or Muted beside Audio, Use Recommended Settings, the filter's Apply and All, a facts tooltip on cards, skimming a card with the pointer, a glow behind the player alone, Reset Crop, captions and speech search, the Discord Plan row, the Exported panel, Fit for Discord, Delete Originals When Cutting, Kept Originals, Export Time, a Quality setting, Copy Export on cards, Search Sources, the Frame Rate detail row, a Name field in Details, a Rename button beside the editor's name, Today or Yesterday inside a date, a Default item in a select, anything in the tray menu beyond Open LetsClip and Exit.
 
@@ -107,6 +107,7 @@ Each area's rules live in `.claude/rules/` and load with the files they are abou
 ## Looks Wrong But Is Not
 
 - The hidden page suspends after 1 s and is released after 10 minutes. Never set WebView2's memory target to Low.
+- WebView2 keeps a mapped folder until the next page load, so another clips folder reloads the page once, at the next page change (`MainWindow._reloads`).
 - `--autoplay-policy=no-user-gesture-required` stays: previews play with sound without a press, and changed flags refuse a profile still in use.
 - A `MudButton` in a menu's `ActivatorContent` opens it itself (`ToggleMenuAsync`).
 - `settings.json` differs on every save, since DPAPI bytes are new each time.

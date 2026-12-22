@@ -43,7 +43,7 @@
         </Tooltip>
         <FilterButton Text="Filter by Source"
                       Count="FilterCount"
-                      Disabled="@(s_clips is not { Count: > 0 } && !IsFiltered)"
+                      Disabled="@(!IsFiltered && OneSource && UneditedDisabled)"
                       Opening="OpenFilter"
                       Reset="ResetFilterAsync">
             <MudElement HtmlTag="div"
@@ -90,7 +90,7 @@
             @if (Controller.Library.Unreadable is [_, ..] unreadable)
             {
                 <ProblemChip Text="@($"{unreadable.Count} Unreadable")"
-                             Tip="@($"Not listed: {string.Join(", ", unreadable)}")"
+                             Tip="@($"Not Listed: {string.Join(", ", unreadable.Take(NamedFiles))}{(unreadable.Count > NamedFiles ? $" and {unreadable.Count - NamedFiles} More" : "")}")"
                              OnClick="@(() => Explorer.OpenFolder(Controller.Library.ShownFolder))" />
             }
         </MudStack>
@@ -151,7 +151,7 @@
                                 Class="clip-grid">
                         @foreach (var clip in cards)
                         {
-                            <ClipCard @key="clip.Path"
+                            <ClipCard @key="KeyOf(clip.Path)"
                                       Clip="clip"
                                       Query="@s_query"
                                       Time="@TimeOf(clip)"

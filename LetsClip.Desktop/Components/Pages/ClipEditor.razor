@@ -79,7 +79,7 @@ else
                                        Size="Size.Small"
                                        StartIcon="@Icons.Material.Rounded.Refresh"
                                        Disabled="_swapping"
-                                       OnClick="@(() => LoadAsync(opening: false))">
+                                       OnClick="@(() => LoadAsync(opening: !IsStreamed))">
                                 Try Again
                             </MudButton>
                         </MudStack>
@@ -108,7 +108,8 @@ else
                                            OnCommit="@(start => JavaScript.CallAsync("letsClip.place", "start", start))"
                                            OnSet="@(() => JavaScript.CallAsync("letsClip.mark", "start"))"
                                            OnStep="@(direction => JavaScript.CallAsync("letsClip.stepEdge", "start", direction))"
-                                           CanEarlier="@(_range.Start > 0)" />
+                                           CanEarlier="@(_range.Start > 0)"
+                                           CanLater="@CanStartLater" />
                                 <TrimField Edge="End"
                                            Icon="@Icons.Material.Rounded.LastPage"
                                            Value="_range.End"
@@ -116,6 +117,7 @@ else
                                            OnCommit="@(end => JavaScript.CallAsync("letsClip.place", "end", end))"
                                            OnSet="@(() => JavaScript.CallAsync("letsClip.mark", "end"))"
                                            OnStep="@(direction => JavaScript.CallAsync("letsClip.stepEdge", "end", direction))"
+                                           CanEarlier="@CanEndEarlier"
                                            CanLater="@(_range.End < Duration)" />
                             </MudElement>
                         </MudElement>
@@ -226,12 +228,12 @@ else
                              SaveCut="SaveCutAsync"
                              SaveSelection="SaveSelectionAsync"
                              SettledPath="SettledPathAsync"
-                             CanCut="@(Changeable && !Fetching)"
+                             CanCut="@((Changeable || _naming) && !Fetching)"
                              Cutting="@(_cutting || Fetching || Renaming || Duplicating)"
                              Saving="_saving"
                              CancelSaving="@(() => _saveCancel?.Cancel())"
                              Saved="OfferUndoAsync"
-                             Busy="@(_swapping || Fetching)"
+                             Busy="@((_swapping && !_naming) || Fetching)"
                              KeptRange="_range"
                              KeptCrop="_crop"
                              StreamsChanged="OnStreamsChanged"
@@ -246,6 +248,7 @@ else
                     </SettingRow>
                     <SettingRow Title="Recorded">
                         <MudText Typo="Typo.body2"
+                                 Align="Align.End"
                                  Class="mud-text-secondary">
                             @RecordedText
                         </MudText>

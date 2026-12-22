@@ -14,7 +14,9 @@ public partial class ClipEditor
 {
     private async Task<string?> SettledPathAsync()
     {
-        return await BringBackAsync() && !_swapping ? _path : null;
+        var opened = _panelKey;
+        await Waiting.WhileAsync(() => _naming || Renaming, TimeSpan.FromSeconds(30));
+        return await BringBackAsync() && !_swapping && opened == _panelKey ? _path : null;
     }
 
     #region Cuts And Restore
@@ -52,8 +54,11 @@ public partial class ClipEditor
         _saving = phase is null ? null : new(phase, 0);
         var progress = new Progress<double>(fraction =>
         {
-            _saving = _saving is null ? null : _saving with { Fraction = fraction };
-            StateHasChanged();
+            if (_saveCancel == cancel && _saving is { } saving)
+            {
+                _saving = saving with { Fraction = fraction };
+                StateHasChanged();
+            }
         });
         StateHasChanged();
         try
@@ -62,8 +67,11 @@ public partial class ClipEditor
         }
         finally
         {
-            (_cutting, _saving, _saveCancel) = (false, null, null);
-            StateHasChanged();
+            if (_saveCancel == cancel)
+            {
+                (_cutting, _saving, _saveCancel) = (false, null, null);
+                StateHasChanged();
+            }
         }
     }
 
@@ -77,10 +85,13 @@ public partial class ClipEditor
             && path == _path
         )
         {
-            _undo = Snackbar.AddUndo(saved, () =>
-                InvokeAsync(() =>
-                    ReplaceFileAsync(() => ClipLibrary.UndoSaveAsync(path, before, savedAt))
-                )
+            s_undo = Snackbar.AddUndo(
+                saved,
+                () =>
+                    InvokeAsync(() =>
+                        ReplaceFileAsync(() => ClipLibrary.UndoSaveAsync(path, before, savedAt))
+                    ),
+                path
             );
             return;
         }
@@ -90,9 +101,9 @@ public partial class ClipEditor
 
     private void ForgetUndo()
     {
-        if (_undo is { } shown)
+        if (s_undo is { } shown)
         {
-            _undo = null;
+            s_undo = null;
             Snackbar.Remove(shown);
         }
     }
@@ -140,7 +151,7 @@ public partial class ClipEditor
                 return;
             }
 
-            _clip = clip with { CloudLink = null };
+            RefreshLink();
         }
     }
 
@@ -166,13 +177,13 @@ public partial class ClipEditor
         _copying = true;
         try
         {
-            if (
-                await StreamCopies.FetchAsync(link, stalled) is not { } url
-                || _closed
-                || _path != path
-                || !IsStreamed
-                || _swapping
-            )
+            if (await StreamCopies.FetchAsync(link, stalled) is not { } url)
+            {
+                return;
+            }
+
+            await Waiting.WhileAsync(() => _dragging, TimeSpan.FromSeconds(30));
+            if (_closed || _path != path || !IsStreamed || _swapping)
             {
                 return;
             }
@@ -281,42 +292,71 @@ public partial class ClipEditor
             return;
         }
 
-        (_swapping, _paused) = (true, true);
-        SaveNow();
-        await DetachAsync(holdFrame: true);
-        _lifetime?.Cancel();
-        var renamed = await Clips.RenameClipAsync(clip, title, Controller, Snackbar);
+        var opened = _panelKey;
+        (_naming, _clip) = (true, clip with { CustomTitle = title });
+        await JavaScript.CallAsync("letsClip.released");
+        await Waiting.WhileAsync(() => _swapping, TimeSpan.FromSeconds(30));
+        if (opened == _panelKey)
+        {
+            (_naming, _swapping, _paused) = (true, true, true);
+            SaveNow();
+            _lifetime?.Cancel();
+            await DetachAsync(holdFrame: true);
+        }
 
-        if (renamed is not null && !_closed)
+        var renamed = await Clips.RenameClipAsync(clip, title, Controller, Snackbar);
+        await Task.WhenAll(_questions.Select(question => question.Result));
+        if (opened != _panelKey)
+        {
+            return;
+        }
+
+        if (_closed)
+        {
+            (_path, _swapping, _naming) = (renamed ?? _path, false, false);
+            return;
+        }
+
+        if (renamed is not null)
         {
             _loadedName = Path.GetFileName(renamed);
             NavigationManager.NavigateTo(Clips.EditorOf(renamed), replace: true);
         }
 
-        if (!_closed)
-        {
-            await LoadAsync(opening: false);
-        }
+        await LoadAsync(opening: false);
     }
 
     private async Task<bool> ReplaceFileAsync(Func<Task> replace)
     {
-        if (_swapping || _path is not { } path)
+        if ((_swapping && !_closed) || _path is not { } path || !Clips.StartSaving(path))
         {
             return false;
         }
 
+        s_replacing++;
+        try
+        {
+            return await ReplaceFileAsync(path, replace);
+        }
+        finally
+        {
+            s_replacing--;
+        }
+    }
+
+    private async Task<bool> ReplaceFileAsync(string path, Func<Task> replace)
+    {
         (_swapping, _paused) = (true, true);
         ForgetUndo();
         StateHasChanged();
-        SaveNow();
-        var before = ClipLibrary.MetadataOf(path);
-        await DetachAsync(holdFrame: true);
-
-        _lifetime?.Cancel();
         var replaced = false;
         try
         {
+            SaveNow();
+            var before = ClipLibrary.MetadataOf(path);
+            await DetachAsync(holdFrame: true);
+
+            _lifetime?.Cancel();
             await Task.Run(replace);
             replaced = true;
 
@@ -351,9 +391,19 @@ public partial class ClipEditor
                 Severity.Warning
             );
         }
-
-        if (!_closed)
+        finally
         {
+            Clips.EndSaving(path);
+        }
+
+        if (_closed)
+        {
+            _swapping = false;
+        }
+        else if (_loadedName == Path.GetFileName(path))
+        {
+            _saving = null;
+            StateHasChanged();
             try
             {
                 await LoadAsync(opening: false, waits: true);

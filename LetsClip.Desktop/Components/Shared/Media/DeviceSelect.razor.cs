@@ -29,7 +29,10 @@ public partial class DeviceSelect
     private string Shown =>
         Listed.Any(device => device.Id == SavedId) ? SavedId : AudioDevices.AutomaticId;
 
-    private string? Detail => Listed.FirstOrDefault(device => device.Id == SavedId)?.Adapter;
+    private string? Detail =>
+        Disabled && Devices is not []
+            ? "Not Used"
+            : Listed.FirstOrDefault(device => device.Id == SavedId)?.Adapter;
 
     private string LabelOf(string? id)
     {

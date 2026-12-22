@@ -74,13 +74,18 @@ public partial class ClipEditor : IAsyncDisposable
     private bool _attached;
 
     private bool _swapping;
+    private bool _naming;
     private bool _closed;
     private bool _cutting;
     private bool _restoring;
     private bool _downloading;
 
     private (string Path, ClipMetadata Details, DateTimeOffset SavedAt)? _beforeSave;
-    private Snackbar? _undo;
+    private static Snackbar? s_undo;
+
+    private static int s_replacing;
+
+    public static bool IsReplacing => s_replacing > 0;
 
     private CancellationTokenSource? _saveCancel;
 
@@ -95,7 +100,7 @@ public partial class ClipEditor : IAsyncDisposable
     private DotNetObjectReference<ClipEditor>? _page;
     private bool _playError;
 
-    private bool _retried;
+    private double _failedAt = double.NaN;
     private bool _paused = true;
 
     private bool _opening;
@@ -146,9 +151,12 @@ public partial class ClipEditor : IAsyncDisposable
         && !Fetching
         && !Renaming
         && !Duplicating
+        && !SavedElsewhere
         && (
             _path is null || !(CloudAccount.IsDownloading(_path) || CloudAccount.IsRemoving(_path))
         );
+
+    private bool SavedElsewhere => !_swapping && _path is { } path && Clips.IsSaving(path);
 
     private string RecordedText =>
         _clip is { } clip ? Formatter.FormatDateTime(clip.RecordedAt) : "";
@@ -167,7 +175,7 @@ public partial class ClipEditor : IAsyncDisposable
 
     private bool Exporting => Controller.Exports.IsExporting(_path);
 
-    private bool Editable => _ready && !_swapping;
+    private bool Editable => _ready && !_swapping && !SavedElsewhere;
 
     private bool Changeable => Editable && !Exporting;
 
@@ -201,6 +209,7 @@ public partial class ClipEditor : IAsyncDisposable
 
     private ValueTask LiftPicture(LocationChangingContext context)
     {
+        _closed |= !context.TargetLocation.Contains($"{Clips.Route}/", StringComparison.Ordinal);
         if (context.TargetLocation.Split('/')[^1] == Clips.Route)
         {
             _ = JavaScript.CallAsync("letsClip.lift", _path);
@@ -242,6 +251,7 @@ public partial class ClipEditor : IAsyncDisposable
                 && (
                     (_clip?.CloudLink is not null && IsCloudOnly(path) != IsStreamed)
                     || (IsCloudOnly(path) && ClipLibrary.CloudCardAt(path) is null)
+                    || HasChanged(path)
                 )
             )
             {
@@ -251,6 +261,14 @@ public partial class ClipEditor : IAsyncDisposable
             RefreshLink();
             StateHasChanged();
         });
+    }
+
+    private bool HasChanged(string path)
+    {
+        return !IsStreamed
+            && _clip is { } clip
+            && new FileInfo(path) is { Exists: true } file
+            && (file.Length, file.LastWriteTimeUtc) != (clip.SizeBytes, clip.WrittenUtc);
     }
 
     private static bool IsCloudOnly(string path)
@@ -295,6 +313,7 @@ public partial class ClipEditor : IAsyncDisposable
         if (FileName != _loadedName)
         {
             (_loadedName, _panelKey) = (FileName, FileName);
+            (_cutting, _saving, _saveCancel) = (false, null, null);
             await LoadAsync(opening: true);
         }
     }
@@ -327,6 +346,16 @@ public partial class ClipEditor : IAsyncDisposable
         }
 
         var path = Path.Combine(Controller.Library.ShownFolder, fileName);
+        if (opening && await Clips.NowAtAsync(path) is var now && now != path)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                NavigationManager.NavigateTo(Clips.EditorOf(now), replace: true);
+            }
+
+            return;
+        }
+
         if (opening)
         {
             await Task.Run(() => ClipLibrary.StartPicks(path), CancellationToken.None);
@@ -553,7 +582,8 @@ public partial class ClipEditor : IAsyncDisposable
     {
         (_clip, _media, _path) = (loaded.Clip, loaded.Media, loaded.Path);
         (_stripUrl, _range) = (loaded.StripUrl, loaded.Range);
-        (_crop, _cropping, _placeCrop) = (loaded.Crop, loaded.Crop is not null, true);
+        (_crop, _placeCrop) = (loaded.Crop, true);
+        _cropping = loaded.Crop is not null || (_naming && _cropping);
         _wholeClip = loaded.WholeClip;
         VideoUrl =
             IsStreamed && _streamCopy is { } copy && copy.Path == loaded.Path
@@ -567,11 +597,11 @@ public partial class ClipEditor : IAsyncDisposable
             _ = LoadWaveAsync(loaded.Path, loaded.Media.Duration, loaded.Token);
         }
 
-        (_swapping, _playError, _paused) = (false, false, true);
+        (_swapping, _naming, _playError, _paused) = (false, false, false, true);
 
         if (loaded.Opening)
         {
-            _retried = false;
+            _failedAt = double.NaN;
         }
 
         s_logger.Info(
@@ -588,7 +618,7 @@ public partial class ClipEditor : IAsyncDisposable
     private void ShowMissing()
     {
         (_clip, _media, _path, _stripUrl, VideoUrl) = (null, null, null, null, null);
-        (_missing, _swapping) = (true, false);
+        (_missing, _swapping, _naming) = (true, false, false);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -607,7 +637,7 @@ public partial class ClipEditor : IAsyncDisposable
         if (StripShown != _drawnStrip && !string.IsNullOrEmpty(_strip.Id))
         {
             _drawnStrip = StripShown;
-            await JavaScript.CallAsync(
+            _ = JavaScript.CallAsync(
                 "letsClip.showStrip",
                 _strip,
                 _drawnStrip,
@@ -618,7 +648,7 @@ public partial class ClipEditor : IAsyncDisposable
         if (_waveFile != _drawnWave && !string.IsNullOrEmpty(_strip.Id))
         {
             _drawnWave = _waveFile;
-            await JavaScript.CallAsync(
+            _ = JavaScript.CallAsync(
                 "letsClip.showWave",
                 _strip,
                 _waveFile is null ? null : ClipLibrary.ReadWave(_waveFile)
@@ -628,10 +658,10 @@ public partial class ClipEditor : IAsyncDisposable
         if (_placeCrop && _ready)
         {
             _placeCrop = false;
-            await JavaScript.CallAsync("letsClip.placeCrop");
+            _ = JavaScript.CallAsync("letsClip.placeCrop");
         }
 
-        if (_attached || _swapping || _path is null || string.IsNullOrEmpty(_video.Id))
+        if (_closed || _attached || _swapping || _path is null || string.IsNullOrEmpty(_video.Id))
         {
             return;
         }
@@ -668,6 +698,12 @@ public partial class ClipEditor : IAsyncDisposable
         }
 
         _attached = false;
+        if (_dragging)
+        {
+            _dragging = false;
+            _panel?.ShowLive(null, null);
+        }
+
         var reference = _reference;
         _reference = null;
         try
@@ -817,7 +853,6 @@ public partial class ClipEditor : IAsyncDisposable
         _closed = true;
         _leaving?.Dispose();
         _ = JavaScript.CallAsync("letsClip.tint", [null]);
-        ForgetUndo();
         Controller.Changed -= OnChanged;
         Controller.Exports.Changed -= OnWorkChanged;
         CloudAccount.DownloadsChanged -= OnWorkChanged;

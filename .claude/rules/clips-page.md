@@ -17,11 +17,13 @@ paths:
 - A newly recorded clip slides in and glows once (`Arriving`).
 - Group titles are sticky positioning and `scroll-state` alone, opaque only while stuck, with their shadow and cover as elements of their own (`Clips.css`).
 - Cards carry a `view-transition-name` only up to 120 drawn; changes animate inside `.page-scroll`, since a document wide transition swallows clicks.
+- A card's `@key` and its `view-transition-name` are a number that outlives its path (`KeyOf`), so a rename never draws it anew, and one pressed while its rename still runs opens under the new name (`NowAtAsync`).
 - No card render touches the disk. A card redraws only when `Shown` changes (`ShouldRender`), so anything it shows belongs in that tuple; its menu is built on the first press.
 - A card's and the editor's menu is one `ClipMenu` ordered by `ClipMenu.Place`; a new item gets its place there. It closes before its step runs.
 - A name is typed where it stands (`ClipName`): Enter or leaving saves, Escape keeps the old one, empty gives the default back.
 - Search ignores capitals and accents (`Formatter.Finds`); a typed time may be `90`, `1m30s` or `1:30`.
-- An unreadable video shows as an amber chip, never a card. A deleted clip waits for its Undo snackbar (`RequireInteraction = false`, or it never closes); Exit and Recently Deleted finish pending deletes first.
+- Back by key puts the focus on the card just left. A page built anew after its release starts at the top with one batch of cards (`ForgetScroll`), without the old search and filter (`ForgetFilter`).
+- An unreadable video shows as an amber chip, never a card. A deleted clip waits for its Undo snackbar (`RequireInteraction = false`, or it never closes); Exit, Recently Deleted, Shrink Clips, a folder change and a rename of that clip finish pending deletes first.
 
 ## Looks Wrong But Is Not
 

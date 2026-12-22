@@ -36,6 +36,7 @@ public sealed record UserSettings(
     bool NoiseCancellation = true,
     string Hotkey = "F10",
     string? ClipsFolder = null,
+    string? MovingFrom = null,
     ClipSort ClipSort = ClipSort.Newest,
     string? AttemptedUpdate = null,
     string? SeenCommit = null,
@@ -158,11 +159,12 @@ public sealed record UserSettings(
         ).Normalized();
     }
 
-    public UserSettings WithDefaults()
+    public UserSettings WithChoicesOf(UserSettings other)
     {
-        return new UserSettings() with
+        return other with
         {
             ClipsFolder = ClipsFolder,
+            MovingFrom = MovingFrom,
             RemovedGames = RemovedGames,
             AddedGames = AddedGames,
             GameSettings = GameSettings,
@@ -180,6 +182,7 @@ public sealed record UserSettings(
             DiscordChannelUrl = DiscordChannelUrl,
             CloudToken = CloudToken,
             CloudUser = CloudUser,
+            CloudSeconds = CloudSeconds,
         };
     }
 
@@ -247,11 +250,11 @@ public sealed record UserSettings(
         }
     }
 
-    public void Save()
+    public bool Save()
     {
         if (s_unreadable)
         {
-            return;
+            return true;
         }
 
         try
@@ -270,10 +273,12 @@ public sealed record UserSettings(
             }
 
             File.Move(temporary, s_filePath, overwrite: true);
+            return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             s_logger.Warn($"Failed To Save Settings: Error={exception.GetType().Name}");
+            return false;
         }
     }
 
