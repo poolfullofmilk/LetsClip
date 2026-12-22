@@ -136,6 +136,7 @@ const expire = () => {
     if (stored) store.setItem(kept, JSON.stringify({ ...stored, until: 0 }));
 };
 
+let listedAt = 0;
 const list = async (key) => {
     const names = new Map();
     const clips = [];
@@ -152,7 +153,11 @@ const list = async (key) => {
         }
         marker = listing.querySelector("NextMarker")?.textContent ?? "";
     } while (marker);
-    const cards = clips.map(({ name, details }) => cardOf(name, details)).filter(Boolean);
+    listedAt = Date.now();
+    const cards = clips
+        .filter(({ name }) => names.has(`${name}.mp4`))
+        .map(({ name, details }) => cardOf(name, details))
+        .filter(Boolean);
     const sent = (card) => names.get(`${card.name}.icon.png`);
     const icons = new Map(cards.filter(sent).sort((one, other) => sent(one) - sent(other)).map((card) => [card.source, `${card.icon}?${sent(card)}`]));
     return cards.map((card) => ({ ...card, icon: icons.get(card.source), preview: names.has(`${card.name}.small.mp4`) ? `${card.link}.small.mp4` : card.video }));
@@ -196,6 +201,7 @@ const cardOf = (name, details) => {
         const link = `${container}/${encodeURIComponent(name)}`;
         return {
             name,
+            details,
             link,
             recorded,
             source,
@@ -369,6 +375,7 @@ const cardElement = (card) => {
     const open = part.querySelector(".clip-link");
     open.href = card.link;
     open.ariaLabel = `Open ${card.title}`;
+    open.ariaDescription = `${card.date}, ${lengthText(card.length)}`;
     open.onclick = (event) => {
         if (event.ctrlKey || event.shiftKey || event.metaKey) return;
         event.preventDefault();
@@ -541,7 +548,7 @@ const showClip = (card, video = playerOf(card)) => {
         const text = lengthText(video.currentTime);
         seek.value = passed;
         filled.style.width = `${passed * 100}%`;
-        if (now.textContent !== text) now.textContent = text;
+        if (now.textContent !== text) now.textContent = seek.ariaValueText = text;
         rest?.();
         rest = !video.paused && video.isConnected ? letsClip.nextFrame(video, follow) : null;
     };
@@ -552,11 +559,32 @@ const showClip = (card, video = playerOf(card)) => {
         player.toggleAttribute("data-idle", video.paused && !video.currentTime);
         follow();
     };
+    let stalled = 0;
+    const lighten = () => {
+        if (!video.isConnected || !card.preview || video.src === card.preview) return;
+        const { currentTime, videoWidth: width, videoHeight: height } = video;
+        if (video.readyState > 1) {
+            const frame = Object.assign(document.createElement("canvas"), { width, height });
+            frame.getContext("2d").drawImage(video, 0, 0);
+            video.poster = frame.toDataURL("image/jpeg");
+        }
+        video.src = card.preview;
+        video.currentTime = currentTime;
+        video.play().catch(() => {});
+    };
+    const wait = (waits) => {
+        player.toggleAttribute("data-waiting", waits);
+        clearTimeout(stalled);
+        if (waits) stalled = setTimeout(lighten, 2000);
+    };
     for (const name of ["play", "pause", "seeking", "loadedmetadata"]) video.addEventListener(name, turned);
     video.addEventListener("loadedmetadata", () => part.style.setProperty("--clip-aspect", video.videoWidth / video.videoHeight || card.width / card.height));
-    video.addEventListener("waiting", () => player.setAttribute("data-waiting", ""));
-    for (const name of ["playing", "canplay", "pause", "error"]) video.addEventListener(name, () => player.removeAttribute("data-waiting"));
-    video.addEventListener("error", () => part.isConnected && part.replaceWith(stateElement("#VideocamOff", "This clip could not play this time", "Try Again", () => location.reload())));
+    video.addEventListener("waiting", () => wait(true));
+    for (const name of ["playing", "canplay", "pause", "error"]) video.addEventListener(name, () => wait(false));
+    video.addEventListener("error", () => {
+        player.replaceWith(stateElement("#VideocamOff", "This clip could not play this time", "Try Again", () => location.reload()));
+        part.querySelector(".control-line")?.remove();
+    });
     seek.oninput = () => (video.currentTime = seek.value * (video.duration || card.length));
     toggle.onclick = play;
     player.onclick = () => document.fullscreenElement || play();
@@ -573,7 +601,7 @@ const showClip = (card, video = playerOf(card)) => {
 
     showPage(part, card);
     turned();
-    player.toggleAttribute("data-waiting", !video.paused && video.readyState < 3);
+    wait(!video.paused && video.readyState < 3);
     if (video.error) video.dispatchEvent(new Event("error"));
 };
 
@@ -590,8 +618,10 @@ document.addEventListener("keydown", (event) => {
 
 const showList = () => {
     const { scrolled } = view;
+    const left = document.activeElement?.matches(":focus-visible") ? opened?.element : null;
     showPage(listed);
     listed.querySelector(".page-scroll").scrollTop = scrolled;
+    left?.querySelector(".clip-link").focus({ preventScroll: true });
 };
 
 const load = async (renewed) => {
@@ -620,6 +650,27 @@ const load = async (renewed) => {
         if (here() === gallery) say("#CloudOff", "The clips could not be listed this time", "Try Again", () => load());
     }
 };
+
+const refresh = async () => {
+    if (document.hidden || here() !== gallery || !listedAt || Date.now() - listedAt < 60000) return;
+    if (!cards?.length) return load();
+    listedAt = Date.now();
+    try {
+        const key = await access();
+        if (!key) return;
+        const known = new Map(cards.map((card) => [card.name, card]));
+        cards = (await list(key)).map((card) => {
+            const old = known.get(card.name);
+            const same = old && ["details", "icon", "preview"].every((part) => old[part] === card[part]);
+            return same ? Object.assign(old, { group: card.group, at: card.at, date: card.date }) : card;
+        });
+        if (!cards.length) return load();
+        drawList();
+    } catch (error) {
+        if (error.expired) expire();
+    }
+};
+document.addEventListener("visibilitychange", refresh);
 
 const goHome = () => {
     if (here() === gallery) return;
@@ -651,6 +702,7 @@ Object.assign(sound, { volume: stored.volume || sound.volume, muted: !!stored.mu
 letsClip.setVolume(sound.volume, sound.muted);
 
 if (ownCard) {
+    ownCard.preview = document.querySelector("meta[property='og:video']")?.content;
     const video = document.querySelector("body > video");
     video.controls = false;
     letsClip.applySound(video);
