@@ -23,7 +23,6 @@ public sealed partial class AudioMixer : IDisposable
 
     private static readonly TimeSpan s_lookPeriod = TimeSpan.FromSeconds(2);
 
-    private const int RetryLooks = 5;
     private const string GameKind = "Game Audio";
     private const string VoiceKind = "Voice Chat Audio";
 
@@ -44,7 +43,6 @@ public sealed partial class AudioMixer : IDisposable
 
     private readonly int _game;
     private readonly HashSet<int> _sounding = [];
-    private int _looks;
     private Thread? _writer;
     private volatile bool _stopping;
     private long _emittedFrames;
@@ -166,18 +164,6 @@ public sealed partial class AudioMixer : IDisposable
         {
             _sources = [.. _sources.Where(source => source != gone)];
             gone.Dispose();
-        }
-
-        if (++_looks % RetryLooks == 0)
-        {
-            foreach (
-                var failed in _sources.Where(source =>
-                    source is { ProcessId: not 0, Problem: not null }
-                )
-            )
-            {
-                failed.Connect();
-            }
         }
 
         foreach (var planned in plan)

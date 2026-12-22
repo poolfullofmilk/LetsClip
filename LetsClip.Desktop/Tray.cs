@@ -113,11 +113,11 @@ public sealed partial class Tray
         controller.Recorder.StatusChanged += () => _window.Dispatcher.InvokeAsync(UpdateIcon);
 
         controller.Recorder.SaveStarted += () => _window.Dispatcher.InvokeAsync(NotifySaving);
-        controller.Recorder.RecordingNotSaved += error =>
+        controller.Recorder.RecordingNotSaved += outcome =>
             _window.Dispatcher.InvokeAsync(() =>
                 NotifyRecordingEndedAsync(
                     RecordingNotSaved,
-                    error,
+                    (_window.IsExiting ? outcome.Error : outcome.Message) ?? "",
                     isProblem: true,
                     SaveChime.Play(controller, failed: true)
                 )
@@ -129,6 +129,12 @@ public sealed partial class Tray
                 s_logger.Info($"Said A Recording Ended By Itself: Length={length}");
                 return NotifyRecordingEndedAsync("Recording Stopped", $"Saved {length}");
             });
+        controller.Library.Returned += () =>
+            _window.Dispatcher.InvokeAsync(() =>
+                Clips.IsSavingAny || controller.Exports.IsBusy
+                    ? Task.CompletedTask
+                    : controller.BringHomeAsync()
+            );
         controller.Recorder.ClipSaved += _ => GameIcon.Renew();
         controller.Recorder.ClipSaved += clip =>
             _window.Dispatcher.InvokeAsync(() => NotifySaved(clip));
@@ -146,10 +152,7 @@ public sealed partial class Tray
         _shell.Messages.DisplayPowerChanged += isOn =>
             _ = isOn
                 ? _controller.ReleaseAsync(CaptureHolds.DisplayOff)
-                : _controller.HoldAsync(
-                    CaptureHolds.DisplayOff,
-                    "Stopped and cleared because the display turned off"
-                );
+                : _controller.HoldAsync(CaptureHolds.DisplayOff);
 
         DiscordPost.Gone += webhook => _window.Dispatcher.InvokeAsync(() => ForgetWebhook(webhook));
         controller.Exports.IsConnected = webhook => controller.Settings.DiscordWebhook == webhook;
@@ -202,9 +205,15 @@ public sealed partial class Tray
 
         _window.IsExiting = true;
         _window.Hide();
-        await Waiting.WhileAsync(() => _controller.IsMovingClips, TimeSpan.MaxValue);
+        if (_controller.Library.IsMoving && reason != WindowsEnding)
+        {
+            _ = Notify("Closing Once Your Clips Are Moved", null, isLong: true);
+        }
 
-        await StopForExitAsync("Stopped because LetsClip is closing");
+        await Waiting.WhileAsync(() => _controller.Library.IsMoving, TimeSpan.MaxValue);
+
+        await StopForExitAsync();
+        await Waiting.WhileAsync(() => Clips.IsSavingAny, TimeSpan.MaxValue);
 
         _controller.Exports.Cancel();
         CloudUpload.EndDownloads();
@@ -222,14 +231,19 @@ public sealed partial class Tray
         ExitNow(reason);
     }
 
-    private async Task StopForExitAsync(string reason)
+    private async Task StopForExitAsync()
     {
         if (_controller.RecordingSince is not null)
         {
             _endingSaid = new TaskCompletionSource();
         }
 
-        await _controller.HoldAsync(CaptureHolds.Exiting, reason);
+        var waits = _endingSaid is not null && !_controller.Recorder.IsRecordingUntilStopped;
+        await _controller.HoldAsync(CaptureHolds.Exiting);
+        if (waits)
+        {
+            await _controller.Recorder.EndRecordingAsync();
+        }
 
         await _controller.Recorder.WaitForSavesAsync(TimeSpan.MaxValue);
     }
@@ -239,7 +253,8 @@ public sealed partial class Tray
         if (
             _controller.RecordingSince is null
             && !_controller.IsSaving
-            && !_controller.IsMovingClips
+            && !_controller.Library.IsMoving
+            && !Clips.IsSavingAny
         )
         {
             CloudUpload.EndDownloads();
@@ -249,7 +264,10 @@ public sealed partial class Tray
             return false;
         }
 
-        var reason = _controller.IsMovingClips ? "Moving your clips" : "Saving the recording";
+        var reason =
+            _controller.Library.IsMoving ? "Moving your clips"
+            : Clips.IsSavingAny ? "Saving your clip"
+            : "Saving the recording";
         var named = _shell.Messages.BlockShutdown(reason);
         s_logger.Info($"Held The Session's End: Reason={reason}, Shown={named}");
         _ = ExitAsync(WindowsEnding);

@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Services.Capture;
+using Microsoft.Win32.SafeHandles;
 using NLog;
 
 namespace LetsClip.Services.Games;
@@ -277,14 +278,27 @@ public sealed partial class GameWatcher : IDisposable
 
     private static string? PathOf(Process process)
     {
+        string? path;
         try
         {
-            return process.MainModule?.FileName is { } path && File.Exists(path) ? path : null;
+            path = process.MainModule?.FileName;
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
         {
-            return null;
+            path = ProtectedPathOf(process.Id);
         }
+
+        return File.Exists(path) ? path : null;
+    }
+
+    private static string? ProtectedPathOf(int processId)
+    {
+        using var process = OpenProcess(QueryLimitedInformation, false, processId);
+        Span<char> path = stackalloc char[1024];
+        var length = path.Length;
+        return !process.IsInvalid && QueryFullProcessImageName(process, 0, path, ref length)
+            ? path[..length].ToString()
+            : null;
     }
 
     public nint GameWindow()
@@ -634,6 +648,27 @@ public sealed partial class GameWatcher : IDisposable
 
     private const uint OwnerWindow = 4;
     private const uint CloakedAttribute = 14;
+    private const uint QueryLimitedInformation = 0x1000;
+
+    [LibraryImport("kernel32.dll")]
+    private static partial SafeProcessHandle OpenProcess(
+        uint access,
+        [MarshalAs(UnmanagedType.Bool)] bool inherits,
+        int processId
+    );
+
+    [LibraryImport(
+        "kernel32.dll",
+        EntryPoint = "QueryFullProcessImageNameW",
+        StringMarshalling = StringMarshalling.Utf16
+    )]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool QueryFullProcessImageName(
+        SafeProcessHandle process,
+        uint flags,
+        Span<char> path,
+        ref int length
+    );
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

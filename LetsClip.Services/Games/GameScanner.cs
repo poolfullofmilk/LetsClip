@@ -193,6 +193,15 @@ public static partial class GameScanner
             .SelectMany(subdirectory =>
                 EnumerateFilesSafely(Path.Combine(rootDirectory, subdirectory), "*.exe")
             )
+            .Concat(
+                EnumerateDirectoriesSafely(rootDirectory)
+                    .SelectMany(directory =>
+                        EnumerateFilesSafely(
+                            Path.Combine(directory, @"Binaries\Win64"),
+                            "*-Shipping.exe"
+                        )
+                    )
+            )
             .Where(path => !IsRejectedExecutable(Path.GetFileNameWithoutExtension(path)))
             .MaxBy(path => ScoreExecutable(Path.GetFileNameWithoutExtension(path), folderName));
     }
@@ -227,7 +236,10 @@ public static partial class GameScanner
     {
         var cleaned = name.Replace("_", "").Replace("-", "").ToLowerInvariant();
 
-        if (cleaned is "acs" or "acsx86" || cleaned.Contains("assettocorsa"))
+        if (
+            cleaned is "acs" or "acsx86"
+            || (cleaned.Contains("assettocorsa") && !cleaned.Contains("evo"))
+        )
         {
             return "assettocorsa";
         }
@@ -651,6 +663,7 @@ public static partial class GameScanner
             new("gitgui", "Git GUI", @"C:\Program Files\Office\cmd\git-gui.exe"),
         ];
         return NormalizeProcessKey("acs") == "assettocorsa"
+            && NormalizeProcessKey("AssettoCorsaEVO") == "assettocorsaevo"
             && NormalizeProcessKey("ACShadows") == "acshadows"
             && NormalizeProcessKey("VALORANT-Win64-Shipping") == "valorant"
             && ScoreExecutable("FortniteClient-Win64-Shipping", "Fortnite")

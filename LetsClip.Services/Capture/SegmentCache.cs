@@ -150,6 +150,28 @@ public sealed class SegmentCache
         }
     }
 
+    public double OldestStart
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _segments.Count == 0 ? double.MaxValue : _segments[0].Start;
+            }
+        }
+    }
+
+    public bool IsSpilling
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _segments is [{ InMemory: false }, ..];
+            }
+        }
+    }
+
     public IReadOnlyList<Segment> Add(Segment segment, double keepSeconds, long byteLimit)
     {
         lock (_gate)
@@ -284,6 +306,7 @@ public sealed class SegmentCache
             && small.Covering(0, 10).Sum(segment => segment.Bytes) <= 3500
             && small.Covering(0, 10).Count == 3
             && small.NewestEnd == 10
+            && small.OldestStart == 7
             && small.InMemory().Count == 3
             && stillEvicted is [{ Start: 0 }]
             && heldStill is [{ Start: 1 }, { Start: 90 }];

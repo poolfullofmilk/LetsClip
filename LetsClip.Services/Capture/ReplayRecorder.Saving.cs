@@ -10,6 +10,9 @@ namespace LetsClip.Services.Capture;
 
 public sealed partial class ReplayRecorder
 {
+    private const double ClockTurnSeconds = (1L << 33) / 90_000.0;
+    private const double ClockTurnMargin = 60;
+
     public async Task<SaveOutcome> SaveAsync(
         Func<CaptureOptions, int?> monitorOf,
         string? gameInFront
@@ -93,6 +96,11 @@ public sealed partial class ReplayRecorder
                     "Replay"
                 );
 
+                if (saved.Clip is not null)
+                {
+                    Cover(session, end);
+                }
+
                 if (saved.Clip is not null || kept is null || !session.WaitsForWindow)
                 {
                     outcomes.Add(saved);
@@ -151,30 +159,57 @@ public sealed partial class ReplayRecorder
         }
 
         var stopped = Stopwatch.GetTimestamp();
+        var keeps = false;
         try
         {
             RefreshSaving();
             StatusChanged?.Invoke();
             SaveStarted?.Invoke();
-            return await SaveSafelyAsync(
-                () =>
-                    SaveFromAsync(
-                        manual.Session,
-                        end,
-                        manual.StartedAt,
-                        manual.Monitor,
-                        null,
-                        manual.From
-                    ),
-                stopped,
-                "Recording"
-            );
+            var outcome = await SaveSafelyAsync(SaveAsync, stopped, "Recording");
+            lock (_gate)
+            {
+                keeps &= _manual is null;
+                if (keeps)
+                {
+                    _manual = manual with { HasFailed = true };
+                }
+            }
+
+            return outcome with
+            {
+                IsKept = keeps,
+            };
         }
         finally
         {
-            manual.Session.Unpin(manual.From);
+            if (!keeps)
+            {
+                manual.Session.Unpin(manual.From);
+            }
+
             EndSave();
             StatusChanged?.Invoke();
+        }
+
+        async Task<ClipInfo> SaveAsync()
+        {
+            try
+            {
+                return await SaveFromAsync(
+                    manual.Session,
+                    end,
+                    manual.StartedAt,
+                    manual.Monitor,
+                    null,
+                    manual.From
+                );
+            }
+            catch (Exception exception)
+                when (exception is IOException or UnauthorizedAccessException or TimeoutException)
+            {
+                keeps = true;
+                throw;
+            }
         }
     }
 
@@ -221,17 +256,21 @@ public sealed partial class ReplayRecorder
 
     private void Keep(CaptureSession session)
     {
-        if (session.NewestEnd <= CaptureSession.LeadSeconds)
+        if (session.NewestEnd <= CaptureSession.LeadSeconds || session.IsCovered)
         {
             session.Discard();
             return;
         }
 
+        var held = session.HeldAt(session.NewestEnd);
         var kept = new KeptReplay(session);
         KeptReplay? replaced;
         lock (_gate)
         {
-            if (_kept is { IsFresh: true } longer && HeldBy(longer.Session) > HeldBy(session))
+            if (
+                _kept is { IsFresh: true } longer
+                && longer.Session.HeldAt(longer.Session.NewestEnd) > held
+            )
             {
                 replaced = kept;
             }
@@ -250,15 +289,23 @@ public sealed partial class ReplayRecorder
         }
 
         _ = Task.Run(() => ForgetLaterAsync(kept));
-        s_logger.Info(
-            $"Kept The Ended Session's Replay: Length={Formatter.FormatDuration(HeldBy(session))}"
-        );
+        s_logger.Info($"Kept The Ended Session's Replay: Length={Formatter.FormatDuration(held)}");
         StatusChanged?.Invoke();
     }
 
-    private static double HeldBy(CaptureSession session)
+    private void Cover(CaptureSession session, double end)
     {
-        return Math.Min(session.NewestEnd, session.Options.Seconds);
+        session.CoveredUntil = end;
+        KeptReplay? kept;
+        lock (_gate)
+        {
+            kept = _kept;
+        }
+
+        if (kept?.Session == session && session.IsCovered)
+        {
+            Forget(kept);
+        }
     }
 
     private KeptReplay? KeptToSave(CaptureSession? session)
@@ -274,11 +321,6 @@ public sealed partial class ReplayRecorder
     {
         await Task.Delay(TimeSpan.FromSeconds(kept.Session.Options.Seconds + PressWaitSeconds));
         Forget(kept);
-    }
-
-    public void DiscardKeptReplay()
-    {
-        Forget(null);
     }
 
     private void Forget(KeptReplay? only)
@@ -326,12 +368,12 @@ public sealed partial class ReplayRecorder
         }
     }
 
-    private async Task EndRecordingAsync()
+    public async Task EndRecordingAsync()
     {
         var outcome = await StopRecordingAsync();
-        if (outcome.Error is { } error)
+        if (outcome.Error is not null)
         {
-            RecordingNotSaved?.Invoke(error);
+            RecordingNotSaved?.Invoke(outcome);
         }
         else if (outcome.Clip is { } clip)
         {
@@ -347,7 +389,15 @@ public sealed partial class ReplayRecorder
             manual = _manual;
         }
 
-        if (manual?.Session != session || ClipSaver.FreeBytes(_library.Folder) is not { } free)
+        if (
+            manual?.Session != session
+            || manual.HasFailed
+            || (
+                ClipSaver.FreeBytes(_library.Folder)
+                ?? ClipSaver.FreeBytes(AppInfo.DefaultClipsDirectory)
+            )
+                is not { } free
+        )
         {
             return false;
         }
@@ -372,7 +422,8 @@ public sealed partial class ReplayRecorder
         CaptureSession Session,
         double From,
         DateTimeOffset StartedAt,
-        int? Monitor
+        int? Monitor,
+        bool HasFailed = false
     );
 
     private async Task<ClipInfo> SaveFromAsync(
@@ -389,7 +440,7 @@ public sealed partial class ReplayRecorder
         var waited = Stopwatch.StartNew();
         bool StillGrows()
         {
-            return !session.HasEnded && !session.WaitsForWindow && waited.Elapsed < limit;
+            return !session.HasFinished && !session.WaitsForWindow && waited.Elapsed < limit;
         }
 
         while (StillGrows() && session.NewestEnd <= Math.Max(from, 0))
@@ -409,6 +460,14 @@ public sealed partial class ReplayRecorder
         var history = Math.Max(first.Start, audio.Count > 0 ? audio[0].Start : 0);
         var wanted = Math.Max(from, CaptureSession.LeadSeconds);
         var start = history - wanted > CaptureSession.SegmentSeconds ? history : wanted;
+
+        double ShiftOf(Segment oldest)
+        {
+            return (
+                    Math.Floor((oldest.Start + ClockTurnMargin) / ClockTurnSeconds)
+                    * ClockTurnSeconds
+                ) - start;
+        }
 
         async IAsyncEnumerable<Segment> ReadAsync(
             SegmentCache segments,
@@ -444,7 +503,8 @@ public sealed partial class ReplayRecorder
                 audio.Count > 0 ? ReadAsync(session.Audio!.Segments) : null,
                 audio.Count > 0 ? session.Options.Stems : [],
                 session.Options.FrameRate,
-                start,
+                ShiftOf(first),
+                audio.Count > 0 ? ShiftOf(audio[0]) : 0,
                 () => (StillGrows() ? end : Math.Min(end, session.NewestEnd)) - start,
                 video.Concat(audio).Sum(segment => segment.Bytes),
                 first.End < start

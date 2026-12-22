@@ -194,6 +194,10 @@ public sealed partial class AudioMixer
                         FollowsDefault && exception.HResult == NoDevice
                             ? null
                             : $"{kind} Unavailable";
+                    if (Problem is not null)
+                    {
+                        KeepConnecting();
+                    }
                 }
                 finally
                 {
@@ -323,29 +327,34 @@ public sealed partial class AudioMixer
                     $"Lost A Sound Device: Kind={kind}, Error={exception.GetType().Name}"
                 );
                 Problem = $"{kind} Disconnected";
-                if (Interlocked.Exchange(ref _reconnecting, 1) == 1)
-                {
-                    return;
-                }
-
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        var wait = TimeSpan.FromSeconds(1);
-                        do
-                        {
-                            await Task.Delay(wait);
-                            Connect();
-                            wait = s_reconnect;
-                        } while (Problem is not null && !_disposed);
-                    }
-                    finally
-                    {
-                        _reconnecting = 0;
-                    }
-                });
+                KeepConnecting();
             }
+        }
+
+        private void KeepConnecting()
+        {
+            if (Interlocked.Exchange(ref _reconnecting, 1) == 1)
+            {
+                return;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var wait = TimeSpan.FromSeconds(1);
+                    do
+                    {
+                        await Task.Delay(wait);
+                        Connect();
+                        wait = s_reconnect;
+                    } while (Problem is not null && !_disposed);
+                }
+                finally
+                {
+                    _reconnecting = 0;
+                }
+            });
         }
 
         private void OnData(

@@ -81,10 +81,12 @@ public sealed partial class Tray
 
     private async Task OfferUnknownAppsAsync()
     {
-        var (watched, since, looked) = (default(nint), 0L, default(nint));
+        var (watched, since) = (default(nint), 0L);
+        var (scanned, offered) = (default(nint), default(nint));
         while (!_window.IsExiting)
         {
             await Task.Delay(s_offerCheck);
+            _shell.RetryHotkey();
             var window = GameWatcher.ForegroundWindow();
             var waiting =
                 _controller.Settings.GamesOnly
@@ -97,12 +99,13 @@ public sealed partial class Tray
                 continue;
             }
 
-            if (window == looked || Stopwatch.GetElapsedTime(since) < s_offerAfter)
+            var offers = Stopwatch.GetElapsedTime(since) >= s_offerAfter;
+            if (window == (offers ? offered : scanned))
             {
                 continue;
             }
 
-            looked = window;
+            (scanned, offered) = (window, offers ? window : offered);
             try
             {
                 if (
@@ -114,6 +117,7 @@ public sealed partial class Tray
                     ) != true
                     && GameWatcher.MayBeGame(app)
                     && !await FindsAsync(app)
+                    && offers
                 )
                 {
                     Offer(app);

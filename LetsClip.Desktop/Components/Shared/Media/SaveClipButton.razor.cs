@@ -79,7 +79,7 @@ public partial class SaveClipButton
             }
 
             Snackbar.Add(
-                $"Saved a {Formatter.FormatDuration(clip.Duration)} clip",
+                $"Saved a clip of {Formatter.FormatDuration(clip.Duration)}",
                 Severity.Success
             );
         });
@@ -124,7 +124,7 @@ public partial class SaveClipButton
     private async Task SaveAsync(Func<Task<SaveOutcome>> save)
     {
         var outcome = await Task.Run(save);
-        if (outcome.Error is { } error)
+        if (outcome.Message is { } error)
         {
             SaveChime.Play(Controller, failed: true);
             Snackbar.Add(error, Severity.Warning);

@@ -1,6 +1,7 @@
 ---
 paths:
   - "LetsClip.Services/Capture/AudioMixer*.cs"
+  - "LetsClip.Services/Capture/NoiseCleaner.cs"
   - "LetsClip.Services/Capture/SoundPlan.cs"
   - "LetsClip.Services/Capture/AudioDevices.cs"
   - "LetsClip.Services/Capture/MicrophoneMeter.cs"
@@ -16,6 +17,7 @@ paths:
 - Parts travel to FFmpeg in a fake `5.0` or `7.1` layout, each volume on a channel of its own, so a change applies within 40 ms without a restart. A clip holds the mix first, then Game, Microphone and Voice Chat.
 - Process loopback covers a process and its direct children only. `SoundPlan` places recorders so every sounding process below the game or a voice app is heard exactly once, and `AudioMixer.FollowProcesses` looks again every 2 s. A second recorder of one process nearly cancels the first. Steam is no voice app.
 - A process Windows meters as playing but heard silent gets a new recorder, then the status says `Game Audio Not Heard` (`AudioSource.CompareWithWindows`), never for voice chat.
+- A device or process that cannot be opened, at the start or later, is tried again after 1 s and then every 10 s (`KeepConnecting`).
 - The pipe is 32 bit float; only the mix, voice chat and a microphone above 100% end in a limiter. Audio threads run in Windows' `Audio` class and logs go out on NLog's own thread.
 - The microphone opens raw where offered (`WithRawWhereOffered`): Windows' processing cost 21% of a core on the work laptop. Echo cancelling goes with it.
 - The chime mutes the loopback while it plays, and an idle output is woken with half a second of silence.

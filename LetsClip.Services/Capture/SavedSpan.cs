@@ -5,7 +5,8 @@ public sealed record SavedSpan(
     IAsyncEnumerable<Segment>? Audio,
     IReadOnlyList<string> Stems,
     int FrameRate,
-    double From,
+    double VideoShift,
+    double AudioShift,
     Func<double> Length,
     long Bytes,
     bool StartsHeld

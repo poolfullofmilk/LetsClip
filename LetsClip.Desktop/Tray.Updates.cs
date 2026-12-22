@@ -61,7 +61,7 @@ public sealed partial class Tray
                 }
             }
 
-            await StopForExitAsync("Stopped because LetsClip is updating");
+            await StopForExitAsync();
 
             if (_window.IsExiting)
             {

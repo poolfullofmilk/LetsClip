@@ -356,7 +356,10 @@ public sealed class SegmentProcess
             var received = await ReceivedOf(number).Task;
             lock (_pipeGate)
             {
-                _received.Remove(number);
+                if (!_received.Remove(number))
+                {
+                    continue;
+                }
             }
 
             if (received is null)

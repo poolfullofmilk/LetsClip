@@ -39,7 +39,10 @@ public sealed record CaptureOptions(
             : [];
 }
 
-public sealed record SaveOutcome(ClipInfo? Clip, string? Error);
+public sealed record SaveOutcome(ClipInfo? Clip, string? Error, bool IsKept = false)
+{
+    public string? Message => IsKept ? $"{Error}, your recording is kept" : Error;
+}
 
 public sealed class CaptureBlockedException(string message, CaptureFix fix)
     : InvalidOperationException(message)
@@ -53,6 +56,8 @@ public sealed class WindowRefusedException(string? game)
 public sealed partial class ReplayRecorder : IDisposable
 {
     public const long StopFreeBytes = 1_000_000_000;
+    private const double GrowthToRestart = 1.2;
+    private const int LooksToRestart = 2;
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private static readonly TimeSpan s_saveTimeout = TimeSpan.FromSeconds(8);
@@ -93,6 +98,7 @@ public sealed partial class ReplayRecorder : IDisposable
     private int _checking;
     private bool _healthFailed;
     private int _problemTicks;
+    private int _outgrownLooks;
     private long _stalledOrigin;
 
     public ReplayRecorder(ClipLibrary library)
@@ -115,9 +121,11 @@ public sealed partial class ReplayRecorder : IDisposable
 
     public event Action<CaptureFailure>? Failed;
 
-    public event Action<string>? RecordingNotSaved;
+    public event Action<SaveOutcome>? RecordingNotSaved;
 
     public event Action<ClipInfo>? RecordingEnded;
+
+    public event Action? Outgrown;
 
     public CaptureStatus Status { get; private set; }
 
@@ -127,7 +135,35 @@ public sealed partial class ReplayRecorder : IDisposable
         {
             lock (_gate)
             {
-                return _manual?.StartedAt;
+                return _manual is { Session: { HasEnded: true } ended } manual
+                    ? DateTimeOffset.Now - TimeSpan.FromSeconds(ended.NewestEnd - manual.From)
+                    : _manual?.StartedAt;
+            }
+        }
+    }
+
+    public bool IsRecordingUntilStopped
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _manual is not null && _manual.Session == _session;
+            }
+        }
+    }
+
+    public bool HasOutgrown
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return Status.State == CaptureState.Recording
+                    && _session is { Options: { GameWindow: not 0 } options } session
+                    && MonitorCatalog.ClientSizeOf(options.GameWindow) is not null
+                    && PictureSizeOf(options, options.Monitor) is var (width, height)
+                    && width * height > session.Size.Width * session.Size.Height * GrowthToRestart;
             }
         }
     }
@@ -281,11 +317,16 @@ public sealed partial class ReplayRecorder : IDisposable
         }
     }
 
-    public async Task StopAsync(string? reason, string why, bool keepReplay, bool restarts)
+    public async Task StopAsync(string why, bool keepReplay, bool restarts)
     {
         await _transition.WaitAsync();
         try
         {
+            if (!keepReplay)
+            {
+                Forget(null);
+            }
+
             CaptureSession? session;
             lock (_gate)
             {
@@ -301,7 +342,7 @@ public sealed partial class ReplayRecorder : IDisposable
                             ? status with
                             {
                                 State = CaptureState.Stopped,
-                                Message = reason,
+                                Message = null,
                                 Fix = CaptureFix.None,
                             }
                             : status
@@ -332,7 +373,7 @@ public sealed partial class ReplayRecorder : IDisposable
                     status with
                     {
                         State = CaptureState.Stopped,
-                        Message = reason,
+                        Message = null,
                         Warning = null,
                         Fix = CaptureFix.None,
                     }
@@ -378,7 +419,13 @@ public sealed partial class ReplayRecorder : IDisposable
             );
         }
 
-        var monitor = MonitorCatalog.Find(MonitorCatalog.Enumerate(), options.Monitor.DevicePath)
+        var monitors = MonitorCatalog.Enumerate();
+        var monitor = MonitorCatalog.Find(monitors, options.Monitor.DevicePath)
+            ?? (
+                options.GameWindow != 0
+                    ? MonitorCatalog.MonitorOf(monitors, options.GameWindow)
+                    : null
+            )
             ?? throw new CaptureBlockedException(
                 $"{options.Monitor.FriendlyName} is not connected",
                 CaptureFix.Monitor
@@ -391,11 +438,7 @@ public sealed partial class ReplayRecorder : IDisposable
             );
         }
 
-        var box = OutputSize(monitor, options.Resolution);
-        var (width, height) =
-            options.GameWindow != 0 && MonitorCatalog.ClientSizeOf(options.GameWindow) is { } client
-                ? FitInside(box, client)
-                : box;
+        var (width, height) = PictureSizeOf(options, monitor);
 
         Directory.CreateDirectory(AppInfo.CacheDirectory);
         var spills =
@@ -643,9 +686,19 @@ public sealed partial class ReplayRecorder : IDisposable
             _ = EndRecordingAsync();
         }
 
+        if (looksCloser)
+        {
+            var isFree = RecordingSince is null && Volatile.Read(ref _saves) == 0;
+            _outgrownLooks = isFree && HasOutgrown ? _outgrownLooks + 1 : 0;
+            if (_outgrownLooks >= LooksToRestart)
+            {
+                Outgrown?.Invoke();
+            }
+        }
+
         if (
             looksCloser
-            && SegmentMemory.SpilledLastMinute()
+            && (video.Segments.IsSpilling || SegmentMemory.Held > SegmentMemory.Budget)
             && (ClipSaver.FreeBytes(session.Folder) ?? 0) < StopFreeBytes
         )
         {
@@ -717,6 +770,18 @@ public sealed partial class ReplayRecorder : IDisposable
             : ClipExporter.OutputSize(monitor.Width, monitor.Height, resolution);
     }
 
+    private static (int Width, int Height) PictureSizeOf(
+        CaptureOptions options,
+        MonitorInfo monitor
+    )
+    {
+        var box = OutputSize(monitor, options.Resolution);
+        return
+            options.GameWindow != 0 && MonitorCatalog.ClientSizeOf(options.GameWindow) is { } client
+            ? FitInside(box, client)
+            : box;
+    }
+
     private static (int Width, int Height) FitInside(
         (int Width, int Height) box,
         (int Width, int Height) source
@@ -751,7 +816,7 @@ public sealed partial class ReplayRecorder : IDisposable
         }
 
         session?.Shutdown();
-        DiscardKeptReplay();
+        Forget(null);
         GC.SuppressFinalize(this);
     }
 }

@@ -117,11 +117,17 @@ public sealed class CaptureSession(
 
     public bool HasEnded => Video?.HasExited != false || Audio?.HasExited == true;
 
+    public bool HasFinished => Video?.HasExited != false && Audio?.HasExited != false;
+
     public Task Ended => Audio is null ? Video!.Exited : Task.WhenAny(Video!.Exited, Audio.Exited);
 
     public double VideoEnd => Video?.Segments.NewestEnd ?? 0;
 
     public double NewestEnd => Math.Min(VideoEnd, Audio?.Segments.NewestEnd ?? double.MaxValue);
+
+    public double CoveredUntil { get; set; }
+
+    public bool IsCovered => NewestEnd <= CoveredUntil + SegmentSeconds;
 
     public bool WaitsForWindow =>
         Options.GameWindow != 0
@@ -137,7 +143,8 @@ public sealed class CaptureSession(
 
     public double HeldAt(double end)
     {
-        return Math.Clamp(end - LeadSeconds, 0, Options.Seconds);
+        var oldest = Video?.Segments.OldestStart ?? double.MaxValue;
+        return Math.Clamp(end - Math.Max(LeadSeconds, oldest), 0, Options.Seconds);
     }
 
     public async Task LaunchAsync()
@@ -173,10 +180,13 @@ public sealed class CaptureSession(
         await Waiting.AtMostAsync(Task.WhenAny(ready, Ended), s_startTimeout);
         if (!ready.IsCompleted)
         {
+            var ended = HasEnded;
             s_logger.Warn(
-                $"Failed To Start Capture: Reason=Waited Too Long, Frames={Video.FramesSoFar}, VideoStarted={Video.FirstSegment.IsCompleted}, AudioStarted={Audio?.FirstSegment.IsCompleted}, Error={Video.LastError ?? Audio?.LastError ?? "None"}"
+                $"Failed To Start Capture: Reason={(ended ? "FFmpeg Ended" : "Waited Too Long")}, Frames={Video.FramesSoFar}, VideoStarted={Video.FirstSegment.IsCompleted}, AudioStarted={Audio?.FirstSegment.IsCompleted}, Error={Video.LastError ?? Audio?.LastError ?? "None"}"
             );
-            throw new TimeoutException("Recording did not start in time");
+            throw ended
+                ? new InvalidOperationException("FFmpeg Ended")
+                : new TimeoutException("Waited Too Long");
         }
     }
 
@@ -185,8 +195,10 @@ public sealed class CaptureSession(
         Stopping = true;
         var asked = Stopwatch.GetTimestamp();
         Video?.AskToEnd("q");
-        StopSafely("Audio Devices", () => Mixer?.Dispose());
         Audio?.AskToEnd("");
+        var mixer = Mixer;
+        Mixer = null;
+        _ = Task.Run(() => StopSafely("Audio Devices", () => mixer?.Dispose()));
         var left = s_endLimit - Stopwatch.GetElapsedTime(asked);
         Task.WaitAll(
             [Video?.Exited ?? Task.CompletedTask, Audio?.Exited ?? Task.CompletedTask],

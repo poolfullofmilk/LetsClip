@@ -32,7 +32,7 @@ FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg project.
 
 ----------------------------------------------------------------------
 
-NAudio 3.3.0 (NAudio.Wasapi, NAudio.Core)
+NAudio 3.4.0 (NAudio.Wasapi, NAudio.Core)
 https://github.com/naudio/NAudio
 Used for WASAPI loopback and microphone capture.
 
