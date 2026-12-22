@@ -116,16 +116,11 @@ public static partial class CloudUpload
 
         try
         {
-            if (await AccessAsync(token, cancel) is not { } access)
-            {
-                return;
-            }
-
             foreach (var (name, type, body) in await SiteAsync())
             {
                 var address = $"{Storage}/clips/{name}";
                 var refused = await PutAsync(
-                    access,
+                    token,
                     address,
                     () => new ByteArrayContent(body),
                     type,
@@ -158,7 +153,7 @@ public static partial class CloudUpload
     }
 
     private static async Task<HttpStatusCode?> PutPageAsync(
-        string access,
+        string token,
         string link,
         CloudPage page,
         bool poster,
@@ -167,7 +162,7 @@ public static partial class CloudUpload
     )
     {
         return await PutAsync(
-            access,
+            token,
             $"{link}.json",
             () => new StringContent(Card),
             "application/json; charset=utf-8",
@@ -175,7 +170,7 @@ public static partial class CloudUpload
             cancel
         )
             ?? await PutAsync(
-                access,
+                token,
                 link,
                 () => new StringContent(PageOf(page, link, poster, previewed)),
                 Html,
@@ -239,7 +234,7 @@ public static partial class CloudUpload
 
             if (
                 await PutPageAsync(
-                    access,
+                    token,
                     link,
                     page,
                     html.Contains(link + PosterSuffix, StringComparison.Ordinal),

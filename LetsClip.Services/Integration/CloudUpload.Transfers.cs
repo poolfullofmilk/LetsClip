@@ -13,9 +13,9 @@ public static partial class CloudUpload
     public static async Task<(string? Link, string? Problem)> UploadAsync(
         string token,
         string file,
-        string? preview,
+        Task<string?> previewing,
         CloudPage page,
-        IReadOnlyList<(string Suffix, string File)> pictures,
+        string? poster,
         Action<double> sent,
         Func<string, bool> keep,
         CancellationToken cancel
@@ -26,7 +26,7 @@ public static partial class CloudUpload
         string? stranded = null;
         try
         {
-            if (await AccessAsync(token, cancel) is not { } access)
+            if (await AccessAsync(token, cancel) is null)
             {
                 return (null, SignInAgain);
             }
@@ -37,10 +37,10 @@ public static partial class CloudUpload
             stranded = link;
             CloudLeftovers.Begin(link);
 
-            var light = preview is null ? 0 : new FileInfo(preview).Length;
-            var total = (double)(bytes + light);
+            var light = PreviewBytesOf(file) / 2;
+            var total = bytes + (2 * light);
             var status = await PutAsync(
-                access,
+                token,
                 $"{link}.mp4",
                 () => new DiscordPost.Upload(file, fraction => sent(fraction * bytes / total)),
                 "video/mp4",
@@ -48,10 +48,11 @@ public static partial class CloudUpload
                 cancel
             );
 
+            var preview = status is null ? await previewing : null;
             if (preview is not null)
             {
                 status ??= await PutAsync(
-                    access,
+                    token,
                     link + PreviewSuffix,
                     () =>
                         new DiscordPost.Upload(preview, fraction =>
@@ -63,13 +64,19 @@ public static partial class CloudUpload
                 );
             }
 
-            foreach (var (suffix, picture) in pictures)
+            if (poster is not null)
             {
-                status ??= await PutPictureAsync(access, link, suffix, picture, cancel);
+                status ??= await PutPictureAsync(token, link, PosterSuffix, poster, cancel);
             }
 
-            var poster = pictures.Any(picture => picture.Suffix == PosterSuffix);
-            status ??= await PutPageAsync(access, link, page, poster, preview is not null, cancel);
+            status ??= await PutPageAsync(
+                token,
+                link,
+                page,
+                poster is not null,
+                preview is not null,
+                cancel
+            );
 
             if (status is { } refused)
             {
@@ -124,17 +131,8 @@ public static partial class CloudUpload
                 return SignInAgain;
             }
 
-            string[] parts =
-            [
-                $"{link}.mp4",
-                link + PreviewSuffix,
-                link + PosterSuffix,
-                $"{link}.json",
-                .. ClipLibrary.SharedSuffixes.Select(suffix => link + suffix),
-                link,
-            ];
             HttpStatusCode? refused = null;
-            foreach (var part in parts)
+            foreach (var part in PartsOf(link))
             {
                 refused = await SteadyAsync(
                     () => DeleteAsync(access, part),
@@ -173,7 +171,13 @@ public static partial class CloudUpload
             problem = Unreachable;
         }
 
-        return begun ? null : problem;
+        if (!begun)
+        {
+            return problem;
+        }
+
+        CloudLeftovers.Leave(link);
+        return null;
     }
 
     private static async Task<HttpStatusCode?> DeleteAsync(string access, string part)
@@ -285,32 +289,46 @@ public static partial class CloudUpload
         CancellationToken cancel
     )
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.Range = new RangeHeaderValue(from, to);
-        using var answer = await s_client.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancel
-        );
-        if (answer.StatusCode != HttpStatusCode.PartialContent)
-        {
-            throw new HttpRequestException(null, null, answer.StatusCode);
-        }
-
-        await using var body = await answer.Content.ReadAsStreamAsync(cancel);
         var buffer = new byte[1 << 16];
-        using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        for (var at = from; at <= to; )
+        for (var attempt = 1; from <= to; attempt++)
         {
-            stall.CancelAfter(TimeSpan.FromSeconds(30));
-            var read = await body.ReadAsync(buffer, stall.Token);
-            if (read == 0)
+            try
             {
-                throw new IOException();
-            }
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                request.Headers.Range = new RangeHeaderValue(from, to);
+                using var answer = await s_client.SendAsync(
+                    request,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    cancel
+                );
+                if (answer.StatusCode != HttpStatusCode.PartialContent)
+                {
+                    throw new HttpRequestException(null, null, answer.StatusCode);
+                }
 
-            await RandomAccess.WriteAsync(file, buffer.AsMemory(0, read), at, cancel);
-            at += read;
+                await using var body = await answer.Content.ReadAsStreamAsync(cancel);
+                using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                while (from <= to)
+                {
+                    stall.CancelAfter(TimeSpan.FromSeconds(30));
+                    var read = await body.ReadAsync(buffer, stall.Token);
+                    if (read == 0)
+                    {
+                        throw new IOException();
+                    }
+
+                    await RandomAccess.WriteAsync(file, buffer.AsMemory(0, read), from, cancel);
+                    from += read;
+                }
+            }
+            catch (Exception exception)
+                when (attempt < RequestAttempts
+                    && NetworkTrouble.IsPassing(exception, cancel)
+                    && !ClipSaver.IsDiskFull(exception)
+                )
+            {
+                await Task.Delay(TimeSpan.FromSeconds(attempt), cancel);
+            }
         }
     }
 
@@ -382,14 +400,9 @@ public static partial class CloudUpload
 
         try
         {
-            if (await AccessAsync(token, cancel) is not { } access)
-            {
-                return;
-            }
-
             foreach (var (suffix, picture) in pictures)
             {
-                if (await PutPictureAsync(access, link, suffix, picture, cancel) is { } refused)
+                if (await PutPictureAsync(token, link, suffix, picture, cancel) is { } refused)
                 {
                     s_logger.Warn($"Failed To Share A Cloud Picture: Status={(int)refused}");
                     return;
@@ -408,7 +421,7 @@ public static partial class CloudUpload
     }
 
     private static Task<HttpStatusCode?> PutPictureAsync(
-        string access,
+        string token,
         string link,
         string suffix,
         string picture,
@@ -416,7 +429,7 @@ public static partial class CloudUpload
     )
     {
         return PutAsync(
-            access,
+            token,
             link + suffix,
             () => new StreamContent(File.OpenRead(picture)),
             Path.GetExtension(suffix) switch

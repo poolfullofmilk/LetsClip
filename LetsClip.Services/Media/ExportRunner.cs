@@ -30,14 +30,14 @@ public sealed class ExportRunner
 
     private const string CloudPhase = "Uploading to Cloud";
 
-    private const string PreviewPhase = "Making the Preview";
-
     private const string MakePhase = "Making the Copy";
 
     private const string CopyTooLong = "The copy took too long this time";
     private const string SendingTooLong = "Sending took too long this time";
 
     private const int PostAttempts = 3;
+
+    private static readonly TimeSpan s_longestWait = TimeSpan.FromSeconds(30);
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private CancellationTokenSource? _cancel;
@@ -59,16 +59,14 @@ public sealed class ExportRunner
 
     private long _phaseStarted = Stopwatch.GetTimestamp();
 
-    public string? LeftText
+    public string? LeftText => LeftAfter(_phaseStarted, Progress.Fraction);
+
+    public static string? LeftAfter(long started, double fraction)
     {
-        get
-        {
-            var elapsed = Stopwatch.GetElapsedTime(_phaseStarted).TotalSeconds;
-            var fraction = Progress.Fraction;
-            return elapsed < 3 || fraction < 0.02 || fraction >= 1
-                ? null
-                : $"About {Formatter.FormatDuration(ClipExporter.Rounded(elapsed * (1 - fraction) / fraction))} Left";
-        }
+        var elapsed = Stopwatch.GetElapsedTime(started).TotalSeconds;
+        return elapsed < 3 || fraction < 0.02 || fraction >= 1
+            ? null
+            : $"About {Formatter.FormatDuration(ClipExporter.Rounded(elapsed * (1 - fraction) / fraction))} Left";
     }
 
     public IReadOnlyList<ExportRequest> Waiting => _waiting;
@@ -115,7 +113,7 @@ public sealed class ExportRunner
         Progress = new(
             request.Cloud is not null ? CloudPhase
                 : request.Send is null ? MakePhase
-                : request is { Limit: null, Crop: null } ? SendPhase
+                : request.Limit is null ? SendPhase
                 : FitPhase,
             0
         );
@@ -212,7 +210,11 @@ public sealed class ExportRunner
             );
         }
 
-        Changed?.Invoke();
+        if (_waiting.Count == 0)
+        {
+            Changed?.Invoke();
+        }
+
         Finished?.Invoke(outcome);
     }
 
@@ -370,15 +372,9 @@ public sealed class ExportRunner
         var attempt = request;
         while (attempt.Send is { } send)
         {
-            var file = send.Itself
-                ? null
-                : await MakeAsync(
-                    attempt,
-                    attempt is { Limit: null, Crop: null }
-                        ? uploading
-                        : new Phased(progress, FitPhase),
-                    token
-                );
+            var making = attempt.Limit is null ? uploading : new Phased(progress, FitPhase);
+            making.Report(0);
+            var file = send.Itself ? null : await MakeAsync(attempt, making, token);
 
             Progress = new(SendPhase, 0);
             _phaseStarted = Stopwatch.GetTimestamp();
@@ -463,37 +459,51 @@ public sealed class ExportRunner
         var path = request.SourcePath;
         var metadata = ClipLibrary.MetadataOf(path)
             ?? throw new ExportException(ClipExporter.GoneMessage);
-        var preview = await PreviewAsync(request, new Phased(progress, PreviewPhase), token);
         var uploading = new Phased(progress, CloudPhase);
-        uploading.Report(0);
+        var light = CloudUpload.PreviewBytesOf(path);
+        var share = light / 2 / (new FileInfo(path).Length + light);
+        var (sent, made) = (0.0, 0.0);
+        void Report() => uploading.Report(sent + (made * share));
+        Report();
 
+        using var ending = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var previewing = PreviewAsync(
+            request,
+            new Progress<double>(fraction =>
+            {
+                made = Math.Max(made, fraction);
+                Report();
+            }),
+            ending.Token
+        );
         var making = Task.Run(() => ClipLibrary.PosterAsync(path, request.Range.Length));
         try
         {
             var (link, problem) = await Task.Run(
                 async () =>
                 {
-                    await Task.WhenAll(
-                        making,
+                    Task pictures = Task.WhenAll(
                         ClipLibrary.EnsureStripAsync(path, request.Range.Length, token),
                         ClipLibrary.EnsureWaveAsync(path, request.Range.Length, token)
                     );
-                    var pictures = await ClipLibrary.SharedPicturesOfAsync(path);
-                    if (await making is { } still)
-                    {
-                        pictures.Add((CloudUpload.PosterSuffix, still));
-                    }
-
-                    return await CloudUpload.UploadAsync(
+                    var answer = await CloudUpload.UploadAsync(
                         cloud.Token,
                         path,
-                        preview,
+                        previewing,
                         ClipLibrary.CloudPageOf(path, metadata),
-                        pictures,
-                        uploading.Report,
+                        await making,
+                        fraction =>
+                        {
+                            sent = fraction;
+                            Report();
+                        },
                         stored => KeepLink(path, stored),
                         token
                     );
+                    await pictures
+                        .WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None)
+                        .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                    return answer;
                 },
                 token
             );
@@ -528,7 +538,9 @@ public sealed class ExportRunner
                 ClipLibrary.TryDelete(poster);
             }
 
-            if (preview is not null)
+            await ending.CancelAsync();
+            await ((Task)previewing).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (previewing is { IsCompletedSuccessfully: true, Result: { } preview })
             {
                 ClipLibrary.TryDelete(preview);
             }
@@ -563,7 +575,7 @@ public sealed class ExportRunner
     )
     {
         var path = request.SourcePath;
-        if (new FileInfo(path).Length <= CloudUpload.PreviewMegabytes * 1e6)
+        if (CloudUpload.PreviewBytesOf(path) == 0)
         {
             return null;
         }
@@ -571,7 +583,8 @@ public sealed class ExportRunner
         try
         {
             if (
-                await Task.Run(() => MediaProbe.ProbeAsync(path, token), token) is not { } media
+                await Task.Run(() => MediaProbe.ProbeAsync(path, token, withPackets: true), token)
+                    is not { } media
                 || !media.HasVideo
             )
             {
@@ -627,7 +640,7 @@ public sealed class ExportRunner
         for (var attempt = 1; ; attempt++)
         {
             var (answer, wait) = await Task.Run(post, token);
-            if (answer != PostAnswer.Busy || attempt >= attempts)
+            if (answer != PostAnswer.Busy || attempt >= attempts || wait > s_longestWait)
             {
                 return answer;
             }

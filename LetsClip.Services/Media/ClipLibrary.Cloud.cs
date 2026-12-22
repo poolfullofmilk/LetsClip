@@ -12,6 +12,11 @@ public sealed partial class ClipLibrary
     public async Task SyncCloudAsync(string token, CancellationToken cancel)
     {
         var folder = Folder;
+        if (!Directory.Exists(folder))
+        {
+            return;
+        }
+
         var local = CloudClipsIn(folder);
         var left = CloudLeftovers.Links;
         if (await CloudUpload.ListAsync(token, cancel) is not { } cloud)
@@ -22,19 +27,42 @@ public sealed partial class ClipLibrary
         await CloudUpload.KeepGalleryAsync(token, cloud, cancel);
 
         var known = local.Select(clip => clip.Link).ToHashSet(StringComparer.Ordinal);
+        var changed = false;
         foreach (var link in CloudLeftovers.Abandoned)
         {
-            if (CloudClipsIn(folder).Any(clip => clip.Link == link))
+            var holders = CloudClipsIn(folder).Where(clip => clip.Link == link).ToList();
+            if (holders.Count > 0 && cloud.ContainsKey($"{link}.mp4"))
             {
                 CloudLeftovers.Clear(link);
+                continue;
             }
-            else if (await CloudUpload.RemoveAsync(token, link) is not null)
+
+            if (await CloudUpload.RemoveAsync(token, link) is not null)
+            {
+                break;
+            }
+
+            foreach (var holder in holders)
+            {
+                LeaveCloud(holder.Path, link);
+                changed = true;
+            }
+        }
+
+        var strays = CloudUpload.StraysIn(cloud).Where(link => !known.Contains(link)).ToList();
+        if (strays.Count > 0)
+        {
+            s_logger.Info($"Found Files Without A Page In The Cloud: Clips={strays.Count}");
+        }
+
+        foreach (var link in strays)
+        {
+            if (await CloudUpload.RemoveAsync(token, link) is not null)
             {
                 break;
             }
         }
 
-        var changed = false;
         foreach (var (path, stored, link) in local)
         {
             if (ReadStored(path)?.CloudLink != link)
@@ -79,10 +107,16 @@ public sealed partial class ClipLibrary
         {
             if (
                 blob.Details is not { } details
+                || !cloud.ContainsKey($"{link}.mp4")
                 || known.Contains(link)
                 || left.Contains(link)
                 || CardOf(details) is not { } card
             )
+            {
+                continue;
+            }
+
+            if (CloudClipsIn(folder).Any(clip => clip.Link == link))
             {
                 continue;
             }

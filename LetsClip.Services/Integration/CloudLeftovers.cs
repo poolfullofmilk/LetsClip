@@ -1,3 +1,4 @@
+using System.Text;
 using LetsClip.Data.Helpers;
 
 namespace LetsClip.Services.Integration;
@@ -71,14 +72,20 @@ public static class CloudLeftovers
 
     private static HashSet<string> Load()
     {
-        try
+        for (var attempt = 1; File.Exists(s_filePath) && attempt <= 10; attempt++)
         {
-            return File.Exists(s_filePath) ? [.. File.ReadAllLines(s_filePath)] : [];
+            try
+            {
+                return [.. File.ReadAllLines(s_filePath)];
+            }
+            catch (Exception exception)
+                when (exception is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(500);
+            }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return [];
-        }
+
+        return [];
     }
 
     private static void Save()
@@ -92,7 +99,12 @@ public static class CloudLeftovers
             }
 
             Directory.CreateDirectory(AppInfo.DataDirectory);
-            File.WriteAllLines(s_filePath + ".tmp", s_links);
+            using (var stream = File.Create(s_filePath + ".tmp"))
+            {
+                stream.Write(Encoding.UTF8.GetBytes(string.Join(Environment.NewLine, s_links)));
+                stream.Flush(flushToDisk: true);
+            }
+
             File.Move(s_filePath + ".tmp", s_filePath, overwrite: true);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

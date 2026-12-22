@@ -82,10 +82,7 @@ public partial class CloudAccount
                 CloudUser = name,
             }
         );
-        Snackbar.Add(
-            $"Clips up to {Formatter.FormatDuration(Controller.Settings.CloudSeconds)} can be uploaded now",
-            Severity.Success
-        );
+        Snackbar.Add("Clips can be uploaded to the cloud now", Severity.Success);
 
         _ = Controller.SyncCloudAsync();
     }

@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Xml.Linq;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Services.Media;
 using LetsClip.Services.Storage;
 using NLog;
 
@@ -62,19 +63,28 @@ public static partial class CloudUpload
 
     public const double PreviewMegabytes = 25;
 
+    public static double PreviewBytesOf(string file)
+    {
+        return new FileInfo(file).Length > PreviewMegabytes * 1e6 ? PreviewMegabytes * 1e6 : 0;
+    }
+
+    private static readonly TimeSpan s_strayAge = TimeSpan.FromDays(1);
+
     private const string Unsaved = "The clip's details could not be saved this time";
 
     private const string PreviewSuffix = ".small.mp4";
 
     public const string PosterSuffix = ".jpg";
 
-    private const string SignInAgain = "Sign in to the cloud again in Settings";
+    private const string SignInAgain = "Connect to the cloud again in Settings";
 
     private const string Unreachable = "The cloud could not be reached this time";
 
     private const string Removed = "The clip was removed from the cloud";
 
     private const int RequestAttempts = 3;
+
+    private const int UploadAttempts = 6;
 
     private const int DownloadParts = 32;
 
@@ -290,9 +300,43 @@ public static partial class CloudUpload
         return link.StartsWith($"{Storage}/clips/", StringComparison.Ordinal);
     }
 
+    private static string[] PartsOf(string link)
+    {
+        return
+        [
+            $"{link}.mp4",
+            link + PreviewSuffix,
+            link + PosterSuffix,
+            $"{link}.json",
+            .. ClipLibrary.SharedSuffixes.Select(suffix => link + suffix),
+            link,
+        ];
+    }
+
+    public static IReadOnlyList<string> StraysIn(Dictionary<string, CloudBlob> listed)
+    {
+        var fresh = DateTime.UtcNow - s_strayAge;
+        return
+        [
+            .. listed
+                .Keys.Where(name => name.EndsWith(".mp4", StringComparison.Ordinal))
+                .Select(name => name[..name.IndexOf('.', $"{Storage}/clips/".Length)])
+                .Distinct()
+                .Where(link =>
+                    !listed.ContainsKey(link)
+                    && PartsOf(link)
+                        .Select(part => listed.GetValueOrDefault(part)?.WrittenUtc)
+                        .All(written =>
+                            written is null || (written > default(DateTime) && written < fresh)
+                        )
+                ),
+        ];
+    }
+
     private static async Task<HttpStatusCode?> SteadyAsync(
         Func<Task<HttpStatusCode?>> ask,
-        CancellationToken cancel
+        CancellationToken cancel,
+        int attempts = RequestAttempts
     )
     {
         for (var attempt = 1; ; attempt++)
@@ -301,7 +345,7 @@ public static partial class CloudUpload
             {
                 var answer = await ask();
                 if (
-                    attempt == RequestAttempts
+                    attempt == attempts
                     || answer
                         is not (
                             >= HttpStatusCode.InternalServerError
@@ -314,17 +358,17 @@ public static partial class CloudUpload
                 }
             }
             catch (Exception exception)
-                when (attempt < RequestAttempts
+                when (attempt < attempts
                     && !cancel.IsCancellationRequested
                     && NetworkTrouble.IsPassing(exception, cancel)
                 ) { }
 
-            await Task.Delay(TimeSpan.FromSeconds(attempt), cancel);
+            await Task.Delay(TimeSpan.FromSeconds(1 << (attempt - 1)), cancel);
         }
     }
 
     private static async Task<HttpStatusCode?> PutAsync(
-        string access,
+        string token,
         string link,
         Func<HttpContent> content,
         string type,
@@ -338,6 +382,11 @@ public static partial class CloudUpload
         return await SteadyAsync(
             async () =>
             {
+                if (await AccessAsync(token, cancel) is not { } access)
+                {
+                    return HttpStatusCode.Unauthorized;
+                }
+
                 using var put = Request(HttpMethod.Put, link, access);
                 using var body = content();
                 put.Content = body;
@@ -367,7 +416,8 @@ public static partial class CloudUpload
                     : await s_client.SendAsync(put, cancel);
                 return stored.IsSuccessStatusCode ? null : stored.StatusCode;
             },
-            cancel
+            cancel,
+            UploadAttempts
         );
     }
 
