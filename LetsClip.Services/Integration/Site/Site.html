@@ -11,7 +11,7 @@
 </header>
 <main class="mud-main-content page-gutter"><section id="page" class="page"></section></main>
 <div id="mud-snackbar-container" class="mud-snackbar-location-bottom-right" role="status"></div>
-<div id="tip" class="mud-popover mud-tooltip mud-tooltip-default mud-tooltip-arrow" popover="manual"></div>
+<div id="tip" class="mud-popover mud-popover-open mud-tooltip mud-tooltip-default mud-tooltip-arrow" popover="manual"></div>
 
 <div id="more-menu" class="mud-popover mud-popover-open mud-paper mud-elevation-8" popover>
 <div role="menu" class="mud-list mud-menu-list">
@@ -40,7 +40,7 @@
 </div>
 
 <template id="sort-template">
-<button class="mud-menu-item mud-list-item-clickable mud-menu-item-dense" role="menuitemradio" type="button"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use href="#Check"></use></svg><p class="mud-typography mud-typography-body2 mud-typography-nowrap mud-menu-item-text"></p></button>
+<button class="mud-menu-item mud-list-item-clickable mud-menu-item-dense" role="menuitemradio" type="button"><p class="mud-typography mud-typography-body2 mud-typography-nowrap mud-menu-item-text d-flex align-center gap-2"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use href="#Check"></use></svg><span></span></p></button>
 </template>
 
 <template id="source-template">
@@ -101,6 +101,7 @@
 
 <template id="card-template">
 <article class="mud-paper mud-elevation-4 rounded-panel clip-card hover-card">
+<a class="clip-link"></a>
 <div class="clip-thumb rounded-inner">
 <img class="mud-image object-center fade-in" alt="" loading="lazy" decoding="async" draggable="false">
 <div class="clip-preview"></div>
@@ -116,7 +117,6 @@
 </div>
 <span class="menu-place d-flex"><button class="mud-button-root mud-icon-button mud-icon-button-size-small" type="button" popovertarget="clip-menu" aria-label="More" data-tip="More"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use href="#MoreVert"></use></svg></span></button></span>
 </div>
-<a class="clip-link"></a>
 </article>
 </template>
 

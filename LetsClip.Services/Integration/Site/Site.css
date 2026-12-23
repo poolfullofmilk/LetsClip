@@ -97,13 +97,9 @@ body.owner .guest {
     position-anchor: --menu;
 }
 
-#sort-menu .mud-menu-item {
-    gap: 8px;
+#sort-menu [aria-checked="false"] svg {
+    visibility: hidden;
 }
-
-    #sort-menu .mud-menu-item[aria-checked="false"] > svg {
-        visibility: hidden;
-    }
 
 .filter-list > .mud-checkbox {
     display: flex;
@@ -148,26 +144,28 @@ body.owner .guest {
             rotate: 270deg;
         }
 
-#mud-snackbar-container {
-    max-width: calc(100% - 48px);
-}
-
 .clip-link {
     border-radius: inherit;
 }
 
     .clip-card > .clip-link {
         position: absolute;
+        z-index: 1;
         inset: 0;
     }
 
-    .clip-link:focus-visible {
-        outline: 2px solid var(--mud-palette-info);
-        outline-offset: 2px;
-    }
+        .clip-card > .clip-link:focus-visible {
+            outline-offset: 2px;
+        }
 
-.clip-card :is(.menu-place, .clip-volume) {
-    z-index: 1;
+.clip-card :is(.menu-place, .clip-volume, .clip-preview-bar) {
+    z-index: 2;
+}
+
+.clip-thumb:not(.filled) > img {
+    position: absolute;
+    inset: 0;
+    margin: auto;
 }
 
 .theatre {
@@ -231,6 +229,7 @@ body.owner .guest {
     }
 
 .player-time {
+    min-width: 10ch;
     margin-inline: 4px 8px;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
@@ -244,6 +243,10 @@ body.owner .guest {
 .facts {
     margin-top: 4px;
 }
+
+    .facts > .source-chip {
+        min-width: 0;
+    }
 
     .facts > .when {
         white-space: nowrap;
@@ -278,21 +281,28 @@ body.owner .guest {
         display: none;
     }
 
-    .clip-search .mud-input {
-        font-size: 16px;
+    .filter-place {
+        margin-inline: 12px;
+    }
+
+    .control-line .toggle {
+        margin-inline-end: 8px;
     }
 }
 
-@media (max-height: 560px) {
-    :root {
-        --clip-page-room: calc(100dvh - var(--page-top) - 12px);
+@media (max-height: 560px) and (hover: none) {
+    :root:has(.theatre) {
+        --page-top: 8px;
+        --clip-page-room: calc(100dvh - var(--page-top) - var(--field-height) - 12px);
+    }
+
+    .mud-appbar:has(~ main .theatre) {
+        display: none;
     }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 599.98px) {
     :root {
-        --page-top: 68px;
-        --page-gutter: 16px;
         --clip-page-room: calc(100dvh - var(--page-top) - var(--page-bottom) - 182px);
     }
 
@@ -332,6 +342,11 @@ body.owner .guest {
             margin-inline-start: auto;
         }
 
+    .words > .name {
+        overflow-wrap: anywhere;
+        white-space: normal;
+    }
+
     .about {
         flex-wrap: wrap;
     }
@@ -343,10 +358,4 @@ body.owner .guest {
             .about > .actions > .download {
                 flex: 1;
             }
-
-    #mud-snackbar-container {
-        right: 16px;
-        bottom: 16px;
-        max-width: calc(100% - 32px);
-    }
 }

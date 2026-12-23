@@ -1,5 +1,5 @@
 document.body.insertAdjacentHTML("beforeend", __MARKUP__);
-document.querySelector("meta[name=theme-color]").content = "#141414";
+document.querySelector("meta[name=theme-color]").content = "__BAR__";
 document.body.classList.toggle("no-filter", !("filter" in CanvasRenderingContext2D.prototype));
 
 const container = location.origin + location.pathname.slice(0, location.pathname.lastIndexOf("/"));
@@ -11,7 +11,8 @@ const keptView = "letsclip-view";
 const page = document.querySelector("#page");
 const tip = document.querySelector("#tip");
 const snackbars = document.querySelector("#mud-snackbar-container");
-const shares = matchMedia("(hover: none)").matches && !!navigator.share;
+const touched = matchMedia("(hover: none)").matches;
+const shares = touched && !!navigator.share;
 const store = (() => {
     try {
         return localStorage;
@@ -57,6 +58,7 @@ const showTip = (host) => {
     tip.showPopover();
 };
 document.addEventListener("pointerover", ({ target, pointerType }) => showTip(pointerType === "touch" ? null : target.closest?.("[data-tip]")));
+document.documentElement.addEventListener("pointerleave", () => showTip(null));
 
 let dismisses = false;
 document.addEventListener(
@@ -92,8 +94,8 @@ const signIn = async () => {
     location.assign(`__LOGIN__/authorize?${query}`);
 };
 
-const signInAgain = ["invalid_grant", "interaction_required", "login_required", "consent_required"];
-const requestLoop = 50196;
+const signInAgain = __SIGNEDOUT__;
+const requestLoop = __LOOP__;
 
 const tokens = async (form) => {
     const answer = await fetch("__LOGIN__/token", { method: "POST", body: new URLSearchParams({ client_id: "__CLIENT__", scope: "__SCOPE__", ...form }) });
@@ -142,7 +144,7 @@ const list = async (key) => {
     const clips = [];
     let marker = "";
     do {
-        const answer = await fetch(`${container}?restype=container&comp=list&include=metadata&marker=${encodeURIComponent(marker)}`, { headers: { Authorization: `Bearer ${key}`, "x-ms-version": "2021-08-06" }, cache: "no-store" });
+        const answer = await fetch(`${container}?restype=container&comp=list&include=metadata&marker=${encodeURIComponent(marker)}`, { headers: { Authorization: `Bearer ${key}`, "x-ms-version": "__VERSION__" }, cache: "no-store" });
         if (!answer.ok) throw Object.assign(new Error("Unlisted"), { expired: answer.status === 401 });
         const listing = new DOMParser().parseFromString(await answer.text(), "application/xml");
         for (const blob of listing.querySelectorAll("Blob")) {
@@ -173,14 +175,15 @@ const when = (time) => {
     const day = new Date(time);
     day.setHours(0, 0, 0, 0);
     const days = Math.round((today - day) / 86400000);
-    const month = day.toLocaleString("en", { month: "long" }) + (day.getFullYear() === today.getFullYear() ? "" : ` ${day.getFullYear()}`);
+    const year = day.getFullYear() === today.getFullYear() ? "" : ` ${day.getFullYear()}`;
+    const month = (length) => day.toLocaleString("en", { month: length }) + year;
     const monday = new Date(today);
     monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
     const lastMonday = new Date(monday);
     lastMonday.setDate(monday.getDate() - 7);
-    const group = days <= 0 ? "Today" : days === 1 ? "Yesterday" : day >= monday ? "This Week" : day >= lastMonday ? "Last Week" : month;
+    const group = days <= 0 ? "Today" : days === 1 ? "Yesterday" : day >= monday ? "This Week" : day >= lastMonday ? "Last Week" : month(year && matchMedia("(max-width: 599.98px)").matches ? "short" : "long");
     const at = `at ${time.getHours()}h${String(time.getMinutes()).padStart(2, "0")}`;
-    return { group, at, date: `${day.getDate()}${ordinal(day.getDate())} of ${month} ${at}` };
+    return { group, at, date: `${day.getDate()}${ordinal(day.getDate())} of ${month("long")} ${at}` };
 };
 
 const shown = (number, digits) => number.toLocaleString(undefined, { maximumFractionDigits: digits, useGrouping: false });
@@ -356,7 +359,8 @@ const cardElement = (card) => {
     part.style.setProperty("--picture", `url("${card.picture}")`);
     part.querySelector(".clip-thumb").classList.toggle("filled", fills);
     const image = part.querySelector("img");
-    image.classList.add(fills ? "object-cover" : "object-contain");
+    if (fills) image.classList.add("object-cover");
+    else image.style[card.width * 9 < card.height * 16 ? "width" : "height"] = "auto";
     image.onanimationend = () => image.classList.remove("fade-in");
     image.onerror = () => image.remove();
     image.src = card.picture;
@@ -404,6 +408,7 @@ const drawList = (fromTop) => {
 
     const scroller = listed.querySelector(".page-scroll");
     const change = () => {
+        const focused = document.activeElement;
         const top = made("title", { h5: "Clips", p: query || view.left.size ? `${found.length} of ${cards.length}` : String(cards.length) });
         top.classList.toggle("sticky", !grouped);
         const groups = [...Map.groupBy(found, (card) => (grouped ? card.group : ""))].map(([group, members]) => {
@@ -423,6 +428,7 @@ const drawList = (fromTop) => {
         });
         if (!found.length) groups.push(stateElement("#FilterList", view.left.size ? "No Clips Match This Filter" : "No Clips Found", "Show All Clips", showAll));
         scroller.replaceChildren(top, ...groups);
+        focused.focus({ preventScroll: true });
         if (fromTop) scroller.scrollTop = 0;
         showSound();
     };
@@ -438,7 +444,7 @@ const showAll = () => {
 
 const sortMenu = document.querySelector("#sort-menu");
 for (const sort of Object.keys(orders)) {
-    const item = made("sort", { p: `${sort} First` });
+    const item = made("sort", { span: `${sort} First` });
     item.value = sort;
     item.onclick = () => {
         view.sort = sort;
@@ -491,6 +497,9 @@ const listElement = () => {
             drawList(true);
         }, 250);
     };
+    field.onkeydown = ({ key }) => {
+        if (key === "Enter" && touched) field.blur();
+    };
     part.querySelector(".clear").onclick = () => {
         view.query = field.value = "";
         field.focus();
@@ -542,15 +551,15 @@ const showClip = (card, video = playerOf(card)) => {
     const filled = part.querySelector(".seek .mud-slider-filled");
     const now = part.querySelector(".now");
     const play = () => (video.paused ? video.play().catch(() => {}) : video.pause());
-    let rest = null;
+    let rest = 0;
     const follow = () => {
         const passed = video.currentTime / (video.duration || card.length);
         const text = lengthText(video.currentTime);
         seek.value = passed;
         filled.style.width = `${passed * 100}%`;
         if (now.textContent !== text) now.textContent = seek.ariaValueText = text;
-        rest?.();
-        rest = !video.paused && video.isConnected ? letsClip.nextFrame(video, follow) : null;
+        clearTimeout(rest);
+        if (!video.paused && video.isConnected) rest = setTimeout(follow, Math.max(16, Math.min(100, (1000 * (video.duration || card.length)) / seek.offsetWidth)));
     };
     const turned = () => {
         draw(toggle, video.paused ? "#PlayArrow" : "#Pause");
@@ -582,7 +591,7 @@ const showClip = (card, video = playerOf(card)) => {
     video.addEventListener("waiting", () => wait(true));
     for (const name of ["playing", "canplay", "pause", "error"]) video.addEventListener(name, () => wait(false));
     video.addEventListener("error", () => {
-        player.replaceWith(stateElement("#VideocamOff", "This clip could not play this time", "Try Again", () => location.reload()));
+        player.replaceWith(stateElement("#VideocamOff", "This clip could not play this time", "Try Again", () => showClip(card)));
         part.querySelector(".control-line")?.remove();
     });
     seek.oninput = () => (video.currentTime = seek.value * (video.duration || card.length));
@@ -618,7 +627,7 @@ document.addEventListener("keydown", (event) => {
 
 const showList = () => {
     const { scrolled } = view;
-    const left = document.activeElement?.matches(":focus-visible") ? opened?.element : null;
+    const left = document.documentElement.dataset.input === "keys" ? opened?.element : null;
     showPage(listed);
     listed.querySelector(".page-scroll").scrollTop = scrolled;
     left?.querySelector(".clip-link").focus({ preventScroll: true });
@@ -687,11 +696,12 @@ const own = document.querySelector("meta[name=clip]");
 const ownCard = own && cardOf(decodeURIComponent(location.pathname.slice(location.pathname.lastIndexOf("/") + 1)), own.content);
 const cardAt = (link) => [...(cards ?? []), ownCard].find((card) => card?.link === link);
 
-const route = () => {
+const route = (event) => {
     const card = cardAt(here());
-    if (card) travel(() => showClip(card), card);
+    const flies = !event?.hasUAVisualTransition;
+    if (card) travel(() => showClip(card), flies && card);
     else if (here() !== gallery) location.reload();
-    else if (cards) travel(showList, cardAt(opened?.link));
+    else if (cards) travel(showList, flies && cardAt(opened?.link)).then(refresh);
     else load();
 };
 window.addEventListener("popstate", route);

@@ -18,8 +18,6 @@ public static partial class DiscordPost
 
     private static readonly HttpClient s_uploads = new() { Timeout = Timeout.InfiniteTimeSpan };
 
-    private static readonly TimeSpan s_cardWait = TimeSpan.FromSeconds(30);
-
     private const string ClientId = "1581473135918588007";
 
     private static readonly string s_api = Environment.GetEnvironmentVariable("LETSCLIP_CLOUD")
@@ -211,8 +209,6 @@ public static partial class DiscordPost
             if (response.IsSuccessStatusCode)
             {
                 s_logger.Info($"Sent A Cloud Link To Discord: Clip={clip}");
-                var sent = await response.Content.ReadAsStringAsync(token);
-                _ = CheckCardAsync(webhook, sent, clip);
                 return (PostAnswer.Sent, null);
             }
 
@@ -227,29 +223,6 @@ public static partial class DiscordPost
                 $"Failed To Send A Cloud Link To Discord: Clip={clip}, Error={exception.GetType().Name}"
             );
             return (PostAnswer.Busy, null);
-        }
-    }
-
-    private static async Task CheckCardAsync(string webhook, string sent, string clip)
-    {
-        try
-        {
-            using var message = JsonDocument.Parse(sent);
-            var id = message.RootElement.GetProperty("id").GetString();
-            await Task.Delay(s_cardWait);
-            using var answer = JsonDocument.Parse(
-                await s_client.GetStringAsync($"{webhook}/messages/{id}")
-            );
-            var drawn = answer.RootElement.GetProperty("embeds").GetArrayLength() > 0;
-            s_logger.Info(
-                $"Checked A Cloud Link's Card On Discord: Clip={clip}, Card={(drawn ? "Drawn" : "Missing")}"
-            );
-        }
-        catch (Exception exception)
-        {
-            s_logger.Debug(
-                $"Failed To Check A Cloud Link's Card: Clip={clip}, Error={exception.GetType().Name}"
-            );
         }
     }
 

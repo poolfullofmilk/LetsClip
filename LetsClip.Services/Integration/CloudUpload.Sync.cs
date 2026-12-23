@@ -152,7 +152,7 @@ public static partial class CloudUpload
         return (version.Major * 1_000_000) + (version.Minor * 1_000) + Math.Max(0, version.Build);
     }
 
-    private static async Task<HttpStatusCode?> PutPageAsync(
+    private static Task<HttpStatusCode?> PutPageAsync(
         string token,
         string link,
         CloudPage page,
@@ -161,24 +161,16 @@ public static partial class CloudUpload
         CancellationToken cancel
     )
     {
-        return await PutAsync(
+        return PutAsync(
             token,
-            $"{link}.json",
-            () => new StringContent(Card),
-            "application/json; charset=utf-8",
+            link,
+            () => new StringContent(PageOf(page, link, poster, previewed)),
+            Html,
             Changing,
-            cancel
-        )
-            ?? await PutAsync(
-                token,
-                link,
-                () => new StringContent(PageOf(page, link, poster, previewed)),
-                Html,
-                Changing,
-                cancel,
-                version: PageVersion,
-                details: page.Details
-            );
+            cancel,
+            version: PageVersion,
+            details: page.Details
+        );
     }
 
     public static async Task<bool> RewritePageAsync(
@@ -224,27 +216,18 @@ public static partial class CloudUpload
                     ? details.First()
                     : null
             );
-            if (
-                SizeOf(html, "width") is > 0 and var width
-                && SizeOf(html, "height") is > 0 and var height
-            )
-            {
-                page = page with { Width = width, Height = height };
-            }
-
-            if (
-                await PutPageAsync(
+            var refused = await DeleteAsync(token, $"{link}.json")
+                ?? await PutPageAsync(
                     token,
                     link,
                     page,
                     html.Contains(link + PosterSuffix, StringComparison.Ordinal),
                     html.Contains(link + PreviewSuffix, StringComparison.Ordinal),
                     cancel
-                ) is
-                { } refused
-            )
+                );
+            if (refused is { } status)
             {
-                s_logger.Warn($"Failed To Write A Cloud Page: Status={(int)refused}");
+                s_logger.Warn($"Failed To Write A Cloud Page: Status={(int)status}");
                 return false;
             }
         }
@@ -272,23 +255,5 @@ public static partial class CloudUpload
         {
             return false;
         }
-    }
-
-    private static int SizeOf(string page, string side)
-    {
-        var marker = $"og:video:{side}\" content=\"";
-        var start = page.IndexOf(marker, StringComparison.Ordinal);
-        if (start < 0)
-        {
-            return 0;
-        }
-
-        start += marker.Length;
-        var end = page.IndexOf('"', start);
-        return
-            end > start
-            && int.TryParse(page[start..end], CultureInfo.InvariantCulture, out var size)
-            ? size
-            : 0;
     }
 }

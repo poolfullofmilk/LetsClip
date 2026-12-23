@@ -27,6 +27,7 @@ public sealed record CloudPage(
 public static partial class CloudUpload
 {
     private const string Html = "text/html; charset=utf-8";
+    private const string RareLetters = "Nunito-LatinExt.woff2";
 
     private static async Task<(string Name, string Type, byte[] Body)[]> SiteAsync()
     {
@@ -36,6 +37,8 @@ public static partial class CloudUpload
             ("site.js", "text/javascript; charset=utf-8", Packed(Script())),
             ("icon.ico", "image/x-icon", Embedded("Icon.ico")),
             ("icon.png", "image/png", Embedded("TouchIcon.png")),
+            (RareLetters, "font/woff2", Embedded(RareLetters)),
+            ("card.json", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Card)),
             ("gallery", Html, Packed(Gallery())),
         ];
     }
@@ -43,13 +46,12 @@ public static partial class CloudUpload
     private static string Gallery()
     {
         return Shell(
-            """
+            $"""
             <title>LetsClip</title>
-            <meta name="theme-color" content="#141414">
+            <meta name="theme-color" content="{AppTheme.BarOnPage}">
             <meta name="format-detection" content="telephone=no">
             <meta name="mobile-web-app-capable" content="yes">
             <meta name="apple-mobile-web-app-capable" content="yes">
-            <meta name="apple-mobile-web-app-status-bar-style" content="black">
             <meta name="apple-mobile-web-app-title" content="LetsClip">
             """,
             ""
@@ -72,7 +74,7 @@ public static partial class CloudUpload
         [
             $"<title>{WebUtility.HtmlEncode(page.Title)}</title>",
             Tag("og:site_name", "LetsClip"),
-            $"<link rel=\"alternate\" type=\"application/json+oembed\" href=\"{link}.json\">",
+            $"<link rel=\"alternate\" type=\"application/json+oembed\" href=\"{Storage}/clips/card.json\">",
             Tag("og:title", page.Title),
             Tag("og:type", "video.other"),
             Tag("og:url", link),
@@ -118,7 +120,9 @@ public static partial class CloudUpload
     private static string StylesOf(string theme)
     {
         static string FontOf(string name) =>
-            $"data:font/woff2;base64,{Convert.ToBase64String(Embedded(name))}";
+            name == RareLetters
+                ? name
+                : $"data:font/woff2;base64,{Convert.ToBase64String(Embedded(name))}";
         string[] styles = ["MudBlazor.min.css", "Look.css", "LetsClip.css", "Clips.css"];
         return FontFile()
             .Replace(
@@ -146,11 +150,15 @@ public static partial class CloudUpload
                 "__MARKUP__",
                 JsonSerializer.Serialize($"<svg hidden>{string.Concat(icons)}</svg>{page}")
             ),
+            ("__BAR__", AppTheme.BarOnPage),
             ("__HOME__", AppInfo.RepositoryUrl),
             ("__COPIED__", CopiedText),
             ("__CLIENT__", ClientId),
             ("__SCOPE__", Scope),
             ("__LOGIN__", LoginUrl),
+            ("__VERSION__", StorageVersion),
+            ("__SIGNEDOUT__", JsonSerializer.Serialize(s_signedOut)),
+            ("__LOOP__", JsonSerializer.Serialize(RequestLoop)),
         ];
         return TextOf("Look.js")
             + TextOf("Shared.js")
@@ -175,9 +183,9 @@ public static partial class CloudUpload
     private static byte[] Packed(string text)
     {
         using var packed = new MemoryStream();
-        using (var zip = new GZipStream(packed, CompressionLevel.SmallestSize))
+        using (var brotli = new BrotliStream(packed, CompressionLevel.SmallestSize))
         {
-            zip.Write(Encoding.UTF8.GetBytes(text));
+            brotli.Write(Encoding.UTF8.GetBytes(text));
         }
 
         return packed.ToArray();
@@ -244,14 +252,13 @@ public static partial class CloudUpload
             && !page.Contains("<b>", StringComparison.Ordinal)
             && !page.Contains("og:image", StringComparison.Ordinal)
             && page.Contains($"og:video\" content=\"{Link}.mp4\"", StringComparison.Ordinal)
-            && page.Contains($"href=\"{Link}.json\"", StringComparison.Ordinal)
+            && page.Contains("/clips/card.json\"", StringComparison.Ordinal)
             && page.Contains("og:title\" content=\"&lt;b&gt;", StringComparison.Ordinal)
             && page.Contains("content=\"10th of December 2026 at 14h05\"", StringComparison.Ordinal)
             && page.Contains("og:pubdate\" content=\"2026-12-10T14:05:00", StringComparison.Ordinal)
             && page.Contains("<meta name=\"clip\" content=\"e30=\">", StringComparison.Ordinal)
-            && SizeOf(page, "width") == 1920
-            && SizeOf(page, "height") == 1080
-            && SizeOf(light, "width") == 0
+            && page.Contains("og:video:width\" content=\"1920\"", StringComparison.Ordinal)
+            && !light.Contains("og:video:width", StringComparison.Ordinal)
             && light.Contains($"og:video\" content=\"{Link}.small.mp4\"", StringComparison.Ordinal)
             && light.Contains(
                 $"<video src=\"{Link}.mp4\" poster=\"{Link}.jpg\"",

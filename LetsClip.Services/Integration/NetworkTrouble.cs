@@ -5,6 +5,8 @@ namespace LetsClip.Services.Integration;
 
 public static class NetworkTrouble
 {
+    public const string UnfinishedSignIn = "Connecting did not finish this time";
+
     public static bool IsPassing(Exception exception, CancellationToken cancel)
     {
         return exception

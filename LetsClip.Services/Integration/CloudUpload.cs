@@ -1,5 +1,4 @@
 using System.Buffers.Text;
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
@@ -47,10 +46,9 @@ public static partial class CloudUpload
     {
         return (LimitUnder(seconds, settings), replaces) switch
         {
-            ({ } limit, false) =>
-                $"This clip is over the {limit} limit set in Settings, are you sure",
+            ({ } limit, false) => $"This clip is over the {limit} limit set in Settings",
             ({ } limit, true) =>
-                $"This clip is over the {limit} limit set in Settings and replaces the cloud copy, which stops the links already shared, are you sure",
+                $"This clip is over the {limit} limit set in Settings and replaces the cloud copy, which stops the links already shared",
             (null, true) => "Replacing the cloud copy stops the links already shared",
             _ => null,
         };
@@ -61,11 +59,14 @@ public static partial class CloudUpload
         return !clip.SharesLink && Fits(clip.Duration, settings);
     }
 
-    public const double PreviewMegabytes = 25;
+    private const double PreviewMegabytes = 25;
+    private const double PreviewMegabytesPerSecond = 1.5;
 
-    public static double PreviewBytesOf(string file)
+    public static double PreviewBytesOf(string file, double seconds)
     {
-        return new FileInfo(file).Length > PreviewMegabytes * 1e6 ? PreviewMegabytes * 1e6 : 0;
+        return new FileInfo(file).Length > PreviewMegabytes * 1e6
+            ? Math.Min(PreviewMegabytes, seconds * PreviewMegabytesPerSecond) * 1e6
+            : 0;
     }
 
     private static readonly TimeSpan s_strayAge = TimeSpan.FromDays(1);
@@ -95,7 +96,7 @@ public static partial class CloudUpload
     private const string DetailsName = "details";
     private const string VersionName = "version";
 
-    public const int PageVersion = 4;
+    public const int PageVersion = 5;
 
     private const string Tenant = "59163363-79db-4c9d-a5d8-7babebfec208";
 
@@ -162,8 +163,6 @@ public static partial class CloudUpload
     private static readonly TimeSpan s_accessMargin = TimeSpan.FromMinutes(5);
 
     private static bool s_listFailed;
-
-    private static readonly ConcurrentDictionary<string, byte> s_missing = new();
 
     private const string Lasting = "public, max-age=31536000, immutable";
     private const string Changing = "no-cache";
@@ -282,9 +281,12 @@ public static partial class CloudUpload
 
     private static string ProblemOf(HttpStatusCode refused)
     {
-        return refused is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-            ? Refused
-            : Unreachable;
+        return refused switch
+        {
+            HttpStatusCode.Unauthorized => SignInAgain,
+            HttpStatusCode.Forbidden => Refused,
+            _ => Unreachable,
+        };
     }
 
     private static HttpRequestMessage Request(HttpMethod method, string link, string access)
@@ -307,7 +309,6 @@ public static partial class CloudUpload
             $"{link}.mp4",
             link + PreviewSuffix,
             link + PosterSuffix,
-            $"{link}.json",
             .. ClipLibrary.SharedSuffixes.Select(suffix => link + suffix),
             link,
         ];
@@ -407,7 +408,7 @@ public static partial class CloudUpload
 
                 if (packed)
                 {
-                    body.Headers.ContentEncoding.Add("gzip");
+                    body.Headers.ContentEncoding.Add("br");
                 }
 
                 body.Headers.ContentType = MediaTypeHeaderValue.Parse(type);
@@ -435,7 +436,6 @@ public static partial class CloudUpload
             && QuestionBefore(30, replaces: false, connected) is null
             && NameOf("broken") == "Signed In"
             && NameOf(null) == "Signed In"
-            && SizeOf("<meta>", "width") == 0
             && ListedIn(
                 XDocument.Parse(
                     "<EnumerationResults><Blobs><Blob><Name>Q</Name><Metadata><Details>e30=</Details></Metadata></Blob><Blob><Name>Q.mp4</Name><Properties><Last-Modified>Sat, 19 Dec 2026 12:00:00 GMT</Last-Modified><Content-Length>7</Content-Length></Properties></Blob><Blob><Name>gallery</Name><Metadata><version>2</version></Metadata></Blob></Blobs><NextMarker>2!8</NextMarker></EnumerationResults>"

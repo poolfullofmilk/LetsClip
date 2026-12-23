@@ -27,8 +27,6 @@ public sealed class BrowserSignIn<T>(
 
     private static readonly TimeSpan s_linger = TimeSpan.FromMinutes(5);
 
-    private const string Unfinished = "Connecting did not finish this time";
-
     static BrowserSignIn()
     {
         Debug.Assert(SelfTestPasses());
@@ -116,7 +114,7 @@ public sealed class BrowserSignIn<T>(
                 if (query["error"] is { } error)
                 {
                     var reason = query["error_description"]?.Split('\n')[0].Trim() ?? error;
-                    ended = Unfinished;
+                    ended = NetworkTrouble.UnfinishedSignIn;
                     await AnswerAsync(stream, ended, waiting.Token);
                     s_logger.Warn($"Failed To Sign In: Service={service}, Reason={reason}");
                     return null;
@@ -126,7 +124,7 @@ public sealed class BrowserSignIn<T>(
                     ? await TradeAsync(code, redirect, verifier, waiting.Token)
                     : null;
                 ended = signedIn is null
-                    ? Unfinished
+                    ? NetworkTrouble.UnfinishedSignIn
                     : "LetsClip is connected and you can close this tab";
                 await AnswerAsync(stream, ended, waiting.Token);
                 s_logger.Info(
@@ -236,19 +234,12 @@ public sealed class BrowserSignIn<T>(
     {
         using var reading = CancellationTokenSource.CreateLinkedTokenSource(token);
         reading.CancelAfter(s_requestTime);
-
-        var head = new StringBuilder();
-        var buffer = new byte[1];
+        using var reader = new StreamReader(stream, leaveOpen: true);
         try
         {
-            while (head.Length < 16384 && await stream.ReadAsync(buffer, reading.Token) == 1)
-            {
-                head.Append((char)buffer[0]);
-                if (head.Length >= 4 && head.ToString(head.Length - 4, 4) == "\r\n\r\n")
-                {
-                    break;
-                }
-            }
+            var line = await reader.ReadLineAsync(reading.Token);
+            while (await reader.ReadLineAsync(reading.Token) is { Length: > 0 }) { }
+            return line;
         }
         catch (Exception exception)
             when (exception is IOException
@@ -257,10 +248,6 @@ public sealed class BrowserSignIn<T>(
         {
             return null;
         }
-
-        var text = head.ToString();
-        var end = text.IndexOf('\n');
-        return (end < 0 ? text : text[..end]).TrimEnd('\r');
     }
 
     private static NameValueCollection? QueryOf(string line)

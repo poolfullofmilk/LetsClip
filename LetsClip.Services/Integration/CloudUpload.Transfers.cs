@@ -14,8 +14,8 @@ public static partial class CloudUpload
         string token,
         string file,
         Task<string?> previewing,
+        Task<string?> drawing,
         CloudPage page,
-        string? poster,
         Action<double> sent,
         Func<string, bool> keep,
         CancellationToken cancel
@@ -26,23 +26,16 @@ public static partial class CloudUpload
         string? stranded = null;
         try
         {
-            if (await AccessAsync(token, cancel) is null)
-            {
-                return (null, SignInAgain);
-            }
-
             var link =
                 $"{Storage}/clips/{Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(12))}";
 
             stranded = link;
             CloudLeftovers.Begin(link);
 
-            var light = PreviewBytesOf(file) / 2;
-            var total = bytes + (2 * light);
             var status = await PutAsync(
                 token,
                 $"{link}.mp4",
-                () => new DiscordPost.Upload(file, fraction => sent(fraction * bytes / total)),
+                () => new DiscordPost.Upload(file, fraction => sent(fraction * bytes)),
                 "video/mp4",
                 Lasting,
                 cancel
@@ -51,12 +44,13 @@ public static partial class CloudUpload
             var preview = status is null ? await previewing : null;
             if (preview is not null)
             {
-                status ??= await PutAsync(
+                var light = new FileInfo(preview).Length;
+                status = await PutAsync(
                     token,
                     link + PreviewSuffix,
                     () =>
                         new DiscordPost.Upload(preview, fraction =>
-                            sent((bytes + (fraction * light)) / total)
+                            sent(bytes + (fraction * light))
                         ),
                     "video/mp4",
                     Lasting,
@@ -64,9 +58,10 @@ public static partial class CloudUpload
                 );
             }
 
+            var poster = status is null ? await drawing : null;
             if (poster is not null)
             {
-                status ??= await PutPictureAsync(token, link, PosterSuffix, poster, cancel);
+                status = await PutPictureAsync(token, link, PosterSuffix, poster, cancel);
             }
 
             status ??= await PutPageAsync(
@@ -126,18 +121,10 @@ public static partial class CloudUpload
         string problem;
         try
         {
-            if (await AccessAsync(token, CancellationToken.None) is not { } access)
-            {
-                return SignInAgain;
-            }
-
             HttpStatusCode? refused = null;
             foreach (var part in PartsOf(link))
             {
-                refused = await SteadyAsync(
-                    () => DeleteAsync(access, part),
-                    CancellationToken.None
-                );
+                refused = await SteadyAsync(() => DeleteAsync(token, part), CancellationToken.None);
                 if (refused is not null)
                 {
                     break;
@@ -180,8 +167,13 @@ public static partial class CloudUpload
         return null;
     }
 
-    private static async Task<HttpStatusCode?> DeleteAsync(string access, string part)
+    private static async Task<HttpStatusCode?> DeleteAsync(string token, string part)
     {
+        if (await AccessAsync(token, CancellationToken.None) is not { } access)
+        {
+            return HttpStatusCode.Unauthorized;
+        }
+
         using var delete = Request(HttpMethod.Delete, part, access);
         using var answer = await s_client.SendAsync(delete);
         return answer.IsSuccessStatusCode || answer.StatusCode == HttpStatusCode.NotFound
@@ -202,17 +194,22 @@ public static partial class CloudUpload
         try
         {
             var url = $"{link}.mp4";
-            long total;
-            using (var head = await s_client.SendAsync(new(HttpMethod.Head, url), cancel))
-            {
-                total = head.Content.Headers.ContentLength ?? 0;
-                if (!head.IsSuccessStatusCode || total <= 0)
+            var total = 0L;
+            var refused = await SteadyAsync(
+                async () =>
                 {
-                    s_logger.Warn(
-                        $"Failed To Download A Clip From The Cloud: Clip={Path.GetFileName(target)}, Status={(int)head.StatusCode}"
-                    );
-                    return head.StatusCode == HttpStatusCode.NotFound ? Removed : Unreachable;
-                }
+                    using var head = await s_client.SendAsync(new(HttpMethod.Head, url), cancel);
+                    total = head.Content.Headers.ContentLength ?? 0;
+                    return head.IsSuccessStatusCode && total > 0 ? null : head.StatusCode;
+                },
+                cancel
+            );
+            if (refused is { } status)
+            {
+                s_logger.Warn(
+                    $"Failed To Download A Clip From The Cloud: Clip={Path.GetFileName(target)}, Status={(int)status}"
+                );
+                return status == HttpStatusCode.NotFound ? Removed : Unreachable;
             }
 
             var part = Math.Clamp(total / DownloadParts, 1L << 20, 16L << 20);
@@ -272,7 +269,7 @@ public static partial class CloudUpload
             s_logger.Warn(
                 $"Failed To Download A Clip From The Cloud: Clip={Path.GetFileName(target)}, Error={exception.GetType().Name}"
             );
-            return ClipSaver.IsDiskFull(exception) ? ClipExporter.FullMessage : Unreachable;
+            return ClipSaver.ProblemOf(exception) ?? Unreachable;
         }
         finally
         {
@@ -339,22 +336,10 @@ public static partial class CloudUpload
         CancellationToken cancel
     )
     {
-        var address = link + suffix;
-        if (s_missing.ContainsKey(address))
-        {
-            return false;
-        }
-
         var temporary = $"{target}.{Guid.NewGuid():N}.tmp";
         try
         {
-            using var answer = await s_client.GetAsync(address, cancel);
-            if (answer.StatusCode == HttpStatusCode.NotFound)
-            {
-                s_missing[address] = 0;
-                return false;
-            }
-
+            using var answer = await s_client.GetAsync(link + suffix, cancel);
             if (!answer.IsSuccessStatusCode)
             {
                 return false;
@@ -393,11 +378,6 @@ public static partial class CloudUpload
         CancellationToken cancel
     )
     {
-        if (pictures.Count == 0)
-        {
-            return;
-        }
-
         try
         {
             foreach (var (suffix, picture) in pictures)
@@ -408,8 +388,6 @@ public static partial class CloudUpload
                     return;
                 }
             }
-
-            s_logger.Info($"Shared Timeline Pictures With The Cloud: Count={pictures.Count}");
         }
         catch (Exception exception)
             when (NetworkTrouble.IsPassing(exception, CancellationToken.None)
