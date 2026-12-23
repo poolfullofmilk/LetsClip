@@ -22,7 +22,7 @@ paths:
 - Connecting keeps the token once Discord knows it, opens the bot's invite for the channel's server with Create Expressions alone and looks every 2 s for 3 minutes until that server lists its sounds (`DiscordPost.InviteAsync`, `JoinedAsync`). A wait given up keeps the token, so the next press opens the browser without asking. The invite is `/api/oauth2/authorize` like the webhook's sign in, so a stand-in gets it too.
 - `SoundboardBot` with `SoundboardServer` is connected. The server alone is Soundboard Stopped Working, left by a 401, 403 or 404 (`DiscordPost.BotGone`); the token alone is a wait given up.
 - Connecting another server forgets the soundboard, the same server keeps it, and so does a webhook called gone. Disconnecting forgets the token here and leaves the bot in its server.
-- The sound is the selection as the Audio row says, made the way sound alone goes to Discord, and nothing of the clip is saved or changed. It ends at 5.19 s, since a probe adds Opus's 6.5 ms lead to the length.
+- The sound is the selection as the Audio row says, made the way sound alone goes to Discord, and nothing of the clip is saved or changed: a clip that is only in the cloud stays there and is read from its fetched copy (`ExportPanel.SoundSourceAsync`, `cloud.md`). It ends at 5.19 s, since a probe adds Opus's 6.5 ms lead to the length.
 - The step goes by the shown length, so 5.2s may be up to 5.25 s.
 - Discord's limits are 5.2 s, 512 KB, a name of 2 to 32 characters and 8 sounds without boosts; its codes 30000 to 30999 mean a maximum is reached.
 - Discord takes Ogg Opus for a soundboard, as the owner's own server did, so this FFmpeg needs no MP3 encoder. A refusal logs `Failed To Add A Soundboard Sound` with Discord's `Code`.

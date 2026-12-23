@@ -674,7 +674,7 @@ public partial class ExportPanel : IDisposable
         _working = "Adding";
         try
         {
-            if (await SettledPath() is not { } path)
+            if (await SoundSourceAsync() is not { } path)
             {
                 return;
             }
@@ -699,6 +699,22 @@ public partial class ExportPanel : IDisposable
         {
             _working = null;
         }
+    }
+
+    private async Task<string?> SoundSourceAsync()
+    {
+        if (Clip is not { IsCloudOnly: true, CloudLink: { } link })
+        {
+            return await SettledPath();
+        }
+
+        if (await StreamCopies.CopyAsync(link) is not { } problem)
+        {
+            return StreamCopies.PathOf(link);
+        }
+
+        Snackbar.Add(problem, Severity.Warning);
+        return null;
     }
 
     private Task CopyLinkAsync()

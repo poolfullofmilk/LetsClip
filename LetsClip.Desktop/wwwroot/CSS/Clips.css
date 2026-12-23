@@ -451,7 +451,7 @@
         backdrop-filter: var(--glass-blur);
         font-size: var(--mud-typography-caption-size);
         font-variant-numeric: tabular-nums;
-        translate: min(var(--played) * (100cqw - 100%), 100cqw - 100% - 46px);
+        translate: clamp(0px, var(--played) * 100cqw - 50%, 100cqw - 100% - 46px);
         opacity: 0;
         transition: opacity var(--quick);
     }

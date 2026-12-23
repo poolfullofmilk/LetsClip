@@ -9,7 +9,7 @@ public static class StreamCopies
 {
     private const long KeptBytes = 1L << 30;
 
-    private static readonly ConcurrentDictionary<string, Task<bool>> s_fetching = new(
+    private static readonly ConcurrentDictionary<string, Task<string?>> s_fetching = new(
         StringComparer.Ordinal
     );
 
@@ -36,15 +36,17 @@ public static class StreamCopies
     public static async Task<string?> FetchAsync(string link, bool stalled)
     {
         s_slow |= stalled;
-        if (!s_slow || !CloudUpload.IsOurs(link))
-        {
-            return null;
-        }
+        return s_slow && CloudUpload.IsOurs(link) && await CopyAsync(link) is null
+            ? UrlOf(link)
+            : null;
+    }
 
-        var fetching = s_fetching.GetOrAdd(link, _ => Task.Run(() => CopyAsync(link)));
+    public static async Task<string?> CopyAsync(string link)
+    {
+        var fetching = s_fetching.GetOrAdd(link, _ => Task.Run(() => DownloadAsync(link)));
         try
         {
-            return await fetching ? UrlOf(link) : null;
+            return await fetching;
         }
         finally
         {
@@ -52,7 +54,7 @@ public static class StreamCopies
         }
     }
 
-    private static async Task<bool> CopyAsync(string link)
+    private static async Task<string?> DownloadAsync(string link)
     {
         var copy = PathOf(link);
         Directory.CreateDirectory(AppInfo.ThumbnailsDirectory);
@@ -61,14 +63,14 @@ public static class StreamCopies
         {
             File.SetLastWriteTimeUtc(copy, DateTime.UtcNow);
         }
-        else if (await CloudUpload.DownloadAsync(link, copy, DateTime.UtcNow) is not null)
+        else if (await CloudUpload.DownloadAsync(link, copy, DateTime.UtcNow) is { } problem)
         {
-            return false;
+            return problem;
         }
 
         s_copied[Path.GetFileName(copy)] = 0;
         KeepNewest();
-        return true;
+        return null;
     }
 
     public static void Clear()

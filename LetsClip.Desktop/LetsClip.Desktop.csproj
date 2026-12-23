@@ -12,7 +12,7 @@
         <ApplicationManifest>app.manifest</ApplicationManifest>
         <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
         <Copyright>Copyright (c) 2026 poolfullofmilk</Copyright>
-        <Version>2.2.7</Version>
+        <Version>2.2.8</Version>
         <AssemblyTitle>LetsClip</AssemblyTitle>
         <Product>LetsClip</Product>
         <Company>poolfullofmilk</Company>

@@ -33,7 +33,7 @@ public sealed record UserSettings(
     bool VoiceMuted = false,
     bool Microphone = true,
     string MicrophoneDeviceId = "",
-    double MicrophoneVolume = 0.5,
+    double MicrophoneVolume = 0.2,
     bool MicrophoneMuted = false,
     bool NoiseCancellation = true,
     string Hotkey = "F10",
@@ -354,7 +354,7 @@ public sealed record UserSettings(
             ).Normalized()
                 is {
                     MicrophoneMuted: true,
-                    MicrophoneVolume: 0.5,
+                    MicrophoneVolume: 0.2,
                     MicrophoneLevel: 0,
                     VoiceLevel: 0.1,
                     PlayerVolume: 0.1,
