@@ -153,14 +153,6 @@ public sealed partial class MonitorOverlay : Window
         TimeSpan wait = default
     )
     {
-        if (!SystemParameters.ClientAreaAnimation)
-        {
-            window.BeginAnimation(OpacityProperty, null);
-            window.Opacity = opacity;
-            done?.Invoke();
-            return;
-        }
-
         var fade = new DoubleAnimation(opacity, s_fade)
         {
             EasingFunction = s_easing,

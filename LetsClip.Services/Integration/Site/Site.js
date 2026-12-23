@@ -27,7 +27,6 @@ const made = (name, words = {}) => {
     return part;
 };
 const draw = (part, icon) => part.querySelector("use").setAttribute("href", icon);
-const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const stateElement = (icon, text, label, press) => {
     const state = made("state", { p: text, "button span": label ?? "" });
@@ -432,7 +431,7 @@ const drawList = (fromTop) => {
         if (fromTop) scroller.scrollTop = 0;
         showSound();
     };
-    if (scroller.isConnected && scroller.startViewTransition && !still()) scroller.startViewTransition(change);
+    if (scroller.isConnected && scroller.startViewTransition) scroller.startViewTransition(change);
     else change();
 };
 
@@ -511,7 +510,7 @@ const listElement = () => {
 
 const travel = async (change, card) => {
     const image = card?.element?.querySelector(".clip-thumb > img");
-    if (!image || !document.startViewTransition || still()) return change();
+    if (!image || !document.startViewTransition) return change();
     image.style.viewTransitionName = "clip";
     await document
         .startViewTransition(change)

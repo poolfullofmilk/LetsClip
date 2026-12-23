@@ -125,6 +125,28 @@ body {
 
 @supports (-webkit-touch-callout: none) {
     @media (display-mode: standalone) {
+        * {
+            touch-action: pan-x pan-y;
+        }
+
+        body {
+            -webkit-user-select: none;
+        }
+
+        pre {
+            -webkit-user-select: text;
+        }
+
+        :is(a, img) {
+            -webkit-touch-callout: none;
+            -webkit-user-drag: none;
+        }
+
+        :is(a, button):active {
+            filter: brightness(0.85);
+            transition: filter var(--quick) 80ms;
+        }
+
         :is(html, body):has(.mud-layout) {
             background-color: var(--bar-on-page);
             overscroll-behavior-y: none;
@@ -933,38 +955,6 @@ body {
 .mud-skeleton-wave::after {
     background: linear-gradient(90deg, transparent, var(--mud-palette-skeleton), transparent);
     animation-delay: 0s;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    * {
-        transition-property: none;
-    }
-
-    .appear,
-    .mud-alert,
-    .mud-badge,
-    .mud-chip:not(.picture-chips .mud-chip),
-    .mud-chip.recording .mud-chip-icon,
-    .fade-in,
-    .page > *,
-    .mud-tab-panel-active > *,
-    .mud-skeleton-wave::after {
-        animation: none;
-    }
-
-    .mud-progress-circular .mud-progress-circular-svg {
-        animation-duration: 1ms;
-    }
-
-    *,
-    *::before,
-    *::after {
-        transition-duration: 0.01ms !important;
-    }
-
-    :where(.mud-dialog, .mud-overlay-scrim) {
-        animation-duration: 0.01ms !important;
-    }
 }
 
 .mud-alert.mud-dense {

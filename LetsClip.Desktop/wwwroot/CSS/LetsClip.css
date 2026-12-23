@@ -124,14 +124,6 @@ body {
     border-bottom: 1px solid var(--mud-palette-lines-default);
 }
 
-@media (prefers-reduced-motion: reduce) {
-    ::view-transition-group(*),
-    ::view-transition-old(*),
-    ::view-transition-new(*) {
-        animation: none;
-    }
-}
-
 .settings-page {
     --column-inset: max(var(--page-gutter), calc(50% + var(--page-gutter) - 480px));
 }

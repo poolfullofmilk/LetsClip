@@ -101,7 +101,7 @@ Object.assign(
             const thumb = thumbOf(path);
             const source = flying ?? (thumb ? thumb.querySelector(":scope > img") : document.querySelector(".player video"));
             const width = source?.naturalWidth || source?.videoWidth || source?.width;
-            if (!width || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+            if (!width || document.hidden) return;
             const height = source.naturalHeight || source.videoHeight || source.height;
             const from = placeOf(flying ?? thumb ?? source, width, height);
             const picture = document.createElement("canvas");
@@ -223,7 +223,7 @@ Object.assign(
 
         const scrollToRow = (selector) =>
             document.querySelector(selector)?.scrollIntoView({
-                behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+                behavior: "smooth",
                 block: "center",
                 container: "nearest",
             });

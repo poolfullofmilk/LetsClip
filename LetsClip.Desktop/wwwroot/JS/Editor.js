@@ -412,12 +412,11 @@ Object.assign(
 
         const fadeLayer = (canvas, name, layer) => {
             canvas[name] = layer;
-            const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-            const fade = still ? 0 : parseFloat(getComputedStyle(canvas).getPropertyValue("--fade-time"));
+            const fade = parseFloat(getComputedStyle(canvas).getPropertyValue("--fade-time"));
             const start = performance.now();
             const step = (now) => {
                 if (canvas[name] !== layer) return;
-                const done = fade > 0 ? Math.min(1, Math.max(0, now - start) / fade) : 1;
+                const done = Math.min(1, Math.max(0, now - start) / fade);
                 layer.shown = 1 - (1 - done) ** 2;
                 paintStrip(canvas);
                 if (done < 1) requestAnimationFrame(step);

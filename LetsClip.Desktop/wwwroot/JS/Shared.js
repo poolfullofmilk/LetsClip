@@ -215,7 +215,7 @@ window.letsClip = (() => {
         const holder = card?.querySelector(".clip-preview") ?? null;
         if (holder === (previewed?.holder ?? null)) return;
         stopPreview();
-        if (holder && moved && !matchMedia("(prefers-reduced-motion: reduce)").matches) startPreview(holder);
+        if (holder && moved) startPreview(holder);
     };
     document.addEventListener("pointerover", hover);
     document.addEventListener("pointermove", hover);
