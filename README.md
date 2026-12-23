@@ -9,6 +9,7 @@
 - Finds your games by itself and records just their window and sound
 - Cleans your microphone of background noise, on a track of its own
 - Trims without losing quality, cuts out a part, crops, or fits a clip under 20 MB and uploads it straight to a Discord channel
+- Adds a selection of up to 5.2 s to your Discord server's soundboard
 - Updates itself in the background
 
 ## Quick start

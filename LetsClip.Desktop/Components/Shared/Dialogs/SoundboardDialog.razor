@@ -1,0 +1,39 @@
+<MudDialog>
+
+    <DialogContent>
+        <MudStack>
+            <MudText Typo="Typo.body2"
+                     Class="text-relaxed">
+                Discord lets only a bot add sounds, so make an application there, press Reset Token under Bot and paste the token here
+            </MudText>
+            <MudButton Color="Color.Info"
+                       Size="Size.Small"
+                       Class="ms-n1 align-self-start"
+                       OnClick="@(() => Explorer.Open("https://discord.com/developers/applications"))">
+                Open Developer Portal
+            </MudButton>
+            <MudTextField T="string"
+                          @bind-Value="_token"
+                          Label="Bot Token"
+                          InputType="InputType.Password"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense"
+                          Immediate
+                          AutoFocus
+                          OnKeyDown="Key"
+                          Class="my-0" />
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => MudDialog.Cancel()">
+            Cancel
+        </MudButton>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Info"
+                   Disabled="@string.IsNullOrWhiteSpace(_token)"
+                   OnClick="Connect">
+            Connect
+        </MudButton>
+    </DialogActions>
+
+</MudDialog>

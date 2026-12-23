@@ -1,5 +1,35 @@
 @inherits LiveComponent
 
+@if (Controller.Settings.DiscordWebhook is not null)
+{
+    @if (HasSoundboard)
+    {
+        <AccountChip Icon="@ClipMenu.IconOf(ClipMenu.Place.Soundboard)"
+                     Text="Soundboard" />
+        <IconButton Icon="@Icons.Material.Rounded.LinkOff"
+                    Text="Disconnect Soundboard"
+                    Color="Color.Error"
+                    Class="fade-in"
+                    OnClick="DisconnectSoundboard" />
+    }
+    else
+    {
+        @if (IsSoundboardGone)
+        {
+            <ProblemChip Text="Soundboard Stopped Working"
+                         Tip="Connect Again"
+                         OnClick="ConnectSoundboardAsync" />
+        }
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Info"
+                   Size="Size.Small"
+                   StartIcon="@Icons.Material.Rounded.Link"
+                   Class="fade-in"
+                   OnClick="ConnectSoundboardAsync">
+            @(IsWaiting ? "Waiting for the Browser" : "Connect Soundboard")
+        </MudButton>
+    }
+}
 @if (Controller.Settings.DiscordChannel is { } channel)
 {
     <AccountChip Icon="@Icons.Material.Rounded.Forum"

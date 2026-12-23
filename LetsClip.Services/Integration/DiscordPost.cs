@@ -20,6 +20,24 @@ public static partial class DiscordPost
 
     private const string ClientId = "1581473135918588007";
 
+    public const string Unreachable = "Discord could not be reached this time";
+
+    public const double SoundSeconds = 5.2;
+
+    private const int LongestSoundName = 32;
+
+    private const string CreateExpressions = "8796093022208";
+
+    private const string BotRefused = "Discord refused that token";
+    private const string SoundboardGone =
+        "The soundboard stopped working so connect it again in Settings";
+    private const string SoundboardFull =
+        "The soundboard is full so remove a sound in Discord first";
+    private const string SoundRefused = "Discord did not take the sound";
+
+    private static readonly TimeSpan s_joinLook = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan s_joinTime = TimeSpan.FromMinutes(3);
+
     private static readonly string s_api = Environment.GetEnvironmentVariable("LETSCLIP_CLOUD")
         ?? "https://discord.com/api";
 
@@ -33,6 +51,8 @@ public static partial class DiscordPost
         );
 
     public static event Action<string>? Gone;
+
+    public static event Action<string>? BotGone;
 
     static DiscordPost()
     {
@@ -258,6 +278,265 @@ public static partial class DiscordPost
         return answer;
     }
 
+    public static string? BotOf(string? text)
+    {
+        var trimmed = text?.Trim() ?? "";
+        return BotToken().IsMatch(trimmed) ? trimmed : null;
+    }
+
+    public static string? ServerOf(string? channel)
+    {
+        return ChannelLink().Match(channel ?? "") is { Success: true } link
+            ? link.Groups["server"].Value
+            : null;
+    }
+
+    public static async Task<(string? Server, string? Invite, string? Problem)> InviteAsync(
+        string bot,
+        string? channel,
+        string webhook,
+        CancellationToken cancel = default
+    )
+    {
+        if (BotOf(bot) != bot)
+        {
+            return (null, null, BotRefused);
+        }
+
+        try
+        {
+            var (status, application) = await AskAsync(
+                HttpMethod.Get,
+                "oauth2/applications/@me",
+                bot,
+                cancel
+            );
+            if (status != HttpStatusCode.OK || TextOf(application, "id") is not { } id)
+            {
+                s_logger.Warn($"Failed To Check A Discord Bot: Status={(int)status}");
+                if (status != HttpStatusCode.Unauthorized)
+                {
+                    return (null, null, Unreachable);
+                }
+
+                BotGone?.Invoke(bot);
+                return (null, null, BotRefused);
+            }
+
+            if ((ServerOf(channel) ?? await WebhookServerAsync(webhook, cancel)) is not { } server)
+            {
+                s_logger.Warn("Failed To Check A Discord Bot: Reason=No Server");
+                return (null, null, Unreachable);
+            }
+
+            return (
+                server,
+                $"{s_api}/oauth2/authorize?client_id={Uri.EscapeDataString(id)}&scope=bot&permissions={CreateExpressions}&guild_id={Uri.EscapeDataString(server)}&disable_guild_select=true",
+                null
+            );
+        }
+        catch (Exception exception) when (NetworkTrouble.IsPassing(exception, cancel))
+        {
+            s_logger.Warn($"Failed To Check A Discord Bot: Error={exception.GetType().Name}");
+            return (null, null, Unreachable);
+        }
+    }
+
+    private static async Task<string?> WebhookServerAsync(string webhook, CancellationToken cancel)
+    {
+        using var found = JsonDocument.Parse(await s_client.GetStringAsync(webhook, cancel));
+        return TextOf(found.RootElement, "guild_id");
+    }
+
+    public static async Task<bool> JoinedAsync(
+        string bot,
+        string server,
+        CancellationToken cancel = default
+    )
+    {
+        var waited = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                var (status, _) = await AskAsync(HttpMethod.Get, SoundsOf(server), bot, cancel);
+                if (status == HttpStatusCode.OK)
+                {
+                    s_logger.Info(
+                        $"Found A Discord Bot In Its Server: Waited={waited.Elapsed.TotalSeconds:0} s"
+                    );
+                    return true;
+                }
+
+                if (status == HttpStatusCode.Unauthorized)
+                {
+                    s_logger.Warn("Failed To Find A Discord Bot In Its Server: Status=401");
+                    BotGone?.Invoke(bot);
+                    return false;
+                }
+            }
+            catch (Exception exception) when (NetworkTrouble.IsPassing(exception, cancel)) { }
+
+            if (waited.Elapsed >= s_joinTime)
+            {
+                s_logger.Info(
+                    "Failed To Find A Discord Bot In Its Server: Reason=Nobody Finished In 3 Minutes"
+                );
+                return false;
+            }
+
+            await Task.Delay(s_joinLook, cancel);
+        }
+    }
+
+    public static async Task<(string? Sound, string? Problem)> AddSoundAsync(
+        string bot,
+        string server,
+        string name,
+        byte[] sound,
+        CancellationToken cancel = default
+    )
+    {
+        var size = Formatter.FormatSize(sound.Length);
+        try
+        {
+            var (status, json) = await AskAsync(
+                HttpMethod.Post,
+                SoundsOf(server),
+                bot,
+                cancel,
+                new
+                {
+                    name = SoundNameOf(name),
+                    sound = $"data:audio/ogg;base64,{Convert.ToBase64String(sound)}",
+                }
+            );
+            if (status < HttpStatusCode.MultipleChoices && TextOf(json, "sound_id") is { } id)
+            {
+                s_logger.Info($"Added A Soundboard Sound: Size={size}");
+                return (id, null);
+            }
+
+            s_logger.Warn(
+                $"Failed To Add A Soundboard Sound: Status={(int)status}, Code={CodeOf(json)}, Size={size}"
+            );
+            return (null, ProblemOf(status, json, bot));
+        }
+        catch (Exception exception) when (NetworkTrouble.IsPassing(exception, cancel))
+        {
+            s_logger.Warn(
+                $"Failed To Add A Soundboard Sound: Error={exception.GetType().Name}, Size={size}"
+            );
+            return (null, Unreachable);
+        }
+    }
+
+    public static async Task<string?> RemoveSoundAsync(string bot, string server, string sound)
+    {
+        try
+        {
+            var (status, json) = await AskAsync(
+                HttpMethod.Delete,
+                $"{SoundsOf(server)}/{Uri.EscapeDataString(sound)}",
+                bot,
+                CancellationToken.None
+            );
+            if (status is < HttpStatusCode.MultipleChoices or HttpStatusCode.NotFound)
+            {
+                s_logger.Info($"Removed A Soundboard Sound: Status={(int)status}");
+                return null;
+            }
+
+            s_logger.Warn($"Failed To Remove A Soundboard Sound: Status={(int)status}");
+            return ProblemOf(status, json, bot);
+        }
+        catch (Exception exception)
+            when (NetworkTrouble.IsPassing(exception, CancellationToken.None))
+        {
+            s_logger.Warn($"Failed To Remove A Soundboard Sound: Error={exception.GetType().Name}");
+            return Unreachable;
+        }
+    }
+
+    private static string SoundsOf(string server)
+    {
+        return $"guilds/{Uri.EscapeDataString(server)}/soundboard-sounds";
+    }
+
+    internal static string SoundNameOf(string title)
+    {
+        var name = title.Trim();
+        if (name.Length > LongestSoundName)
+        {
+            var cut = char.IsHighSurrogate(name[LongestSoundName - 1])
+                ? LongestSoundName - 1
+                : LongestSoundName;
+            name = name[..cut].TrimEnd();
+        }
+
+        return name.Length == 1 ? name + name : name;
+    }
+
+    private static int CodeOf(JsonElement json)
+    {
+        return
+            json.ValueKind == JsonValueKind.Object
+            && json.TryGetProperty("code", out var code)
+            && code.ValueKind == JsonValueKind.Number
+            && code.TryGetInt32(out var number)
+            ? number
+            : 0;
+    }
+
+    private static string ProblemOf(HttpStatusCode status, JsonElement json, string bot)
+    {
+        if (
+            status
+            is HttpStatusCode.Unauthorized
+                or HttpStatusCode.Forbidden
+                or HttpStatusCode.NotFound
+        )
+        {
+            BotGone?.Invoke(bot);
+            return SoundboardGone;
+        }
+
+        return CodeOf(json) is >= 30000 and <= 30999 ? SoundboardFull
+            : status is HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError
+                ? Unreachable
+            : SoundRefused;
+    }
+
+    private static async Task<(HttpStatusCode Status, JsonElement Json)> AskAsync(
+        HttpMethod method,
+        string path,
+        string bot,
+        CancellationToken cancel,
+        object? body = null
+    )
+    {
+        using var request = new HttpRequestMessage(method, $"{s_api}/v10/{path}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bot", bot);
+        if (body is not null)
+        {
+            request.Content = new StringContent(
+                JsonSerializer.Serialize(body),
+                Encoding.UTF8,
+                "application/json"
+            );
+        }
+
+        using var answer = await s_client.SendAsync(request, cancel);
+        var text = await answer.Content.ReadAsStringAsync(cancel);
+        if (text.Length == 0)
+        {
+            return (answer.StatusCode, default);
+        }
+
+        using var json = JsonDocument.Parse(text);
+        return (answer.StatusCode, json.RootElement.Clone());
+    }
+
     internal static async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
         Upload upload,
@@ -324,9 +603,26 @@ public static partial class DiscordPost
     )]
     private static partial Regex WebhookLink();
 
+    [GeneratedRegex(@"^https://discord\.com/channels/(?<server>\d{5,30})/\d{5,30}$")]
+    private static partial Regex ChannelLink();
+
+    [GeneratedRegex(@"^[A-Za-z0-9._\-]+$")]
+    private static partial Regex BotToken();
+
     private static bool SelfTestPasses()
     {
-        return WebhookOf(
+        return ServerOf("https://discord.com/channels/123456789012345678/876543210987654321")
+                == "123456789012345678"
+            && ServerOf("https://discord.com/channels/@me/876543210987654321") is null
+            && ServerOf(null) is null
+            && BotOf(" abc.DEF-ghi_123 ") == "abc.DEF-ghi_123"
+            && BotOf("abc def") is null
+            && BotOf(null) is null
+            && SoundNameOf(" A ") == "AA"
+            && SoundNameOf("Ace") == "Ace"
+            && SoundNameOf(new string('x', 31) + " yz") == new string('x', 31)
+            && SoundNameOf(new string('x', 31) + "\U0001F600") == new string('x', 31)
+            && WebhookOf(
                 " https://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz_-1234 "
             )
                 is not null

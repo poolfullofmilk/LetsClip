@@ -4,6 +4,7 @@ import { setTimeout as pause } from "node:timers/promises";
 
 const port = Number(process.argv[2] ?? 9400);
 const blobs = new Map();
+const guilds = new Map();
 const challenges = new Map();
 let issued = 1;
 let rules = [];
@@ -31,10 +32,18 @@ const controls = {
     "/_set": (_, query) => void ([denied, expired] = [query.get("denied") === "1", query.get("expired") === "1"]),
     "/_drop": (_, query) => [...blobs.keys()].filter((name) => new RegExp(query.get("match")).test(name)).map((name) => blobs.delete(name) && name),
     "/_state": () => [...blobs].map(([name, { data, type }]) => [name, data.length, type]),
+    "/_sounds": () => [...guilds].flatMap(([guild, held]) => held.map((each) => ({ guild, ...each }))),
     "/_seen": () => seen.splice(0),
 };
+const shown = ({ sound, ...told }) => told;
 
 function authorize(response, query) {
+    const guild = query.get("guild_id");
+    if (query.get("scope") === "bot") {
+        guilds.set(guild, guilds.get(guild) ?? []);
+        return response.writeHead(200, { "Content-Type": "text/plain" }).end("Added");
+    }
+
     const code = `code-${++issued}`;
     challenges.set(code, query.get("code_challenge"));
     const back = new URLSearchParams({ state: query.get("state"), ...(denied ? { error: "access_denied" } : { code }) });
@@ -121,6 +130,25 @@ async function get(request, response, name, rule) {
     response.end();
 }
 
+async function sounds(request, response, guild, id) {
+    const held = guilds.get(guild);
+    if (!held) return json(response, { message: "Missing Access", code: 50001 }, 403);
+    if (request.method === "GET") return json(response, { items: held.map(shown) });
+    if (request.method === "DELETE") {
+        const at = held.findIndex((each) => each.sound_id === id);
+        if (at < 0) return json(response, { message: "Unknown Sound", code: 10097 }, 404);
+        held.splice(at, 1);
+        return end(response, 204);
+    }
+
+    const { name, sound } = JSON.parse((await bodyOf(request)).toString());
+    const data = Buffer.from(/^data:audio\/ogg;base64,(.+)$/.exec(sound ?? "")?.[1] ?? "", "base64");
+    const isSound = name?.length >= 2 && name.length <= 32 && data.length <= 512_000 && data.subarray(0, 4).toString() === "OggS";
+    if (!isSound) return json(response, { message: "Invalid Form Body", code: 50035 }, 400);
+    held.push({ sound_id: String(++issued), name, volume: 1, sound });
+    json(response, shown(held.at(-1)), 201);
+}
+
 async function answer(request, response) {
     const { pathname, searchParams } = new URL(request.url, "http://localhost");
     if (controls[pathname]) return json(response, (await controls[pathname](request, searchParams)) ?? "Done");
@@ -130,9 +158,18 @@ async function answer(request, response) {
     if (rule?.wait) await pause(rule.wait);
     if (rule?.hang) return;
     if (rule?.drop) return request.socket.destroy();
-    if (rule?.status) return end(response, rule.status);
+    if (rule?.status) return rule.code ? json(response, { message: "Scripted", code: rule.code }, rule.status) : end(response, rule.status);
     if (pathname.endsWith("/authorize")) return authorize(response, searchParams);
     if (pathname.endsWith("/token")) return token(request, response);
+
+    const hook = /\/webhooks\/(\d+)\/[\w-]+$/.exec(pathname);
+    if (hook && request.method === "GET") return json(response, { id: hook[1], application_id: "1581473135918588007", guild_id: hook[1] });
+
+    const board = /^\/v10\/guilds\/(\d+)\/soundboard-sounds(?:\/(\d+))?$/.exec(pathname);
+    if (board || pathname === "/v10/oauth2/applications/@me") {
+        if (!/^Bot bot-/.test(request.headers.authorization ?? "")) return json(response, { message: "401: Unauthorized", code: 0 }, 401);
+        return board ? sounds(request, response, board[1], board[2]) : json(response, { id: "9400" });
+    }
 
     const isSignedIn = !expired && /^Bearer access-/.test(request.headers.authorization ?? "");
     const isListing = pathname === "/clips" && searchParams.get("comp") === "list";

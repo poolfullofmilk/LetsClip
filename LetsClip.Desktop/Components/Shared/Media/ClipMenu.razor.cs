@@ -12,6 +12,7 @@ public partial class ClipMenu
         Upload,
         CopyFile,
         CopyLink,
+        Soundboard,
 
         Save,
         Download,
@@ -59,6 +60,7 @@ public partial class ClipMenu
             Place.Upload => Icons.Material.Rounded.CloudUpload,
             Place.CopyFile => Icons.Material.Rounded.ContentCopy,
             Place.CopyLink => Icons.Material.Rounded.Link,
+            Place.Soundboard => Icons.Material.Rounded.GraphicEq,
             Place.Save => Icons.Material.Rounded.Save,
             Place.Download => Icons.Material.Rounded.Download,
             Place.RemoveCloud => Icons.Material.Rounded.CloudOff,

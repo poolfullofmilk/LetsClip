@@ -209,6 +209,12 @@ public partial class ExportPanel : IDisposable
 
     private bool HasChannel => Controller.Settings.DiscordWebhook is not null;
 
+    private bool HasSoundboard =>
+        Controller.Settings is { SoundboardBot: not null, SoundboardServer: not null };
+
+    private bool CanSound =>
+        CanSend && WithAudio && Range.Length < DiscordPost.SoundSeconds + (TrimRange.Step / 2);
+
     private bool NeedsSave => ChangesFile && KeepsVideo;
 
     private bool NeedsUpload =>
@@ -295,6 +301,16 @@ public partial class ExportPanel : IDisposable
                 "Copy Link",
                 EventCallback.Factory.Create(this, CopyLinkAsync),
                 Disabled: !CanNext
+            );
+        }
+
+        if (HasSoundboard)
+        {
+            yield return new(
+                ClipMenu.Place.Soundboard,
+                "Add to Soundboard",
+                EventCallback.Factory.Create(this, SoundboardAsync),
+                Disabled: !CanSound
             );
         }
 
@@ -645,6 +661,43 @@ public partial class ExportPanel : IDisposable
         if (exports.Discord(choice, settings) is { } say)
         {
             snackbar.Add(say, Severity.Warning);
+        }
+    }
+
+    private async Task SoundboardAsync()
+    {
+        if (Controller.Settings is not { SoundboardBot: { } bot, SoundboardServer: { } server })
+        {
+            return;
+        }
+
+        _working = "Adding";
+        try
+        {
+            if (await SettledPath() is not { } path)
+            {
+                return;
+            }
+
+            var added = await ExportRunner.AddSoundAsync(RequestOf(path), Clip.Title, bot, server);
+            if (added.Problem is { } problem)
+            {
+                Snackbar.Add(problem, Severity.Warning);
+            }
+            else if (added.Sound is { } sound)
+            {
+                Snackbar.AddUndo("Added to the soundboard", async () =>
+                {
+                    if (await DiscordPost.RemoveSoundAsync(bot, server, sound) is { } failed)
+                    {
+                        Snackbar.Add(failed, Severity.Warning);
+                    }
+                });
+            }
+        }
+        finally
+        {
+            _working = null;
         }
     }
 

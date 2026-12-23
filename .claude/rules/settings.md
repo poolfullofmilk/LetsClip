@@ -16,7 +16,7 @@ paths:
 # Settings And Game Icons
 
 **The file**
-- `settings.json` is written about 300 ms after a change through a flushed temporary file and a rename, at once before Exit, an update and after Reset; a write that failed goes along with the next. Unreadable: kept as `.damaged`. Still locked: defaults, saving off for that run. The webhook and cloud token are DPAPI encrypted (`dpapi:`), so its bytes differ on every save.
+- `settings.json` is written about 300 ms after a change through a flushed temporary file and a rename, at once before Exit, an update and after Reset; a write that failed goes along with the next. Unreadable: kept as `.damaged`. Still locked: defaults, saving off for that run. The webhook, the cloud token and the soundboard's bot token are DPAPI encrypted (`dpapi:`), so its bytes differ on every save.
 - Defaults are the owner's own settings, for a first start and Reset to Default: 1 minute, 1080p60, Games and Apps Only, Game and Voice Chat at 80%, the microphone on at 50%, Noise Cancellation, Save Sound, Notifications, Save by Saying "Clip That" and Start with Windows on. An existing install keeps its choices; a new default reaches it only when he asks.
 - Reset acts at once and offers Undo. It keeps the clips folder, games, Discord, the cloud and what pages remember (`UserSettings.WithChoicesOf`), so a new setting resets by itself.
 

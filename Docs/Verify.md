@@ -70,6 +70,9 @@ Also `hover`, `click`, `drag`, `key`, `type`, `text`, `byLabel`, `boxOf`, `move`
 - What only real storage can show needs his yes first: a test blob with an Azure CLI token (`az account get-access-token --resource https://storage.azure.com/`), never a clip of his.
 - Discord sending goes through `ExportRunner.Discord` from a harness, since `DiscordPost.WebhookOf` allows only Discord's hosts: a webhook `GET` answers with `application_id` (LetsClip's own), `POST` with 200, 413 past a limit, or a scripted 400, 404, 429 with `Retry-After`, 500 or a dropped line, `DELETE` with 204.
 - Discord's sign in uses `LETSCLIP_CLOUD` as well: `/oauth2/authorize`, `/oauth2/token` with `{"webhook":{"url":…,"guild_id":…,"channel_id":…},"access_token":…}`, `/v10/users/@me/guilds`. The real one is checked up to its Authorize button, and a made up code must answer `invalid_grant`, not `invalid_client`.
+- The soundboard's bot is `Authorization: Bot bot-…`, anything else answers 401: `GET /v10/oauth2/applications/@me`, then `GET`, `POST` and `DELETE /v10/guilds/<id>/soundboard-sounds`, 403 until `GET /oauth2/authorize?scope=bot&guild_id=<id>` let the bot in, 400 for what is no Ogg. `/_sounds` lists what was added with its bytes, a `status` rule may carry Discord's `code` (30045 for a full soundboard), and a webhook `GET` answers its own id as `guild_id`.
+- .NET asks a dropped `GET` or `DELETE` again three times by itself, so drop those with `times: 4`.
+- Connecting the soundboard opens the invite in the owner's real browser, and the dialog's link opens Discord's own site. In a sandbox seed `DiscordWebhook` (a made up Discord address), `DiscordChannel`, `DiscordChannelUrl`, `SoundboardBot` and `SoundboardServer`, start it with `HTTPS_PROXY=http://127.0.0.1:9` in the shell so no real host is reached, type only a token the stand-in refuses, and run the wait itself from a harness or a throwaway build that fetches the invite instead.
 
 ## The Website
 
@@ -78,7 +81,7 @@ Edge runs as `msedge --headless=new --guest --disable-sync --remote-debugging-po
 - Signed in: sort, filter, search, a card's menu, the preview with its volume and bar, the picture flying to the player and back, Back and Forward, the tab left for a minute; then by keys alone.
 - A link signed in and out: Download, Get LetsClip, Copy Link, Share on a phone, the title and picture a chat reads.
 - Trouble, each alone, since it changes the stand-in for everyone: an expired key, a refused sign in and listing, a missing picture, a slow or missing video, an empty cloud, storage busy or gone.
-- Without popovers, anchors, view transitions, a canvas filter, a clipboard or any script the clip still plays; reduced motion moves nothing.
+- Without popovers, anchors, view transitions, a canvas filter, a clipboard or any script the clip still plays.
 - Press the page once before judging sound. Headless Edge refuses full screen, so check its controls with a simulated one.
 
 ## Breaking The Cloud

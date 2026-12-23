@@ -93,6 +93,7 @@ public sealed class CaptureController : IDisposable
 
         Exports.Finished += LearnDiscordLimit;
         CloudUpload.Renewed += KeepCloudKey;
+        DiscordPost.BotGone += ForgetBot;
 
         Exports.Finished += outcome => _ = outcome.Link is null ? null : SyncCloudAsync();
         ClipLibrary.CloudCardLost += () => _ = SyncCloudAsync();
@@ -265,6 +266,13 @@ public sealed class CaptureController : IDisposable
             settings.CloudToken != used ? settings
             : renewed is null ? settings with { CloudToken = null }
             : settings with { CloudToken = renewed }
+        );
+    }
+
+    private void ForgetBot(string bot)
+    {
+        UpdateSettings(settings =>
+            settings.SoundboardBot == bot ? settings with { SoundboardBot = null } : settings
         );
     }
 

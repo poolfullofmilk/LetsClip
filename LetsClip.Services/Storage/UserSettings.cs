@@ -53,7 +53,9 @@ public sealed record UserSettings(
     string? CloudToken = null,
     string? CloudUser = null,
     int CloudSeconds = UserSettings.RecommendedCloudSeconds,
-    bool SaveByVoice = true
+    bool SaveByVoice = true,
+    string? SoundboardBot = null,
+    string? SoundboardServer = null
 )
 {
     public const double OpeningVolume = 0.5;
@@ -170,6 +172,7 @@ public sealed record UserSettings(
             {
                 DiscordWebhook = Unprotect(settings.DiscordWebhook),
                 CloudToken = Unprotect(settings.CloudToken),
+                SoundboardBot = Unprotect(settings.SoundboardBot),
             }
         ).Normalized();
     }
@@ -197,6 +200,8 @@ public sealed record UserSettings(
             CloudToken = CloudToken,
             CloudUser = CloudUser,
             CloudSeconds = CloudSeconds,
+            SoundboardBot = SoundboardBot,
+            SoundboardServer = SoundboardServer,
         };
     }
 
@@ -235,6 +240,8 @@ public sealed record UserSettings(
             DiscordChannelUrl = DiscordChannelUrl is null ? null : MaskedSecret,
             CloudToken = CloudToken is null ? null : MaskedSecret,
             CloudUser = CloudUser is null ? null : MaskedSecret,
+            SoundboardBot = SoundboardBot is null ? null : MaskedSecret,
+            SoundboardServer = SoundboardServer is null ? null : MaskedSecret,
         };
     }
 
@@ -294,6 +301,7 @@ public sealed record UserSettings(
                 {
                     DiscordWebhook = Protect(DiscordWebhook),
                     CloudToken = Protect(CloudToken),
+                    SoundboardBot = Protect(SoundboardBot),
                 };
                 JsonSerializer.Serialize(stream, stored, s_json);
                 stream.Flush(flushToDisk: true);
@@ -332,6 +340,8 @@ public sealed record UserSettings(
                 is ["Setting=CloudToken, Change=Set"]
             && Changes(fresh, fresh with { DiscordWebhook = "old" })
                 is ["Setting=DiscordWebhook, Change=Removed"]
+            && Changes(fresh with { SoundboardBot = "new" }, fresh)
+                is ["Setting=SoundboardBot, Change=Set"]
             && Changes(fresh with { FrameRate = 30 }, fresh)
                 is ["Setting=FrameRate, From=60, To=30"]
             && (
@@ -453,6 +463,7 @@ public sealed record UserSettings(
                     ? defaults.VoiceVolume
                     : SoundMix.Level(VoiceVolume, MaximumVolume, defaults.VoiceVolume),
             DiscordWebhook = DiscordPost.WebhookOf(DiscordWebhook),
+            SoundboardBot = DiscordPost.BotOf(SoundboardBot),
             DiscordLimit =
                 double.IsFinite(DiscordLimit) && DiscordLimit >= SizeBudget.ServerLimit
                     ? DiscordLimit

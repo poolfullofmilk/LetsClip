@@ -37,6 +37,10 @@ public sealed class ExportRunner
 
     private const int PostAttempts = 3;
 
+    private const double SoundMegabytes = 0.5;
+
+    private const double OpusLead = 0.01;
+
     private static readonly TimeSpan s_longestWait = TimeSpan.FromSeconds(30);
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
@@ -625,6 +629,56 @@ public sealed class ExportRunner
         );
     }
 
+    public static async Task<(string? Sound, string? Problem)> AddSoundAsync(
+        ExportRequest selection,
+        string name,
+        string bot,
+        string server
+    )
+    {
+        var range = selection.Range;
+        var longest = range.Start + range.Gap + DiscordPost.SoundSeconds - OpusLead;
+        var request = selection with
+        {
+            Range = range with { End = Math.Min(range.End, longest) },
+            Limit = SoundMegabytes,
+            ExportsFolder = AppInfo.ThumbnailsDirectory,
+            Crop = null,
+            Video = false,
+        };
+        string? file = null;
+        try
+        {
+            file = await Task.Run(() =>
+                ClipExporter.ExportAsync(request, new Progress<double>(), CancellationToken.None)
+            );
+            return await DiscordPost.AddSoundAsync(
+                bot,
+                server,
+                name,
+                await File.ReadAllBytesAsync(file)
+            );
+        }
+        catch (Exception exception)
+            when (exception is ExportException or TimeoutException or IOException or Win32Exception)
+        {
+            s_logger.Warn($"Failed To Make A Soundboard Sound: Error={exception.GetType().Name}");
+            return (
+                null,
+                exception is ExportException ? exception.Message
+                : !FFmpeg.IsAvailable ? FFmpeg.MissingMessage
+                : "The sound could not be made this time"
+            );
+        }
+        finally
+        {
+            if (file is not null)
+            {
+                await FFmpeg.DeleteOutputAsync(file);
+            }
+        }
+    }
+
     private static async Task<PostAnswer> RetriedAsync(
         Func<Task<(PostAnswer Answer, TimeSpan? Wait)>> post,
         int attempts,
@@ -647,7 +701,7 @@ public sealed class ExportRunner
     {
         return answer switch
         {
-            PostAnswer.Busy => "Discord could not be reached this time",
+            PostAnswer.Busy => DiscordPost.Unreachable,
             PostAnswer.Gone => "The Discord link stopped working so connect it again in Settings",
             _ => "Discord did not take the clip",
         };

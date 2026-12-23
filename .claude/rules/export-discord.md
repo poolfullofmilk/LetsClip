@@ -5,6 +5,7 @@ paths:
   - "LetsClip.Data/Helpers/SizeBudget.cs"
   - "LetsClip.Services/Integration/DiscordPost.cs"
   - "LetsClip.Desktop/Components/Shared/Media/DiscordChannel*"
+  - "LetsClip.Desktop/Components/Shared/Dialogs/SoundboardDialog*"
 ---
 
 # Copies And Discord
@@ -15,3 +16,14 @@ paths:
 - Sound alone is Ogg Opus for Discord and an `.m4a` for Copy File, copied as recorded unless parts are mixed anew (one turned down, or left out beside two others) or a part is cut out. Only what is encoded for Discord is evened toward -14 LUFS. A save or a copy sounds as the editor played it, its mix limited where the recorder limits (`RecordedLimit`, `CaptureSession.Limiter`), and the cloud's light copy stands in for its clip (`PlaysAnywhere`).
 - Upload tries the selection as it is (up to 100 MB as a trial, never where the mix alone fits), then the size the channel took (`DiscordLimit`), then 20 MB. Once Discord itself refused a size (`DiscordRefused`), a trial goes only up to the server step below it, counted in MiB; a dropped line refuses nothing. Discord asking for more than 30 s of patience ends the send instead of holding what waits. With a current cloud copy Discord gets the link alone.
 - A webhook Discord calls gone is cleared while the channel name stays, on purpose: Link Stopped Working (`DiscordPost.Gone`). Discord tells the server's name, never the channel's.
+
+**Soundboard**
+- Discord lets only a bot add a sound, never the webhook, so the owner pastes the token of a bot of his own once (`SoundboardDialog`). It is kept like the webhook and never asked for, shown or logged.
+- Connecting keeps the token once Discord knows it, opens the bot's invite for the channel's server with Create Expressions alone and looks every 2 s for 3 minutes until that server lists its sounds (`DiscordPost.InviteAsync`, `JoinedAsync`). A wait given up keeps the token, so the next press opens the browser without asking. The invite is `/api/oauth2/authorize` like the webhook's sign in, so a stand-in gets it too.
+- `SoundboardBot` with `SoundboardServer` is connected. The server alone is Soundboard Stopped Working, left by a 401, 403 or 404 (`DiscordPost.BotGone`); the token alone is a wait given up.
+- Connecting another server forgets the soundboard, the same server keeps it, and so does a webhook called gone. Disconnecting forgets the token here and leaves the bot in its server.
+- The sound is the selection as the Audio row says, made the way sound alone goes to Discord, and nothing of the clip is saved or changed. It ends at 5.19 s, since a probe adds Opus's 6.5 ms lead to the length.
+- The step goes by the shown length, so 5.2s may be up to 5.25 s.
+- Discord's limits are 5.2 s, 512 KB, a name of 2 to 32 characters and 8 sounds without boosts; its codes 30000 to 30999 mean a maximum is reached.
+- Discord takes Ogg Opus for a soundboard, as the owner's own server did, so this FFmpeg needs no MP3 encoder. A refusal logs `Failed To Add A Soundboard Sound` with Discord's `Code`.
+- Undo deletes the sound with the token and server of its press, whatever is connected by then.

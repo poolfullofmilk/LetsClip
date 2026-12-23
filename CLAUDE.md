@@ -1,6 +1,6 @@
 # LetsClip
 
-The owner's own lightweight Medal.tv for Windows 11: an instant replay recorder in the tray, a WPF window hosting a MudBlazor `BlazorWebView`. It holds the last 30 s to 30 min of a monitor, game or added app in memory. A hotkey or saying "clip that" saves an MP4 ending 2 s after the press; Record keeps everything until Stop. The game, voice chat and a cleaned microphone sit on tracks of their own beside the mix. The editor cuts to the frame, cuts out a part and crops. A clip goes to Discord (fitted under 20 MB) or to the owner's Azure storage, whose website shows it. Its own slim FFmpeg runs as child processes, there is no database, and it installs and updates itself from signed releases.
+The owner's own lightweight Medal.tv for Windows 11: an instant replay recorder in the tray, a WPF window hosting a MudBlazor `BlazorWebView`. It holds the last 30 s to 30 min of a monitor, game or added app in memory. A hotkey or saying "clip that" saves an MP4 ending 2 s after the press; Record keeps everything until Stop. The game, voice chat and a cleaned microphone sit on tracks of their own beside the mix. The editor cuts to the frame, cuts out a part and crops. A clip goes to Discord (fitted under 20 MB) or to the owner's Azure storage, whose website shows it, and a selection of up to 5.2 s to the Discord server's soundboard. Its own slim FFmpeg runs as child processes, there is no database, and it installs and updates itself from signed releases.
 
 | Folder | Holds |
 |---|---|
