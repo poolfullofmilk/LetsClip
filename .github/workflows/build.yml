@@ -31,12 +31,9 @@ jobs:
 
       - name: Check Analyzers And Style
         run: |
-          foreach ($project in Get-ChildItem -Recurse -Filter *.csproj) {
-            dotnet format analyzers $project.FullName --verify-no-changes --severity info
-            if ($LASTEXITCODE) { exit 1 }
-            dotnet format style $project.FullName --verify-no-changes --severity info
-            if ($LASTEXITCODE) { exit 1 }
-          }
+          dotnet format analyzers LetsClip.slnx --verify-no-changes --severity info
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet format style LetsClip.slnx --verify-no-changes --severity info
 
       - name: Check Formatting
         run: |
