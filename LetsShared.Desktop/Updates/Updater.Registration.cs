@@ -7,6 +7,8 @@ namespace LetsShared.Desktop.Updates;
 public static partial class Updater
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string ApprovedKeyPath =
+        @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
     internal const string UninstallKeyPath =
         @"Software\Microsoft\Windows\CurrentVersion\Uninstall\";
 
@@ -32,6 +34,20 @@ public static partial class Updater
             $"{App.Name}.lnk"
         );
 
+    public static bool IsStartupTurnedOff()
+    {
+        using var approved = Registry.CurrentUser.OpenSubKey(ApprovedKeyPath);
+        return Registers
+            && approved?.GetValue(App.Name) is byte[] and [var mark, ..]
+            && mark % 2 == 1;
+    }
+
+    private static void ForgetStartupTurnedOff()
+    {
+        using var approved = Registry.CurrentUser.CreateSubKey(ApprovedKeyPath);
+        approved.DeleteValue(App.Name, throwOnMissingValue: false);
+    }
+
     public static void Register(bool isInstall, bool startsWithWindows = false)
     {
         if (!Registers)
@@ -51,6 +67,7 @@ public static partial class Updater
                 using var runKey = Registry.CurrentUser.CreateSubKey(RunKeyPath);
                 if (startsWithWindows)
                 {
+                    ForgetStartupTurnedOff();
                     runKey.SetValue(App.Name, $"\"{Environment.ProcessPath}\" {TrayArgument}");
                 }
                 else
@@ -91,6 +108,7 @@ public static partial class Updater
             {
                 using var runKey = Registry.CurrentUser.CreateSubKey(RunKeyPath);
                 runKey.DeleteValue(App.Name, throwOnMissingValue: false);
+                ForgetStartupTurnedOff();
             }
 
             Registry.CurrentUser.DeleteSubKeyTree(

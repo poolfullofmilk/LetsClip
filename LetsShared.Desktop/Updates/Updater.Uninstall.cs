@@ -6,7 +6,7 @@ namespace LetsShared.Desktop.Updates;
 
 public static partial class Updater
 {
-    public static bool Uninstall(IReadOnlyList<string> folders, string? keptFolder = null)
+    public static bool Uninstall()
     {
         _ = App.InstallDirectory;
 
@@ -34,12 +34,6 @@ public static partial class Updater
         }
 
         Unregister();
-
-        foreach (var folder in folders.Where(folder => !Paths.IsInside(keptFolder, folder)))
-        {
-            DeleteFolder(folder);
-        }
-
         DeleteOldUnpackedVersions();
         return true;
     }
@@ -54,7 +48,7 @@ public static partial class Updater
             return;
         }
 
-        List<string> removed = [App.InstallDirectory, .. folders];
+        List<string> removed = [.. folders];
         var unpacked = new DirectoryInfo(
             Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)
         ).Parent;
@@ -64,7 +58,15 @@ public static partial class Updater
         }
 
         removed.RemoveAll(folder => Paths.IsInside(keptFolder, folder));
-        var removals = string.Join(" & ", removed.Select(folder => $"rmdir /s /q \"{folder}\""));
+        var versioned = Path.Combine(App.InstallDirectory, App.ExecutablePrefix);
+        var removals = string.Join(
+            " & ",
+            [
+                $"del /q \"{App.InstallPath}*\" \"{versioned}*\"",
+                $"rmdir \"{App.InstallDirectory}\"",
+                .. removed.Select(folder => $"rmdir /s /q \"{folder}\""),
+            ]
+        );
 
         Process
             .Start(
@@ -122,15 +124,5 @@ public static partial class Updater
         }
 
         return running;
-    }
-
-    private static void DeleteFolder(string folder)
-    {
-        try
-        {
-            Directory.Delete(folder, recursive: true);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        { }
     }
 }

@@ -9,19 +9,6 @@ public static class AppTheme
 
     public const string BarOnPage = "#181818";
 
-    private static readonly string[] s_fontFamily =
-    [
-        "Nunito",
-        "Segoe UI",
-        "Roboto",
-        "Helvetica",
-        "Arial",
-    ];
-
-    private const string LabelWeight = "500";
-    private const string HeadingWeight = "700";
-    private const string NormalLetterSpacing = "normal";
-
     private const string ChromeSurface = "#141414";
     private const string PageBackground = "#202020";
     private const string RaisedSurface = "#2a2a2a";
@@ -125,7 +112,12 @@ public static class AppTheme
     {
         var typography = new Typography
         {
-            Default = new DefaultTypography { FontSize = "1rem", LineHeight = "1.5" },
+            Default = new DefaultTypography
+            {
+                FontFamily = ["Nunito", "Segoe UI", "Roboto", "Helvetica", "Arial"],
+                FontSize = "1rem",
+                LineHeight = "1.5",
+            },
             Button = new ButtonTypography { LineHeight = "24px", TextTransform = "none" },
         };
         BaseTypography[] headings =
@@ -150,16 +142,12 @@ public static class AppTheme
         ];
         foreach (var heading in headings)
         {
-            heading.FontWeight = HeadingWeight;
+            heading.FontWeight = "700";
         }
-
-        typography.Subtitle2.FontWeight = LabelWeight;
-        typography.Button.FontWeight = LabelWeight;
 
         foreach (var variant in headings.Concat(others))
         {
-            variant.FontFamily = s_fontFamily;
-            variant.LetterSpacing = NormalLetterSpacing;
+            variant.LetterSpacing = "normal";
         }
 
         return typography;

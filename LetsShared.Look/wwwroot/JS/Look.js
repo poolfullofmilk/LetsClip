@@ -38,7 +38,10 @@ window.addEventListener(
     (event) => {
         if (event.key !== "Escape") return;
         const activator = document.querySelector('.mud-menu button[aria-expanded="true"]');
-        const overlay = document.querySelector(".mud-popover-open:not(.form-popover, .mud-tooltip)") ? null : document.querySelector(".form-popover-overlay");
+        const dialog = [...document.querySelectorAll(".mud-dialog-container:not(.leaving)")].at(-1);
+        const popover = [...document.querySelectorAll(".form-popover.mud-popover-open")].at(-1);
+        const isInFront = popover && (!dialog || dialog.contains(anchorOf(popover)));
+        const overlay = !isInFront || document.querySelector(".mud-popover-open:not(.form-popover, .mud-tooltip)") ? null : document.querySelector(".form-popover-overlay");
         if (!activator && !overlay) {
             const content = document.querySelector('.mud-menu div[role="button"][aria-expanded="true"]');
             if (content && document.querySelectorAll(".mud-popover-open .mud-menu-list").length === 1) setTimeout(() => (content.querySelector("button") ?? content).focus());
@@ -47,7 +50,7 @@ window.addEventListener(
         event.preventDefault();
         event.stopImmediatePropagation();
         (activator ?? overlay).click();
-        (activator ?? overlay.parentElement.querySelector(PRESSABLE))?.focus();
+        activator?.focus();
     },
     true
 );
@@ -56,10 +59,13 @@ document.addEventListener("click", (event) => {
     if (event.target instanceof Element && !event.target.closest("button")) event.target.closest(".mud-input-adorned-start")?.querySelector("input")?.focus();
 });
 
+const scrolls = new WeakMap();
 document.addEventListener(
     "scroll",
-    (event) => {
-        if (event.target instanceof Element && event.target.classList.contains("page-scroll")) event.target.closest(".scroll-header")?.toggleAttribute("data-scrolled", event.target.scrollTop > 0);
+    ({ target }) => {
+        if (!(target instanceof Element)) return;
+        scrolls.set(target, target.scrollTop);
+        if (target.classList.contains("page-scroll")) target.closest(".scroll-header")?.toggleAttribute("data-scrolled", target.scrollTop > 0);
     },
     true
 );
@@ -111,7 +117,8 @@ const fadeGone = (element) => {
     element.classList.add("leaving");
     element.inert = true;
     document.body.append(element);
-    letsFade(element);
+    const parts = element.matches(".mud-dialog-container") ? [...element.querySelectorAll(".mud-overlay-scrim, .mud-dialog")] : [element];
+    Promise.all(parts.map(letsFade)).then(() => element.remove());
 };
 
 (() => {
@@ -124,6 +131,7 @@ const fadeGone = (element) => {
         if (tip.style.getPropertyValue("--tip-shift") !== `${shift}px`) tip.style.setProperty("--tip-shift", `${shift}px`);
     };
     const standIns = new WeakMap();
+    const openings = new WeakMap();
     const observer = new MutationObserver((records) => {
         const left = new Set(records.filter(({ attributeName, oldValue }) => attributeName === "class" && /\bmud-popover-open\b/.test(oldValue)).map((record) => record.target));
         for (const target of new Set(records.map((record) => record.target))) {
@@ -132,19 +140,22 @@ const fadeGone = (element) => {
                 standIns.get(target)?.remove();
                 if (target.matches(".mud-tooltip")) keepInside(target);
                 const hasOpened = own.some(({ attributeName, oldValue }) => attributeName === "class" && !/\bmud-popover-open\b/.test(oldValue));
-                if (hasOpened && target.matches(".form-popover") && document.documentElement.dataset.input === "keys") target.querySelector("input, button, a[href]")?.focus({ preventScroll: true });
+                if (hasOpened) openings.set(target, target.getAnimations()[0]);
+                if (hasOpened && target.matches(".form-popover") && document.documentElement.dataset.input === "keys") target.querySelector(STOPS)?.focus({ preventScroll: true });
                 continue;
             }
-            if (left.has(target) && target.matches(".form-popover") && document.activeElement === document.body && document.documentElement.dataset.input === "keys") anchorOf(target)?.querySelector(PRESSABLE)?.focus();
+            const strength = openings.get(target)?.effect.getComputedTiming().progress ?? 1;
+            if (left.has(target) && target.matches(".form-popover") && document.activeElement === document.body) anchorOf(target)?.querySelector(PRESSABLE)?.focus({ preventScroll: true });
             if (!left.has(target) || !target.isConnected || getComputedStyle(target).visibility === "hidden") continue;
             const copy = target.cloneNode(true);
             copy.removeAttribute("id");
             copy.style.cssText = own.find((record) => record.attributeName === "style")?.oldValue ?? copy.style.cssText;
             copy.append(...own.flatMap((record) => [...record.removedNodes]).filter((node) => !node.isConnected));
-            copy.style.opacity = 1;
+            copy.style.opacity = strength;
             standIns.get(target)?.remove();
             standIns.set(target, copy);
             fadeGone(copy);
+            for (const part of copy.querySelectorAll("*")) if (scrolls.get(part)) part.scrollTop = scrolls.get(part);
         }
     });
     let provider = null;

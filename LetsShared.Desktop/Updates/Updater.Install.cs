@@ -29,6 +29,8 @@ public static partial class Updater
 
     private static string NewInstallPath => App.InstallPath + ".new";
 
+    private static readonly List<FileStream> s_held = [];
+
     public static bool MoveToInstallFolder(string[] arguments)
     {
         var running = Environment.ProcessPath!;
@@ -51,6 +53,9 @@ public static partial class Updater
         catch (Exception exception)
             when (exception is IOException or UnauthorizedAccessException or Win32Exception)
         {
+            s_logger.Warn(
+                $"Failed To Move Into The Install Folder: Error={exception.GetType().Name}"
+            );
             return false;
         }
     }
@@ -483,6 +488,30 @@ public static partial class Updater
                     $"Failed To Delete An Older Version: File={Path.GetFileName(older)}, Error={exception.GetType().Name}"
                 );
             }
+        }
+    }
+
+    public static void HoldUnpackedFiles()
+    {
+        if (!IsReleaseRun)
+        {
+            return;
+        }
+
+        foreach (
+            var file in Directory.EnumerateFiles(
+                AppContext.BaseDirectory,
+                "*",
+                SearchOption.AllDirectories
+            )
+        )
+        {
+            try
+            {
+                s_held.Add(File.OpenRead(file));
+            }
+            catch (Exception exception)
+                when (exception is IOException or UnauthorizedAccessException) { }
         }
     }
 

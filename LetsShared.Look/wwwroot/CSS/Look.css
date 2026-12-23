@@ -54,6 +54,7 @@
     --picture-chip-fill: color-mix(in srgb, var(--mud-palette-dark) 70%, transparent);
     --picture-chip-shadow: var(--mud-elevation-4);
     --focus-ring: 2px solid var(--mud-palette-info);
+    --bar-on-page: color-mix(in srgb, var(--mud-palette-appbar-background) var(--glass-opacity), var(--mud-palette-background));
 }
 
 html,
@@ -124,10 +125,6 @@ body {
 
 @supports (-webkit-touch-callout: none) {
     @media (display-mode: standalone) {
-        :root {
-            --bar-on-page: color-mix(in srgb, var(--mud-palette-appbar-background) var(--glass-opacity), var(--mud-palette-background));
-        }
-
         :is(html, body):has(.mud-layout) {
             background-color: var(--bar-on-page);
             overscroll-behavior-y: none;
@@ -486,10 +483,6 @@ body {
     line-height: 1.3 !important;
 }
 
-.selectable-text {
-    user-select: text;
-}
-
 .top-0 {
     top: 0 !important;
 }
@@ -545,7 +538,6 @@ body {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
-    line-clamp: 2;
     overflow: hidden;
     overflow-wrap: anywhere;
 }
@@ -621,19 +613,11 @@ body {
 }
 
 #blazor-error-ui {
-    display: none;
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
     z-index: 2000;
     padding: 12px 24px;
-    background: var(--mud-palette-error);
-    color: var(--mud-palette-error-text);
 }
 
     #blazor-error-ui .reload {
-        color: inherit;
         margin-left: 8px;
     }
 
@@ -742,10 +726,6 @@ body {
     transition: background-color var(--quick);
 }
 
-    .mud-chip:not(.picture-chips .mud-chip) {
-        animation: fade-in var(--fade);
-    }
-
     .mud-chip .mud-chip-icon {
         margin-inline-end: 8px;
     }
@@ -756,14 +736,14 @@ body {
     }
 
     .mud-chip.recording .mud-chip-icon {
-        animation: record-pulse 2s steps(1) infinite;
+        animation: record-pulse 2s steps(1) 3;
     }
 
 .mud-switch-track {
     border-radius: var(--radius-pill) !important;
 }
 
-.mud-switch-base:not(.mud-checked) .mud-switch-thumb-medium {
+.mud-switch-base:not(.mud-checked, .mud-switch-disabled) .mud-switch-thumb-medium {
     background-color: var(--grip);
 }
 
@@ -827,14 +807,9 @@ body {
         background-color: var(--button-fill-hover);
     }
 
-.mud-button-filled,
-.mud-button-filled:is(:hover, :focus-visible, :active) {
+.mud-button-filled:not(:disabled) {
     box-shadow: var(--mud-elevation-1);
 }
-
-    .mud-button-filled:disabled {
-        box-shadow: none;
-    }
 
 @media (pointer: coarse) {
     .mud-icon-button {
@@ -934,14 +909,12 @@ body {
     }
 }
 
+.mud-chip:not(.picture-chips .mud-chip),
 .fade-in,
-.page > * {
+.page > *,
+.mud-tab-panel-active > * {
     animation: fade-in var(--fade);
 }
-
-    .mud-tab-panel-active > * {
-        animation: fade-in var(--fade);
-    }
 
 @keyframes fade-in {
     from {
@@ -1067,12 +1040,7 @@ body {
 
 .mud-navmenu.mud-navmenu-info .mud-nav-link.active:not(.mud-nav-link-disabled) {
     background-color: var(--tonal-info);
-    color: var(--mud-palette-info);
 }
-
-    .mud-navmenu.mud-navmenu-info .mud-nav-link.active:not(.mud-nav-link-disabled) .mud-nav-link-icon {
-        color: var(--mud-palette-info);
-    }
 
 .mud-nav-link {
     transition: background-color var(--quick), color var(--quick);
@@ -1140,7 +1108,6 @@ body {
 @media (pointer: coarse) {
     .form-popover-overlay {
         cursor: pointer;
-        -webkit-tap-highlight-color: transparent;
     }
 }
 
@@ -1164,7 +1131,6 @@ body {
 }
 
 mark {
-    padding: 0 !important;
     border-radius: var(--radius-thumb);
     background-color: var(--tonal-info-hover);
     color: inherit;

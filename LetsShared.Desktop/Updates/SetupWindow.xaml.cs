@@ -8,11 +8,16 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using LetsShared.Desktop.Interop;
 using Microsoft.Win32;
+using NLog;
 
 namespace LetsShared.Desktop.Updates;
 
 public partial class SetupWindow : Window
 {
+    private const int HandleDiskFull = 39;
+    private const int DiskFull = 112;
+
+    private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private static readonly TimeSpan s_handOverWait = TimeSpan.FromMinutes(2);
 
     private static readonly Lock s_twin = new();
@@ -146,13 +151,15 @@ public partial class SetupWindow : Window
 
     private async Task OpenAsync()
     {
-        if (
-            !await HandOverAsync($"Starting {App.Name}", Subheading.Text, extra =>
-                Updater.StartProcess(App.InstallPath, [.. _arguments, .. extra])
-            )
-        )
+        var problem = await HandOverAsync(
+            $"Starting {App.Name}",
+            Subheading.Text,
+            extra => Updater.StartProcess(App.InstallPath, [.. _arguments, .. extra]),
+            NotStarted
+        );
+        if (problem is not null)
         {
-            Problem.Text = $"Windows did not start {App.Name} this time";
+            Problem.Text = problem;
             AskOpen();
         }
     }
@@ -167,7 +174,7 @@ public partial class SetupWindow : Window
         }
 
         var desktop = !update && DesktopBox.IsChecked == true;
-        var done = await HandOverAsync(
+        var problem = await HandOverAsync(
             update ? $"Updating {App.Name}" : $"Installing {App.Name}",
             update
                 ? $"To version {ReleasedApp.TextOf(App.Version)}"
@@ -177,14 +184,15 @@ public partial class SetupWindow : Window
                     _running,
                     _arguments,
                     desktop ? [Updater.DesktopArgument, .. extra] : extra
-                )
+                ),
+            update
+                ? $"Close {App.Name} and try the update again"
+                : "Windows needs another folder for the install"
         );
 
-        if (!done)
+        if (problem is not null)
         {
-            Problem.Text = update
-                ? $"Close {App.Name} and try the update again"
-                : "Windows needs another folder for the install";
+            Problem.Text = problem;
             if (update)
             {
                 AskUpdate();
@@ -196,10 +204,13 @@ public partial class SetupWindow : Window
         }
     }
 
-    private async Task<bool> HandOverAsync(
+    private static string NotStarted => $"Windows did not start {App.Name} this time";
+
+    private async Task<string?> HandOverAsync(
         string heading,
         string subheading,
-        Func<string[], Process> start
+        Func<string[], Process> start,
+        string refused
     )
     {
         Work(heading, subheading);
@@ -214,7 +225,11 @@ public partial class SetupWindow : Window
             when (exception is IOException or UnauthorizedAccessException or Win32Exception)
         {
             _shown?.Dispose();
-            return false;
+            var code = (exception as Win32Exception)?.NativeErrorCode ?? exception.HResult & 0xFFFF;
+            s_logger.Warn($"Failed To Set Up: Error={exception.GetType().Name}, Code={code}");
+            return code is DiskFull or HandleDiskFull ? "The disk is full and needs some free space"
+                : exception is Win32Exception ? NotStarted
+                : refused;
         }
 
         using (child)
@@ -227,7 +242,7 @@ public partial class SetupWindow : Window
             Close();
         }
 
-        return true;
+        return null;
     }
 
     private string[] HandOverArguments()
