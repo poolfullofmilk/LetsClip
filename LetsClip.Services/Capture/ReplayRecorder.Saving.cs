@@ -13,6 +13,8 @@ public sealed partial class ReplayRecorder
     private const double ClockTurnSeconds = (1L << 33) / 90_000.0;
     private const double ClockTurnMargin = 60;
 
+    private const double ShortReplaySeconds = 10;
+
     public async Task<SaveOutcome> SaveAsync(
         Func<CaptureOptions, int?> monitorOf,
         string? gameInFront
@@ -56,7 +58,6 @@ public sealed partial class ReplayRecorder
         try
         {
             RefreshSaving();
-            SaveStarted?.Invoke();
             List<SaveOutcome> outcomes = [];
             if (kept is not null)
             {
@@ -133,6 +134,7 @@ public sealed partial class ReplayRecorder
             var from = session.MediaNow();
             session.Pin(from);
             _manual = new ManualRecording(session, from, DateTimeOffset.Now, monitor);
+            _interrupted = null;
         }
 
         s_logger.Info("Started Recording Until Stopped");
@@ -153,6 +155,7 @@ public sealed partial class ReplayRecorder
             }
 
             _manual = null;
+            _interrupted = null;
             _saves++;
             var session = manual.Session;
             end = session.HasEnded ? session.NewestEnd : session.MediaNow();
@@ -166,6 +169,11 @@ public sealed partial class ReplayRecorder
             StatusChanged?.Invoke();
             SaveStarted?.Invoke();
             var outcome = await SaveSafelyAsync(SaveAsync, stopped, "Recording");
+            if (outcome.Clip is not null && end - manual.From >= manual.Session.Options.Seconds)
+            {
+                Cover(manual.Session, end);
+            }
+
             lock (_gate)
             {
                 keeps &= _manual is null;
@@ -204,8 +212,7 @@ public sealed partial class ReplayRecorder
                     manual.From
                 );
             }
-            catch (Exception exception)
-                when (exception is IOException or UnauthorizedAccessException or TimeoutException)
+            catch (Exception exception) when (exception is not InvalidDataException)
             {
                 keeps = true;
                 throw;
@@ -268,7 +275,8 @@ public sealed partial class ReplayRecorder
         lock (_gate)
         {
             if (
-                _kept is { IsFresh: true } longer
+                held < ShortReplaySeconds
+                && _kept is { IsFresh: true } longer
                 && longer.Session.HeldAt(longer.Session.NewestEnd) > held
             )
             {
@@ -356,19 +364,71 @@ public sealed partial class ReplayRecorder
 
     private void FinishRecordingOf(CaptureSession session)
     {
-        bool ends;
+        ManualRecording? manual;
         lock (_gate)
         {
-            ends = _manual?.Session == session;
+            manual = _manual;
         }
 
-        if (ends)
+        if (manual?.Session != session)
         {
-            _ = EndRecordingAsync();
+            return;
+        }
+
+        var saving = EndRecordingAsync();
+        if (!manual.HasFailed)
+        {
+            lock (_gate)
+            {
+                _interrupted = new Interruption(session.Source, manual.Monitor, saving);
+            }
         }
     }
 
-    public async Task EndRecordingAsync()
+    private async Task GoOnAsync(CaptureSession session)
+    {
+        Interruption? interrupted;
+        lock (_gate)
+        {
+            interrupted = _interrupted;
+        }
+
+        if (interrupted is not { IsFresh: true } || interrupted.Source != session.Source)
+        {
+            return;
+        }
+
+        var began = DateTimeOffset.Now - Stopwatch.GetElapsedTime(session.OriginTimestamp);
+        session.Pin(CaptureSession.LeadSeconds);
+        await interrupted.Saving;
+        bool goesOn;
+        lock (_gate)
+        {
+            goesOn = _manual is null && _interrupted == interrupted && _session == session;
+            if (goesOn)
+            {
+                _interrupted = null;
+                _manual = new ManualRecording(
+                    session,
+                    CaptureSession.LeadSeconds,
+                    began,
+                    interrupted.Monitor
+                );
+            }
+        }
+
+        if (!goesOn)
+        {
+            session.Unpin(CaptureSession.LeadSeconds);
+            return;
+        }
+
+        s_logger.Info("Went On Recording Until Stopped");
+        RecordingWentOn?.Invoke();
+        StatusChanged?.Invoke();
+    }
+
+    public async Task EndRecordingAsync(string? reason = null)
     {
         var outcome = await StopRecordingAsync();
         if (outcome.Error is not null)
@@ -377,7 +437,7 @@ public sealed partial class ReplayRecorder
         }
         else if (outcome.Clip is { } clip)
         {
-            RecordingEnded?.Invoke(clip);
+            RecordingEnded?.Invoke(clip, reason);
         }
     }
 
@@ -425,6 +485,13 @@ public sealed partial class ReplayRecorder
         int? Monitor,
         bool HasFailed = false
     );
+
+    private sealed record Interruption(string Source, int? Monitor, Task Saving)
+    {
+        private readonly long _ended = Stopwatch.GetTimestamp();
+
+        public bool IsFresh => Stopwatch.GetElapsedTime(_ended) < s_goOnLimit;
+    }
 
     private async Task<ClipInfo> SaveFromAsync(
         CaptureSession session,
@@ -527,20 +594,18 @@ public sealed partial class ReplayRecorder
         );
     }
 
-    private const string RecorderBroken = "Reinstall LetsClip because the recorder could not start";
+    private const string RecorderFailed = "The recorder could not start this time";
 
     private static string SaveErrorOf(Exception exception)
     {
-        return exception switch
-        {
-            _ when ClipSaver.IsDiskFull(exception) => ClipExporter.FullMessage,
-            UnauthorizedAccessException => "Cannot write to the clips folder",
-            DirectoryNotFoundException => "The clips folder is not available",
-            TimeoutException => "Saving took too long this time",
-            Win32Exception => RecorderBroken,
-            InvalidDataException => exception.Message,
-            _ => "The clip could not be written",
-        };
+        return ClipSaver.ProblemOf(exception)
+            ?? exception switch
+            {
+                TimeoutException => "Saving took too long this time",
+                Win32Exception => RecorderFailed,
+                InvalidDataException => exception.Message,
+                _ => "The clip could not be written",
+            };
     }
 
     private static string StartErrorOf(Exception exception)
@@ -548,7 +613,7 @@ public sealed partial class ReplayRecorder
         return exception switch
         {
             CaptureBlockedException or WindowRefusedException => exception.Message,
-            Win32Exception => RecorderBroken,
+            Win32Exception => RecorderFailed,
             IOException or UnauthorizedAccessException => "LetsClip cannot write to its own folder",
             TimeoutException => "Recording did not start in time",
             _ => "Recording could not start",

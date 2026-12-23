@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
@@ -30,12 +31,8 @@ public static partial class GameScanner
         StringComparer.OrdinalIgnoreCase
     )
     {
-        ["assettocorsa"] = "Assetto Corsa",
         ["valorant"] = "Valorant",
-        ["rocketleague"] = "Rocket League",
         ["robloxplayerbeta"] = "Roblox",
-        ["repo"] = "R.E.P.O.",
-        ["cod"] = "Call of Duty",
         ["ridewin64shipping"] = "RV There Yet",
     };
 
@@ -134,36 +131,41 @@ public static partial class GameScanner
 
         var gameRoots = DiscoverSteamGameRoots()
             .Concat(DiscoverEpicGameRoots())
-            .Concat(DiscoverRiotGameRoots())
-            .Concat(DiscoverRockstarGameRoots())
-            .Concat(DiscoverRobloxGameRoots())
-            .Concat(DiscoverXboxGameRoots())
-            .Concat(s_commonGameRoots.SelectMany(EnumerateDirectoriesSafely));
+            .Concat(
+                DiscoverRiotGameRoots()
+                    .Concat(DiscoverRockstarGameRoots())
+                    .Concat(DiscoverRobloxGameRoots())
+                    .Concat(DiscoverXboxGameRoots())
+                    .Concat(s_commonGameRoots.SelectMany(EnumerateDirectoriesSafely))
+                    .Select(folder => new GameRoot(folder))
+            );
 
-        foreach (var rootDirectory in gameRoots)
+        foreach (var (rootDirectory, name) in gameRoots)
         {
             var folderName = new DirectoryInfo(rootDirectory).Name;
-
-            var executablePath = ran.Where(path => Paths.IsInside(path, rootDirectory))
-                .MaxBy(path => ScoreExecutable(Path.GetFileNameWithoutExtension(path), folderName))
-                ?? ResolveMainExecutable(rootDirectory, folderName);
-            if (executablePath is null)
+            var executables = ProgramsIn(rootDirectory, folderName, ran);
+            if (executables is [] && ResolveMainExecutable(rootDirectory, folderName) is { } guess)
             {
-                continue;
+                executables = [guess];
             }
 
-            var processName = NormalizeProcessKey(Path.GetFileNameWithoutExtension(executablePath));
-
-            if (processName.Length >= 2 && !s_launcherKeys.Contains(processName))
+            foreach (var executablePath in executables)
             {
-                installedGames.TryAdd(
-                    processName,
-                    new AddedGame(
-                        processName,
-                        BuildDisplayName(folderName, processName),
-                        executablePath
-                    )
+                var processName = NormalizeProcessKey(
+                    Path.GetFileNameWithoutExtension(executablePath)
                 );
+
+                if (processName.Length >= 2 && !s_launcherKeys.Contains(processName))
+                {
+                    installedGames.TryAdd(
+                        processName,
+                        new AddedGame(
+                            processName,
+                            BuildDisplayName(name, folderName, processName),
+                            executablePath
+                        )
+                    );
+                }
             }
         }
 
@@ -175,16 +177,36 @@ public static partial class GameScanner
         return installedGames;
     }
 
-    private static string BuildDisplayName(string folderName, string processName)
+    private static List<string> ProgramsIn(
+        string rootDirectory,
+        string folderName,
+        List<string> ran
+    )
+    {
+        var programs = ran.Where(path => Paths.IsInside(path, rootDirectory))
+            .OrderByDescending(path =>
+                ScoreExecutable(Path.GetFileNameWithoutExtension(path), folderName)
+            )
+            .ToList();
+        var games = programs.FindAll(path =>
+            !Path.GetFileName(path).Contains("launcher", StringComparison.OrdinalIgnoreCase)
+        );
+        return games is [] ? programs : games;
+    }
+
+    private static string BuildDisplayName(string? name, string folderName, string processName)
     {
         if (s_displayNameAliases.TryGetValue(processName, out var alias))
         {
             return alias;
         }
 
-        return folderName.Any(char.IsUpper) || folderName.Contains(' ')
-            ? folderName
-            : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(folderName);
+        return Formatter.CleanName(name)
+            ?? (
+                folderName.Any(char.IsUpper) || folderName.Contains(' ')
+                    ? folderName
+                    : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(folderName)
+            );
     }
 
     private static string? ResolveMainExecutable(string rootDirectory, string folderName)
@@ -335,12 +357,24 @@ public static partial class GameScanner
 
         return apps;
     }
+
+    public static AddedGame NamedAsIn(IEnumerable<AddedGame> apps, AddedGame app)
+    {
+        return apps.FirstOrDefault(known => Paths.AreSame(known.Path, app.Path)) is { } known
+            ? app with
+            {
+                Name = known.Name,
+            }
+            : app;
+    }
     #endregion
 
     #region Libraries
-    private static List<string> RootsFrom(Action<List<string>> discover)
+    private sealed record GameRoot(string Folder, string? Name = null);
+
+    private static List<TRoot> RootsFrom<TRoot>(Action<List<TRoot>> discover)
     {
-        List<string> roots = [];
+        List<TRoot> roots = [];
         try
         {
             discover(roots);
@@ -350,9 +384,9 @@ public static partial class GameScanner
         return roots;
     }
 
-    private static List<string> DiscoverSteamGameRoots()
+    private static List<GameRoot> DiscoverSteamGameRoots()
     {
-        return RootsFrom(roots =>
+        return RootsFrom<GameRoot>(roots =>
         {
             string?[] steamRoots =
             [
@@ -384,10 +418,10 @@ public static partial class GameScanner
                 )
                 {
                     roots.AddRange(
-                        RootsFrom(game =>
+                        RootsFrom<GameRoot>(game =>
                         {
-                            var installMatch = InstallDirectoryRegex()
-                                .Match(File.ReadAllText(manifestPath));
+                            var manifest = File.ReadAllText(manifestPath);
+                            var installMatch = InstallDirectoryRegex().Match(manifest);
                             var gameRoot = Path.Combine(
                                 steamAppsDirectory,
                                 "common",
@@ -395,7 +429,9 @@ public static partial class GameScanner
                             );
                             if (installMatch.Success && Directory.Exists(gameRoot))
                             {
-                                game.Add(gameRoot);
+                                game.Add(
+                                    new(gameRoot, NameRegex().Match(manifest).Groups["name"].Value)
+                                );
                             }
                         })
                     );
@@ -404,9 +440,9 @@ public static partial class GameScanner
         });
     }
 
-    private static List<string> DiscoverEpicGameRoots()
+    private static List<GameRoot> DiscoverEpicGameRoots()
     {
-        return RootsFrom(roots =>
+        return RootsFrom<GameRoot>(roots =>
         {
             foreach (
                 var itemFilePath in EnumerateFilesSafely(
@@ -416,15 +452,13 @@ public static partial class GameScanner
             )
             {
                 roots.AddRange(
-                    RootsFrom(game =>
+                    RootsFrom<GameRoot>(game =>
                     {
-                        using var jsonDocument = JsonDocument.Parse(File.ReadAllText(itemFilePath));
-                        var installLocation = jsonDocument
-                            .RootElement.GetProperty("InstallLocation")
-                            .GetString();
-                        if (Directory.Exists(installLocation))
+                        var manifest = JsonNode.Parse(File.ReadAllText(itemFilePath))!;
+                        var installLocation = (string?)manifest["InstallLocation"];
+                        if (Directory.Exists(installLocation) && !IsAddOn(manifest))
                         {
-                            game.Add(installLocation);
+                            game.Add(new(installLocation, (string?)manifest["DisplayName"]));
                         }
                     })
                 );
@@ -432,9 +466,15 @@ public static partial class GameScanner
         });
     }
 
+    private static bool IsAddOn(JsonNode manifest)
+    {
+        return (string?)manifest["MainGameAppName"] is { Length: > 0 } game
+            && game != (string?)manifest["AppName"];
+    }
+
     private static List<string> DiscoverRiotGameRoots()
     {
-        return RootsFrom(roots =>
+        return RootsFrom<string>(roots =>
         {
             using var jsonDocument = JsonDocument.Parse(
                 File.ReadAllText(Path.Combine(s_programData, @"Riot Games\RiotClientInstalls.json"))
@@ -458,7 +498,7 @@ public static partial class GameScanner
 
     private static List<string> DiscoverRockstarGameRoots()
     {
-        var found = RootsFrom(roots =>
+        var found = RootsFrom<string>(roots =>
         {
             using var machine = RegistryKey.OpenBaseKey(
                 RegistryHive.LocalMachine,
@@ -662,18 +702,30 @@ public static partial class GameScanner
             new("winword", "Word", @"C:\Program Files\Office\WINWORD.EXE"),
             new("gitgui", "Git GUI", @"C:\Program Files\Office\cmd\git-gui.exe"),
         ];
+        List<string> ran =
+        [
+            @"D:\Games\Duty\DutyLauncher.exe",
+            @"D:\Games\Alone\AloneLauncher.exe",
+            @"D:\Games\Duty\bin\duty24-duty.exe",
+            @"D:\Games\Duty\duty.exe",
+        ];
         return NormalizeProcessKey("acs") == "assettocorsa"
             && NormalizeProcessKey("AssettoCorsaEVO") == "assettocorsaevo"
             && NormalizeProcessKey("ACShadows") == "acshadows"
             && NormalizeProcessKey("VALORANT-Win64-Shipping") == "valorant"
             && ScoreExecutable("FortniteClient-Win64-Shipping", "Fortnite")
                 > ScoreExecutable("FortniteLauncher", "Fortnite")
-            && BuildDisplayName("assettocorsa", "assettocorsa") == "Assetto Corsa"
-            && BuildDisplayName("Sons Of The Forest", "sonsoftheforest") == "Sons Of The Forest"
-            && BuildDisplayName("cuphead", "cuphead") == "Cuphead"
-            && BuildDisplayName("inside", "inside") == "Inside"
+            && BuildDisplayName("Rocket League®", "rocketleague", "rocketleague") == "Rocket League"
+            && BuildDisplayName("RV There Yet?", "Ride", "ridewin64shipping") == "RV There Yet"
+            && BuildDisplayName("", "Sons Of The Forest", "sonsoftheforest") == "Sons Of The Forest"
+            && BuildDisplayName(null, "cuphead", "cuphead") == "Cuphead"
+            && ProgramsIn(@"D:\Games\Duty", "Duty", ran).SequenceEqual([ran[3], ran[2]])
+            && ProgramsIn(@"D:\Games\Alone", "Alone", ran).SequenceEqual([ran[1]])
             && MergeLaunchers(shortcuts) is [var first, _, _]
             && first == new AddedGame("lghub", "Logitech G HUB", shortcuts[0].Path)
+            && NamedAsIn(shortcuts, new("winword", "Office", shortcuts[3].Path!.ToLowerInvariant()))
+                == new AddedGame("winword", "Word", shortcuts[3].Path!.ToLowerInvariant())
+            && NamedAsIn(shortcuts, new("winword", "Other", @"D:\winword.exe")).Name == "Other"
             && s_vetoedSamples.All(IsRejectedExecutable)
             && !IsRejectedExecutable("Rust")
             && !IsRejectedExecutable("CrashBandicootNSaneTrilogy")
@@ -688,6 +740,9 @@ public static partial class GameScanner
     #region Regexes
     [GeneratedRegex("\"installdir\"\\s*\"(?<installDirectory>[^\"]+)\"")]
     private static partial Regex InstallDirectoryRegex();
+
+    [GeneratedRegex("\"name\"\\s*\"(?<name>[^\"]+)\"")]
+    private static partial Regex NameRegex();
 
     [GeneratedRegex("\"path\"\\s*\"(?<libraryPath>[^\"]+)\"")]
     private static partial Regex LibraryPathRegex();

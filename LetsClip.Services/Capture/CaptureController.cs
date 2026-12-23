@@ -34,7 +34,6 @@ public sealed class CaptureController : IDisposable
     private static readonly TimeSpan s_displayRetry = TimeSpan.FromSeconds(0.5);
 
     private static readonly TimeSpan s_firstSync = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan s_syncEvery = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan s_syncLimit = TimeSpan.FromSeconds(30);
     private long _displaysChanged;
 
@@ -78,7 +77,7 @@ public sealed class CaptureController : IDisposable
     {
         Settings = UserSettings.Load();
         Library = new ClipLibrary(Settings.ClipsDirectory);
-        if (Settings.CloudUser is null)
+        if (Settings.CloudUser is null && UserSettings.IsRead)
         {
             _ = Task.Run(Library.DropCloud);
         }
@@ -97,11 +96,17 @@ public sealed class CaptureController : IDisposable
 
         Exports.Finished += outcome => _ = outcome.Link is null ? null : SyncCloudAsync();
         ClipLibrary.CloudCardLost += () => _ = SyncCloudAsync();
-        _cloudSync = new Timer(_ => _ = SyncCloudAsync(), null, s_firstSync, s_syncEvery);
+        _cloudSync = new Timer(
+            _ => _ = SyncCloudAsync(),
+            null,
+            s_firstSync,
+            Timeout.InfiniteTimeSpan
+        );
         if (
             Settings.MovingFrom is { } left
             && Directory.Exists(left)
             && Directory.Exists(Settings.ClipsDirectory)
+            && ClipLibrary.HasRoomFor(Settings.ClipsDirectory, left, ClipLibrary.BytesToMove(left))
         )
         {
             s_logger.Info("Continued Moving Clips: Reason=Some Were Left Behind");
@@ -158,6 +163,7 @@ public sealed class CaptureController : IDisposable
         await _syncing.WaitAsync();
         try
         {
+            var isAway = !Directory.Exists(from);
             var earlier =
                 Settings.MovingFrom is { } left
                 && !Paths.AreSame(left, from)
@@ -181,7 +187,7 @@ public sealed class CaptureController : IDisposable
                 settings with
                 {
                     MovingFrom =
-                        failed > 0 ? from
+                        failed > 0 || isAway ? from
                         : behind > 0 ? earlier
                         : null,
                 }
@@ -343,8 +349,10 @@ public sealed class CaptureController : IDisposable
 
     public bool IsSaving => Volatile.Read(ref _presses) > 0 || Recorder.Status.IsSaving;
 
+    public bool IsOnlySaving => IsSaving && !CanSave;
+
     public string StatusText =>
-        IsSaving ? "Saving Clip"
+        IsOnlySaving ? "Saving Clip"
         : ShowsError ? "Recording Error"
         : !Settings.GamesOnly ? "Recording"
         : !IsRecording ? "Waiting for a Game or App"
@@ -365,7 +373,7 @@ public sealed class CaptureController : IDisposable
     {
         var bytes = ReplayBytes(seconds, game);
         var step = Math.Pow(10, Math.Floor(Math.Log10(Math.Max(bytes, 10))) - 1);
-        return $"About {Formatter.FormatSize((long)(Math.Round(bytes / step) * step))}";
+        return Formatter.FormatSize((long)(Math.Round(bytes / step) * step));
     }
 
     public long ReplayBytes(int seconds, GameCapture? game = null)
@@ -412,7 +420,7 @@ public sealed class CaptureController : IDisposable
             s_logger.Info($"Changed A Setting: {changed}");
         }
 
-        Library.SetFolder(updated.ClipsDirectory);
+        Library.SetFolder(Settings.ClipsDirectory);
         if (before.StartWithWindows != updated.StartWithWindows)
         {
             RegisterWithWindows();
@@ -439,10 +447,10 @@ public sealed class CaptureController : IDisposable
             settings.GameSettings,
             settings.SystemAudio,
             settings.OnlyGameAndDiscord,
-            settings.VoiceVolume,
+            settings.VoiceLevel,
             settings.Microphone,
             settings.MicrophoneDeviceId,
-            settings.MicrophoneVolume,
+            settings.MicrophoneLevel,
             settings.NoiseCancellation
         );
     }
@@ -758,6 +766,8 @@ public sealed class CaptureController : IDisposable
             ) { }
     }
 
+    public event Action? SaveStarted;
+
     public async Task<SaveOutcome> SaveAsync()
     {
         var pressed = Stopwatch.GetTimestamp();
@@ -766,6 +776,11 @@ public sealed class CaptureController : IDisposable
         {
             s_logger.Info("Ignored A Press: Reason=Pressed Again Within 2 s");
             return new SaveOutcome(null, null);
+        }
+
+        if (CanSave && !IsSaving)
+        {
+            SaveStarted?.Invoke();
         }
 
         var front =
@@ -968,7 +983,7 @@ public sealed class CaptureController : IDisposable
                 $"Compared Capture: Wanted=[{Describe(wanted)}], Running=[{Describe(running)}], Holds={_holds}, State={Recorder.Status.State}"
             );
 
-            var quietly = wanted is { GameWindow: not 0 } && WasRefused;
+            var quietly = ShowsError || (wanted is { GameWindow: not 0 } && WasRefused);
             var restarts = false;
             if (running is not null || held || clearsError)
             {
@@ -1062,11 +1077,11 @@ public sealed class CaptureController : IDisposable
             settings.SystemAudio,
             settings.Microphone ? settings.MicrophoneDeviceId : null,
             settings.Microphone && settings.NoiseCancellation,
-            settings.Microphone ? settings.MicrophoneVolume : 1,
+            settings.Microphone ? settings.MicrophoneLevel : 1,
             window,
             window != 0 ? Games.GameName : null,
             gameAudio,
-            gameAudio != 0 ? settings.VoiceVolume : 1,
+            gameAudio != 0 ? settings.VoiceLevel : 1,
             gameAudio != 0 && settings.NoiseCancellation
         );
     }

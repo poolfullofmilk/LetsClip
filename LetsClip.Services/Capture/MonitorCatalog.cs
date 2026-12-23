@@ -157,6 +157,11 @@ public static unsafe partial class MonitorCatalog
             : null;
     }
 
+    public static bool IsOpen(nint window)
+    {
+        return GetWindowRect(window, out _);
+    }
+
     public static (int Width, int Height)? ClientSizeOf(nint window)
     {
         return

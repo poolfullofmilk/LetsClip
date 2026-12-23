@@ -46,7 +46,6 @@ public sealed partial class AudioMixer : IDisposable
     private Thread? _writer;
     private volatile bool _stopping;
     private long _emittedFrames;
-    private long _muteUntilFrame = long.MinValue;
 
     private volatile float _halfMicrophoneVolume;
 
@@ -65,11 +64,11 @@ public sealed partial class AudioMixer : IDisposable
         if (_voiceApart)
         {
             _game = options.GameProcess;
-            _sources = [new AudioSource(this, GameKind, "", true, 0, _game)];
+            _sources = [new AudioSource(this, GameKind, "", 0, _game)];
         }
         else if (options.SystemAudio)
         {
-            _sources = [new AudioSource(this, "System Audio", AudioDevices.AutomaticId, true, 0)];
+            _sources = [new AudioSource(this, "System Audio", "", 0, Environment.ProcessId)];
         }
 
         if (options.MicrophoneId is { } microphoneId)
@@ -82,7 +81,6 @@ public sealed partial class AudioMixer : IDisposable
                     this,
                     "Microphone",
                     microphoneId,
-                    false,
                     _microphoneApart ? Channels : 0,
                     leadFrames: _cleaner is null ? 0 : NoiseCleaner.DelayFrames
                 ),
@@ -93,7 +91,7 @@ public sealed partial class AudioMixer : IDisposable
         _notifications.DefaultDeviceChanged += (_, eventArgs) =>
             Reconnect(source =>
                 source.FollowsDefault
-                && eventArgs.Flow == source.Flow
+                && eventArgs.Flow == DataFlow.Capture
                 && eventArgs.Role == Role.Console
             );
         _notifications.DeviceStateChanged += (_, eventArgs) =>
@@ -177,7 +175,6 @@ public sealed partial class AudioMixer : IDisposable
                 this,
                 planned.IsVoice ? VoiceKind : GameKind,
                 "",
-                true,
                 planned.IsVoice ? _voiceOffset : 0,
                 planned.ProcessId
             );
@@ -224,14 +221,6 @@ public sealed partial class AudioMixer : IDisposable
     public void SetVoiceVolume(double volume)
     {
         _halfVoiceVolume = (float)(volume / 2);
-    }
-
-    public void MuteSystemAudio(TimeSpan duration)
-    {
-        Interlocked.Exchange(
-            ref _muteUntilFrame,
-            CurrentFrame() + (long)(duration.TotalSeconds * SampleRate)
-        );
     }
 
     private long CurrentFrame()

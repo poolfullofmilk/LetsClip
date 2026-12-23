@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using LetsClip.Data.Helpers;
 using NLog;
@@ -18,7 +17,7 @@ public static class SegmentMemory
     private static readonly Lock s_gate = new();
     private static readonly List<SegmentCache> s_caches = [];
     private static long s_held;
-    private static long s_lastSpill;
+    private static bool s_spilled;
 
     private static bool s_spillFailing;
 
@@ -45,12 +44,6 @@ public static class SegmentMemory
         }
     }
 
-    public static bool SpilledLastMinute()
-    {
-        var last = Interlocked.Read(ref s_lastSpill);
-        return last != 0 && Stopwatch.GetElapsedTime(last) < TimeSpan.FromMinutes(1);
-    }
-
     public static void SpillOver()
     {
         if (Held <= Budget)
@@ -71,14 +64,14 @@ public static class SegmentMemory
                     break;
                 }
 
-                if (!SpilledLastMinute())
+                if (!s_spilled)
                 {
+                    s_spilled = true;
                     s_logger.Info(
                         $"Began Moving Segments To Disk: Budget={Formatter.FormatSize(Budget)}"
                     );
                 }
 
-                Interlocked.Exchange(ref s_lastSpill, Stopwatch.GetTimestamp());
                 try
                 {
                     segment.Spill();

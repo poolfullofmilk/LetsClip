@@ -13,7 +13,6 @@ public sealed partial class AudioMixer
         AudioMixer mixer,
         string kind,
         string deviceId,
-        bool loopback,
         int channelOffset,
         int processId = 0,
         int leadFrames = 0
@@ -31,7 +30,7 @@ public sealed partial class AudioMixer
 
         private static readonly TimeSpan s_reconnect = TimeSpan.FromSeconds(10);
 
-        private const int DeafLooks = 5;
+        private int DeafLooks => IsVoice ? 20 : 5;
 
         private readonly float[] _ring = new float[RingFrames * Channels];
         private readonly Lock _gate = new();
@@ -71,8 +70,6 @@ public sealed partial class AudioMixer
         public int ProcessId => processId;
 
         public bool FollowsDefault { get; private set; } = deviceId.Length == 0 && processId == 0;
-
-        public DataFlow Flow => loopback ? DataFlow.Render : DataFlow.Capture;
 
         public bool Wants(string changedId)
         {
@@ -215,7 +212,8 @@ public sealed partial class AudioMixer
 
             var picked = AudioDevices.Find(mixer._enumerator, deviceId);
             FollowsDefault = picked is null;
-            return picked ?? mixer._enumerator.GetDefaultAudioEndpoint(Flow, Role.Console);
+            return picked
+                ?? mixer._enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console);
         }
 
         private (WasapiRecorder Recorder, string From) Build(MMDevice? endpoint)
@@ -224,12 +222,17 @@ public sealed partial class AudioMixer
             if (processId != 0)
             {
                 using var process = Process.GetProcessById(processId);
-                var name = process.ProcessName;
+                var isOwn = processId == Environment.ProcessId;
+                var from = isOwn
+                    ? "Everything But LetsClip"
+                    : $"{process.ProcessName} ({processId}) And Its Children";
 
                 var recorder = new WasapiRecorderBuilder()
                     .WithProcessLoopback(
                         (uint)processId,
-                        ProcessLoopbackMode.IncludeTargetProcessTree
+                        isOwn
+                            ? ProcessLoopbackMode.ExcludeTargetProcessTree
+                            : ProcessLoopbackMode.IncludeTargetProcessTree
                     )
                     .WithFormat(format)
                     .WithBufferLength(BufferMilliseconds)
@@ -237,19 +240,19 @@ public sealed partial class AudioMixer
                     .BuildAsync()
                     .GetAwaiter()
                     .GetResult();
-                return (recorder, $"{name} ({processId}) And Its Children");
+                return (recorder, from);
             }
 
-            var builder = new WasapiRecorderBuilder()
-                .WithDevice(endpoint!)
-                .WithFormat(format)
-                .WithBufferLength(BufferMilliseconds)
-                .WithMmcssThreadPriority(ThreadClass);
-            builder = loopback
-                ? builder.WithLoopbackCapture()
-                : builder.WithRawWhereOffered(endpoint!);
-
-            return (builder.Build(), endpoint!.FriendlyName);
+            return (
+                new WasapiRecorderBuilder()
+                    .WithDevice(endpoint!)
+                    .WithFormat(format)
+                    .WithBufferLength(BufferMilliseconds)
+                    .WithMmcssThreadPriority(ThreadClass)
+                    .WithRawWhereOffered(endpoint!)
+                    .Build(),
+                endpoint!.FriendlyName
+            );
         }
 
         public void CompareWithWindows(bool isPlaying)
@@ -372,10 +375,6 @@ public sealed partial class AudioMixer
             }
 
             var silent = flags.HasFlag(AudioClientBufferFlags.Silent);
-            var mutedUntil =
-                loopback && processId == 0
-                    ? Interlocked.Read(ref mixer._muteUntilFrame)
-                    : long.MinValue;
             var hasSound = !silent && samples.ContainsAnyExcept(0f);
             lock (_gate)
             {
@@ -441,9 +440,8 @@ public sealed partial class AudioMixer
                     }
 
                     var slot = (int)(position % RingFrames) * Channels;
-                    var quiet = silent || position < mutedUntil;
-                    _ring[slot] = quiet ? 0 : samples[index * Channels];
-                    _ring[slot + 1] = quiet ? 0 : samples[(index * Channels) + 1];
+                    _ring[slot] = silent ? 0 : samples[index * Channels];
+                    _ring[slot + 1] = silent ? 0 : samples[(index * Channels) + 1];
                 }
             }
         }

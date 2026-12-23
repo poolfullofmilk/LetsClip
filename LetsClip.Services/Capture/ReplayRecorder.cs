@@ -44,7 +44,7 @@ public sealed record SaveOutcome(ClipInfo? Clip, string? Error, bool IsKept = fa
     public string? Message => IsKept ? $"{Error}, your recording is kept" : Error;
 }
 
-public sealed class CaptureBlockedException(string message, CaptureFix fix)
+public sealed class CaptureBlockedException(string message, CaptureFix fix = CaptureFix.None)
     : InvalidOperationException(message)
 {
     public CaptureFix Fix { get; } = fix;
@@ -81,6 +81,8 @@ public sealed partial class ReplayRecorder : IDisposable
         TimeSpan.FromMinutes(30),
     ];
 
+    private static readonly TimeSpan s_goOnLimit = TimeSpan.FromMinutes(15);
+
     private const int ProblemTicks = 5;
     private const int SlowTicks = 10;
 
@@ -92,6 +94,8 @@ public sealed partial class ReplayRecorder : IDisposable
 
     private ManualRecording? _manual;
 
+    private Interruption? _interrupted;
+
     private KeptReplay? _kept;
     private int _saves;
     private int _healthTicks;
@@ -100,6 +104,11 @@ public sealed partial class ReplayRecorder : IDisposable
     private int _problemTicks;
     private int _outgrownLooks;
     private long _stalledOrigin;
+
+    static ReplayRecorder()
+    {
+        Debug.Assert(SelfTestPasses());
+    }
 
     public ReplayRecorder(ClipLibrary library)
     {
@@ -123,7 +132,9 @@ public sealed partial class ReplayRecorder : IDisposable
 
     public event Action<SaveOutcome>? RecordingNotSaved;
 
-    public event Action<ClipInfo>? RecordingEnded;
+    public event Action<ClipInfo, string?>? RecordingEnded;
+
+    public event Action? RecordingWentOn;
 
     public event Action? Outgrown;
 
@@ -149,6 +160,17 @@ public sealed partial class ReplayRecorder : IDisposable
             lock (_gate)
             {
                 return _manual is not null && _manual.Session == _session;
+            }
+        }
+    }
+
+    public bool MayGoOn
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _interrupted is { IsFresh: true };
             }
         }
     }
@@ -285,6 +307,7 @@ public sealed partial class ReplayRecorder : IDisposable
             s_logger.Info(
                 $"Started Recording: Source={(session.Options.GameWindow != 0 ? "Game Window" : "Monitor")}, Monitor={session.Options.Monitor.Label}, Encoder={session.Encoder.Name}, Gpu={session.Encoder.GpuFrames}, Picture={session.Size.Width} x {session.Size.Height}, Fps={session.Options.FrameRate}, Keeps={session.Options.Seconds} s"
             );
+            _ = GoOnAsync(session);
         }
         catch (Exception exception)
         {
@@ -396,14 +419,6 @@ public sealed partial class ReplayRecorder : IDisposable
         }
     }
 
-    public void MuteSystemAudio(TimeSpan duration)
-    {
-        lock (_gate)
-        {
-            _session?.Mixer?.MuteSystemAudio(duration);
-        }
-    }
-
     public Task WaitForSavesAsync(TimeSpan timeout)
     {
         return Waiting.WhileAsync(() => Volatile.Read(ref _saves) > 0, timeout);
@@ -413,10 +428,7 @@ public sealed partial class ReplayRecorder : IDisposable
     {
         if (!FFmpeg.IsAvailable)
         {
-            throw new CaptureBlockedException(
-                "Reinstall LetsClip because part of it is missing",
-                CaptureFix.Reinstall
-            );
+            throw new CaptureBlockedException(FFmpeg.MissingMessage);
         }
 
         var monitors = MonitorCatalog.Enumerate();
@@ -440,7 +452,6 @@ public sealed partial class ReplayRecorder : IDisposable
 
         var (width, height) = PictureSizeOf(options, monitor);
 
-        Directory.CreateDirectory(AppInfo.CacheDirectory);
         var spills =
             (long)(
                 (
@@ -528,10 +539,7 @@ public sealed partial class ReplayRecorder : IDisposable
             return;
         }
 
-        if (
-            session.Options.GameWindow != 0
-            && MonitorCatalog.ClientSizeOf(session.Options.GameWindow) is null
-        )
+        if (session.Options.GameWindow != 0 && !MonitorCatalog.IsOpen(session.Options.GameWindow))
         {
             await FailAsync(
                 session,
@@ -608,9 +616,8 @@ public sealed partial class ReplayRecorder : IDisposable
 
     private static string RanFor(CaptureSession session)
     {
-        return Formatter.FormatDuration(
-            Stopwatch.GetElapsedTime(session.OriginTimestamp).TotalSeconds
-        );
+        var seconds = Stopwatch.GetElapsedTime(session.OriginTimestamp).TotalSeconds;
+        return $"{Formatter.FormatDuration(seconds)}, Fps={session.Video?.FramesSoFar / seconds:0}";
     }
     #endregion
 
@@ -683,7 +690,7 @@ public sealed partial class ReplayRecorder : IDisposable
         var looksCloser = ++_healthTicks % 10 == 0;
         if (looksCloser && RecordingNeedsStop(session))
         {
-            _ = EndRecordingAsync();
+            _ = EndRecordingAsync("The disk is almost full");
         }
 
         if (looksCloser)
@@ -765,9 +772,19 @@ public sealed partial class ReplayRecorder : IDisposable
     #region Sizing
     internal static (int Width, int Height) OutputSize(MonitorInfo monitor, int resolution)
     {
-        return resolution >= Math.Min(monitor.Width, monitor.Height)
-            ? (Even(monitor.Width), Even(monitor.Height))
-            : ClipExporter.OutputSize(monitor.Width, monitor.Height, resolution);
+        return OutputSize((monitor.Width, monitor.Height), monitor, resolution);
+    }
+
+    private static (int Width, int Height) OutputSize(
+        (int Width, int Height) source,
+        MonitorInfo monitor,
+        int resolution
+    )
+    {
+        var own = Math.Min(monitor.Width, monitor.Height);
+        return resolution >= own && source.Width <= monitor.Width && source.Height <= monitor.Height
+            ? (Even(source.Width), Even(source.Height))
+            : ClipExporter.OutputSize(source.Width, source.Height, Math.Min(resolution, own));
     }
 
     private static (int Width, int Height) PictureSizeOf(
@@ -775,33 +792,29 @@ public sealed partial class ReplayRecorder : IDisposable
         MonitorInfo monitor
     )
     {
-        var box = OutputSize(monitor, options.Resolution);
-        return
-            options.GameWindow != 0 && MonitorCatalog.ClientSizeOf(options.GameWindow) is { } client
-            ? FitInside(box, client)
-            : box;
-    }
-
-    private static (int Width, int Height) FitInside(
-        (int Width, int Height) box,
-        (int Width, int Height) source
-    )
-    {
-        if (box.Width > box.Height != source.Width > source.Height)
-        {
-            box = (box.Height, box.Width);
-        }
-
-        var scale = Math.Min(
-            1,
-            Math.Min(box.Width / (double)source.Width, box.Height / (double)source.Height)
+        return OutputSize(
+            MonitorCatalog.ClientSizeOf(options.GameWindow) ?? (monitor.Width, monitor.Height),
+            monitor,
+            options.Resolution
         );
-        return (Even(source.Width * scale), Even(source.Height * scale));
     }
 
-    private static int Even(double value)
+    private static int Even(int value)
     {
-        return Math.Max(2, (int)Math.Round(value / 2) * 2);
+        return Math.Max(2, value / 2 * 2);
+    }
+
+    private static bool SelfTestPasses()
+    {
+        static MonitorInfo Monitor(int width, int height) =>
+            new("", "", 0, 0, width, height, 0, 60, true, false, 0, 0);
+        return OutputSize(Monitor(2560, 1440), 1080) == (1920, 1080)
+            && OutputSize(Monitor(2560, 1440), 2160) == (2560, 1440)
+            && OutputSize((2560, 1440), Monitor(3440, 1440), 1080) == (1920, 1080)
+            && OutputSize((2560, 1440), Monitor(5120, 1440), 1080) == (1920, 1080)
+            && OutputSize((2560, 1440), Monitor(5120, 1440), 1440) == (2560, 1440)
+            && OutputSize((5120, 1440), Monitor(2560, 1440), 1440) == (2560, 720)
+            && OutputSize((801, 600), Monitor(2560, 1440), 1080) == (802, 600);
     }
     #endregion
 

@@ -16,7 +16,7 @@ public sealed class MicrophoneMeter : IDisposable
     private const int MicrophoneMilliseconds = 20;
     private const int OutputMilliseconds = 30;
 
-    private static readonly TimeSpan s_maximumLag = TimeSpan.FromMilliseconds(120);
+    private static readonly TimeSpan s_maximumLag = TimeSpan.FromMilliseconds(400);
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
     private readonly MMDeviceEnumerator _enumerator = new();
@@ -59,12 +59,14 @@ public sealed class MicrophoneMeter : IDisposable
             {
                 DiscardOnBufferOverflow = true,
             };
+            _heard.AddSamples(new byte[_heard.WaveFormat.AverageBytesPerSecond / 4]);
             _player.PlaybackStopped += (_, _) => _ended.TrySetResult();
             _player.Init(_heard);
+            SetVolume(volume);
             _filters = FFmpeg.Start(
                 FFmpeg.FFmpegPath,
                 "Meter",
-                ArgumentsFor(noiseCancellation, volume, sampleRate),
+                ArgumentsFor(noiseCancellation, sampleRate),
                 redirectInput: true
             );
             _toFilters = _filters.StandardInput.BaseStream;
@@ -92,6 +94,19 @@ public sealed class MicrophoneMeter : IDisposable
         }
     }
 
+    public void SetVolume(double volume)
+    {
+        try
+        {
+            if (_player?.StreamVolume is { } stream)
+            {
+                var level = (float)(volume * UserSettings.OpeningVolume);
+                stream.SetAllVolumes([.. Enumerable.Repeat(level, stream.ChannelCount)]);
+            }
+        }
+        catch (COMException) { }
+    }
+
     public double ReadLevel()
     {
         float peak;
@@ -104,9 +119,9 @@ public sealed class MicrophoneMeter : IDisposable
         return Math.Clamp(1 + (20 * Math.Log10(Math.Max(peak, 1e-6)) / 60), 0, 1);
     }
 
-    private static List<string> ArgumentsFor(bool noiseCancellation, double volume, int sampleRate)
+    private static List<string> ArgumentsFor(bool noiseCancellation, int sampleRate)
     {
-        var voice = CaptureSession.VoiceFilters(noiseCancellation, volume);
+        var cleaning = noiseCancellation ? $"{CaptureSession.MicrophoneCleaning}," : "";
         return
         [
             "-hide_banner",
@@ -115,7 +130,7 @@ public sealed class MicrophoneMeter : IDisposable
             "-f",
             "f32le",
             "-ar",
-            AudioMixer.SampleRate.ToString(CultureInfo.InvariantCulture),
+            (AudioMixer.SampleRate / 10).ToString(CultureInfo.InvariantCulture),
             "-ac",
             "2",
             "-ch_layout",
@@ -125,7 +140,7 @@ public sealed class MicrophoneMeter : IDisposable
             "-af",
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"{voice},volume={UserSettings.OpeningVolume},aresample={sampleRate}"
+                $"asetrate={AudioMixer.SampleRate},{cleaning}aresample={sampleRate}"
             ),
             "-f",
             "f32le",

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using LetsClip.Data.Helpers;
+using LetsClip.Services.Games;
 using LetsClip.Services.Media;
 using NLog;
 
@@ -23,7 +24,7 @@ public sealed class CaptureSession(
 
     private const string Limiter = ",alimiter=limit=0.95:level=0";
 
-    private const string MicrophoneCleaning = "highpass=f=100,speechnorm=p=0.5:e=6:t=0.02";
+    internal const string MicrophoneCleaning = "highpass=f=100,speechnorm=p=0.5:e=6:t=0.02";
     private const string VoiceCleaning =
         "highpass=f=100,afftdn=nr=40:nf=-30:tn=1,asplit[voiceDry][voiceKey];[voiceKey]highpass=f=200,lowpass=f=3000[voiceBand];[voiceDry]adelay=12:all=1[voiceLate];[voiceLate][voiceBand]sidechaingate=threshold=0.01:ratio=6:range=0.01:attack=3:release=250";
 
@@ -105,6 +106,11 @@ public sealed class CaptureSession(
 
     public string Folder { get; } = CacheFolders.NewFolder();
 
+    public string Source { get; } =
+        options.GameWindow == 0
+            ? options.Monitor.DevicePath
+            : $"{GameWatcher.OwnerOf(options.GameWindow)}";
+
     public long OriginTimestamp { get; private set; }
 
     public SegmentProcess? Video { get; private set; }
@@ -173,12 +179,11 @@ public sealed class CaptureSession(
             Folder,
             OnSegmentAdded
         );
-        var ready = Task.WhenAll(
-            WaitsForWindow ? Task.CompletedTask : Video.FirstSegment,
-            Audio?.FirstSegment ?? Task.CompletedTask
-        );
-        await Waiting.AtMostAsync(Task.WhenAny(ready, Ended), s_startTimeout);
-        if (!ready.IsCompleted)
+        bool IsReady() =>
+            (WaitsForWindow || Video.FirstSegment.IsCompleted)
+            && Audio?.FirstSegment.IsCompleted != false;
+        await Waiting.WhileAsync(() => !IsReady() && !HasEnded, s_startTimeout);
+        if (!IsReady())
         {
             var ended = HasEnded;
             s_logger.Warn(
@@ -417,15 +422,6 @@ public sealed class CaptureSession(
             "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
             .. s_segmentArguments,
         ];
-    }
-
-    public static string VoiceFilters(bool clean, double volume)
-    {
-        var cleaning = clean ? $"{MicrophoneCleaning}," : "";
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"{cleaning}volume={volume}{LimiterFor(volume)}"
-        );
     }
 
     private static string LimiterFor(double volume)

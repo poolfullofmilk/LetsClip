@@ -99,10 +99,10 @@ public sealed class Segment
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete,
-                1 << 20,
+                0,
                 FileOptions.Asynchronous | FileOptions.SequentialScan
             );
-            await file.CopyToAsync(target, token);
+            await file.CopyToAsync(target, 1 << 20, token);
             return;
         }
 

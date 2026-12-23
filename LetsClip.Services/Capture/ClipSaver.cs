@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.IO.Pipes;
 using LetsClip.Data.Helpers;
@@ -21,6 +22,17 @@ public static class ClipSaver
     public static bool IsDiskFull(Exception exception)
     {
         return exception is IOException { HResult: DiskFullCode or DiskHandleFullCode };
+    }
+
+    public static string? ProblemOf(Exception exception)
+    {
+        return exception switch
+        {
+            _ when IsDiskFull(exception) => ClipExporter.FullMessage,
+            UnauthorizedAccessException => ClipExporter.RefusedMessage,
+            DirectoryNotFoundException => "The clips folder is not available",
+            _ => null,
+        };
     }
 
     public static long? FreeBytes(string folder)
@@ -91,7 +103,10 @@ public static class ClipSaver
                     break;
                 }
                 catch (Exception exception)
-                    when (!failed && exception is IOException or TimeoutException)
+                    when (!failed
+                        && !IsDiskFull(exception)
+                        && exception is IOException or TimeoutException or Win32Exception
+                    )
                 {
                     failed = true;
                     s_logger.Info($"Retried A Save: Error={exception.GetType().Name}");
@@ -192,7 +207,13 @@ public static class ClipSaver
 
             if (!result.Succeeded || !WroteVideo(result.Output))
             {
-                throw new IOException($"Failed To Write The Clip, {result.LastError}");
+                var said = $"Failed To Write The Clip, {result.LastError}";
+                throw ClipExporter.ReasonOf(result) switch
+                {
+                    ClipExporter.FullMessage => new IOException(said, DiskFullCode),
+                    ClipExporter.RefusedMessage => new UnauthorizedAccessException(said),
+                    _ => new IOException(said),
+                };
             }
         }
         finally
@@ -266,7 +287,9 @@ public static class ClipSaver
                     await segment.CopyToAsync(pipe, token);
                 }
                 catch (Exception exception)
-                    when (exception is FileNotFoundException or DirectoryNotFoundException)
+                    when (pipe.IsConnected
+                        && exception is IOException or UnauthorizedAccessException
+                    )
                 {
                     missing++;
                 }
