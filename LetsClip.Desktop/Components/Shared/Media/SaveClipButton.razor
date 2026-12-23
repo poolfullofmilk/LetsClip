@@ -34,7 +34,7 @@
                 @Controller.SaveText
             </MudButton>
         </Tooltip>
-        <Tooltip Text="More"
+        <Tooltip Text="@ArrowText"
                  Placement="Placement.Bottom"
                  Disabled="@(!MenuOpens())">
             <MudMenu @ref="_menu"
@@ -48,7 +48,7 @@
                                Size="Size.Small"
                                Disabled="@(!MenuOpens())"
                                Class="save-arrow"
-                               aria-label="More"
+                               aria-label="@ArrowText"
                                OnClick="ToggleMenuAsync">
                         @if (_starting)
                         {

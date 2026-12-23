@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using LetsClip.Services.Capture;
 using NAudio.Wave;
@@ -28,10 +29,10 @@ public static partial class SaveChime
 
     private const double WakeLength = 0.5;
 
-    private const double MuteMargin = 0.4;
-
-    private const int Tenths = 11;
-    private static readonly byte[]?[] s_waves = new byte[Tenths * 4][];
+    private static readonly ConcurrentDictionary<
+        (double Volume, double Lead, bool Failed),
+        byte[]
+    > s_waves = [];
 
     public static TimeSpan Play(CaptureController controller, bool failed = false)
     {
@@ -41,16 +42,9 @@ public static partial class SaveChime
         }
 
         var lead = AudioDevices.IsOutputPlaying() ? 0 : WakeLength;
-        controller.Recorder.MuteSystemAudio(TimeSpan.FromSeconds(lead + Length + MuteMargin));
-        var tenth = (int)Math.Round(Math.Clamp(controller.Settings.SaveSoundVolume, 0, 1) * 10);
-        var slot = tenth + (lead > 0 ? Tenths : 0) + (failed ? Tenths * 2 : 0);
-        var wave = Volatile.Read(ref s_waves[slot])
-            ?? Interlocked.CompareExchange(
-                ref s_waves[slot],
-                Render(tenth / 10.0, lead, failed ? s_failedNotes : s_notes),
-                null
-            )
-            ?? s_waves[slot]!;
+        var wave = s_waves.GetOrAdd((controller.Settings.SaveSoundVolume, lead, failed), sound =>
+            Render(sound.Volume, sound.Lead, sound.Failed ? s_failedNotes : s_notes)
+        );
 
         _ = PlaySoundW(
             Marshal.UnsafeAddrOfPinnedArrayElement(wave, 0),

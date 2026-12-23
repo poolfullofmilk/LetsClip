@@ -17,7 +17,6 @@ public partial class GameSettingsButton
     [Parameter]
     public required AddedGame Game { get; set; }
 
-    private GameCapture _draft = new("");
     private bool _open;
 
     private GameCapture Saved => Controller.GameSettingsOf(Game.Key) ?? new GameCapture(Game.Key);
@@ -46,21 +45,9 @@ public partial class GameSettingsButton
         );
     }
 
-    private void Open()
+    private void Save(GameCapture game)
     {
-        _draft = Saved;
-        _open = true;
-    }
-
-    private void Reset()
-    {
-        _draft = new GameCapture(Game.Key);
-    }
-
-    private void Save()
-    {
-        CaptureSettings.WarnOnRaise(Controller, Snackbar, Applied(Saved), Applied(_draft));
-        Controller.SetGameSettings(_draft);
-        _open = false;
+        CaptureSettings.WarnOnRaise(Controller, Snackbar, Applied(Saved), Applied(game));
+        Controller.SetGameSettings(game);
     }
 }

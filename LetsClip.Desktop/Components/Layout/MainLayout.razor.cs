@@ -76,6 +76,12 @@ public partial class MainLayout : IDisposable
     {
         if (Shell.TakeChanges() is { } changes)
         {
+            Controller.UpdateSettings(settings =>
+                settings with
+                {
+                    SeenCommit = Updater.App.Commit,
+                }
+            );
             _changesClosed = ChangesDialog.ShowAsync(DialogService, changes);
         }
 

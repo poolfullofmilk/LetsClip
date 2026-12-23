@@ -29,9 +29,6 @@ public partial class VolumeButton
     public string? OffIcon { get; set; }
 
     [Parameter]
-    public bool Slides { get; set; } = true;
-
-    [Parameter]
     public double Max { get; set; } = 1;
 
     private string Icon =>

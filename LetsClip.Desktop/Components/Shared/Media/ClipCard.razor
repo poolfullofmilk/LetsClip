@@ -7,16 +7,15 @@
           aria-description="@Description"
           draggable="true"
           data-file="@Clip.Path"
-          data-link="@(Clip.IsCloudOnly ? Clip.CloudLink : null)"
-          Style="@($"--picture:url({DesktopShell.ThumbnailUrl(Clip.ThumbnailPath)});{CardStyle}")"
+          Style="@($"--picture:url({DesktopShell.ThumbnailUrl(Picture)});{CardStyle}")"
           @onclick="Open"
           @onpointerenter="@(() => _hovered = true)"
           @oncontextmenu="@(() => _menu?.OpenAsync() ?? Task.CompletedTask)">
     <MudElement HtmlTag="div"
                 Class="@(FillsCard ? "clip-thumb filled rounded-inner" : "clip-thumb rounded-inner")">
-        @if (Clip.ThumbnailPath is not null)
+        @if (Picture is not null)
         {
-            <MudImage Src="@DesktopShell.ThumbnailUrl(Clip.ThumbnailPath)"
+            <MudImage Src="@DesktopShell.ThumbnailUrl(Picture)"
                       Alt="@Clip.Title"
                       ObjectFit="@(FillsCard ? ObjectFit.Cover : ObjectFit.Contain)"
                       Class="fade-in"
@@ -24,7 +23,7 @@
                       decoding="async"
                       draggable="false" />
         }
-        else if (MakingPicture)
+        else if (_making)
         {
             <MudProgressCircular Color="Color.Info"
                                  Size="Size.Small"
@@ -68,10 +67,9 @@
               Class="clip-title-row">
         <MudElement HtmlTag="div"
                     Class="clip-text">
-            <ClipName @ref="_title"
-                      Clip="Clip"
+            <ClipName Clip="Clip"
                       Query="@Query"
-                      Disabled="@(Exporting || Working)"
+                      Disabled="Working"
                       Renamed="Rename" />
             <MudText Typo="Typo.caption"
                      Class="clip-time ellipsis mud-text-secondary">
@@ -80,11 +78,12 @@
         </MudElement>
         @if (Clip.CloudLink is not null)
         {
-            <Tooltip Text="In the Cloud">
+            <Tooltip Text="@CloudText">
                 <MudIcon Icon="@Icons.Material.Rounded.Cloud"
+                         Color="@(Clip.IsCloudBehind ? Color.Warning : Color.Inherit)"
                          Size="Size.Small"
                          Class="clip-place fade-in"
-                         aria-label="In the Cloud" />
+                         aria-label="@CloudText" />
             </Tooltip>
         }
         @if (Clip.CloudLink is not null && !Clip.IsCloudOnly)
@@ -96,8 +95,7 @@
                          aria-label="On This PC" />
             </Tooltip>
         }
-        <MudElement HtmlTag="span"
-                    Class="d-flex"
+        <MudElement Class="d-flex"
                     ClickPropagation="false">
             <ClipMenu @ref="_menu"
                       Steps="Steps()"

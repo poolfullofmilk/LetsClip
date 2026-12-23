@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using LetsClip.Data.Helpers;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Storage;
@@ -10,12 +9,8 @@ namespace LetsClip.Desktop.Components.Shared.Media;
 
 public partial class DiscordChannel
 {
-    private static readonly TimeSpan s_doubleClick = TimeSpan.FromMilliseconds(600);
-
     [Inject]
     public required ISnackbar Snackbar { get; set; }
-
-    private long _disconnectedAt;
 
     protected override async Task OnInitializedAsync()
     {
@@ -27,11 +22,6 @@ public partial class DiscordChannel
 
     private async Task SignInAsync()
     {
-        if (Stopwatch.GetElapsedTime(_disconnectedAt) < s_doubleClick)
-        {
-            return;
-        }
-
         var again = DiscordPost.SignIn.Running is not null;
         var signIn = DiscordPost.SignIn.StartAsync();
         var signedIn = await signIn;
@@ -42,7 +32,7 @@ public partial class DiscordChannel
 
         if (signedIn is not var (webhook, server, channel))
         {
-            Snackbar.Add("Connecting did not finish this time", Severity.Warning);
+            Snackbar.Add(NetworkTrouble.UnfinishedSignIn, Severity.Warning);
             return;
         }
 
@@ -70,7 +60,6 @@ public partial class DiscordChannel
             Controller.Exports.CancelSends(webhook, running: true);
         }
 
-        _disconnectedAt = Stopwatch.GetTimestamp();
         var before = Controller.Settings;
         Controller.UpdateSettings(settings =>
             settings with

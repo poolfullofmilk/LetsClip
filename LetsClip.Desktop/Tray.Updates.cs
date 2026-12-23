@@ -1,7 +1,5 @@
-using System.ComponentModel;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
-using LetsClip.Services.Integration;
 using LetsShared.Desktop.Updates;
 
 namespace LetsClip.Desktop;
@@ -19,11 +17,6 @@ public sealed partial class Tray
         }
 
         _installProgress = progress ?? _installProgress;
-        if (progress is not null)
-        {
-            _updatePressed.TrySetResult();
-        }
-
         if (_installing is not { IsCompleted: false })
         {
             _installing = RunInstallAsync(release);
@@ -51,14 +44,7 @@ public sealed partial class Tray
                 !_window.IsExiting && (_installProgress is null ? !IsIdle : _window.IsPageWorking)
             )
             {
-                if (_installProgress is null)
-                {
-                    await _updatePressed.Task.WaitAsync(s_idleCheckPeriod).ConfigureAwait(Waited);
-                }
-                else
-                {
-                    await Task.Delay(s_busyCheck);
-                }
+                await Task.Delay(s_busyCheck);
             }
 
             await StopForExitAsync();
@@ -85,7 +71,6 @@ public sealed partial class Tray
         finally
         {
             _installProgress = null;
-            _updatePressed = new();
         }
     }
 
@@ -125,16 +110,17 @@ public sealed partial class Tray
             }
             catch (Exception exception)
             {
-                s_logger.Warn($"Failed To Check For Updates: Error={exception.GetType().Name}");
+                s_logger.Warn(
+                    $"Failed To Update In The Background: Error={exception.GetType().Name}"
+                );
             }
 
-            await _checkAsked
-                .Task.WaitAsync(
-                    DateTime.UtcNow - askedAt < s_askedLimit ? s_askedCheckPeriod
+            await Waiting.AtMostAsync(
+                _checkAsked.Task,
+                DateTime.UtcNow - askedAt < s_askedLimit ? s_askedCheckPeriod
                     : answered ? s_updateCheckPeriod
                     : s_updateRetryPeriod
-                )
-                .ConfigureAwait(Waited);
+            );
         }
     }
 
@@ -147,11 +133,13 @@ public sealed partial class Tray
             return;
         }
 
-        _controller.UpdateSettings(settings => settings with { SeenCommit = Updater.App.Commit });
         if (changes is [_, ..])
         {
             _shell.ReportChanges(changes);
+            return;
         }
+
+        _controller.UpdateSettings(settings => settings with { SeenCommit = Updater.App.Commit });
     }
 
     private Task<ReleaseInfo?> FindUpdateAsync()
@@ -191,31 +179,17 @@ public sealed partial class Tray
             return;
         }
 
-        while (!_window.IsExiting)
+        while (!_window.IsExiting && !IsIdle)
         {
-            if (IsIdle)
-            {
-                s_logger.Info(
-                    $"Began Installing An Update: Version={release.Tag}, HiddenFor={_window.HiddenFor?.TotalMinutes:0} min"
-                );
-                try
-                {
-                    await InstallUpdateAsync(release, null);
-                }
-                catch (Exception exception)
-                    when (NetworkTrouble.IsPassing(exception, CancellationToken.None)
-                        || exception is UnauthorizedAccessException or Win32Exception
-                    )
-                {
-                    s_logger.Warn(
-                        $"Failed To Update In The Background: Error={exception.GetType().Name}"
-                    );
-                }
+            await Task.Delay(s_busyCheck);
+        }
 
-                return;
-            }
-
-            await Task.Delay(s_idleCheckPeriod);
+        if (!_window.IsExiting)
+        {
+            s_logger.Info(
+                $"Began Installing An Update: Version={release.Tag}, HiddenFor={_window.HiddenFor?.TotalMinutes:0} min"
+            );
+            await InstallUpdateAsync(release, null);
         }
     }
 
@@ -223,5 +197,6 @@ public sealed partial class Tray
         _window.HiddenFor >= s_idleBeforeUpdate
         && !_window.IsPageWorking
         && !_controller.IsSaving
+        && !_controller.Recorder.MayGoOn
         && _controller.RecordingSince is null;
 }

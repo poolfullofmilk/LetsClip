@@ -70,6 +70,6 @@
 <SettingRow Title="Replay Size">
     <MudText Typo="Typo.body2"
              Class="mud-text-secondary">
-        @Controller.ReplaySizeText(Controller.Settings.ReplaySeconds)
+        @($"About {Controller.ReplaySizeText(Controller.Settings.ReplaySeconds)}")
     </MudText>
 </SettingRow>

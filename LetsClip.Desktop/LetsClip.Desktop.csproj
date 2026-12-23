@@ -10,11 +10,9 @@
         <RootNamespace>LetsClip.Desktop</RootNamespace>
         <ApplicationIcon>Icon.ico</ApplicationIcon>
         <ApplicationManifest>app.manifest</ApplicationManifest>
-        <NoWarn>$(NoWarn);WFO0003</NoWarn>
         <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-        <Description>Saves What Just Happened on Screen as a Clip Ready to Share</Description>
         <Copyright>Copyright (c) 2026 poolfullofmilk</Copyright>
-        <Version>2.2.4</Version>
+        <Version>2.2.5</Version>
         <AssemblyTitle>LetsClip</AssemblyTitle>
         <Product>LetsClip</Product>
         <Company>poolfullofmilk</Company>
@@ -28,6 +26,7 @@
         <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
         <PublishReadyToRun>true</PublishReadyToRun>
         <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
+        <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
         <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);NETSDK1244</MSBuildWarningsAsMessages>
     </PropertyGroup>
     <Target
@@ -58,7 +57,10 @@
         DependsOnTargets="CopyStaticWebAssetsToPublishDirectory"
     >
         <ItemGroup>
-            <WebRootFile Include="$(PublishDir)wwwroot\**" />
+            <WebRootFile
+                Include="$(PublishDir)wwwroot\**"
+                Exclude="$(PublishDir)wwwroot\**\*.br;$(PublishDir)wwwroot\**\*.gz;$(PublishDir)wwwroot\**\*.map"
+            />
             <ResolvedFileToPublish
                 Include="@(WebRootFile)"
                 RelativePath="wwwroot\%(RecursiveDir)%(Filename)%(Extension)"
@@ -66,7 +68,7 @@
         </ItemGroup>
     </Target>
     <Target Name="RemoveLooseWebRoot" AfterTargets="Publish">
-        <RemoveDir Directories="$(PublishDir)wwwroot;$(PublishDir)FFmpeg;$(PublishDir)Voice" />
+        <RemoveDir Directories="$(PublishDir)wwwroot" />
         <Delete Files="$(PublishDir)$(AssemblyName).staticwebassets.endpoints.json" />
     </Target>
     <ItemGroup>
@@ -89,8 +91,9 @@
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="11.0.20" />
-        <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
-        <PackageReference Include="MudBlazor" Version="9.16.0" />
+    </ItemGroup>
+    <ItemGroup>
+        <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="6291456" />
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\LetsClip.Data\LetsClip.Data.csproj" />

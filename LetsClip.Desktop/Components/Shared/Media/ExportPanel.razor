@@ -1,13 +1,6 @@
 <Panel Title="Details"
        Class="compact details">
     @ChildContent
-    <SettingRow Title="Video">
-        <IconButton Icon="@(KeepsVideo ? Icons.Material.Rounded.Videocam : Icons.Material.Rounded.VideocamOff)"
-                    Text="@(KeepsVideo ? "Leave Out Video" : "Keep Video")"
-                    Color="@(KeepsVideo ? Color.Default : Color.Error)"
-                    Disabled="@VideoLocked"
-                    OnClick="ToggleVideo" />
-    </SettingRow>
     @if (Media.HasSeparateTracks)
     {
         <SettingRow Title="Audio">
@@ -18,7 +11,6 @@
                               OnIcon="@PartIcon(part, true)"
                               OffIcon="@PartIcon(part, false)"
                               Disabled="@SoundLocked(part)"
-                              Slides="@Slides(part)"
                               OnClick="@(() => TogglePartAsync(part))"
                               Value="@(Sound.Keeps(part) ? Sound.LevelOf(part) : 0)"
                               ValueChanged="@(level => SetLevelAsync(part, level))" />
@@ -35,6 +27,13 @@
                         OnClick="@(() => TogglePartAsync(AudioTracks.Game))" />
         </SettingRow>
     }
+    <SettingRow Title="Video">
+        <IconButton Icon="@(KeepsVideo ? Icons.Material.Rounded.Videocam : Icons.Material.Rounded.VideocamOff)"
+                    Text="@(KeepsVideo ? "Leave Out Video" : "Keep Video")"
+                    Color="@(KeepsVideo ? Color.Default : Color.Error)"
+                    Disabled="@VideoLocked"
+                    OnClick="ToggleVideo" />
+    </SettingRow>
     <SettingRow Title="Length">
         <ChangedValue Was="@Formatter.FormatDuration(Media.Duration)"
                       Value="@Formatter.FormatDuration(IsCut ? Range.Length : Media.Duration)" />
@@ -55,17 +54,7 @@
             <ProblemChip Text="@($"Over {limit} Limit")" />
         </SettingRow>
     }
-    <MudStack Spacing="3"
-              Class="pt-3 pb-4">
-        @if (WaitsItsTurn)
-        {
-            <MudText Typo="Typo.caption"
-                     Align="Align.Center"
-                     Class="mud-text-secondary fade-in">
-                Another clip is being copied or uploaded first
-            </MudText>
-        }
-
+    <MudStack Class="pt-3 pb-4">
         @if (ShownProgress is { } progress)
         {
             <ProgressRow Text="@progress.Phase"
@@ -78,8 +67,7 @@
                   Spacing="1">
             @if (ShownProgress is not null)
             {
-                <MudButton Variant="Variant.Text"
-                           Color="Color.Error"
+                <MudButton Color="Color.Error"
                            FullWidth
                            Class="fade-in"
                            OnClick="CancelAsync">

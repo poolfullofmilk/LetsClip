@@ -35,12 +35,11 @@ public partial class ClipName
         }
     }
 
-    public void Start()
+    private void Start()
     {
         if (!Disabled)
         {
             (_name, _editing, _focus) = (Clip.Title, true, true);
-            _ = InvokeAsync(StateHasChanged);
         }
     }
 
@@ -50,7 +49,6 @@ public partial class ClipName
         {
             _focus = false;
             await field.FocusAsync();
-            await field.SelectAsync();
         }
     }
 

@@ -1,15 +1,12 @@
 @page "/settings"
 @page "/settings/{Tab:int}"
 
-<PageTitle>Settings</PageTitle>
-
 <MudElement HtmlTag="div"
             Class="page-fill fill-column settings-page">
     <Header Title="Settings">
         <TitleContent>
             <MudSpacer />
-            <MudButton Variant="Variant.Text"
-                       Color="Color.Error"
+            <MudButton Color="Color.Error"
                        Size="Size.Small"
                        Disabled="IsDefault"
                        OnClick="ResetAsync">
@@ -31,7 +28,13 @@
                         <SettingRow Title="Games and Apps Only"
                                     Switch="Controller.Settings.GamesOnly"
                                     SwitchChanged="@(enabled => Controller.UpdateSettings(settings => settings with { GamesOnly = enabled }))">
-                            <EditGamesButton />
+                            <MudButton Variant="Variant.Filled"
+                                       Color="Color.Info"
+                                       Size="Size.Small"
+                                       StartIcon="@Icons.Material.Rounded.SportsEsports"
+                                       OnClick="@(() => GamesDialog.ShowAsync(DialogService))">
+                                Edit Games and Apps
+                            </MudButton>
                         </SettingRow>
                         <MudDivider />
                         <CaptureSettings />
@@ -57,8 +60,7 @@
                             }
                             @if (_capturingKey)
                             {
-                                <MudButton Variant="Variant.Text"
-                                           Size="Size.Small"
+                                <MudButton Size="Size.Small"
                                            Class="fade-in"
                                            OnClick="CancelKeysAsync">
                                     Cancel
@@ -114,8 +116,7 @@
                                            StartIcon="@Icons.Material.Rounded.FolderOpen"
                                            Disabled="Controller.Library.IsUnavailable"
                                            OnClick="@(() => Explorer.OpenFolder(Controller.Settings.ClipsDirectory))">
-                                    <MudElement HtmlTag="span"
-                                                Class="ellipsis">
+                                    <MudElement Class="ellipsis">
                                         @ClipsFolderText
                                     </MudElement>
                                 </MudButton>
@@ -134,17 +135,6 @@
                                 <ProblemChip Text="Almost Full"
                                              Tip="Open Storage Settings"
                                              OnClick="@(() => Explorer.Open("ms-settings:storagesense"))" />
-                            }
-                            @if (_canShrink)
-                            {
-                                <MudButton Variant="Variant.Filled"
-                                           Color="Color.Info"
-                                           Size="Size.Small"
-                                           StartIcon="@Icons.Material.Rounded.Compress"
-                                           Class="fade-in"
-                                           OnClick="ShrinkClipsAsync">
-                                    Shrink Clips
-                                </MudButton>
                             }
                             <DeletedClips Empty="@(!_hasDeleted && Clips.PendingDeletes is [])"
                                           OnChange="MeasureSpaceAsync" />
@@ -191,9 +181,9 @@
                         @if (Controller.Settings.CloudUser is not null)
                         {
                             <MudDivider Class="fade-in" />
-                            <SettingRow Title="Longest Cloud Clip"
+                            <SettingRow Title="Cloud Limit"
                                         Class="fade-in">
-                                <CostSelect Label="Longest Cloud Clip"
+                                <CostSelect Label="Cloud Limit"
                                             Value="Controller.Settings.CloudSeconds"
                                             ValueChanged="@(seconds => Controller.UpdateSettings(settings => settings with { CloudSeconds = seconds }))"
                                             Choices="UserSettings.CloudChoices"
@@ -213,12 +203,12 @@
                                     Switch="Controller.Settings.SystemAudio"
                                     SwitchChanged="@(enabled => Controller.UpdateSettings(settings => settings with { SystemAudio = enabled }))"
                                     SwitchDisabled="@(!Controller.Settings.SystemAudio && _playback is [])">
-                            <VolumeButton Text="@(Controller.Settings.VoiceVolume > 0 ? "Mute Voice Chat" : "Unmute Voice Chat")"
+                            <VolumeButton Text="@(Controller.Settings.VoiceMuted ? "Unmute Voice Chat" : "Mute Voice Chat")"
                                           OnIcon="@Icons.Material.Rounded.Headset"
                                           OffIcon="@Icons.Material.Rounded.HeadsetOff"
                                           Max="UserSettings.MaximumVolume"
                                           OnClick="ToggleVoiceVolume"
-                                          Value="Controller.Settings.VoiceVolume"
+                                          Value="Controller.Settings.VoiceLevel"
                                           ValueChanged="SetVoiceVolume"
                                           Disabled="@(!RecordsVoiceChat)" />
                             <FieldDetail Class="fixed-width"
@@ -227,7 +217,7 @@
                                               Value="PicksVoiceChat"
                                               ValueChanged="@(only => Controller.UpdateSettings(settings => settings with { OnlyGameAndDiscord = only }))"
                                               ToStringFunc="RecordedAudioText"
-                                              Label="Records"
+                                              aria-label="Records"
                                               Disabled="@(!Controller.Settings.SystemAudio || _playback is [])">
                                     <MudSelectItem T="bool"
                                                    Value="true"
@@ -249,23 +239,22 @@
                                     Switch="Controller.Settings.Microphone"
                                     SwitchChanged="SetMicrophone"
                                     SwitchDisabled="@(!Controller.Settings.Microphone && _microphones is [])">
+                            <VolumeButton Text="@(Controller.Settings.MicrophoneMuted ? "Unmute Microphone" : "Mute Microphone")"
+                                          OnIcon="@Icons.Material.Rounded.Mic"
+                                          OffIcon="@Icons.Material.Rounded.MicOff"
+                                          Max="UserSettings.MaximumVolume"
+                                          OnClick="ToggleMicrophoneVolume"
+                                          Value="Controller.Settings.MicrophoneLevel"
+                                          ValueChanged="SetMicrophoneVolume"
+                                          Disabled="@(!Controller.Settings.Microphone)" />
                             <IconButton Icon="@(Testing() ? Icons.Material.Rounded.Stop : Icons.Material.Rounded.Hearing)"
                                         Text="@(Testing() ? "Stop Test" : "Test Microphone")"
                                         Color="@(Testing() ? Color.Info : Color.Default)"
                                         Disabled="@(!Testing() && (!HearsMicrophone || _microphones is [] || _playback is []))"
                                         OnClick="ToggleMicrophoneTestAsync" />
-                            <VolumeButton Text="@(Controller.Settings.MicrophoneVolume > 0 ? "Mute Microphone" : "Unmute Microphone")"
-                                          OnIcon="@Icons.Material.Rounded.Mic"
-                                          OffIcon="@Icons.Material.Rounded.MicOff"
-                                          Max="UserSettings.MaximumVolume"
-                                          OnClick="ToggleMicrophoneVolume"
-                                          Value="Controller.Settings.MicrophoneVolume"
-                                          ValueChanged="SetMicrophoneVolume"
-                                          Disabled="@(!Controller.Settings.Microphone)" />
                             <DeviceSelect Devices="_microphones"
                                           SavedId="@Controller.Settings.MicrophoneDeviceId"
                                           ValueChanged="SetMicrophoneDeviceAsync"
-                                          Missing="No Microphone Detected"
                                           Disabled="@(!HearsMicrophone)">
                                 @if (_meter is { } meter)
                                 {

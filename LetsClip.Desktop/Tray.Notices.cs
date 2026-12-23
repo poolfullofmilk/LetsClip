@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
@@ -27,6 +26,11 @@ public sealed partial class Tray
         }
 
         var found = front is not null && await FindsAsync(front);
+        if (front is not null && !found)
+        {
+            front = await Task.Run(() => GameScanner.NamedAsIn(GameScanner.ScanStartMenu(), front));
+        }
+
         await _window.Dispatcher.InvokeAsync(() =>
         {
             var wait = SaveChime.Play(_controller, failed: true);
@@ -79,13 +83,12 @@ public sealed partial class Tray
             .FirstOrDefault(game => game.Key.Equals(app.Key, StringComparison.OrdinalIgnoreCase));
     }
 
-    private async Task OfferUnknownAppsAsync()
+    private async Task FindUnknownAppsAsync()
     {
-        var (watched, since) = (default(nint), 0L);
-        var (scanned, offered) = (default(nint), default(nint));
+        var (watched, scanned) = (default(nint), default(nint));
         while (!_window.IsExiting)
         {
-            await Task.Delay(s_offerCheck);
+            await Task.Delay(s_unknownAppCheck);
             _shell.RetryHotkey();
             var window = GameWatcher.ForegroundWindow();
             var waiting =
@@ -93,61 +96,25 @@ public sealed partial class Tray
                 && !_controller.IsRecording
                 && !_controller.ShowsError
                 && MonitorCatalog.FilledBy(_controller.Monitors, window) is not null;
-            if (!waiting || window != watched)
+            if (!waiting || window != watched || window == scanned)
             {
-                (watched, since) = (waiting ? window : 0, Stopwatch.GetTimestamp());
+                watched = waiting ? window : 0;
                 continue;
             }
 
-            var offers = Stopwatch.GetElapsedTime(since) >= s_offerAfter;
-            if (window == (offers ? offered : scanned))
-            {
-                continue;
-            }
-
-            (scanned, offered) = (window, offers ? window : offered);
+            scanned = window;
             try
             {
-                if (
-                    GameWatcher.ForegroundApp() is { } app
-                    && !IsListed(app)
-                    && _controller.Settings.OfferedApps?.Contains(
-                        app.Key,
-                        StringComparer.OrdinalIgnoreCase
-                    ) != true
-                    && GameWatcher.MayBeGame(app)
-                    && !await FindsAsync(app)
-                    && offers
-                )
+                if (GameWatcher.ForegroundApp() is { } app && GameWatcher.MayBeGame(app))
                 {
-                    Offer(app);
+                    _ = await FindsAsync(app);
                 }
             }
             catch (Exception exception)
             {
-                s_logger.Warn($"Failed To Offer An App: Error={exception.GetType().Name}");
+                s_logger.Warn($"Failed To Find An App: Error={exception.GetType().Name}");
             }
         }
-    }
-
-    private void Offer(AddedGame app)
-    {
-        _controller.UpdateSettings(settings =>
-            settings with
-            {
-                OfferedApps = [.. settings.OfferedApps ?? [], app.Key],
-            }
-        );
-        s_logger.Info(
-            $"Offered To Record An App: App={app.Name}, Reason=Filled A Monitor For 2 Minutes"
-        );
-        var pressAdds = _shell.HotkeyProblem is null && !_controller.CanSave;
-        Notify(
-            $"{app.Name} is Not Recorded",
-            pressAdds
-                ? $"Press {_shell.HotkeyText} to record it from now on"
-                : "Add it in Games and Apps"
-        );
     }
 
     private MonitorInfo? FillingMonitor()

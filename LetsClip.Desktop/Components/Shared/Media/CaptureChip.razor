@@ -1,7 +1,7 @@
 @inherits LiveComponent
 
 <Tooltip Placement="Placement.Bottom"
-         Disabled="@(TipText is null)"
+         Disabled="@(Fix is null && !ShowsStill)"
          VisibleChanged="ShowTipAsync">
     <Content>
         @if (ShowsStill)
@@ -17,7 +17,7 @@
                 }
             </MudElement>
         }
-        @TipText
+        @Fix?.Text
     </Content>
     <ChildContent>
         <MudChip T="string"

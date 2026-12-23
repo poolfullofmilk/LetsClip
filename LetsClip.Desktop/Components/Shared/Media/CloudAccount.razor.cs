@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Pages;
@@ -16,8 +15,6 @@ namespace LetsClip.Desktop.Components.Shared.Media;
 
 public partial class CloudAccount
 {
-    private static readonly TimeSpan s_doubleClick = TimeSpan.FromMilliseconds(600);
-
     [Inject]
     public required DesktopShell Shell { get; set; }
 
@@ -26,8 +23,6 @@ public partial class CloudAccount
 
     [Inject]
     public required IDialogService DialogService { get; set; }
-
-    private long _disconnectedAt;
 
     private bool _asking;
 
@@ -56,11 +51,6 @@ public partial class CloudAccount
 
     private async Task ConnectAsync()
     {
-        if (Stopwatch.GetElapsedTime(_disconnectedAt) < s_doubleClick)
-        {
-            return;
-        }
-
         var again = CloudUpload.SignIn.Running is not null;
         var signIn = CloudUpload.SignIn.StartAsync();
         var signedIn = await signIn;
@@ -71,7 +61,7 @@ public partial class CloudAccount
 
         if (signedIn is not var (token, name))
         {
-            Snackbar.Add("Connecting did not finish this time", Severity.Warning);
+            Snackbar.Add(NetworkTrouble.UnfinishedSignIn, Severity.Warning);
             return;
         }
 
@@ -97,7 +87,7 @@ public partial class CloudAccount
         return s_removing.ContainsKey(path);
     }
 
-    public static Task<bool> DownloadAsync(ISnackbar snackbar, ClipInfo clip, bool quiet = false)
+    public static Task<bool> DownloadAsync(ISnackbar snackbar, ClipInfo clip, bool quiet)
     {
         if (File.Exists(clip.Path) && Clips.KeepHere(clip.Path))
         {
@@ -182,13 +172,15 @@ public partial class CloudAccount
             return false;
         }
 
+        var hasFile = await Task.Run(() => ClipLibrary.HasFileLeft(clip.Path));
         if (
             !await ConfirmDialog.AskAsync(
                 dialogs,
                 "Remove From Cloud",
-                clip.IsCloudOnly
-                    ? "The only copy is gone for good and shared links stop working"
-                    : "Shared links stop working but the clip stays on this PC",
+                clip.IsCloudBehind ? "Shared links stop working and only the cut stays on this PC"
+                    : !clip.IsCloudOnly ? "Shared links stop working but the clip stays on this PC"
+                    : hasFile ? "Shared links stop working and the clip moves to Recently Deleted"
+                    : "The only copy is gone for good and shared links stop working",
                 removes: true
             )
         )
@@ -216,8 +208,8 @@ public partial class CloudAccount
 
         await Task.Run(() => ClipLibrary.LeaveCloud(clip.Path, link));
         snackbar.Add(
-            clip.IsCloudOnly
-                ? "Removed from the cloud"
+            clip.IsCloudOnly ? "Removed from the cloud"
+                : clip.IsCloudBehind ? "Removed from the cloud but the cut stays on this PC"
                 : "Removed from the cloud but kept on this PC",
             Severity.Success
         );
@@ -261,9 +253,7 @@ public partial class CloudAccount
                 clips.Count == 1
                     ? $"1 clip ({size}) stays only in the cloud until you connect again"
                     : $"{clips.Count} clips ({size}) stay only in the cloud until you connect again",
-                removes: true,
-                yesText: "Disconnect",
-                noText: "Cancel"
+                removes: true
             );
     }
 
@@ -284,13 +274,10 @@ public partial class CloudAccount
             TimeSpan.MaxValue
         );
         var before = await Controller.DisconnectCloudAsync();
-        _disconnectedAt = Stopwatch.GetTimestamp();
         StreamCopies.Clear();
         Shell.ReportCloudLeft();
         Clips.ForgetList();
-        Snackbar.AddUndo("Disconnected from the cloud where your clips stay", () =>
-            Reconnect(before)
-        );
+        Snackbar.AddUndo("Disconnected from the cloud", () => Reconnect(before));
     }
 
     private Task Reconnect(UserSettings before)

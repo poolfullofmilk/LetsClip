@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Desktop.Interop;
@@ -21,8 +23,6 @@ public partial class App : Application
         "[${date:format=yyyy-MM-dd HH\\:mm\\:ss.fff}] [${level:uppercase=true}] ${logger:shortName=true}${newline}    ${message}"
         + "${onexception:inner=${newline}        ${when:when=level>=LogLevel.Error:inner=${exception:format=ToString}:else=${exception:format=Type}}}";
 
-    private static readonly string s_runningMark = Path.Combine(AppInfo.LocalDirectory, "running");
-
     private EventWaitHandle? _showSignal;
     private EventWaitHandle? _exitSignal;
     private EventWaitHandle? _checkSignal;
@@ -32,20 +32,31 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs eventArgs)
     {
         base.OnStartup(eventArgs);
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
 
         LogManager
             .Setup()
             .LoadConfiguration(configuration =>
+            {
+                configuration
+                    .ForLogger("LetsShared.Desktop.Updates.*")
+                    .WriteToNil(NLog.LogLevel.Info);
                 configuration
                     .ForLogger()
                     .FilterMinLevel(NLog.LogLevel.Debug)
                     .WriteToFile(
                         Path.Combine(AppInfo.LogsDirectory, "log-${shortdate}.txt"),
                         LogLayout,
+                        keepFileOpen: false,
                         maxArchiveFiles: 30
                     )
-                    .WithAsync(NLog.Targets.Wrappers.AsyncTargetWrapperOverflowAction.Grow)
-            );
+                    .WithAsync(NLog.Targets.Wrappers.AsyncTargetWrapperOverflowAction.Grow);
+            });
+        AppDomain.CurrentDomain.UnhandledException += (_, exceptionArgs) =>
+        {
+            s_logger.Fatal(exceptionArgs.ExceptionObject as Exception, "Crashed");
+            LogManager.Shutdown();
+        };
 
         Updater.Use(
             new ReleasedApp
@@ -77,12 +88,6 @@ public partial class App : Application
             Shutdown();
             return;
         }
-
-        AppDomain.CurrentDomain.UnhandledException += (_, exceptionArgs) =>
-        {
-            s_logger.Fatal(exceptionArgs.ExceptionObject as Exception, "Crashed");
-            LogManager.Shutdown();
-        };
 
         bool isFirstInstance;
         try
@@ -153,10 +158,7 @@ public partial class App : Application
     private void Start(bool startsInTray, string? previousVersion, string? download)
     {
         Directory.CreateDirectory(AppInfo.DataDirectory);
-        Environment.SetEnvironmentVariable(
-            "WEBVIEW2_USER_DATA_FOLDER",
-            Path.Combine(AppInfo.DataDirectory, "WebView2")
-        );
+        Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", AppInfo.WebViewDirectory);
 
         Environment.SetEnvironmentVariable(
             "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
@@ -164,7 +166,6 @@ public partial class App : Application
         );
 
         _ = Task.Run(CacheFolders.DeleteLeftovers);
-        LetsClip.Services.Media.FFmpeg.HoldFiles();
 
         DispatcherUnhandledException += (_, exceptionArgs) =>
         {
@@ -178,7 +179,7 @@ public partial class App : Application
         };
 
         s_logger.Info(
-            $"Started {AppInfo.DisplayName}: Version={AppInfo.VersionText}, Windows={AppInfo.WindowsText}, DotNet={Environment.Version}, Threads={Environment.ProcessorCount}, InTray={startsInTray}, Sandboxed={AppInfo.SandboxRoot is not null}, LastExit={MarkRunning()}"
+            $"Started {AppInfo.DisplayName}: Version={AppInfo.VersionText}, Windows={AppInfo.WindowsText}, DotNet={Environment.Version}, Threads={Environment.ProcessorCount}, InTray={startsInTray}, Sandboxed={AppInfo.SandboxRoot is not null}"
         );
         var controller = new CaptureController();
         LetsClip.Services.Media.ClipLibrary.IconOf = source =>
@@ -186,9 +187,12 @@ public partial class App : Application
             var game = controller.GameNamed(source);
             return GameTile.FileAsync(game?.Path, game is { IsGame: false } ? null : source);
         };
-        s_logger.Info(
-            $"Read Settings: {System.Text.Json.JsonSerializer.Serialize(controller.Settings.ForLog())}"
-        );
+        s_logger.Info($"Read Settings: {controller.Settings.ToLog()}");
+
+        if (controller.Settings.StartWithWindows && Updater.IsStartupTurnedOff())
+        {
+            controller.UpdateSettings(settings => settings with { StartWithWindows = false });
+        }
 
         controller.RegisterWithWindows(isInstall: download is not null && previousVersion is null);
         if (download is not null)
@@ -208,8 +212,9 @@ public partial class App : Application
 
             (
                 configuration.PopoverOptions.FlipMargin,
-                configuration.PopoverOptions.OverflowPadding
-            ) = (8, 8);
+                configuration.PopoverOptions.OverflowPadding,
+                configuration.PopoverOptions.ModalOverlay
+            ) = (8, 8, true);
         });
 
         services.AddSingleton(controller);
@@ -248,7 +253,11 @@ public partial class App : Application
             controller.UpdateSettings(settings => settings with { AttemptedUpdate = null });
         }
 
-        _ = Task.Run(Updater.DeleteOldUnpackedVersions);
+        _ = Task.Run(() =>
+        {
+            Updater.HoldUnpackedFiles();
+            Updater.DeleteOldUnpackedVersions();
+        });
 
         using var self = System.Diagnostics.Process.GetCurrentProcess();
         s_logger.Info(
@@ -273,35 +282,11 @@ public partial class App : Application
         );
     }
 
-    private static string MarkRunning()
-    {
-        var lastExit = File.Exists(s_runningMark) ? "Unexpected" : "Clean";
-        try
-        {
-            Directory.CreateDirectory(AppInfo.LocalDirectory);
-            File.WriteAllText(s_runningMark, "");
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        { }
-
-        return lastExit;
-    }
-
-    public static void MarkExited()
-    {
-        try
-        {
-            File.Delete(s_runningMark);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        { }
-    }
-
     private void Uninstall()
     {
         var clips = Services.Storage.UserSettings.Load().ClipsDirectory;
 
-        var uninstalled = Updater.Uninstall([AppInfo.LocalDirectory], clips);
+        var uninstalled = Updater.Uninstall();
         Updater.EndSetup();
         if (!uninstalled)
         {
@@ -321,10 +306,7 @@ public partial class App : Application
             MessageBoxButton.OK,
             MessageBoxImage.Information
         );
-        Updater.DeleteInstallAfterExit(
-            [Path.Combine(AppInfo.DataDirectory, "WebView2"), AppInfo.LocalDirectory],
-            clips
-        );
+        Updater.DeleteInstallAfterExit([AppInfo.WebViewDirectory, AppInfo.LocalDirectory], clips);
         Shutdown();
     }
 

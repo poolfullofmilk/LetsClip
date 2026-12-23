@@ -16,7 +16,7 @@ Object.assign(
         const loop = () => {
             if (!state) return;
             state.rest = null;
-            const { video, playhead, dotnet } = state;
+            const { video, playhead, clock, dotnet } = state;
             const range = readRange();
             if (state.stops && !video.paused && video.currentTime >= range.end) {
                 video.pause();
@@ -27,14 +27,12 @@ Object.assign(
             const time = video.currentTime;
             const place = `${(time / duration()) * 100}cqw`;
             playhead.style.translate = video.paused ? `round(${place}, var(--device-pixel))` : place;
-            const now = performance.now();
-            if (video.paused !== state.paused || (time !== state.sent && now - state.reported > 95)) {
-                state.reported = now;
-                state.sent = time;
+            clock.textContent = window.letsClip.lengthText(time, state.separator);
+            if (video.paused !== state.paused) {
                 state.paused = video.paused;
-                dotnet.invokeMethodAsync("OnPlayerTime", time, video.paused).catch(() => {});
+                dotnet.invokeMethodAsync("OnPaused", video.paused).catch(() => {});
             }
-            if (video.paused) return void (time !== state.sent && kick());
+            if (video.paused) return;
             const ahead = [range.gapStart, range.end].filter((bound) => bound > time).map((bound) => ((bound - time) / video.playbackRate) * 1000);
             state.rest = window.letsClip.nextFrame(video, loop, Math.min(100, ...ahead));
         };
@@ -96,7 +94,7 @@ Object.assign(
             const bounds = boundsOf(frames, length);
             const listening = new AbortController();
             const { signal } = listening;
-            state = { video, playhead, timeline, dotnet, separator, bounds, listening, duration: length, reported: 0, sent: -1, paused: true, stops: false, rest: null, plays: opening || (!waits && kept?.playing), drag: null, timelineBox: null, live: { busy: false, next: null }, parts: [], levels: [1], shown: null };
+            state = { video, playhead, clock: document.querySelector(".player-now"), timeline, dotnet, separator, bounds, listening, duration: length, paused: true, stops: false, rest: null, plays: opening || (!waits && kept?.playing), drag: null, timelineBox: null, live: { busy: false, next: null }, parts: [], levels: [1], shown: null };
             const saved = { start, end, gapStart, gapEnd };
             const range = snapped(saved);
             paint(range);
@@ -120,8 +118,6 @@ Object.assign(
             video.parentElement.addEventListener("click", click, { signal });
             video.parentElement.addEventListener("dblclick", fullScreen, { signal });
             video.parentElement.addEventListener("pointerdown", cropDown, { signal });
-            cropSizes.observe(video);
-            cropSizes.observe(video.parentElement);
             timeline.addEventListener("pointerdown", down, { signal });
             timeline.addEventListener("pointermove", move, { signal });
             timeline.addEventListener("pointerup", up, { signal });
@@ -175,7 +171,6 @@ Object.assign(
             const { video } = state;
             left = { time: video.currentTime, duration: state.duration, playing: state.plays };
             delete video.parentElement.dataset.waiting;
-            cropSizes.disconnect();
             if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
             else if (holdFrame) hold(video);
             video.controls = false;
@@ -190,8 +185,9 @@ Object.assign(
 
         const handleOf = (edge) => state.timeline.querySelector(`[data-handle="${edge}"]`);
         const edges = ["start", "end", "gapStart", "gapEnd"];
-        const readRange = () => Object.fromEntries(edges.map((edge) => [edge, parseFloat(handleOf(edge)?.dataset.time ?? 0)]));
+        const readRange = () => Object.fromEntries(edges.map((edge) => [edge, parseFloat(handleOf(edge).dataset.time)]));
         const hasGap = ({ gapStart, gapEnd }) => gapEnd > gapStart;
+        const shownEdges = (range) => (hasGap(range) ? edges : ["start", "end"]);
         const inGap = (range, time) => hasGap(range) && time >= range.gapStart && time < range.gapEnd;
 
         const floorIndex = (time) => {
@@ -226,7 +222,7 @@ Object.assign(
 
         const snapped = (range) => {
             const moved = { ...range };
-            for (const edge of hasGap(range) ? edges : ["start", "end"]) setEdge(moved, edge, range[edge]);
+            for (const edge of shownEdges(range)) setEdge(moved, edge, range[edge]);
             return moved;
         };
 
@@ -240,14 +236,10 @@ Object.assign(
             const selection = state.timeline.querySelector(".timeline-selection");
             selection.style.left = percent(start);
             selection.style.width = `calc(${percent(end)} - ${percent(start)})`;
-            for (const edge of edges) {
-                const handle = handleOf(edge);
-                if (!handle) continue;
-                handle.style.left = percent(range[edge]);
-                handle.dataset.time = range[edge];
-            }
-            const gap = state.timeline.querySelector(".timeline-gap");
-            if (gap) {
+            for (const edge of edges) handleOf(edge).dataset.time = range[edge];
+            for (const edge of shownEdges(range)) handleOf(edge).style.left = percent(range[edge]);
+            if (hasGap(range)) {
+                const gap = state.timeline.querySelector(".timeline-gap");
                 gap.style.left = percent(range.gapStart);
                 gap.style.width = `calc(${percent(range.gapEnd)} - ${percent(range.gapStart)})`;
             }
@@ -450,9 +442,7 @@ Object.assign(
             paintStrip(canvas);
         };
 
-        const place = (edge, time) => {
-            if (!state) return;
-            const range = readRange();
+        const moveEdge = (range, edge, time) => {
             setEdge(range, edge, time);
             paint(range);
             showEdge(range, edge);
@@ -460,6 +450,16 @@ Object.assign(
 
             const input = document.querySelector(`.trim-field[data-edge="${edge === "start" ? "Start" : "End"}"] input`);
             if (input) input.value = window.letsClip.lengthText(range[edge], state.separator);
+        };
+
+        const place = (edge, time) => {
+            if (!state) return;
+            const range = readRange();
+            const first = edge === "start";
+            const passes = (bound) => (first ? bound - time : time - bound) < step - inside;
+            if (passes(first ? range.gapStart : range.gapEnd)) range.gapStart = range.gapEnd = 0;
+            if (passes(first ? range.end : range.start)) range[first ? "end" : "start"] = first ? duration() : 0;
+            moveEdge(range, edge, time);
         };
 
         const cutOut = () => {
@@ -472,7 +472,11 @@ Object.assign(
             commit(range);
         };
 
-        const stepEdge = (edge, direction) => state && place(edge, readRange()[edge] + direction * step);
+        const stepEdge = (edge, direction) => {
+            if (!state) return;
+            const range = readRange();
+            moveEdge(range, edge, range[edge] + direction * step);
+        };
 
         const mark = (edge) => {
             if (!state) return;
@@ -514,20 +518,6 @@ Object.assign(
         window.addEventListener("keydown", (event) => {
             if (event.key === "Escape" && document.fullscreenElement) document.exitFullscreen().catch(() => {});
         });
-
-        const placeCrop = () => {
-            if (!state) return;
-            const { video } = state;
-            const box = video.parentElement.querySelector(".crop-box");
-            if (!box) return;
-            const player = video.parentElement.getBoundingClientRect();
-            const picture = video.getBoundingClientRect();
-            box.style.left = `${picture.left - player.left}px`;
-            box.style.top = `${picture.top - player.top}px`;
-            box.style.width = `${picture.width}px`;
-            box.style.height = `${picture.height}px`;
-        };
-        const cropSizes = new ResizeObserver(() => placeCrop());
 
         const cropDown = (event) => {
             if (state) state.cropMoved = false;
@@ -594,6 +584,6 @@ Object.assign(
             frame.addEventListener("pointercancel", done, { signal: dragged.signal, once: true });
         };
 
-        return { attach, detach, balance, play, pause, place, cutOut, stepEdge, mark, setFrames, showStrip, showWave, fullScreen, placeCrop };
+        return { attach, detach, balance, play, pause, place, cutOut, stepEdge, mark, setFrames, showStrip, showWave, fullScreen };
     })()
 );

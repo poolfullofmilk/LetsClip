@@ -1,8 +1,6 @@
 @page "/"
 @page "/clips"
 
-<PageTitle>Clips</PageTitle>
-
 @{
     var shown = _shown = ShownClips;
     var counts = GroupCounts(shown);
@@ -60,7 +58,7 @@
                 {
                     <FilterRow Text="@clip.Source"
                                Count="CountOf(clip.Source)"
-                               Value="@_draft.Contains(clip.Source)"
+                               Value="@(!_draft.Contains(clip.Source))"
                                ValueChanged="@(on => SetGameAsync(clip.Source, on))"
                                Disabled="OneSource">
                         <SourceIcon Clip="clip" />
@@ -80,7 +78,6 @@
                 Class="page-scroll">
         <MudStack Row
                   AlignItems="AlignItems.Center"
-                  Spacing="3"
                   Class="@(IsGrouped ? "clip-title" : "clip-title sticky")">
             <MudText Typo="Typo.h5">Clips</MudText>
             <MudText Typo="Typo.subtitle1"
@@ -98,7 +95,7 @@
         {
             <Loading Class="page-loading" />
         }
-        else if (s_clips.Count == 0 && Controller.Library.IsUnavailable && !Controller.Library.IsFallback)
+        else if (s_clips.Count == 0 && Controller.Library.IsUnavailable)
         {
             <EmptyState Icon="@Icons.Material.Rounded.FolderOff"
                         Color="Color.Warning"
@@ -112,8 +109,7 @@
         {
             <EmptyState Icon="@Icons.Material.Rounded.FilterList"
                         Text="@(IsFiltered ? "No Clips Match This Filter" : "No Clips Found")">
-                <MudButton Variant="Variant.Text"
-                           Color="Color.Info"
+                <MudButton Color="Color.Info"
                            Size="Size.Small"
                            OnClick="ShowAllAsync">
                     Show All Clips
@@ -136,7 +132,6 @@
                         </MudElement>
                         <MudStack Row
                                   AlignItems="AlignItems.Center"
-                                  Spacing="3"
                                   Class="clip-title sticky">
                             <MudText Typo="Typo.h5">@cards.Key</MudText>
                             <MudText Typo="Typo.subtitle1"
@@ -157,18 +152,11 @@
                                       Time="@TimeOf(clip)"
                                       CardStyle="@CardStyle(clip)"
                                       Arriving="@(clip.RecordedAt > _newestBefore)"
-                                      Exporting="@Controller.Exports.IsExporting(clip.Path)"
-                                      MakingPicture="@(clip.ThumbnailPath is null && Controller.Library.IsMakingPictures)"
                                       Open="() => Open(clip)"
                                       Rename="@(title => RenameClipAsync(clip, title, Controller, Snackbar))"
                                       Copy="() => CopyAsync(clip)"
-                                      Duplicate="() => DuplicateAsync(clip.Path, Snackbar)"
                                       Delete="() => DeleteAsync(clip)"
-                                      HasChannel="@(Controller.Settings.DiscordWebhook is not null)"
                                       Discord="() => DiscordAsync(clip)"
-                                      CanCloud="@(Controller.Settings.CloudToken is not null)"
-                                      Uploads="@CloudUpload.Takes(clip, Controller.Settings)"
-                                      OverLimit="@(clip.SharesLink ? null : CloudUpload.LimitUnder(clip.Duration, Controller.Settings))"
                                       Cloud="() => ToCloudAsync(clip)"
                                       Working="@IsWorking(clip.Path)"
                                       RemoveCloud="() => RemoveCloudAsync(clip)"

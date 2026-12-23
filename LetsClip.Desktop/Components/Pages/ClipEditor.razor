@@ -1,14 +1,11 @@
 @page "/clips/{FileName}"
 
-<PageTitle>@Title</PageTitle>
-
 @if (_missing)
 {
     <EmptyState Icon="@Icons.Material.Rounded.VideocamOff"
                 Color="Color.Warning"
-                Text="This Clip Was Moved or Deleted Outside LetsClip">
-        <MudButton Variant="Variant.Text"
-                   Color="Color.Info"
+                Text="Clip Moved or Deleted">
+        <MudButton Color="Color.Info"
                    Size="Size.Small"
                    StartIcon="@Icons.Material.Rounded.ArrowBack"
                    OnClick="Back">
@@ -65,25 +62,24 @@ else
                                 </MudElement>
                             </MudElement>
                         }
+                        @if (_playError)
+                        {
+                            <MudStack Row
+                                      AlignItems="AlignItems.Center"
+                                      Spacing="2"
+                                      Class="fade-in">
+                                <Notice Text="@(IsStreamed ? "This clip needs a working connection to stream" : "This clip could not play and may be in use or damaged")" />
+                                <MudButton Variant="Variant.Filled"
+                                           Color="Color.Info"
+                                           Size="Size.Small"
+                                           StartIcon="@Icons.Material.Rounded.Refresh"
+                                           Disabled="_swapping"
+                                           OnClick="@(() => LoadAsync(opening: !IsStreamed))">
+                                    Try Again
+                                </MudButton>
+                            </MudStack>
+                        }
                     </MudElement>
-
-                    @if (_playError)
-                    {
-                        <MudStack Row
-                                  AlignItems="AlignItems.Center"
-                                  Spacing="2">
-                            <Notice Text="@(IsStreamed ? "This clip needs a working connection to stream" : "This clip could not play and may be in use or damaged")"
-                                    Class="flex-grow-1" />
-                            <MudButton Variant="Variant.Filled"
-                                       Color="Color.Info"
-                                       Size="Size.Small"
-                                       StartIcon="@Icons.Material.Rounded.Refresh"
-                                       Disabled="_swapping"
-                                       OnClick="@(() => LoadAsync(opening: !IsStreamed))">
-                                Try Again
-                            </MudButton>
-                        </MudStack>
-                    }
 
                     <MudElement HtmlTag="div"
                                 Class="player-controls">
@@ -123,10 +119,15 @@ else
                         </MudElement>
                         <MudElement HtmlTag="div"
                                     Class="control-line">
-                            <PlayerClock @ref="_clock"
-                                         @key="_path"
-                                         Start="_range.Start"
-                                         Duration="Duration" />
+                            <MudText Typo="Typo.body2"
+                                     Class="player-time">
+                                <MudElement Class="player-now">
+                                    @Formatter.FormatDuration(0)
+                                </MudElement>
+                                <MudElement Class="mud-text-secondary">
+                                    @($"/ {Formatter.FormatDuration(Duration)}")
+                                </MudElement>
+                            </MudText>
                             <IconButton Icon="@(_paused ? Icons.Material.Rounded.PlayArrow : Icons.Material.Rounded.Pause)"
                                         Text="@PlayTip"
                                         Disabled="@(!Editable)"
@@ -229,11 +230,11 @@ else
                              SaveSelection="SaveSelectionAsync"
                              SettledPath="SettledPathAsync"
                              CanCut="@((Changeable || _naming) && !Fetching)"
-                             Cutting="@(_cutting || Fetching || Renaming || Duplicating)"
+                             Cutting="@(_cutting || Fetching || Renaming)"
                              Saving="_saving"
                              CancelSaving="@(() => _saveCancel?.Cancel())"
                              Saved="OfferUndoAsync"
-                             Busy="@((_swapping && !_naming) || Fetching)"
+                             Busy="@((_swapping && !_naming) || Fetching || SavedElsewhere)"
                              KeptRange="_range"
                              KeptCrop="_crop"
                              StreamsChanged="OnStreamsChanged"

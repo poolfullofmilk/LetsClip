@@ -21,15 +21,13 @@
                 @($"Press {Shell.HotkeyText} to save what just happened")
             </MudText>
         }
-        else
-        {
-            <ProblemChip Text="@($"{Shell.HotkeyText} is Taken")"
-                         Tip="Change Hotkey"
-                         OnClick="@(() => Navigation.NavigateTo(Settings.SavingRoute))" />
-        }
     </MudStack>
     @if (Controller.Settings.GamesOnly)
     {
-        <EditGamesButton />
+        <MudButton Color="Color.Info"
+                   Size="Size.Small"
+                   OnClick="@(() => GamesDialog.ShowAsync(DialogService))">
+            Edit Games and Apps
+        </MudButton>
     }
 </EmptyState>

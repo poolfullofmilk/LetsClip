@@ -7,7 +7,7 @@ public partial class LevelMeter : IDisposable
     [Parameter]
     public required Func<double> Read { get; set; }
 
-    private readonly CancellationTokenSource _stop = new();
+    private readonly PeriodicTimer _timer = new(TimeSpan.FromMilliseconds(50));
     private double _level;
 
     protected override void OnInitialized()
@@ -17,23 +17,16 @@ public partial class LevelMeter : IDisposable
 
     private async Task RunAsync()
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(50));
-        var token = _stop.Token;
-        try
+        while (await _timer.WaitForNextTickAsync())
         {
-            while (await timer.WaitForNextTickAsync(token))
-            {
-                _level = Read();
-                StateHasChanged();
-            }
+            _level = Read();
+            StateHasChanged();
         }
-        catch (OperationCanceledException) { }
     }
 
     public void Dispose()
     {
-        _stop.Cancel();
-        _stop.Dispose();
+        _timer.Dispose();
         GC.SuppressFinalize(this);
     }
 }

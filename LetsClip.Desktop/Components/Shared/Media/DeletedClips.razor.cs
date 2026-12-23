@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Pages;
 using LetsClip.Services.Capture;
@@ -27,11 +26,8 @@ public partial class DeletedClips
     [Parameter]
     public EventCallback OnChange { get; set; }
 
-    private static readonly TimeSpan s_doubleClick = TimeSpan.FromMilliseconds(600);
-
     private bool _open;
     private bool _listing;
-    private long _restoredAt;
 
     private IReadOnlyList<DeletedClip>? _deleted;
     private DeletedClip? _restoring;
@@ -59,7 +55,8 @@ public partial class DeletedClips
             || await ConfirmDialog.AskAsync(
                 DialogService,
                 "Restore All",
-                $"{clips.Count} clips come back to the clips folder"
+                $"{clips.Count} clips come back to the clips folder",
+                enterIsYes: true
             )
         )
         {
@@ -69,11 +66,6 @@ public partial class DeletedClips
 
     private async Task RestoreAsync(IReadOnlyList<DeletedClip> clips)
     {
-        if (Stopwatch.GetElapsedTime(_restoredAt) < s_doubleClick)
-        {
-            return;
-        }
-
         var failed = 0;
         foreach (var clip in clips.ToList())
         {
@@ -102,7 +94,6 @@ public partial class DeletedClips
         }
 
         _restoring = null;
-        _restoredAt = Stopwatch.GetTimestamp();
         await OnChange.InvokeAsync();
     }
 

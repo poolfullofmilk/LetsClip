@@ -10,15 +10,12 @@ public partial class ClipMenu
     {
         Send,
         Upload,
-        OverLimit,
         CopyFile,
         CopyLink,
 
         Save,
-        Rename,
-        Duplicate,
         Download,
-        Restore,
+        Details,
 
         RemoveCloud,
         Delete,
@@ -60,14 +57,10 @@ public partial class ClipMenu
         {
             Place.Send => Icons.Material.Rounded.Send,
             Place.Upload => Icons.Material.Rounded.CloudUpload,
-            Place.OverLimit => Icons.Material.Rounded.Warning,
             Place.CopyFile => Icons.Material.Rounded.ContentCopy,
             Place.CopyLink => Icons.Material.Rounded.Link,
             Place.Save => Icons.Material.Rounded.Save,
-            Place.Rename => Icons.Material.Rounded.DriveFileRenameOutline,
-            Place.Duplicate => Icons.Material.Rounded.FileCopy,
             Place.Download => Icons.Material.Rounded.Download,
-            Place.Restore => Icons.Material.Rounded.Restore,
             Place.RemoveCloud => Icons.Material.Rounded.CloudOff,
             _ => Icons.Material.Rounded.Delete,
         };
@@ -75,9 +68,7 @@ public partial class ClipMenu
 
     private static Color ColorOf(Place place)
     {
-        return place >= Place.RemoveCloud ? Color.Error
-            : place == Place.OverLimit ? Color.Warning
-            : Color.Inherit;
+        return place >= Place.RemoveCloud ? Color.Error : Color.Inherit;
     }
 
     private async Task PressAsync(Step step)

@@ -82,13 +82,13 @@ public partial class CaptureSettings
     {
         if (to.Seconds > from.Seconds && to.Seconds > 120)
         {
-            var bytes = controller.ReplayBytes(to.Seconds);
+            var game = new GameCapture("", to.Rate, to.Lines);
             var held =
-                bytes > SegmentMemory.Budget
+                controller.ReplayBytes(to.Seconds, game) > SegmentMemory.Budget
                     ? $" with {Formatter.FormatSize(SegmentMemory.Budget)} in memory and the rest on disk"
                     : " in memory";
             snackbar.Add(
-                $"A {Formatter.FormatDuration(to.Seconds)} replay holds about {Formatter.FormatSize(bytes)}{held}",
+                $"A {Formatter.FormatDuration(to.Seconds)} replay holds about {controller.ReplaySizeText(to.Seconds, game)}{held}",
                 Severity.Warning
             );
         }

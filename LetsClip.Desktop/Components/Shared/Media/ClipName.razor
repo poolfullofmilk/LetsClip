@@ -23,8 +23,7 @@ else
 {
     <MudText Typo="Typo.subtitle2"
              Class="ellipsis">
-        <MudElement HtmlTag="span"
-                    Class="@(Disabled ? null : "clip-name")"
+        <MudElement Class="@(Disabled ? null : "clip-name")"
                     ClickPropagation="@Disabled"
                     @onclick="Start">
             <MudHighlighter Text="@Clip.Title"

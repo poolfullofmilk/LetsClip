@@ -27,15 +27,18 @@
                 }
                 @foreach (var step in part)
                 {
-                    <MudMenuItem Icon="@IconOf(step.Place)"
-                                 IconColor="@ColorOf(step.Place)"
-                                 Label="@step.Text"
-                                 Disabled="step.Disabled"
-                                 OnClick="() => PressAsync(step)" />
-                }
-                @if (part.Key == Place.Save)
-                {
-                    @ChildContent
+                    @if (step.Place == Place.Details)
+                    {
+                        @ChildContent
+                    }
+                    else
+                    {
+                        <MudMenuItem Icon="@IconOf(step.Place)"
+                                     IconColor="@ColorOf(step.Place)"
+                                     Label="@step.Text"
+                                     Disabled="step.Disabled"
+                                     OnClick="() => PressAsync(step)" />
+                    }
                 }
             }
         </MudMenu>

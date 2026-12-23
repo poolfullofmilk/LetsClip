@@ -1,37 +1,15 @@
 .games-table td.mud-table-cell.game-icon {
-    width: 40px;
     padding-inline-end: 0;
     line-height: 0;
 }
 
-.games-table td.mud-table-cell.game-settings {
-    width: 1%;
-    padding-inline-end: 0;
-    white-space: nowrap;
-}
-
 .games-table td.mud-table-cell.game-remove {
-    width: 1%;
     padding-inline: 0;
 }
 
 .games-table td.mud-table-cell.game-switch {
-    width: 1%;
     padding-inline-start: 12px;
 }
-
-.games-table td.mud-table-cell.shrink-picture {
-    width: 72px;
-    padding-inline-end: 0;
-    line-height: 0;
-}
-
-    .shrink-picture .shrink-thumb {
-        width: 72px;
-        aspect-ratio: 16 / 9;
-        border-radius: var(--radius-thumb);
-        background: var(--inset-fill);
-    }
 
 .title-cell {
     width: 100%;
@@ -292,7 +270,6 @@
 
 .clip-thumb {
     --picture-chip-shadow: var(--edge-shadow);
-    position: relative;
     aspect-ratio: 16 / 9;
     background-color: var(--inset-fill);
 }
@@ -365,6 +342,11 @@
         opacity: 1;
     }
 
+    .clip-volume .volume-pop {
+        align-content: end;
+        position-try-fallbacks: --beside;
+    }
+
     .clip-volume .mud-icon-button {
         background-color: var(--picture-chip-fill);
         backdrop-filter: var(--glass-blur);
@@ -372,8 +354,15 @@
     }
 
         .clip-volume .mud-icon-button:hover {
-            background-color: var(--mud-palette-dark-darken);
+            background-color: var(--mud-palette-dark-darken) !important;
         }
+
+@position-try --beside {
+    top: 0;
+    position-area: left span-bottom;
+    align-self: start;
+    height: 188px;
+}
 
 .clip-card:has(.clip-volume:hover) {
     z-index: 1;
@@ -389,7 +378,6 @@
         display: block;
         width: 100%;
         height: 100%;
-        object-fit: contain;
         opacity: 0;
         transition: opacity var(--fade);
     }
@@ -403,28 +391,78 @@
         opacity: 1;
     }
 
+    .clip-preview[data-playing] .clip-preview-bar {
+        pointer-events: auto;
+    }
+
 .clip-preview-bar {
+    --played: 0;
+    --bar-height: 6px;
     position: absolute;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    height: 6px;
-    overflow: hidden;
-    background-color: var(--shade);
-    box-shadow: var(--picture-chip-shadow);
+    inset: auto 0 0;
+    height: 24px;
+    container-type: inline-size;
+    clip-path: inset(-100% 0 0);
+    cursor: pointer;
     opacity: 0;
     transition: opacity var(--fade);
 }
 
+    .clip-preview-bar::before,
     .clip-preview-bar > div {
-        height: 100%;
-        border-radius: var(--radius-pill);
+        position: absolute;
+        inset: auto 0 0;
+        height: var(--bar-height);
+        background-color: var(--shade);
+        box-shadow: var(--picture-chip-shadow);
+    }
+
+    .clip-preview-bar::before,
+    .clip-preview-bar > div::after {
+        content: "";
+    }
+
+    .clip-preview-bar > div {
         background-color: var(--mud-palette-error);
-        translate: -100%;
+        translate: calc((var(--played) - 1) * 100%);
+    }
+
+        .clip-preview-bar > div::after {
+            position: absolute;
+            right: -2px;
+            bottom: 0;
+            width: 4px;
+            height: 16px;
+            border-radius: 2px 2px 0 0;
+            background-color: var(--grip);
+            box-shadow: var(--picture-chip-shadow);
+            transition: height var(--quick);
+        }
+
+        .clip-preview-bar:is(:hover, :active) > div::after {
+            height: 24px;
+        }
+
+    .clip-preview-bar > span {
+        position: absolute;
+        bottom: calc(100% + 4px);
+        left: 0;
+        padding: 2px 8px;
+        border-radius: var(--radius-pill);
+        background-color: var(--picture-chip-fill);
+        backdrop-filter: var(--glass-blur);
+        font-size: var(--mud-typography-caption-size);
+        font-variant-numeric: tabular-nums;
+        translate: calc(var(--played) * (100cqw - 100%));
+        opacity: 0;
+        transition: opacity var(--quick);
+    }
+
+    .clip-preview-bar:is(:hover, :active) > span {
+        opacity: 1;
     }
 
 .player video {
-    display: block;
     border-radius: var(--radius-inner);
     box-shadow: var(--mud-elevation-4);
     object-fit: cover;

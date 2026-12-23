@@ -40,8 +40,8 @@ Object.assign(
                 await dotnet.invokeMethodAsync(method).catch(() => {});
                 if (fromTop) scroller?.scrollTo(0, 0);
             };
-            const scope = scroller ?? document.querySelector(".page");
-            if (!scope?.startViewTransition) return void change();
+            const scope = scroller ?? document;
+            if (!scope.startViewTransition) return void change();
             blend(scope, change);
         };
 
@@ -207,25 +207,26 @@ Object.assign(
         const prepare = (file) => dragger?.invokeMethodAsync("PrepareClip", file).catch(() => {});
         document.addEventListener("dragstart", (event) => {
             const card = event.target instanceof Element ? event.target.closest(".hover-card") : null;
-            if (card?.dataset.link) {
-                event.dataTransfer.setData("text/plain", card.dataset.link);
-                return;
-            }
-            if (!card?.dataset.file || !dragger) return;
+            if (!card || !dragger) return;
             event.preventDefault();
-            dragger.invokeMethodAsync("DragFile", card.dataset.file).catch(() => {});
+            const watching = new AbortController();
+            document.addEventListener(
+                "pointermove",
+                ({ clientX, clientY, buttons }) => {
+                    if (buttons & 1 && Math.hypot(clientX - event.clientX, clientY - event.clientY) < 12) return;
+                    watching.abort();
+                    if (buttons & 1) dragger.invokeMethodAsync("DragClip", card.dataset.file).catch(() => {});
+                },
+                { signal: watching.signal }
+            );
         });
 
-        const scrollToRow = (selector) => {
-            const row = document.querySelector(selector);
-            const box = row?.closest(".mud-table-container");
-            if (!box) return;
-            const place = row.getBoundingClientRect();
-            box.scrollTo({
-                top: box.scrollTop + place.top - box.getBoundingClientRect().top - (box.clientHeight - place.height) / 2,
+        const scrollToRow = (selector) =>
+            document.querySelector(selector)?.scrollIntoView({
                 behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+                block: "center",
+                container: "nearest",
             });
-        };
 
         let listEnd = null;
         const watchEnd = (dotnet) => {

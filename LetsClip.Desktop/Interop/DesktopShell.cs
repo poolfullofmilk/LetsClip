@@ -268,24 +268,28 @@ public sealed class DesktopShell
         }
     }
 
-    public static void DragFile(string path)
+    public static void DragClip(ClipInfo clip)
     {
         Application.Current.Dispatcher.BeginInvoke(() =>
         {
             if (!Forms.Control.MouseButtons.HasFlag(Forms.MouseButtons.Left))
             {
                 s_logger.Debug(
-                    $"Skipped Dragging A Clip: Clip={Path.GetFileName(path)}, Reason=Button Was Up"
+                    $"Skipped Dragging A Clip: Clip={Path.GetFileName(clip.Path)}, Reason=Button Was Up"
                 );
                 return;
             }
 
             var effect = DragDrop.DoDragDrop(
                 Application.Current.MainWindow,
-                new DataObject(DataFormats.FileDrop, new[] { path }),
+                clip is { IsCloudOnly: true, CloudLink: { } link }
+                    ? new DataObject(DataFormats.UnicodeText, link)
+                    : new DataObject(DataFormats.FileDrop, new[] { clip.Path }),
                 DragDropEffects.Copy
             );
-            s_logger.Debug($"Dragged A Clip Out: Clip={Path.GetFileName(path)}, Effect={effect}");
+            s_logger.Debug(
+                $"Dragged A Clip Out: Clip={Path.GetFileName(clip.Path)}, Effect={effect}"
+            );
         });
     }
 

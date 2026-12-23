@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Shared.Media;
@@ -19,51 +20,52 @@ public partial class ClipEditor
         return await BringBackAsync() && !_swapping && opened == _panelKey ? _path : null;
     }
 
-    #region Cuts And Restore
-    private Task<bool> SaveCutAsync(string path, TrimRange range, CropBox? crop)
+    #region Cuts
+    private Task<ClipMetadata?> SaveCutAsync(string path, TrimRange range, CropBox? crop)
     {
-        var phase =
-            crop is not null ? ExportRunner.CropPhase
-            : range.HasGap ? ExportRunner.SelectionPhase
-            : null;
-        return SaveAsync(path, phase, (progress, token) =>
+        return SaveAsync(path, crop, (progress, token) =>
             ClipLibrary.CutAsync(path, range, crop, progress, token)
         );
     }
 
-    private Task<bool> SaveSelectionAsync(ExportRequest request)
+    private Task<ClipMetadata?> SaveSelectionAsync(ExportRequest request)
     {
-        return SaveAsync(request.SourcePath, ExportRunner.SelectionPhase, (progress, token) =>
+        return SaveAsync(request.SourcePath, request.Crop, (progress, token) =>
             ClipLibrary.SaveSelectionAsync(request, progress, token)
         );
     }
 
-    private async Task<bool> SaveAsync(
+    private async Task<ClipMetadata?> SaveAsync(
         string path,
-        string? phase,
+        CropBox? crop,
         Func<IProgress<double>, CancellationToken, Task> save
     )
     {
         if (path != _path)
         {
-            return false;
+            return null;
         }
 
         using var cancel = new CancellationTokenSource();
         (_cutting, _saveCancel) = (true, cancel);
-        _saving = phase is null ? null : new(phase, 0);
+        var phase = crop is null ? ExportRunner.SelectionPhase : ExportRunner.CropPhase;
+        var started = Stopwatch.GetTimestamp();
         var progress = new Progress<double>(fraction =>
         {
-            if (_saveCancel == cancel && _saving is { } saving)
+            if (
+                _saveCancel == cancel
+                && Clips.IsSaving(path)
+                && Stopwatch.GetElapsedTime(started) >= s_quickSave
+            )
             {
-                _saving = saving with { Fraction = fraction };
+                _saving = new(phase, fraction);
                 StateHasChanged();
             }
         });
         StateHasChanged();
         try
         {
-            return await ReplaceFileAsync(() => save(progress, cancel.Token));
+            return await ReplaceFileAsync(path, () => save(progress, cancel.Token));
         }
         finally
         {
@@ -75,28 +77,41 @@ public partial class ClipEditor
         }
     }
 
-    private async Task OfferUndoAsync(string saved)
+    private async Task OfferUndoAsync(ExportPanel.SavedChange saved)
+    {
+        if (!await ShowUndoAsync(saved))
+        {
+            Snackbar.Add(saved.Text, Severity.Success);
+        }
+    }
+
+    private async Task<bool> ShowUndoAsync(ExportPanel.SavedChange saved)
     {
         ForgetUndo();
-        if (
-            _beforeSave is var (path, before, savedAt)
-            && path == _path
-            && await Task.Run(() => ClipLibrary.CanUndoSave(path, savedAt))
-            && path == _path
-        )
+        if (!await Task.Run(() => ClipLibrary.CanUndoSave(saved.Path, saved.Before)))
         {
-            s_undo = Snackbar.AddUndo(
-                saved,
-                () =>
-                    InvokeAsync(() =>
-                        ReplaceFileAsync(() => ClipLibrary.UndoSaveAsync(path, before, savedAt))
-                    ),
-                path
-            );
-            return;
+            return false;
         }
 
-        Snackbar.Add(saved, Severity.Success);
+        s_undo = Snackbar.AddUndo(
+            saved.Text,
+            () => InvokeAsync(() => UndoAsync(saved)),
+            saved.Path
+        );
+        return true;
+    }
+
+    private async Task UndoAsync(ExportPanel.SavedChange saved)
+    {
+        if (
+            await ReplaceFileAsync(saved.Path, () =>
+                ClipLibrary.UndoSaveAsync(saved.Path, saved.Before)
+            )
+            is null
+        )
+        {
+            await ShowUndoAsync(saved);
+        }
     }
 
     private void ForgetUndo()
@@ -105,27 +120,6 @@ public partial class ClipEditor
         {
             s_undo = null;
             Snackbar.Remove(shown);
-        }
-    }
-
-    private async Task RestoreOriginalAsync()
-    {
-        if (_wholeClip is not { } wholeClip || await SettledPathAsync() is not { } path)
-        {
-            return;
-        }
-
-        _restoring = true;
-        try
-        {
-            if (await ReplaceFileAsync(() => ClipLibrary.RestoreAsync(path, wholeClip)))
-            {
-                await OfferUndoAsync("Restored the whole clip");
-            }
-        }
-        finally
-        {
-            _restoring = false;
         }
     }
 
@@ -265,11 +259,7 @@ public partial class ClipEditor
             here = !_closed && _path == path && !IsStreamed && !_swapping;
             if (here)
             {
-                if (cropping && !_cropping)
-                {
-                    (_cropping, _placeCrop) = (true, true);
-                }
-
+                _cropping |= cropping;
                 StateHasChanged();
             }
         }
@@ -326,17 +316,17 @@ public partial class ClipEditor
         await LoadAsync(opening: false);
     }
 
-    private async Task<bool> ReplaceFileAsync(Func<Task> replace)
+    private async Task<ClipMetadata?> ReplaceFileAsync(string path, Func<Task> replace)
     {
-        if ((_swapping && !_closed) || _path is not { } path || !Clips.StartSaving(path))
+        if ((_swapping && !_closed) || !Clips.StartSaving(path))
         {
-            return false;
+            return null;
         }
 
         s_replacing++;
         try
         {
-            return await ReplaceFileAsync(path, replace);
+            return await ReplaceHeldFileAsync(path, replace);
         }
         finally
         {
@@ -344,23 +334,24 @@ public partial class ClipEditor
         }
     }
 
-    private async Task<bool> ReplaceFileAsync(string path, Func<Task> replace)
+    private async Task<ClipMetadata?> ReplaceHeldFileAsync(string path, Func<Task> replace)
     {
-        (_swapping, _paused) = (true, true);
         ForgetUndo();
-        StateHasChanged();
-        var replaced = false;
+        ClipMetadata? before = null;
         try
         {
             SaveNow();
-            var before = ClipLibrary.MetadataOf(path);
-            await DetachAsync(holdFrame: true);
+            var stored = ClipLibrary.MetadataOf(path);
+            if (path == _path)
+            {
+                (_swapping, _paused) = (true, true);
+                StateHasChanged();
+                await DetachAsync(holdFrame: true);
+                _lifetime?.Cancel();
+            }
 
-            _lifetime?.Cancel();
             await Task.Run(replace);
-            replaced = true;
-
-            _beforeSave = before is null ? null : (path, before, DateTimeOffset.Now);
+            before = stored;
             Clips.Replaced(path);
         }
         catch (OperationCanceledException)
@@ -380,16 +371,15 @@ public partial class ClipEditor
             s_logger.Warn(
                 $"Failed To Replace A Clip: Clip={Path.GetFileName(path)}, Error={exception.GetType().Name}{(exception is ExportException ? $", Reason={exception.Message}" : "")}"
             );
-            Snackbar.Add(
-                exception switch
-                {
-                    ExportException => exception.Message,
-                    IOException or UnauthorizedAccessException =>
-                        "The clip could not be changed and may be in use",
-                    _ => "The clip could not be changed this time",
-                },
-                Severity.Warning
-            );
+            var problem = exception switch
+            {
+                ExportException => exception.Message,
+                IOException or UnauthorizedAccessException =>
+                    "The clip could not be changed and may be in use",
+                _ => "The clip could not be changed this time",
+            };
+            Snackbar.Add(problem, Severity.Warning);
+            Shell.Announce("Clip Not Changed", problem, true);
         }
         finally
         {
@@ -411,7 +401,7 @@ public partial class ClipEditor
             catch (OperationCanceledException) { }
         }
 
-        return replaced;
+        return before;
     }
     #endregion
 }

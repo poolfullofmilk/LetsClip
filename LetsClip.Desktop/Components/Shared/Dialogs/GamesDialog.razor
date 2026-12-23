@@ -9,9 +9,8 @@
                      Dialog="MudDialog" />
     </TitleContent>
     <DialogContent>
-        <MudStack Spacing="3">
-            <MudStack Row
-                      Spacing="3">
+        <MudStack>
+            <MudStack Row>
                 <SegmentedButtonGroup Options="s_kinds"
                                       Label="Games or Apps"
                                       @bind-Value="_showApps" />
@@ -50,15 +49,19 @@
                                       Fallback="@(_showApps ? Icons.Material.Rounded.Apps : Icons.Material.Rounded.SportsEsports)"
                                       Class="mud-text-secondary" />
                         </MudTd>
-                        <MudTd Class="title-cell">
-                            <MudText Typo="Typo.body2"
-                                     Class="ellipsis">
-                                <MudHighlighter Text="@context.Name"
-                                                HighlightedText="@_search" />
-                            </MudText>
-                        </MudTd>
-                        <MudTd Class="game-settings">
-                            <GameSettingsButton Game="context" />
+                        <MudTd Class="title-cell pe-0">
+                            <MudStack Row
+                                      AlignItems="AlignItems.Center">
+                                <MudText Typo="Typo.body2"
+                                         Class="ellipsis">
+                                    <MudHighlighter Text="@context.Name"
+                                                    HighlightedText="@_search" />
+                                </MudText>
+                                @if (IsRecorded(context))
+                                {
+                                    <GameSettingsButton Game="context" />
+                                }
+                            </MudStack>
                         </MudTd>
                         <MudTd Class="game-remove">
                             @if (IsAddedByHand(context))
@@ -84,32 +87,26 @@
         </MudStack>
     </DialogContent>
     <DialogActions>
-        <MudChip T="string"
-                 Icon="@AllIcon(shown)"
-                 IconColor="@(shown.Any(IsRecorded) ? Color.Info : Color.Default)"
-                 Variant="Variant.Text"
-                 Size="Size.Small"
-                 Disabled="@(IsLoading || shown.Count == 0)"
-                 OnClick="ToggleAll">
-            All
-        </MudChip>
+        @if (!_showApps)
+        {
+            <MudChip T="string"
+                     Icon="@AllIcon(shown)"
+                     IconColor="@(shown.Any(IsRecorded) ? Color.Info : Color.Default)"
+                     Variant="Variant.Text"
+                     Size="Size.Small"
+                     Class="fade-in"
+                     Disabled="@(IsLoading || shown.Count == 0)"
+                     OnClick="ToggleAll">
+                All
+            </MudChip>
+        }
         <MudSpacer />
-        <MudMenu @ref="_browseMenu"
-                 Label="Browse for an Exe"
-                 Variant="Variant.Filled"
-                 Color="Color.Info"
-                 StartIcon="@Icons.Material.Rounded.FolderOpen"
-                 EndIcon="@Icons.Material.Rounded.ArrowDropDown"
-                 Dense
-                 AnchorOrigin="Origin.TopRight"
-                 TransformOrigin="Origin.BottomRight">
-            <MudMenuItem Icon="@Icons.Material.Rounded.SportsEsports"
-                         Label="Add a Game"
-                         OnClick="() => BrowseAsync(asGame: true)" />
-            <MudMenuItem Icon="@Icons.Material.Rounded.Apps"
-                         Label="Add an App"
-                         OnClick="() => BrowseAsync(asGame: false)" />
-        </MudMenu>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Info"
+                   StartIcon="@Icons.Material.Rounded.FolderOpen"
+                   OnClick="Browse">
+            Browse for an Exe
+        </MudButton>
     </DialogActions>
 
 </MudDialog>

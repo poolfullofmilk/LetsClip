@@ -7,7 +7,6 @@ using System.Windows.Interop;
 using LetsClip.Data.Helpers;
 using LetsClip.Desktop.Components;
 using LetsClip.Desktop.Components.Pages;
-using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
@@ -29,6 +28,8 @@ public partial class MainWindow : Window
     private static readonly TimeSpan s_suspendDelay = TimeSpan.FromSeconds(1);
 
     private static readonly TimeSpan s_releaseDelay = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan s_secondCleanUp = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan s_retryDelay = TimeSpan.FromSeconds(2);
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
     private readonly IServiceProvider _services;
@@ -41,6 +42,7 @@ public partial class MainWindow : Window
     private int _visibility;
     private string? _mappedClipsFolder;
     private bool _reloads;
+    private bool _pageFailed;
     private WindowState _windowedState;
     private Size _windowedSize;
     private double _pageZoom = 1;
@@ -109,7 +111,6 @@ public partial class MainWindow : Window
     public bool IsPageWorking =>
         _controller.Exports.IsBusy
         || CloudUpload.IsDownloading
-        || ShrinkDialog.IsRunning
         || ClipEditor.IsReplacing
         || _controller.Library.IsMoving;
 
@@ -144,6 +145,7 @@ public partial class MainWindow : Window
         }
 
         Activate();
+        FollowFullScreen();
     }
 
     private void EnsurePage()
@@ -167,6 +169,9 @@ public partial class MainWindow : Window
         page.RootComponents.Add(
             new RootComponent { Selector = "#app", ComponentType = typeof(Routes) }
         );
+        page.BlazorWebViewInitializing += (_, _) =>
+            page.WebView.CoreWebView2InitializationCompleted += (_, eventArgs) =>
+                _ = RetryPageAsync(page, eventArgs.InitializationException);
         page.BlazorWebViewInitialized += (_, eventArgs) =>
         {
             if (page == _page)
@@ -185,11 +190,6 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (WindowStyle == WindowStyle.None)
-        {
-            ShowFullScreen(false);
-        }
-
         if (!browserGone && _browser is { IsSuspended: true } browser)
         {
             browser.Resume();
@@ -197,6 +197,7 @@ public partial class MainWindow : Window
 
         _page = null;
         _browser = null;
+        FollowFullScreen();
         (_mappedClipsFolder, _reloads) = (null, false);
         Clips.ForgetScroll();
         if (!browserGone)
@@ -228,15 +229,35 @@ public partial class MainWindow : Window
 
         if (!browserGone)
         {
-            GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
-            GC.WaitForPendingFinalizers();
-            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
+            GiveMemoryBack();
         }
 
         s_logger.Info(
             $"Released The Page: Reason={(browserGone ? "Browser Exited" : "10 Minutes In The Tray")}, Took={released.ElapsedMilliseconds} ms"
         );
+    }
+
+    private static void GiveMemoryBack()
+    {
+        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
+    }
+
+    private async Task RetryPageAsync(BlazorWebView page, Exception? failure)
+    {
+        if (failure is not null && !_pageFailed)
+        {
+            s_logger.Warn($"Failed To Start The Page: Error={failure.GetType().Name}");
+        }
+
+        _pageFailed = failure is not null;
+        if (_pageFailed)
+        {
+            await Task.Delay(s_retryDelay);
+            await RebuildPageAsync(page);
+        }
     }
 
     private async Task RebuildPageAsync(BlazorWebView page)
@@ -305,12 +326,22 @@ public partial class MainWindow : Window
             }
         };
 
+        browser.Settings.AreDefaultContextMenusEnabled = true;
+        browser.ContextMenuRequested += (_, eventArgs) =>
+        {
+            for (var index = eventArgs.MenuItems.Count - 1; index >= 0; index--)
+            {
+                if (eventArgs.MenuItems[index].Name is not ("cut" or "copy" or "paste"))
+                {
+                    eventArgs.MenuItems.RemoveAt(index);
+                }
+            }
+        };
         browser.Settings.AreBrowserAcceleratorKeysEnabled = false;
         browser.Settings.IsZoomControlEnabled = false;
         browser.Settings.IsPinchZoomEnabled = false;
         browser.NewWindowRequested += (_, eventArgs) => eventArgs.Handled = true;
-        browser.ContainsFullScreenElementChanged += (_, _) =>
-            ShowFullScreen(browser.ContainsFullScreenElement);
+        browser.ContainsFullScreenElementChanged += (_, _) => FollowFullScreen();
         browser.SourceChanged += (_, _) =>
         {
             if (_reloads)
@@ -334,8 +365,14 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ShowFullScreen(bool isFullScreen)
+    private void FollowFullScreen()
     {
+        var isFullScreen = _browser?.ContainsFullScreenElement == true;
+        if (!IsVisible || isFullScreen == (WindowStyle == WindowStyle.None))
+        {
+            return;
+        }
+
         if (isFullScreen)
         {
             _windowedState = WindowState;
@@ -429,9 +466,16 @@ public partial class MainWindow : Window
             await Task.Delay(TimeSpan.FromMinutes(1));
         }
 
+        if (visibility != _visibility)
+        {
+            return;
+        }
+
+        await ReleasePageAsync();
+        await Task.Delay(s_secondCleanUp);
         if (visibility == _visibility)
         {
-            await ReleasePageAsync();
+            GiveMemoryBack();
         }
     }
 

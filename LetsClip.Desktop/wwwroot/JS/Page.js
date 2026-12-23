@@ -10,9 +10,17 @@ window.addEventListener(
     (event) => {
         if (event.target instanceof Element && event.target.matches(":read-write")) event.stopPropagation();
         else event.preventDefault();
+        document.querySelector(".mud-popover-provider .mud-overlay")?.click();
     },
     true
 );
+
+const crash = document.querySelector("#blazor-error-ui");
+new MutationObserver(() => {
+    if (performance.now() < 10_000) return;
+    crash.remove();
+    location.reload();
+}).observe(crash, { attributes: true });
 
 const putTimeBack = (input) => {
     input.value = input.closest("[data-seconds]").dataset.seconds;
@@ -20,10 +28,12 @@ const putTimeBack = (input) => {
 };
 
 document.addEventListener("focusin", (event) => {
-    const field = event.target instanceof HTMLInputElement ? event.target.closest("[data-seconds]") : null;
+    const field = event.target instanceof HTMLInputElement ? event.target.closest("[data-seconds], .clip-name-field") : null;
     if (!field) return;
-    event.target.dataset.shown = event.target.value;
-    event.target.value = field.dataset.seconds;
+    if (field.dataset.seconds) {
+        event.target.dataset.shown = event.target.value;
+        event.target.value = field.dataset.seconds;
+    }
     event.target.select();
 });
 

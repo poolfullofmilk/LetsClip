@@ -24,7 +24,7 @@ public static partial class TrayMenu
             _ = AppendMenuW(menu, ItemFlag, (nuint)(index + 1), items[index]);
         }
 
-        _ = GetCursorPos(out var cursor);
+        var cursor = System.Windows.Forms.Cursor.Position;
         _ = SetForegroundWindow(ownerWindow);
         var picked = TrackPopupMenuEx(
             menu,
@@ -38,12 +38,6 @@ public static partial class TrayMenu
         _ = DestroyMenu(menu);
 
         return picked > 0 ? picked - 1 : null;
-    }
-
-    private struct Point
-    {
-        public int X;
-        public int Y;
     }
 
     [LibraryImport("user32.dll")]
@@ -66,10 +60,6 @@ public static partial class TrayMenu
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool DestroyMenu(nint menu);
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetCursorPos(out Point point);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

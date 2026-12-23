@@ -1,5 +1,7 @@
+using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using Microsoft.AspNetCore.Components;
+using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
@@ -9,7 +11,7 @@ public partial class NoClips
     public required DesktopShell Shell { get; set; }
 
     [Inject]
-    public required NavigationManager Navigation { get; set; }
+    public required IDialogService DialogService { get; set; }
 
     private string? RecordingText
     {
@@ -30,9 +32,10 @@ public partial class NoClips
 
             var count = Controller.GameList().Count(game => !game.IsRemoved);
             return !Controller.Settings.GamesOnly ? null
-                : Controller.GamesScanned && count > 1
-                    ? $"Records in the background once one of your {count} games and apps starts"
-                : "Records in the background once a game or app starts";
+                : !Controller.GamesScanned || count == 1
+                    ? "Records in the background once a game or app starts"
+                : count == 0 ? "Add a game or app to record it in the background"
+                : $"Records in the background once one of your {count} games and apps starts";
         }
     }
 

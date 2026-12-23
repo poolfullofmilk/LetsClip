@@ -2,8 +2,8 @@ using System.Globalization;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Desktop.Components.Shared.Dialogs;
+using LetsClip.Services.Media;
 using LetsShared.Desktop.Interop;
-using LetsShared.Desktop.Updates;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
@@ -12,8 +12,6 @@ namespace LetsClip.Desktop.Components.Shared.Media;
 
 public partial class CaptureChip
 {
-    private static readonly TimeSpan s_tick = TimeSpan.FromSeconds(1);
-
     [Inject]
     public required IDialogService DialogService { get; set; }
 
@@ -24,22 +22,12 @@ public partial class CaptureChip
 
     private bool IsRecordingFine => Controller.IsRecording && !IsError;
 
-    private Timer? _filling;
-    private bool _tipOpen;
-
-    private string? HeldText =>
-        IsRecordingFine && Controller.SaveSeconds is >= 1 and var held
-            ? $"Holds the Last {Formatter.FormatDuration(held)}"
-            : null;
-
-    private string? TipText => Fix?.Text ?? HeldText;
-
     private static readonly TimeSpan s_stillPeriod = TimeSpan.FromSeconds(2);
     private string? _still;
     private Timer? _stillTimer;
     private bool _making;
 
-    private bool ShowsStill => Fix is null && HeldText is not null;
+    private bool ShowsStill => Fix is null && IsRecordingFine && Controller.SaveSeconds >= 1;
 
     private string StillStyle =>
         Controller.Recorder.FrameSize is var (width, height) && width > 0 && height > 0
@@ -72,14 +60,9 @@ public partial class CaptureChip
                 CaptureFix.Monitor => ("Pick Another Monitor", () =>
                     Navigation.NavigateTo("settings")
                 ),
-                CaptureFix.Reinstall => ("Download LetsClip Again", () =>
-                    Explorer.Open(Updater.App.ReleasePage)
-                ),
                 _ => null,
             }
-        : Controller.Settings.GamesOnly
-        && !Controller.IsRecording
-        && !Controller.Recorder.Status.IsSaving
+        : Controller.Settings.GamesOnly && !Controller.IsRecording && !Controller.IsOnlySaving
             ? ("Edit Games and Apps", () => _ = GamesDialog.ShowAsync(DialogService))
         : null;
 
@@ -91,21 +74,8 @@ public partial class CaptureChip
         : IsRecordingFine ? "recording"
         : null;
 
-    protected override void OnAfterRender(bool firstRender)
-    {
-        var filling = _tipOpen && Controller.IsFilling;
-        if (filling == _filling is not null)
-        {
-            return;
-        }
-
-        _filling?.Dispose();
-        _filling = filling ? new Timer(_ => Redraw(), null, s_tick, s_tick) : null;
-    }
-
     private async Task ShowTipAsync(bool open)
     {
-        _tipOpen = open;
         _stillTimer?.Dispose();
         _stillTimer = null;
         if (!open || !ShowsStill)
@@ -143,7 +113,7 @@ public partial class CaptureChip
                 var shown = _still;
                 _still = target;
                 StateHasChanged();
-                Forget(shown);
+                ClipLibrary.TryDelete(shown);
             }
         }
         catch (Exception exception)
@@ -154,23 +124,9 @@ public partial class CaptureChip
         }
     }
 
-    private static void Forget(string? still)
-    {
-        try
-        {
-            if (still is not null)
-            {
-                File.Delete(still);
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        { }
-    }
-
     protected override void OnDispose()
     {
-        _filling?.Dispose();
         _stillTimer?.Dispose();
-        Forget(_still);
+        ClipLibrary.TryDelete(_still);
     }
 }

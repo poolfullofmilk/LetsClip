@@ -11,14 +11,10 @@ public partial class ClipEditor
 {
     #region Player Calls
     [JSInvokable]
-    public void OnPlayerTime(double time, bool paused)
+    public void OnPaused(bool paused)
     {
-        _clock?.Show(time);
-        if (paused != _paused)
-        {
-            _paused = paused;
-            StateHasChanged();
-        }
+        _paused = paused;
+        StateHasChanged();
     }
 
     [JSInvokable]
@@ -40,7 +36,7 @@ public partial class ClipEditor
     [JSInvokable]
     public void OnPlayerReady()
     {
-        (_ready, _placeCrop) = (true, true);
+        _ready = true;
         StateHasChanged();
     }
 
@@ -71,10 +67,10 @@ public partial class ClipEditor
     private void ToggleCrop()
     {
         _cropping = !_cropping;
-        _placeCrop = _cropping;
+        _fadingCrop = _crop;
         if (!_cropping && _crop is not null && _path is { } path)
         {
-            (_fadingCrop, _crop) = (_crop, null);
+            _crop = null;
             _ = Task.Run(() =>
                 ClipLibrary.UpdateMetadata(path, metadata => metadata.WithBox(null))
             );
@@ -84,7 +80,7 @@ public partial class ClipEditor
 
     private async Task OnStreamsChanged((bool KeepsVideo, SoundMix Sound) picked)
     {
-        (_keepsVideo, _sound, _placeCrop) = (picked.KeepsVideo, picked.Sound, true);
+        (_keepsVideo, _sound) = picked;
         await PlaySoundAsync();
     }
 
@@ -151,6 +147,11 @@ public partial class ClipEditor
             return;
         }
 
+        if (_range.HasGap)
+        {
+            _fadingGap = _range;
+        }
+
         _range = range;
         ScheduleTrimSave();
     }
@@ -177,7 +178,6 @@ public partial class ClipEditor
             return;
         }
 
-        _fadingGap = _range;
         SetRange(_range.WithoutGap());
         _panel?.ShowLive(null, null);
     }

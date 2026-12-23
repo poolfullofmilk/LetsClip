@@ -7,11 +7,16 @@ using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
+using NLog;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
 public partial class ClipCard
 {
+    private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
+
+    private static readonly SemaphoreSlim s_painting = new(4, 4);
+
     [Parameter]
     public required ClipInfo Clip { get; set; }
 
@@ -28,12 +33,6 @@ public partial class ClipCard
     public bool Arriving { get; set; }
 
     [Parameter]
-    public bool Exporting { get; set; }
-
-    [Parameter]
-    public bool MakingPicture { get; set; }
-
-    [Parameter]
     public EventCallback Open { get; set; }
 
     [Parameter]
@@ -43,25 +42,10 @@ public partial class ClipCard
     public EventCallback Copy { get; set; }
 
     [Parameter]
-    public EventCallback Duplicate { get; set; }
-
-    [Parameter]
     public EventCallback Delete { get; set; }
 
     [Parameter]
-    public bool HasChannel { get; set; }
-
-    [Parameter]
     public EventCallback Discord { get; set; }
-
-    [Parameter]
-    public bool CanCloud { get; set; }
-
-    [Parameter]
-    public bool Uploads { get; set; }
-
-    [Parameter]
-    public string? OverLimit { get; set; }
 
     [Parameter]
     public EventCallback Cloud { get; set; }
@@ -81,13 +65,28 @@ public partial class ClipCard
     [Inject]
     public required ISnackbar Snackbar { get; set; }
 
+    private (string Path, DateTime Written) _asked;
+
+    private bool _making;
+
+    private string? Picture
+    {
+        get => Clip.ThumbnailPath ?? field;
+        set;
+    }
+
+    private bool HasChannel => Controller.Settings.DiscordWebhook is not null;
+
+    private bool CanCloud => Controller.Settings.CloudToken is not null;
+
+    private bool Uploads => CloudUpload.Takes(Clip, Controller.Settings);
+
     private bool FillsCard =>
         Clip.Height > 0 && Math.Abs((Clip.Width * 9.0 / (Clip.Height * 16)) - 1) < 0.12;
 
     private object? _drawn;
 
     private ClipMenu? _menu;
-    private ClipName? _title;
 
     private bool _sent;
     private bool _hovered;
@@ -119,17 +118,18 @@ public partial class ClipCard
             Time,
             CardStyle,
             Arriving,
-            Exporting,
-            MakingPicture,
+            Picture,
+            _making,
             HasChannel,
             CanCloud,
             Uploads,
-            OverLimit,
             Working,
             _sent,
             _hovered,
             Controller.GameNamed(Clip.Source)
         );
+
+    private string CloudText => Clip.IsCloudBehind ? "Older Version in the Cloud" : "In the Cloud";
 
     private string DiscordText =>
         Uploads ? "Upload and Send"
@@ -148,22 +148,12 @@ public partial class ClipCard
     {
         if (HasChannel)
         {
-            yield return new(ClipMenu.Place.Send, DiscordText, Discord, Exporting);
+            yield return new(ClipMenu.Place.Send, DiscordText, Discord);
         }
 
         if (Uploads)
         {
-            yield return new(ClipMenu.Place.Upload, "Upload to Cloud", Cloud, Exporting);
-        }
-
-        if (OverLimit is { } limit)
-        {
-            yield return new(
-                ClipMenu.Place.OverLimit,
-                $"Over {limit} Cloud Limit",
-                default,
-                Disabled: true
-            );
+            yield return new(ClipMenu.Place.Upload, "Upload to Cloud", Cloud);
         }
 
         yield return new(ClipMenu.Place.CopyFile, "Copy File", Copy);
@@ -176,28 +166,20 @@ public partial class ClipCard
             );
         }
 
-        yield return new(
-            ClipMenu.Place.Rename,
-            "Rename",
-            EventCallback.Factory.Create(this, () => _title?.Start()),
-            Exporting
-        );
-        yield return Clip.IsCloudOnly
-            ? new(ClipMenu.Place.Download, "Download to PC", Download)
-            : new(ClipMenu.Place.Duplicate, "Duplicate", Duplicate, Exporting);
+        if (Clip.IsCloudOnly)
+        {
+            yield return new(ClipMenu.Place.Download, "Download to PC", Download);
+        }
+
+        yield return new(ClipMenu.Place.Details, "Details", default);
         if (Clip.CloudLink is not null && CanCloud)
         {
-            yield return new(
-                ClipMenu.Place.RemoveCloud,
-                "Remove From Cloud",
-                RemoveCloud,
-                Exporting
-            );
+            yield return new(ClipMenu.Place.RemoveCloud, "Remove From Cloud", RemoveCloud);
         }
 
         if (!Clip.IsCloudOnly)
         {
-            yield return new(ClipMenu.Place.Delete, Clip.DeleteText, Delete, Exporting);
+            yield return new(ClipMenu.Place.Delete, Clip.DeleteText, Delete);
         }
     }
 
@@ -229,14 +211,7 @@ public partial class ClipCard
             return await MediaProbe.ProbeAsync(Clip.Path, CancellationToken.None) is { } media
                 && uploaded
                     == ClipExporter.KeyOf(
-                        new ExportChoice(
-                            Clip,
-                            media,
-                            TrimRange.Whole(media.Duration),
-                            new(),
-                            true,
-                            null
-                        ),
+                        new ExportChoice(Clip, media, TrimRange.Whole(media.Duration), new(), true),
                         webhook
                     );
         }
@@ -246,11 +221,40 @@ public partial class ClipCard
         }
     }
 
-    protected override void OnAfterRender(bool firstRender)
+    protected override void OnParametersSet()
     {
-        if (firstRender)
+        if (Clip.ThumbnailPath is null && _asked != (Clip.Path, Clip.WrittenUtc))
         {
-            _drawn = Shown;
+            _ = MakePictureAsync();
+        }
+
+        _drawn ??= Shown;
+    }
+
+    private async Task MakePictureAsync()
+    {
+        var (path, duration) = (Clip.Path, Clip.Duration);
+        var asked = _asked = (path, Clip.WrittenUtc);
+        (Picture, _making) = (null, true);
+        string? made = null;
+        await s_painting.WaitAsync();
+        try
+        {
+            made = await Task.Run(() => ClipLibrary.ThumbnailAsync(path, duration));
+        }
+        catch (Exception exception)
+        {
+            s_logger.Warn($"Failed To Make A Picture: Error={exception.GetType().Name}");
+        }
+        finally
+        {
+            s_painting.Release();
+        }
+
+        if (asked == _asked)
+        {
+            (Picture, _making) = (made, false);
+            StateHasChanged();
         }
     }
 

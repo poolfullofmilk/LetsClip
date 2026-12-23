@@ -24,11 +24,7 @@ public partial class Settings : IDisposable
 
     private static readonly TimeSpan s_chimeDelay = TimeSpan.FromMilliseconds(300);
 
-    private static readonly TimeSpan s_loopbackMute = TimeSpan.FromSeconds(2);
-
     private static readonly TimeSpan s_deviceSettle = TimeSpan.FromMilliseconds(400);
-
-    private static readonly TimeSpan s_testSettle = TimeSpan.FromMilliseconds(400);
 
     [Parameter]
     public int Tab { get; set; }
@@ -67,19 +63,12 @@ public partial class Settings : IDisposable
     private Timer? _deviceTimer;
     private bool _closed;
     private Timer? _chimeTimer;
-    private Timer? _testTimer;
     private bool _capturingKey;
     private bool _changingFolder;
     private Hotkey? _pendingKey;
     private string? _keysHint;
     private (long Clips, long Used, long Free)? _space;
-    private bool _canShrink;
     private bool _hasDeleted = true;
-
-    private static double s_voiceLevel = new UserSettings().VoiceVolume;
-    private static double s_microphoneLevel = new UserSettings().MicrophoneVolume;
-
-    private static string? s_keptHotkey;
 
     private bool IsAlmostFull =>
         _space is var (_, _, free)
@@ -94,23 +83,19 @@ public partial class Settings : IDisposable
         !_capturingKey ? Shell.HotkeyText : _pendingKey?.ToString() ?? "Waiting for Keys";
 
     private string? HotkeyChipText =>
-        _capturingKey ? (_keysHint is null ? null : "Add Ctrl, Alt or Win")
-        : Shell.HotkeyProblem is null ? null
-        : "Taken by Another App";
+        _capturingKey
+            ? _keysHint is null
+                ? null
+                : _pendingKey is null
+                    ? "Pick Another Key"
+                    : "Add Ctrl, Alt or Win"
+            : Shell.HotkeyProblem is null
+                ? null
+                : "Taken by Another App";
 
     private string HotkeyChipTooltip => _capturingKey ? _keysHint ?? "" : "Change Hotkey";
 
-    private bool IsDefault
-    {
-        get
-        {
-            var settings = Controller.Settings;
-            return settings.WithChoicesOf(new()) with { Hotkey = settings.Hotkey } == settings
-                && (
-                    settings.Hotkey == Hotkey.Default.ToString() || settings.Hotkey == s_keptHotkey
-                );
-        }
-    }
+    private bool IsDefault => Controller.Settings.WithChoicesOf(new()) == Controller.Settings;
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs location)
     {
@@ -189,14 +174,6 @@ public partial class Settings : IDisposable
         });
     }
 
-    private async Task ShrinkClipsAsync()
-    {
-        await Clips.FinishDeletesAsync(Snackbar);
-        var dialog = await ShrinkDialog.ShowAsync(DialogService);
-        await dialog.Result;
-        await MeasureSpaceAsync();
-    }
-
     private void OnVisibleChanged(
         object sender,
         System.Windows.DependencyPropertyChangedEventArgs shown
@@ -231,19 +208,13 @@ public partial class Settings : IDisposable
 
     private async Task MeasureSpaceAsync()
     {
-        var folder = Controller.Settings.ClipsDirectory;
-        var shown = Controller.Library.ShownFolder;
         (_space, _hasDeleted) = await Task.Run(() =>
-            (ClipLibrary.SpaceOf(folder), ClipLibrary.DeletedFrom(shown) is not [])
-        );
+        {
+            var folder = Controller.Library.FindFolder();
+            return (ClipLibrary.SpaceOf(folder), ClipLibrary.DeletedFrom(folder) is not []);
+        });
 
         ProblemChips.Remeasure();
-
-        if (Controller.HasHardwareEncoder)
-        {
-            var clips = await Task.Run(() => Controller.Library.ListAsync(CancellationToken.None));
-            _canShrink = clips.Any(clip => ClipLibrary.ShrunkBytesOf(clip) is not null);
-        }
     }
 
     private static string SpaceShares(long clips, long used, long free)
@@ -303,40 +274,41 @@ public partial class Settings : IDisposable
 
     private void ToggleVoiceVolume()
     {
-        if (Controller.Settings.VoiceVolume > 0)
-        {
-            s_voiceLevel = Controller.Settings.VoiceVolume;
-        }
-
-        SetVoiceVolume(Controller.Settings.VoiceVolume > 0 ? 0 : s_voiceLevel);
+        Controller.UpdateSettings(settings => settings with { VoiceMuted = !settings.VoiceMuted });
     }
 
     private void SetVoiceVolume(double level)
     {
-        Controller.UpdateSettings(settings => settings with { VoiceVolume = level });
+        Controller.UpdateSettings(settings =>
+            settings with
+            {
+                VoiceMuted = level <= 0,
+                VoiceVolume = level > 0 ? level : settings.VoiceVolume,
+            }
+        );
     }
 
     private void ToggleMicrophoneVolume()
     {
-        if (Controller.Settings.MicrophoneVolume > 0)
-        {
-            s_microphoneLevel = Controller.Settings.MicrophoneVolume;
-        }
-
-        SetMicrophoneVolume(Controller.Settings.MicrophoneVolume > 0 ? 0 : s_microphoneLevel);
+        Controller.UpdateSettings(settings =>
+            settings with
+            {
+                MicrophoneMuted = !settings.MicrophoneMuted,
+            }
+        );
+        _meter?.SetVolume(Controller.Settings.MicrophoneLevel);
     }
 
     private void SetMicrophoneVolume(double level)
     {
-        Controller.UpdateSettings(settings => settings with { MicrophoneVolume = level });
-        _testTimer ??= new Timer(_ =>
-            _ = InvokeAsync(async () =>
+        Controller.UpdateSettings(settings =>
+            settings with
             {
-                await RestartMicrophoneTestAsync();
-                StateHasChanged();
-            })
+                MicrophoneMuted = level <= 0,
+                MicrophoneVolume = level > 0 ? level : settings.MicrophoneVolume,
+            }
         );
-        _testTimer.Change(s_testSettle, Timeout.InfiniteTimeSpan);
+        _meter?.SetVolume(Controller.Settings.MicrophoneLevel);
     }
 
     private async Task SetMicrophoneDeviceAsync(string id)
@@ -371,7 +343,7 @@ public partial class Settings : IDisposable
     {
         var id = Controller.Settings.MicrophoneDeviceId;
         var noiseCancellation = Controller.Settings.NoiseCancellation;
-        var volume = Controller.Settings.MicrophoneVolume;
+        var volume = Controller.Settings.MicrophoneLevel;
         var start = ++_testStart;
         _testStarting = true;
         try
@@ -385,13 +357,13 @@ public partial class Settings : IDisposable
             }
 
             (_meter, _testStarting) = (meter, false);
+            meter.SetVolume(Controller.Settings.MicrophoneLevel);
             if (pressed)
             {
                 Snackbar.Add("Wear headphones to hear yourself without an echo", Severity.Info);
             }
 
             _ = WarnIfSilentAsync(meter);
-            _ = KeepOutOfClipsAsync(meter);
             _ = StopWhenLostAsync(meter);
         }
         catch (Exception exception)
@@ -424,15 +396,6 @@ public partial class Settings : IDisposable
                 "This microphone is silent so check its mute key and Windows privacy settings",
                 Severity.Warning
             );
-        }
-    }
-
-    private async Task KeepOutOfClipsAsync(MicrophoneMeter meter)
-    {
-        while (_meter == meter)
-        {
-            Controller.Recorder.MuteSystemAudio(s_loopbackMute);
-            await Task.Delay(TimeSpan.FromSeconds(1));
         }
     }
 
@@ -585,7 +548,6 @@ public partial class Settings : IDisposable
             Snackbar.Add($"{wanted} is taken by another app so {saved} stays", Severity.Warning);
         }
 
-        s_keptHotkey = taken ? saved : null;
         Controller.UpdateSettings(settings =>
             settings.WithChoicesOf(choices) with
             {
@@ -635,7 +597,7 @@ public partial class Settings : IDisposable
         if (
             Paths.IsInside(full, AppInfo.LocalDirectory)
             || Paths.IsInside(full, Updater.App.InstallDirectory)
-            || Paths.IsInside(full, Path.Combine(AppInfo.DataDirectory, "WebView2"))
+            || Paths.IsInside(full, AppInfo.WebViewDirectory)
         )
         {
             Snackbar.Add("Pick a folder outside LetsClip's own folders", Severity.Warning);
@@ -679,6 +641,7 @@ public partial class Settings : IDisposable
             return;
         }
 
+        var isAway = !Directory.Exists(from);
         await Clips.FinishDeletesAsync(Snackbar);
         var bytes = await Task.Run(() => ClipLibrary.BytesToMove(from));
         if (bytes > 0 && !ClipLibrary.HasRoomFor(to, from, bytes))
@@ -718,9 +681,16 @@ public partial class Settings : IDisposable
         {
             Snackbar.Add(
                 failed > 0
-                    ? $"Moved {Plural(moved, "clip")} but {Plural(failed, "file")} in use stayed in {FilePaths.ShownPath(from)}"
+                    ? $"Moved {Plural(moved, "clip")} and moves {Plural(failed, "file")} in use at the next start"
                     : $"Moved {Plural(moved, "clip")} to {FilePaths.ShownPath(to)}",
                 failed > 0 ? Severity.Warning : Severity.Success
+            );
+        }
+        else if (isAway)
+        {
+            Snackbar.Add(
+                "The clips in the old folder follow at the next start once it is back",
+                Severity.Info
             );
         }
 
@@ -759,7 +729,6 @@ public partial class Settings : IDisposable
 
         _reference?.Dispose();
         _chimeTimer?.Dispose();
-        _testTimer?.Dispose();
         GC.SuppressFinalize(this);
     }
 }

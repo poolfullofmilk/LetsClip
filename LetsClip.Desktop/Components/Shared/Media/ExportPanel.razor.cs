@@ -29,10 +29,10 @@ public partial class ExportPanel : IDisposable
     public RenderFragment? ChildContent { get; set; }
 
     [Parameter]
-    public required Func<string, TrimRange, CropBox?, Task<bool>> SaveCut { get; set; }
+    public required Func<string, TrimRange, CropBox?, Task<ClipMetadata?>> SaveCut { get; set; }
 
     [Parameter]
-    public required Func<ExportRequest, Task<bool>> SaveSelection { get; set; }
+    public required Func<ExportRequest, Task<ClipMetadata?>> SaveSelection { get; set; }
 
     [Parameter]
     public required Func<Task<string?>> SettledPath { get; set; }
@@ -47,7 +47,7 @@ public partial class ExportPanel : IDisposable
     public bool Cutting { get; set; }
 
     [Parameter]
-    public EventCallback<string> Saved { get; set; }
+    public EventCallback<SavedChange> Saved { get; set; }
 
     [Parameter]
     public ExportProgress? Saving { get; set; }
@@ -144,31 +144,6 @@ public partial class ExportPanel : IDisposable
         : Track is { } track ? [track]
         : [];
 
-    private readonly Dictionary<(string Tracks, bool Video), long> _copies = [];
-    private (TrimRange Range, MediaInfo Media)? _copiedFrom;
-
-    private long CopyBytesOf(IReadOnlyList<int> tracks)
-    {
-        if (
-            _copiedFrom is not ({ } range, { } media)
-            || range != Range
-            || !ReferenceEquals(media, Media)
-        )
-        {
-            _copiedFrom = (Range, Media);
-            _copies.Clear();
-        }
-
-        var key = (string.Join(',', tracks), KeepsVideo);
-        if (!_copies.TryGetValue(key, out var bytes))
-        {
-            bytes = ClipExporter.CopyBytes(Clip.SizeBytes, Media, Range, tracks, KeepsVideo);
-            _copies[key] = bytes;
-        }
-
-        return bytes;
-    }
-
     public void ShowLive(TrimRange? range, CropBox? crop)
     {
         (_liveRange, Crop) = (range, crop);
@@ -176,12 +151,6 @@ public partial class ExportPanel : IDisposable
     }
 
     private bool IsExporting => Exports.IsExporting(Clip.Path);
-
-    private bool WaitsItsTurn =>
-        Exports.Running is not null
-        && !IsExporting
-        && !IsInCloud
-        && (IsDone ? !KeepsVideo : HasChannel || NeedsUpload);
 
     private ExportProgress? ShownProgress =>
         Saving is not null ? Saving
@@ -198,7 +167,10 @@ public partial class ExportPanel : IDisposable
 
     private bool OnlyCopies => !IsCropped && IsAsRecorded;
 
-    private string CopyText => NeedsSave ? "Save and Copy" : "Copy File";
+    private string CopyText =>
+        NeedsSave ? "Save and Copy"
+        : KeepsVideo ? "Copy File"
+        : "Copy Audio";
 
     private bool CanCopy =>
         NeedsSave ? CanSave
@@ -216,8 +188,7 @@ public partial class ExportPanel : IDisposable
             Media,
             IsCut ? Range : TrimRange.Whole(Media.Duration),
             Sound,
-            VideoPicked,
-            IsCropped ? Crop : null
+            VideoPicked
         );
     }
 
@@ -354,19 +325,23 @@ public partial class ExportPanel : IDisposable
                         CopiedTracks
                     )
                     .Bytes
-                : CopyBytesOf(CopiedTracks)
+                : ClipExporter.CopyBytes(Clip.SizeBytes, Media, Range, CopiedTracks, KeepsVideo)
         ) + (IsBalanced ? (long)(SizeBudget.AudioBitsPerSecond / 8 * Range.Length) : 0);
 
     private string ExportResolutionText =>
         !KeepsVideo ? "None" : Formatter.FormatResolution(Frame.Width, Frame.Height);
 
-    private string ProgressText(ExportProgress progress)
+    private string? ProgressText(ExportProgress progress)
     {
+        if (Saving is null && Exports.IsWaiting(Clip.Path))
+        {
+            return null;
+        }
+
         var percent = $"{progress.Fraction * 100:0}%";
-        var left =
-            Saving is not null ? ExportRunner.LeftAfter(_savingSince, progress.Fraction)
-            : IsExporting && !Exports.IsWaiting(Clip.Path) ? Exports.LeftText
-            : null;
+        var left = Saving is null
+            ? Exports.LeftText
+            : ExportRunner.LeftAfter(_savingSince, progress.Fraction);
         return left is null ? percent : $"{percent} · {left}";
     }
 
@@ -402,11 +377,6 @@ public partial class ExportPanel : IDisposable
     private SoundMix Toggled(string part)
     {
         return WithPart(Sound, part, !Sound.Keeps(part), null);
-    }
-
-    private bool Slides(string part)
-    {
-        return ShownParts.Any(other => other != part && Sound.Keeps(other));
     }
 
     private string VolumeText(string part)
@@ -475,15 +445,30 @@ public partial class ExportPanel : IDisposable
             : SaveCutAsync();
     }
 
-    private async Task SaveCutAsync()
+    private Task SaveCutAsync() => SaveAsync(_ => Task.CompletedTask);
+
+    private async Task SaveAsync(Func<string, Task> then)
     {
         _working = SavingText;
         try
         {
-            if (await SettledPath() is { } path)
+            if (await SettledPath() is not { } path)
             {
-                await SaveAndSayAsync(path);
+                return;
             }
+
+            var text = $"Saved the {SaveCutText["Save ".Length..].ToLowerInvariant()}";
+            _savingSince = Stopwatch.GetTimestamp();
+            var before = IsAsRecorded
+                ? await SaveCut(path, Range, IsCropped ? Crop : null)
+                : await SaveSelection(RequestOf(path));
+            if (before is null)
+            {
+                return;
+            }
+
+            await then(path);
+            _ = OfferUndoAsync(new(path, text, before));
         }
         finally
         {
@@ -491,23 +476,18 @@ public partial class ExportPanel : IDisposable
         }
     }
 
-    private async Task<bool> SaveAndSayAsync(string path)
+    private async Task OfferUndoAsync(SavedChange saved)
     {
-        var saved = $"Saved the {SaveCutText["Save ".Length..].ToLowerInvariant()}";
-        if (!await SaveFileAsync(path))
+        await Waiting.WhileAsync(
+            () =>
+                Exports.IsExporting(saved.Path)
+                || System.Windows.Application.Current.MainWindow is not { IsVisible: true },
+            TimeSpan.MaxValue
+        );
+        if (ClipLibrary.DetailsOf(saved.Path) is not { CloudLink: not null, CloudBehind: false })
         {
-            return false;
+            await Saved.InvokeAsync(saved);
         }
-
-        await Saved.InvokeAsync(saved);
-        return true;
-    }
-
-    private Task<bool> SaveFileAsync(string path)
-    {
-        return IsAsRecorded
-            ? SaveCut(path, Range, IsCropped ? Crop : null)
-            : SaveSelection(RequestOf(path));
     }
 
     protected override void OnInitialized()
@@ -534,11 +514,6 @@ public partial class ExportPanel : IDisposable
 
     protected override void OnParametersSet()
     {
-        _savingSince =
-            Saving is null ? 0
-            : _savingSince == 0 ? Stopwatch.GetTimestamp()
-            : _savingSince;
-
         if (_marks is null || _markedPath != Clip.Path || _markedWrite != Clip.WrittenUtc)
         {
             ReadMarks();
@@ -563,8 +538,13 @@ public partial class ExportPanel : IDisposable
 
     private async Task CopyFileAsync()
     {
-        var saves = NeedsSave;
-        _working = saves ? SavingText : "Copying";
+        if (NeedsSave)
+        {
+            await SaveAsync(path => Task.FromResult(DesktopShell.CopyFile(path, Snackbar)));
+            return;
+        }
+
+        _working = "Copying";
         try
         {
             if (await SettledPath() is not { } path)
@@ -572,13 +552,13 @@ public partial class ExportPanel : IDisposable
                 return;
             }
 
-            if (!KeepsVideo)
-            {
-                _ = Exports.RunAsync(RequestOf(path));
-            }
-            else if (!saves || await SaveAndSayAsync(path))
+            if (KeepsVideo)
             {
                 DesktopShell.CopyFile(path, Snackbar);
+            }
+            else
+            {
+                _ = Exports.RunAsync(RequestOf(path));
             }
         }
         finally
@@ -593,7 +573,6 @@ public partial class ExportPanel : IDisposable
             path,
             Range,
             null,
-            ClipExporter.FrameRateOf(Media, planned: false),
             Track,
             ClipLibrary.ExportsOf(path),
             Crop: IsCropped ? Crop : null,
@@ -689,7 +668,13 @@ public partial class ExportPanel : IDisposable
     {
         var replaces = clip.CloudLink is not null;
         return CloudUpload.QuestionBefore(seconds, replaces, settings) is not { } question
-            || await ConfirmDialog.AskAsync(dialogService, title, question, removes: replaces);
+            || await ConfirmDialog.AskAsync(
+                dialogService,
+                title,
+                question,
+                removes: replaces,
+                enterIsYes: !replaces
+            );
     }
 
     private async Task ShareAsync(string title, bool upload, bool send)
@@ -708,21 +693,8 @@ public partial class ExportPanel : IDisposable
             return;
         }
 
-        _working = SavingText;
         var length = Range.Length;
-        try
-        {
-            if (await SettledPath() is not { } path || !await SaveFileAsync(path))
-            {
-                return;
-            }
-
-            await PassOnSavedAsync(path, length, upload, send);
-        }
-        finally
-        {
-            _working = null;
-        }
+        await SaveAsync(path => PassOnSavedAsync(path, length, upload, send));
     }
 
     private async Task PassOnAsync(bool upload, bool send)
@@ -789,4 +761,6 @@ public partial class ExportPanel : IDisposable
         Exports.Finished -= OnExportFinished;
         GC.SuppressFinalize(this);
     }
+
+    public sealed record SavedChange(string Path, string Text, ClipMetadata Before);
 }

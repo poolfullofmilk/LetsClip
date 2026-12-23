@@ -1,5 +1,5 @@
 <MudElement HtmlTag="div"
-            Class="d-flex align-center justify-end gap-2">
+            Class="d-flex flex-none align-center gap-2 ms-auto">
     @if (Summary is { } summary)
     {
         <MudChip T="string"
@@ -10,7 +10,7 @@
     }
     <IconButton Icon="@Icons.Material.Rounded.Tune"
                 Text="@($"Recording Settings for {Game.Name}")"
-                OnClick="Open" />
+                OnClick="@(() => _open = true)" />
     <FormPopover Open="_open"
                  Closed="@(() => _open = false)">
         <ChildContent>
@@ -21,22 +21,22 @@
                     @Game.Name
                 </MudText>
                 <CostSelect Label="Replay Length"
-                            Value="@(_draft.Seconds ?? Controller.Settings.ReplaySeconds)"
-                            ValueChanged="@(seconds => _draft = _draft with { Seconds = seconds == Controller.Settings.ReplaySeconds ? null : seconds })"
+                            Value="@(Saved.Seconds ?? Controller.Settings.ReplaySeconds)"
+                            ValueChanged="@(seconds => Save(Saved with { Seconds = seconds == Controller.Settings.ReplaySeconds ? null : seconds }))"
                             Choices="UserSettings.ReplayChoices"
                             Format="@(seconds => Formatter.FormatDuration(seconds))"
                             ColorOf="CostColors.Replay"
                             Default="Controller.Settings.ReplaySeconds" />
                 <CostSelect Label="Resolution"
-                            Value="@(_draft.Resolution ?? Controller.Resolution)"
-                            ValueChanged="@(lines => _draft = _draft with { Resolution = lines == Controller.Resolution ? null : lines })"
+                            Value="@(Saved.Resolution ?? Controller.Resolution)"
+                            ValueChanged="@(lines => Save(Saved with { Resolution = lines == Controller.Resolution ? null : lines }))"
                             Choices="Controller.ResolutionChoices"
                             Format="Formatter.FormatLines"
                             ColorOf="CostColors.Resolution"
                             Default="Controller.Resolution" />
                 <CostSelect Label="Frame Rate"
-                            Value="@(_draft.FrameRate ?? Controller.FrameRate)"
-                            ValueChanged="@(rate => _draft = _draft with { FrameRate = rate == Controller.FrameRate ? null : rate })"
+                            Value="@(Saved.FrameRate ?? Controller.FrameRate)"
+                            ValueChanged="@(rate => Save(Saved with { FrameRate = rate == Controller.FrameRate ? null : rate }))"
                             Choices="Controller.FrameRateChoices"
                             Format="@(rate => Formatter.FormatFrameRate(rate))"
                             ColorOf="CostColors.FrameRate"
@@ -47,25 +47,17 @@
                     <MudText Typo="Typo.subtitle2">Replay Size</MudText>
                     <MudText Typo="Typo.body2"
                              Class="mud-text-secondary">
-                        @Controller.ReplaySizeText(_draft.Seconds ?? Controller.Settings.ReplaySeconds, _draft)
+                        @($"About {Controller.ReplaySizeText(Saved.Seconds ?? Controller.Settings.ReplaySeconds, Saved)}")
                     </MudText>
                 </MudStack>
             </MudStack>
         </ChildContent>
         <Footer>
-            <MudButton Variant="Variant.Text"
-                       Color="Color.Error"
+            <MudButton Color="Color.Error"
                        Size="Size.Small"
-                       Disabled="@_draft.IsDefault"
-                       OnClick="Reset">
+                       Disabled="@Saved.IsDefault"
+                       OnClick="@(() => Save(new(Game.Key)))">
                 Reset
-            </MudButton>
-            <MudButton Variant="Variant.Filled"
-                       Color="Color.Info"
-                       Size="Size.Small"
-                       Disabled="@(_draft == Saved)"
-                       OnClick="Save">
-                Save
             </MudButton>
         </Footer>
     </FormPopover>

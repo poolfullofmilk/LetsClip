@@ -19,9 +19,6 @@ public partial class DeviceSelect
     public bool Disabled { get; set; }
 
     [Parameter]
-    public required string Missing { get; set; }
-
-    [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
     private IReadOnlyList<AudioDeviceInfo> Listed => Devices ?? [];
@@ -30,14 +27,16 @@ public partial class DeviceSelect
         Listed.Any(device => device.Id == SavedId) ? SavedId : AudioDevices.AutomaticId;
 
     private string? Detail =>
-        Disabled && Devices is not []
-            ? "Not Used"
-            : Listed.FirstOrDefault(device => device.Id == SavedId)?.Adapter;
+        Disabled && Devices is not [] ? "Not Used"
+        : Listed.FirstOrDefault(device => device.Id == SavedId) is { } picked ? picked.Adapter
+        : Listed.FirstOrDefault(device => device.IsDefault) is { } followed
+            ? followed.Adapter ?? followed.Name
+        : null;
 
     private string LabelOf(string? id)
     {
         return Devices is []
-            ? Missing
+            ? "No Microphone Detected"
             : Listed.FirstOrDefault(device => device.Id == id)?.Name ?? "Automatic";
     }
 

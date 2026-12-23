@@ -48,7 +48,9 @@
 
 .player video {
     max-width: 100%;
-    max-height: 100%;
+    height: 100%;
+    aspect-ratio: var(--clip-aspect);
+    anchor-name: --picture;
     cursor: pointer;
 }
 
@@ -59,6 +61,9 @@
 
 .crop-box {
     position: absolute;
+    position-anchor: --picture;
+    position-visibility: always;
+    inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
     clip-path: inset(calc(-1 * var(--device-pixel)) round calc(var(--radius-inner) + var(--device-pixel)));
     pointer-events: none;
     transition: opacity var(--fade), visibility var(--fade);
@@ -385,6 +390,7 @@
     background-color: var(--grip);
     box-shadow: var(--edge-shadow);
     pointer-events: none;
+    will-change: translate;
 }
 
 .player-controls {
@@ -393,7 +399,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    height: var(--field-height);
 }
 
     .player-controls .control-line {
@@ -445,6 +450,6 @@
     }
 
     .trim-field .mud-input {
-        padding-right: 64px;
+        padding-right: 40px;
         font-variant-numeric: tabular-nums;
     }

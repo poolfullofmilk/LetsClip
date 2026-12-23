@@ -1,4 +1,26 @@
 window.letsClip = (() => {
+    let control = null;
+    let strays = false;
+    document.addEventListener(
+        "mousedown",
+        ({ target, detail }) => {
+            const last = control;
+            control = target.closest("button, a, label, .mud-input-control, .hover-card, .player") ?? target;
+            strays = detail > 1 && control !== last;
+        },
+        true
+    );
+    for (const name of ["mousedown", "click", "dblclick"])
+        document.addEventListener(
+            name,
+            (event) => {
+                if (!strays || !event.detail) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+            },
+            true
+        );
+
     const sound = { volume: 0.5, muted: true };
     const applySound = (media) => Object.assign(media, { volume: sound.volume * (media.dataset.level ?? 1), muted: sound.muted });
     const setVolume = (volume, muted) => {
@@ -75,11 +97,10 @@ window.letsClip = (() => {
 
     const stopPreview = () => {
         if (!previewed) return;
-        const { holder, timer, rest, video, bar, slow } = previewed;
+        const { holder, timer, video, bar, slow } = previewed;
         previewed = null;
         clearTimeout(timer);
         clearTimeout(slow);
-        rest?.();
         delete holder.dataset.playing;
         holder.parentElement?.removeAttribute("data-waiting");
         if (!video) return;
@@ -107,9 +128,44 @@ window.letsClip = (() => {
             video.currentTime = holder.dataset.start ?? 0;
             const bar = document.createElement("div");
             bar.className = "clip-preview-bar";
-            const fill = bar.appendChild(document.createElement("div"));
+            const time = document.createElement("span");
+            bar.append(document.createElement("div"), time);
             holder.append(video, bar);
             Object.assign(entry, { video, bar });
+            let wanted = null;
+            const show = () => {
+                const at = wanted ?? video.currentTime;
+                bar.style.setProperty("--played", at / video.duration);
+                time.textContent = lengthText(Math.round(at));
+            };
+            const jump = () => {
+                if (wanted === null || video.seeking) return;
+                video.currentTime = wanted;
+                wanted = null;
+            };
+            const seek = (event) => {
+                if (!video.duration || !bar.hasPointerCapture(event.pointerId)) return;
+                const { left, width } = bar.getBoundingClientRect();
+                wanted = Math.min(Math.max((event.clientX - left) / width, 0), 1) * (video.duration - 0.1);
+                show();
+                jump();
+            };
+            const release = (event) => {
+                if (previewed !== entry) return;
+                const under = document.elementFromPoint(event.clientX, event.clientY);
+                if (holder.closest(".hover-card").contains(under)) play(video);
+                else stopPreview();
+            };
+            bar.addEventListener("pointerdown", (event) => {
+                if (event.button) return;
+                bar.setPointerCapture(event.pointerId);
+                video.pause();
+                seek(event);
+            });
+            bar.addEventListener("pointermove", seek);
+            for (const name of ["pointerup", "pointercancel"]) bar.addEventListener(name, release);
+            bar.addEventListener("click", (event) => event.stopPropagation());
+            video.addEventListener("seeked", jump);
             video.addEventListener("playing", () => previewed === entry && (holder.dataset.playing = ""), { once: true });
             video.addEventListener("ended", () => {
                 if (previewed !== entry) return;
@@ -142,8 +198,8 @@ window.letsClip = (() => {
             const follow = () => {
                 if (previewed !== entry) return;
                 if (!holder.isConnected) return stopPreview();
-                if (video.duration) fill.style.translate = `${(video.currentTime / video.duration - 1) * 100}%`;
-                entry.rest = nextFrame(video, follow);
+                if (video.duration && !video.paused) show();
+                entry.timer = setTimeout(follow, Math.min(250, Math.max(40, (video.duration * 1000) / bar.clientWidth)) || 100);
             };
             follow();
         }, 250);
@@ -169,7 +225,7 @@ window.letsClip = (() => {
     document.addEventListener(
         "dragstart",
         (event) => {
-            if (!(pressed instanceof Element) || !pressed.closest(".clip-volume")) return;
+            if (!(pressed instanceof Element) || !pressed.closest("a, button, input, .clip-volume, .clip-preview-bar")) return;
             event.preventDefault();
             event.stopImmediatePropagation();
         },

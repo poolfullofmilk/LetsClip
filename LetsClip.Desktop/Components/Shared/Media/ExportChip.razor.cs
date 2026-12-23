@@ -3,6 +3,7 @@ using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Media;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Routing;
 using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
@@ -33,11 +34,23 @@ public partial class ExportChip : IDisposable
         Exports.Changed += OnChanged;
         Exports.Progressed += OnChanged;
         Exports.Finished += OnFinished;
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    private bool IsOpen(string path)
+    {
+        return Uri.UnescapeDataString(Navigation.ToBaseRelativePath(Navigation.Uri))
+            == $"{Clips.Route}/{Path.GetFileName(path)}";
     }
 
     private void OnChanged()
     {
         _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs location)
+    {
+        OnChanged();
     }
 
     private void OnFinished(ExportOutcome outcome)
@@ -78,7 +91,8 @@ public partial class ExportChip : IDisposable
         {
             var then = DesktopShell.TryCopy(moved) ? " and its link is copied" : "";
             var done = outcome.LinkSent ? "Sent to Discord" : "Uploaded to the cloud";
-            Clips.DeleteLater(request.SourcePath, Snackbar, $"{done}{then}");
+            Snackbar.Add($"{done}{then}", Severity.Success);
+            Clips.DeleteNow(request.SourcePath, Snackbar);
             if (outcome.Problem is { } unsent)
             {
                 Snackbar.Add(unsent, Severity.Warning);
@@ -94,19 +108,11 @@ public partial class ExportChip : IDisposable
             return;
         }
 
-        if (outcome.File is not { } file)
+        if (outcome.File is { } file)
         {
-            Snackbar.Add(
-                request.Cloud is not null ? "Upload cancelled"
-                    : request.Send is not null ? "Sending cancelled"
-                    : "Copy cancelled",
-                Severity.Info
-            );
-            return;
+            var said = DesktopShell.CopyFile(file, Snackbar);
+            Shell.Announce("Copy Ready", said, said != DesktopShell.FileCopied);
         }
-
-        var said = DesktopShell.CopyFile(file, Snackbar);
-        Shell.Announce("Copy Ready", said, said != DesktopShell.FileCopied);
     }
 
     private void Show()
@@ -122,6 +128,7 @@ public partial class ExportChip : IDisposable
         Exports.Changed -= OnChanged;
         Exports.Progressed -= OnChanged;
         Exports.Finished -= OnFinished;
+        Navigation.LocationChanged -= OnLocationChanged;
         GC.SuppressFinalize(this);
     }
 }

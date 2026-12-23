@@ -7,6 +7,7 @@ using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Games;
 using LetsClip.Services.Integration;
+using LetsClip.Services.Storage;
 using LetsShared.Desktop.Interop;
 using LetsShared.Desktop.Updates;
 using LetsShared.Look;
@@ -32,17 +33,13 @@ public sealed partial class Tray
     private static readonly TimeSpan s_askedLimit = TimeSpan.FromMinutes(3);
 
     private static readonly TimeSpan s_idleBeforeUpdate = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan s_idleCheckPeriod = TimeSpan.FromSeconds(15);
 
-    private static readonly TimeSpan s_offerAfter = TimeSpan.FromMinutes(2);
-    private static readonly TimeSpan s_offerCheck = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan s_unknownAppCheck = TimeSpan.FromSeconds(15);
 
     private static readonly TimeSpan s_busyCheck = TimeSpan.FromSeconds(1);
 
     private static readonly TimeSpan s_endingWait = TimeSpan.FromSeconds(5);
-
-    private const ConfigureAwaitOptions Waited =
-        ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext;
+    private static readonly TimeSpan s_uploadWait = TimeSpan.FromSeconds(30);
 
     private const int TileGrey = 0xDB;
     private const int GlyphGrey = 0x00;
@@ -61,7 +58,6 @@ public sealed partial class Tray
     private Task? _installing;
     private IProgress<(long Received, long Total)>? _installProgress;
 
-    private TaskCompletionSource _updatePressed = new();
     private Task<ReleaseInfo?>? _updateCheck;
     private TaskCompletionSource _checkAsked = new();
     private string? _skippedUpdate;
@@ -112,6 +108,7 @@ public sealed partial class Tray
 
         controller.Recorder.StatusChanged += () => _window.Dispatcher.InvokeAsync(UpdateIcon);
 
+        controller.SaveStarted += () => _window.Dispatcher.InvokeAsync(NotifySaving);
         controller.Recorder.SaveStarted += () => _window.Dispatcher.InvokeAsync(NotifySaving);
         controller.Recorder.RecordingNotSaved += outcome =>
             _window.Dispatcher.InvokeAsync(() =>
@@ -122,13 +119,21 @@ public sealed partial class Tray
                     SaveChime.Play(controller, failed: true)
                 )
             );
-        controller.Recorder.RecordingEnded += clip =>
+        controller.Recorder.RecordingEnded += (clip, reason) =>
             _window.Dispatcher.InvokeAsync(() =>
             {
                 var length = Formatter.FormatDuration(clip.Duration);
                 s_logger.Info($"Said A Recording Ended By Itself: Length={length}");
-                return NotifyRecordingEndedAsync("Recording Stopped", $"Saved {length}");
+                return NotifyRecordingEndedAsync(
+                    "Recording Stopped",
+                    reason is null ? $"Saved {length}" : $"{reason}, saved {length}",
+                    isProblem: reason is not null
+                );
             });
+        controller.Recorder.RecordingWentOn += () =>
+            _window.Dispatcher.InvokeAsync(() =>
+                Notify("Recording Goes On", "The part before is saved")
+            );
         controller.Library.Returned += () =>
             _window.Dispatcher.InvokeAsync(() =>
                 Clips.IsSavingAny || controller.Exports.IsBusy
@@ -176,7 +181,7 @@ public sealed partial class Tray
         };
         _ = KeepUpdatedAsync();
         _ = FindChangesAsync();
-        _ = OfferUnknownAppsAsync();
+        _ = FindUnknownAppsAsync();
 
         if (
             !_shell.ApplyHotkey(Hotkey.Parse(_controller.Settings.Hotkey))
@@ -184,6 +189,11 @@ public sealed partial class Tray
         )
         {
             Notify("Save Hotkey Taken", problem, isProblem: true);
+        }
+
+        if (!UserSettings.IsRead)
+        {
+            Notify("Settings Not Read", "LetsClip uses its defaults for now", isProblem: true);
         }
     }
 
@@ -205,15 +215,32 @@ public sealed partial class Tray
 
         _window.IsExiting = true;
         _window.Hide();
-        if (_controller.Library.IsMoving && reason != WindowsEnding)
+        var isWindowsEnding = reason == WindowsEnding;
+        var wait =
+            _controller.Library.IsMoving ? "Closing Once Your Clips Are Moved"
+            : Clips.IsSavingAny ? "Closing Once Your Clip is Saved"
+            : IsUploading ? "Closing Once Your Clip is Uploaded"
+            : null;
+        if (wait is not null && !isWindowsEnding)
         {
-            _ = Notify("Closing Once Your Clips Are Moved", null, isLong: true);
+            _ = Notify(wait, null, isLong: true);
         }
 
         await Waiting.WhileAsync(() => _controller.Library.IsMoving, TimeSpan.MaxValue);
 
         await StopForExitAsync();
         await Waiting.WhileAsync(() => Clips.IsSavingAny, TimeSpan.MaxValue);
+        if (!isWindowsEnding)
+        {
+            await Waiting.WhileAsync(() => IsUploading, s_uploadWait);
+        }
+
+        if (_controller.Exports.Running is { } cut)
+        {
+            s_logger.Info(
+                $"Stopped On Exit: Work={(IsUploading ? "Upload" : "Copy")}, Clip={Path.GetFileName(cut.SourcePath)}"
+            );
+        }
 
         _controller.Exports.Cancel();
         CloudUpload.EndDownloads();
@@ -223,13 +250,16 @@ public sealed partial class Tray
         );
         await Clips.FinishDeletesAsync();
 
-        if (_endingSaid is { } said && reason != WindowsEnding)
+        if (_endingSaid is { } said && !isWindowsEnding)
         {
-            await said.Task.WaitAsync(s_endingWait).ConfigureAwait(Waited);
+            await Waiting.AtMostAsync(said.Task, s_endingWait);
         }
 
         ExitNow(reason);
     }
+
+    private bool IsUploading =>
+        _controller.Exports.Running is { Cloud: not null } or { Send: not null };
 
     private async Task StopForExitAsync()
     {
@@ -255,6 +285,7 @@ public sealed partial class Tray
             && !_controller.IsSaving
             && !_controller.Library.IsMoving
             && !Clips.IsSavingAny
+            && !_controller.Exports.IsBusy
         )
         {
             CloudUpload.EndDownloads();
@@ -267,6 +298,7 @@ public sealed partial class Tray
         var reason =
             _controller.Library.IsMoving ? "Moving your clips"
             : Clips.IsSavingAny ? "Saving your clip"
+            : _controller.RecordingSince is null && !_controller.IsSaving ? "Ending your copy"
             : "Saving the recording";
         var named = _shell.Messages.BlockShutdown(reason);
         s_logger.Info($"Held The Session's End: Reason={reason}, Shown={named}");
@@ -282,8 +314,6 @@ public sealed partial class Tray
                 $"Exited: Reason={reason}, Ran={Formatter.FormatDuration((DateTime.Now - self.StartTime).TotalSeconds)}"
             );
         }
-
-        App.MarkExited();
 
         if (_window.IsVisible)
         {

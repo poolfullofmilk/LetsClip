@@ -40,9 +40,8 @@ public partial class GamesDialog : IDisposable
     private bool _showApps;
     private string? _added;
     private bool _scrolls;
-    private MudMenu? _browseMenu;
 
-    private bool IsLoading => _apps is null || !Controller.GamesScanned;
+    private bool IsLoading => !Controller.GamesScanned || (_showApps && _apps is null);
 
     public static Task ShowAsync(IDialogService dialogService)
     {
@@ -78,7 +77,9 @@ public partial class GamesDialog : IDisposable
         Controller.Changed += OnChanged;
         GameIcon.Renew();
         _ = Controller.ScanGamesAsync();
+        Refresh();
         (_apps, _installed) = await Task.Run(GameWatcher.FindApps);
+        _rows = [];
         Refresh();
     }
 
@@ -107,11 +108,12 @@ public partial class GamesDialog : IDisposable
 
     private void Refresh()
     {
-        if (_apps is not { } apps || !Controller.GamesScanned)
+        if (!Controller.GamesScanned)
         {
             return;
         }
 
+        var apps = _apps ?? [];
         _listed = Controller
             .GameList()
             .ToDictionary(game => game.Key, StringComparer.OrdinalIgnoreCase);
@@ -191,9 +193,9 @@ public partial class GamesDialog : IDisposable
         Controller.SetRecorded(shown, !shown.All(IsRecorded));
     }
 
-    private async Task BrowseAsync(bool asGame)
+    private void Browse()
     {
-        await (_browseMenu?.CloseMenuAsync() ?? Task.CompletedTask);
+        var asGame = !_showApps;
         if (DesktopShell.PickGame(asGame) is not { } path)
         {
             return;
@@ -205,7 +207,10 @@ public partial class GamesDialog : IDisposable
             return;
         }
 
-        var game = GameWatcher.GameOf(path) with { IsGame = asGame };
+        var game = GameScanner.NamedAsIn(_apps ?? [], GameWatcher.GameOf(path)) with
+        {
+            IsGame = asGame,
+        };
         var isGame =
             asGame || (_listed.TryGetValue(game.Key, out var listed) && listed.IsInstalledGame);
         (_showApps, _search, _added, _scrolls) = (!isGame, null, game.Key, true);

@@ -1,37 +1,34 @@
 @inherits LiveComponent
 
-<MudElement HtmlTag="div"
-            Class="d-flex align-center justify-end gap-2">
-    @if (Controller.Settings.DiscordChannel is { } channel)
+@if (Controller.Settings.DiscordChannel is { } channel)
+{
+    <AccountChip Icon="@Icons.Material.Rounded.Forum"
+                 Text="@channel"
+                 Link="@Controller.Settings.DiscordChannelUrl"
+                 Tip="Open Channel in Discord" />
+}
+@if (Controller.Settings.DiscordWebhook is null)
+{
+    @if (IsGone)
     {
-        <AccountChip Icon="@Icons.Material.Rounded.Forum"
-                     Text="@channel"
-                     Link="@Controller.Settings.DiscordChannelUrl"
-                     Tip="Open Channel in Discord" />
+        <ProblemChip Text="Link Stopped Working"
+                     Tip="Connect Again"
+                     OnClick="SignInAsync" />
     }
-    @if (Controller.Settings.DiscordWebhook is null)
-    {
-        @if (IsGone)
-        {
-            <ProblemChip Text="Link Stopped Working"
-                         Tip="Connect Again"
-                         OnClick="SignInAsync" />
-        }
-        <MudButton Variant="Variant.Filled"
-                   Color="Color.Info"
-                   Size="Size.Small"
-                   StartIcon="@Icons.Material.Rounded.Link"
-                   Class="fade-in"
-                   OnClick="SignInAsync">
-            @(DiscordPost.SignIn.Running is not null ? "Waiting for the Browser" : "Connect")
-        </MudButton>
-    }
-    @if (Controller.Settings.DiscordChannel is not null)
-    {
-        <IconButton Icon="@Icons.Material.Rounded.LinkOff"
-                    Text="Disconnect Discord"
-                    Color="Color.Error"
-                    Class="fade-in"
-                    OnClick="Disconnect" />
-    }
-</MudElement>
+    <MudButton Variant="Variant.Filled"
+               Color="Color.Info"
+               Size="Size.Small"
+               StartIcon="@Icons.Material.Rounded.Link"
+               Class="fade-in"
+               OnClick="SignInAsync">
+        @(DiscordPost.SignIn.Running is not null ? "Waiting for the Browser" : "Connect")
+    </MudButton>
+}
+@if (Controller.Settings.DiscordChannel is not null)
+{
+    <IconButton Icon="@Icons.Material.Rounded.LinkOff"
+                Text="Disconnect Discord"
+                Color="Color.Error"
+                Class="fade-in"
+                OnClick="Disconnect" />
+}

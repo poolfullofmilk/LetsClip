@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
@@ -51,9 +50,6 @@ public partial class Clips : IDisposable
     private IReadOnlyList<ClipInfo> _shown = [];
     private (int Count, int Cards, string? Last) _armed;
 
-    private readonly ConcurrentDictionary<string, string> _madePictures = new();
-    private int _swapQueued;
-
     private DateTimeOffset? _newestBefore;
 
     private static DateTimeOffset? s_newest;
@@ -62,11 +58,9 @@ public partial class Clips : IDisposable
 
     private static IReadOnlyList<ClipInfo>? s_clips;
 
-    private static readonly Dictionary<string, string> s_earlyPictures = [];
-
     private static int s_cards = BatchSize;
 
-    private static HashSet<string>? s_shownGames;
+    private static HashSet<string> s_hiddenGames = [with(StringComparer.OrdinalIgnoreCase)];
 
     private static bool s_uneditedOnly;
 
@@ -97,21 +91,19 @@ public partial class Clips : IDisposable
 
     private static int s_lastKey;
 
-    private static readonly HashSet<string> s_duplicating =
-    [
-        with(StringComparer.OrdinalIgnoreCase),
-    ];
-
     private HashSet<string> _draft = [];
     private bool _draftUnedited;
 
     private DotNetObjectReference<Clips> Reference =>
         _reference ??= DotNetObjectReference.Create(this);
 
-    private static bool IsFiltered => s_shownGames is not null || s_uneditedOnly;
+    private static bool HidesGames => Sources.Any(clip => s_hiddenGames.Contains(clip.Source));
+
+    private static bool IsFiltered => HidesGames || s_uneditedOnly;
 
     private static int FilterCount =>
-        (s_shownGames is { } shown ? Math.Max(1, shown.Count) : 0) + (s_uneditedOnly ? 1 : 0);
+        (HidesGames ? Math.Max(1, Sources.Count(clip => !s_hiddenGames.Contains(clip.Source))) : 0)
+        + (s_uneditedOnly ? 1 : 0);
 
     private static bool IsSearched => !string.IsNullOrWhiteSpace(s_query);
 
@@ -129,7 +121,7 @@ public partial class Clips : IDisposable
         get
         {
             var shown = (s_clips ?? []).Where(clip =>
-                s_shownGames?.Contains(clip.Source) != false
+                !s_hiddenGames.Contains(clip.Source)
                 && !(s_uneditedOnly && clip.IsEdited)
                 && Matches(clip)
             );
@@ -151,9 +143,6 @@ public partial class Clips : IDisposable
                 .OrderBy(clip => clip.Source, StringComparer.CurrentCultureIgnoreCase),
         ];
 
-    private static HashSet<string> SourceNames() =>
-        new(Sources.Select(clip => clip.Source), StringComparer.OrdinalIgnoreCase);
-
     public static event Action? ClipsChanged;
 
     protected override async Task OnInitializedAsync()
@@ -168,8 +157,6 @@ public partial class Clips : IDisposable
         Controller.Changed += OnChanged;
 
         Controller.Library.Changed += OnLibraryChanged;
-        Controller.Library.PicturesDone += OnChanged;
-        Controller.Library.PictureMade += OnPictureMade;
         Controller.Exports.Changed += OnChanged;
         Controller.Recorder.ClipSaved += OnClipSaved;
         await LoadAsync();
@@ -178,74 +165,6 @@ public partial class Clips : IDisposable
     private void OnChanged()
     {
         _ = InvokeAsync(StateHasChanged);
-    }
-
-    private void OnPictureMade(string path, string picture)
-    {
-        _madePictures[path] = picture;
-        if (Interlocked.Exchange(ref _swapQueued, 1) == 0)
-        {
-            _ = InvokeAsync(SwapPictures);
-        }
-    }
-
-    private void SwapPictures()
-    {
-        Interlocked.Exchange(ref _swapQueued, 0);
-        var made = new Dictionary<string, string>();
-        foreach (var path in _madePictures.Keys)
-        {
-            if (_madePictures.TryRemove(path, out var picture))
-            {
-                made[path] = picture;
-            }
-        }
-
-        var clips = s_clips ?? [];
-        foreach (var path in made.Keys.Except(clips.Select(clip => clip.Path)))
-        {
-            s_earlyPictures[path] = made[path];
-        }
-
-        if (s_clips is null)
-        {
-            return;
-        }
-
-        s_clips = WithPictures(clips, made, onlyMissing: false);
-        StateHasChanged();
-    }
-
-    private static IReadOnlyList<ClipInfo> WithEarlyPictures(IReadOnlyList<ClipInfo> clips)
-    {
-        if (s_earlyPictures.Count == 0)
-        {
-            return clips;
-        }
-
-        var pictured = WithPictures(clips, s_earlyPictures, onlyMissing: true);
-        s_earlyPictures.Clear();
-        return pictured;
-    }
-
-    private static List<ClipInfo> WithPictures(
-        IEnumerable<ClipInfo> clips,
-        Dictionary<string, string> pictures,
-        bool onlyMissing
-    )
-    {
-        return
-        [
-            .. clips.Select(clip =>
-                (!onlyMissing || clip.ThumbnailPath is null)
-                && pictures.TryGetValue(clip.Path, out var picture)
-                    ? clip with
-                    {
-                        ThumbnailPath = picture,
-                    }
-                    : clip
-            ),
-        ];
     }
 
     private void OnLibraryChanged()
@@ -300,7 +219,7 @@ public partial class Clips : IDisposable
         await ChangeAsync(() =>
         {
             _newestBefore = s_newest;
-            s_clips = WithEarlyPictures(clips);
+            s_clips = clips;
         });
     }
 
@@ -339,8 +258,6 @@ public partial class Clips : IDisposable
 
         s_fromTop = false;
 
-        Controller.Library.ShowFirst(_shown.Take(s_cards).Select(clip => clip.Path));
-
         var armed = (_shown.Count, s_cards, _shown.Take(s_cards).LastOrDefault()?.Path);
         if (_shown.Count <= s_cards)
         {
@@ -354,11 +271,11 @@ public partial class Clips : IDisposable
     }
 
     [JSInvokable]
-    public void DragFile(string path)
+    public void DragClip(string path)
     {
-        if (_shown.Any(clip => clip.Path == path && !clip.IsCloudOnly))
+        if (_shown.FirstOrDefault(clip => clip.Path == path) is { } clip)
         {
-            DesktopShell.DragFile(path);
+            DesktopShell.DragClip(clip);
         }
     }
 
@@ -461,11 +378,11 @@ public partial class Clips : IDisposable
 
         if (media is not { HasVideo: true, Duration: > 0 })
         {
-            snackbar.Add("The clip could not be read and may be in use", Severity.Warning);
+            snackbar.Add(ClipExporter.InUseMessage, Severity.Warning);
             return null;
         }
 
-        return new ExportChoice(clip, media, TrimRange.Whole(media.Duration), new(), true, null);
+        return new ExportChoice(clip, media, TrimRange.Whole(media.Duration), new(), true);
     }
 
     private async Task DiscordAsync(ClipInfo clip)
@@ -567,16 +484,13 @@ public partial class Clips : IDisposable
     #region Filter
     private void OpenFilter()
     {
-        _draft = new HashSet<string>(
-            s_shownGames ?? SourceNames(),
-            StringComparer.OrdinalIgnoreCase
-        );
+        _draft = [with(StringComparer.OrdinalIgnoreCase), .. s_hiddenGames];
         _draftUnedited = s_uneditedOnly;
     }
 
     private async Task SetGameAsync(string game, bool shown)
     {
-        _ = shown ? _draft.Add(game) : _draft.Remove(game);
+        _ = shown ? _draft.Remove(game) : _draft.Add(game);
         await ApplyFilterAsync();
     }
 
@@ -588,36 +502,32 @@ public partial class Clips : IDisposable
 
     private async Task ResetFilterAsync()
     {
-        _draft = SourceNames();
+        _draft.Clear();
         _draftUnedited = false;
         await ApplyFilterAsync();
     }
 
     private async Task ApplyFilterAsync()
     {
-        var shown = SourceNames().All(_draft.Contains)
-            ? null
-            : new HashSet<string>(_draft, StringComparer.OrdinalIgnoreCase);
+        HashSet<string> hidden = [with(StringComparer.OrdinalIgnoreCase), .. _draft];
         var unedited = _draftUnedited;
-        await ChangeAsync(() => (s_shownGames, s_uneditedOnly) = (shown, unedited), fromTop: true);
+        await ChangeAsync(
+            () => (s_hiddenGames, s_uneditedOnly) = (hidden, unedited),
+            fromTop: true
+        );
     }
 
     private async Task ShowAllAsync()
     {
-        await ChangeAsync(
-            () => (s_shownGames, s_uneditedOnly, s_query) = (null, false, null),
-            fromTop: true
-        );
+        await ChangeAsync(ForgetFilter, fromTop: true);
     }
 
     public static void ShowOnly(string source)
     {
         ForgetFilter();
         ForgetScroll();
-        if (!SourceNames().SetEquals([source]))
-        {
-            s_shownGames = new HashSet<string>([source], StringComparer.OrdinalIgnoreCase);
-        }
+        s_hiddenGames.UnionWith(Sources.Select(clip => clip.Source));
+        s_hiddenGames.Remove(source);
     }
     #endregion
 
@@ -635,7 +545,11 @@ public partial class Clips : IDisposable
 
     public static void ForgetFilter()
     {
-        (s_shownGames, s_uneditedOnly, s_query) = (null, false, null);
+        (s_hiddenGames, s_uneditedOnly, s_query) = (
+            [with(StringComparer.OrdinalIgnoreCase)],
+            false,
+            null
+        );
     }
 
     public static void ForgetScroll()
@@ -695,12 +609,12 @@ public partial class Clips : IDisposable
         }
 
         if (
-            !IsSearched
-            && (
+            (
                 await controller.Library.GetAsync(renamed, CancellationToken.None)
                 ?? ClipLibrary.CloudCardAt(renamed)
             )
                 is { } fresh
+            && Matches(fresh)
         )
         {
             s_clips = s_clips?.Select(shown => shown.Path == clip.Path ? fresh : shown).ToList();
@@ -773,42 +687,14 @@ public partial class Clips : IDisposable
         return s_renaming.Contains(path);
     }
 
-    public static bool IsDuplicating(string path)
-    {
-        return s_duplicating.Contains(path);
-    }
-
     private bool IsWorking(string path)
     {
         return CloudAccount.IsDownloading(path)
             || CloudAccount.IsRemoving(path)
             || IsRenaming(path)
-            || IsDuplicating(path)
             || IsSaving(path)
+            || Controller.Exports.IsExporting(path)
             || _preparing.Contains(path);
-    }
-
-    public static async Task<bool> DuplicateAsync(string path, ISnackbar snackbar)
-    {
-        if (!s_duplicating.Add(path))
-        {
-            return false;
-        }
-
-        try
-        {
-            await Task.Run(() => ClipLibrary.Duplicate(path));
-            return true;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            snackbar.Add("The disk may be too full to duplicate the clip", Severity.Warning);
-            return false;
-        }
-        finally
-        {
-            s_duplicating.Remove(path);
-        }
     }
 
     private async Task DeleteAsync(ClipInfo clip)
@@ -821,22 +707,40 @@ public partial class Clips : IDisposable
     #region Deletes
     public static string DeletedText(ClipInfo clip)
     {
-        return clip.CloudLink is null
-            ? "Deleted the clip"
-            : "Removed from this PC but kept in the cloud";
+        return clip.SharesLink ? "Removed from this PC but kept in the cloud"
+            : clip.CloudLink is null ? "Deleted the clip"
+            : "Deleted the changes but the cloud keeps the clip before them";
     }
 
-    public static void DeleteLater(string path, ISnackbar snackbar, string said)
+    private static bool StartDeleting(string path, ISnackbar snackbar)
     {
         if (!s_deleting.Add(path))
         {
-            return;
+            return false;
         }
 
         s_logger.Info($"Deleted A Clip: Clip={Path.GetFileName(path)}");
         ClipsChanged?.Invoke();
-        var undone = false;
         snackbar.RemoveByKey(path);
+        return true;
+    }
+
+    public static void DeleteNow(string path, ISnackbar snackbar)
+    {
+        if (StartDeleting(path, snackbar))
+        {
+            _ = RecycleAsync(path, snackbar);
+        }
+    }
+
+    public static void DeleteLater(string path, ISnackbar snackbar, string said)
+    {
+        if (!StartDeleting(path, snackbar))
+        {
+            return;
+        }
+
+        var undone = false;
         var shown = snackbar.AddUndo(
             said,
             () =>
@@ -920,7 +824,7 @@ public partial class Clips : IDisposable
             snackbar?.RemoveByKey(path);
         }
 
-        await Task.WhenAll([.. s_deleting.ToList().Select(path => RecycleAsync(path, null))]);
+        await Task.WhenAll([.. s_deleting.ToList().Select(path => RecycleAsync(path, snackbar))]);
     }
 
     public static void FinishDeletes()
@@ -942,7 +846,7 @@ public partial class Clips : IDisposable
             :
             [
                 .. clips
-                    .Where(clip => clip.CloudLink is not null || !s_deleting.Contains(clip.Path))
+                    .Where(clip => clip.SharesLink || !s_deleting.Contains(clip.Path))
                     .Select(clip =>
                         s_deleting.Contains(clip.Path) ? clip with { IsCloudOnly = true } : clip
                     ),
@@ -956,8 +860,6 @@ public partial class Clips : IDisposable
         CloudAccount.DownloadsChanged -= OnChanged;
         Controller.Changed -= OnChanged;
         Controller.Library.Changed -= OnLibraryChanged;
-        Controller.Library.PicturesDone -= OnChanged;
-        Controller.Library.PictureMade -= OnPictureMade;
         Controller.Exports.Changed -= OnChanged;
         Controller.Recorder.ClipSaved -= OnClipSaved;
         _closing.Cancel();

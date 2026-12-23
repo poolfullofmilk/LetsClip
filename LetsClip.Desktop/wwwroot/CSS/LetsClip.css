@@ -16,6 +16,10 @@ body {
     isolation: isolate;
 }
 
+#app {
+    user-select: none;
+}
+
 .backdrop {
     position: fixed;
     z-index: -1;
@@ -47,15 +51,8 @@ body {
     max-height: 50vh;
     display: flex;
     flex-direction: column;
-    border-radius: var(--mud-default-borderradius);
     overflow: hidden;
 }
-
-    .mud-table.fit > .mud-table-container {
-        flex: 1 1 auto;
-        min-height: 0;
-        overflow: auto;
-    }
 
 .split {
     --split-gap: 24px;
@@ -203,10 +200,6 @@ body {
         color: var(--mud-palette-text-primary);
     }
 
-.mud-tabs-rounded .mud-tabs-tabbar-content {
-    border-radius: inherit;
-}
-
 .mud-tab-slider,
 .mud-input-label {
     transition-timing-function: var(--ease) !important;
@@ -248,9 +241,7 @@ body {
     }
 
     .source-chip .mud-chip-content:has(> .ellipsis) {
-        display: flex;
         min-width: 0;
-        overflow: visible;
     }
 
     .source-chip .game-picture {
@@ -334,7 +325,7 @@ body {
 .status-still {
     width: min(240px, calc(160px * var(--still-aspect)));
     aspect-ratio: var(--still-aspect);
-    margin: 4px auto 8px;
+    margin: 4px auto;
     overflow: hidden;
     border-radius: var(--radius-inner);
     background-color: var(--inset-fill);
