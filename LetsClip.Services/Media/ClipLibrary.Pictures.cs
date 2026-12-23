@@ -108,7 +108,7 @@ public sealed partial class ClipLibrary
             : null;
     }
 
-    private static Task<string?> ThumbnailAsync(string path, double duration)
+    public static Task<string?> ThumbnailAsync(string path, double duration)
     {
         if (!File.Exists(path))
         {
@@ -164,22 +164,17 @@ public sealed partial class ClipLibrary
         var target = PicturePathOf(path, s_stripSuffix);
         var step = Math.Max(duration - 1, 0.5) / StripCells;
         return ShareAsync(target, async () =>
-                duration > StripReadSeconds
-                    ? await MakeAsync(StripOfSeeks(path, step))
-                    : (
-                        duration < StripWholeSeconds
-                            ? null
-                            : await MakeAsync(StripOfOneRead(path, duration, step, keyframes: true))
-                    ) ?? await MakeAsync(StripOfOneRead(path, duration, step, keyframes: false))
+                (duration < StripWholeSeconds ? null : await MakeAsync(keyframes: true))
+                ?? await MakeAsync(keyframes: false)
             )
             .WaitAsync(token);
 
-        Task<string?> MakeAsync(string[] arguments)
+        Task<string?> MakeAsync(bool keyframes)
         {
             return RenderOnceAsync(
                 "Strip",
                 target,
-                [.. arguments, "-frames:v", "1", "-q:v", "5"],
+                [.. StripOfOneRead(path, duration, step, keyframes), "-frames:v", "1", "-q:v", "5"],
                 TimeSpan.FromSeconds(60)
             );
         }
@@ -193,7 +188,17 @@ public sealed partial class ClipLibrary
     )
     {
         var size = $"scale=-2:{StripHeight}:out_range=full";
-        string[] skipped = keyframes ? ["-discard:v", "nokey", "-skip_frame", "nokey"] : [];
+        string[] skipped = keyframes
+            ?
+            [
+                "-discard:v",
+                "nokey",
+                "-skip_frame",
+                "nokey",
+                "-bsf:v",
+                $"noise=drop='gte(mod(-pts*tb,{FFmpeg.Seconds(step)}),{StripReach})'",
+            ]
+            : [];
         return
         [
             "-threads",
@@ -211,35 +216,6 @@ public sealed partial class ClipLibrary
                 $"[0:v]trim=end_frame=1,{size},tpad=stop_mode=clone:stop=1,setpts=N*{duration + 1:0.###}/TB[ends];[1:v]{size}[rest];[ends][rest]interleave,fps={1 / step:0.#########}:start_time=0:round=up,tile={StripCells}x1,setrange=full"
             ),
         ];
-    }
-
-    private static string[] StripOfSeeks(string path, double step)
-    {
-        var cells = Enumerable.Range(0, StripCells).ToList();
-        var inputs = cells.SelectMany(cell =>
-            new[]
-            {
-                "-threads",
-                "1",
-                "-noaccurate_seek",
-                "-ss",
-                FFmpeg.Seconds(cell * step),
-                FFmpeg.TrustHeader,
-                "-i",
-                path,
-            }
-        );
-        var graph = string.Concat(
-            cells.Select(cell =>
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"[{cell}:v]trim=end_frame=1,setpts=PTS-STARTPTS,scale=-2:{StripHeight}[c{cell}];"
-                )
-            )
-        );
-        var stack =
-            string.Concat(cells.Select(cell => $"[c{cell}]")) + $"hstack=inputs={StripCells}";
-        return [.. inputs, "-filter_complex", graph + stack];
     }
 
     public static Task<string?> EnsureTrackAsync(string path, int track)
@@ -353,7 +329,7 @@ public sealed partial class ClipLibrary
                     "-t",
                     FFmpeg.Seconds(duration),
                     "-af",
-                    $"aformat=channel_layouts=mono,aeval=val(0)*val(0),aresample={EnergyRate}",
+                    $"aformat=channel_layouts=mono,asplit[sound][same];[sound][same]amultiply,aresample={EnergyRate}",
                     "-f",
                     "f32le",
                     energy,

@@ -80,6 +80,23 @@ public sealed partial class ClipLibrary
             }
             else
             {
+                if (
+                    !stored.CloudRenamed
+                    && CardOf(blob.Details) is { Details.Title: var title }
+                    && title != stored.Title
+                )
+                {
+                    UpdateMetadata(path, metadata =>
+                        metadata.CloudRenamed || metadata.Title != stored.Title
+                            ? metadata
+                            : metadata with
+                            {
+                                Title = title,
+                            }
+                    );
+                    changed = true;
+                }
+
                 if (blob.Version < CloudUpload.PageVersion || stored.CloudRenamed)
                 {
                     await RewriteCloudPageAsync(token, path);
@@ -102,6 +119,9 @@ public sealed partial class ClipLibrary
             }
         }
 
+        var linked = new Lazy<HashSet<string>>(() =>
+            [.. CloudClipsIn(folder).Select(clip => clip.Link)]
+        );
         var unlinked = new Lazy<List<(string Path, ClipMetadata Stored)>>(() => UnlinkedIn(folder));
         foreach (var (link, blob) in cloud)
         {
@@ -111,12 +131,8 @@ public sealed partial class ClipLibrary
                 || known.Contains(link)
                 || left.Contains(link)
                 || CardOf(details) is not { } card
+                || linked.Value.Contains(link)
             )
-            {
-                continue;
-            }
-
-            if (CloudClipsIn(folder).Any(clip => clip.Link == link))
             {
                 continue;
             }
@@ -300,8 +316,6 @@ public sealed partial class ClipLibrary
         return details.WithoutPicks() with
         {
             Export = null,
-            WholeClip = null,
-            WholeClipRecycled = null,
             CloudBehind = false,
             CloudRenamed = false,
         };
@@ -366,8 +380,7 @@ public sealed partial class ClipLibrary
                 is { Details: { Title: "Ace", Duration: 12 } }
             && CloudPageOf(@"C:\Clips\Kept.mp4", behind, Named("Kept.mp4", stored)).Width == 1920
             && CardOf(null) is null
-            && CardOf(Named("Clip.mp4", stored with { WholeClip = @"C:\Elsewhere.mp4" }))
-                is { Details: { Export: null, WholeClip: null, Game: "Overwatch" } }
+            && CardOf(Named("Clip.mp4", stored)) is { Details: { Export: null, Game: "Overwatch" } }
             && CardOf(Named(@"..\Elsewhere.mp4")) is null
             && CardOf(Named("C:Clip.mp4")) is null
             && CardOf(Named("Clip.exe")) is null

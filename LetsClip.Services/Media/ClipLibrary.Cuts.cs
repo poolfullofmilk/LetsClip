@@ -1,4 +1,4 @@
-using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
@@ -30,6 +30,7 @@ public sealed partial class ClipLibrary
                         range,
                         ["-map", "0:v:0", "-map", "0:a?"],
                         temporary,
+                        progress,
                         token
                     )
                     : ReencodeAsync(path, range, crop, temporary, progress, token),
@@ -55,7 +56,7 @@ public sealed partial class ClipLibrary
             {
                 var made = await ClipExporter.ExportAsync(request, progress, token);
                 await ReplaceWhileBusyAsync(() => File.Move(made, temporary));
-                return await MediaProbe.ProbeAsync(temporary, token);
+                return await MediaProbe.ProbeAsync(temporary, token, withPackets: true);
             },
             stored => stored.WithoutPicks(),
             token
@@ -75,7 +76,7 @@ public sealed partial class ClipLibrary
     {
         if (MetadataOf(path) is null)
         {
-            throw new ExportException(ClipExporter.GoneMessage);
+            throw ClipExporter.Unread(path);
         }
 
         var temporary = PartialPathIn(Path.GetDirectoryName(path) ?? "");
@@ -193,6 +194,7 @@ public sealed partial class ClipLibrary
         TrimRange range,
         IReadOnlyList<string> streams,
         string output,
+        IProgress<double>? progress,
         CancellationToken token,
         IReadOnlyList<string>? soundCodec = null
     )
@@ -206,13 +208,23 @@ public sealed partial class ClipLibrary
             media is { Duration: > 0 } && streams.Contains("0:v:0")
                 ? size * range.Length / media.Duration
                 : 0;
-        foreach (var expected in new[] { copied, 0 }.Distinct())
+        var times = isHeld ? FFmpeg.HeldPicture(media!.FrameRate, "TS") : "pts=PTS:dts=DTS";
+        try
         {
-            var result = await FFmpeg.RunAsync(
-                FFmpeg.FFmpegPath,
-                "Cut",
+            await CopyAsync(copied);
+        }
+        catch (ExportException exception)
+            when (copied > 0 && ClipExporter.IsEncoderFault(exception))
+        {
+            await CopyAsync(0);
+        }
+
+        return await MediaProbe.ProbeAsync(output, token, withPackets: copied > 0);
+
+        Task CopyAsync(double expected)
+        {
+            return ClipExporter.RunPassAsync(
                 [
-                    .. FFmpeg.Quiet,
                     FFmpeg.TrustHeader,
                     .. FFmpeg.PartOf(source, range),
                     .. streams,
@@ -220,7 +232,7 @@ public sealed partial class ClipLibrary
                     "copy",
                     .. soundCodec ?? [],
                     "-bsf:v",
-                    $"setts={(isHeld ? $"{FFmpeg.HeldPicture(media!.FrameRate, "TS")}:" : "")}duration=min(DURATION\\,{LeftAfter(range.Length)})",
+                    $"setts={times}:duration=min(DURATION\\,{LeftAfter(range.Length)})",
                     .. FFmpeg.IndexInFront(
                         range.Length,
                         media?.FrameRate ?? 0,
@@ -231,22 +243,156 @@ public sealed partial class ClipLibrary
                     "mp4",
                     output,
                 ],
-                FFmpeg.CopyLimit(size),
+                range.Length,
+                "Cut",
+                0,
+                1,
+                progress,
                 token
             );
-            ClipExporter.ThrowIfFull(result);
-            if (result.Succeeded)
-            {
-                return await MediaProbe.ProbeAsync(output, token);
-            }
         }
-
-        return null;
     }
 
     private static string LeftAfter(double length)
     {
         return $"max(1\\,{FFmpeg.Seconds(length)}/TB-max(PTS\\,0))";
+    }
+
+    internal static (string Pictures, string Sounds) KeptFilters(
+        PacketMap? packets,
+        TrimRange range
+    )
+    {
+        double From(double time) => time - range.SeekStart - TrimRange.Tolerance;
+        double Shown(double time) => From(packets?.ShownSince(time) ?? time);
+
+        var (first, gap, resumes) = (Shown(range.Start), From(range.GapStart), From(range.GapEnd));
+        var after = Math.Max(gap, Shown(range.GapEnd));
+        var pictures = string.Create(
+            CultureInfo.InvariantCulture,
+            $"select='gte(t,{first:0.0000})',setpts='max(PTS,0)'"
+        );
+        if (!range.HasGap)
+        {
+            return (pictures, "");
+        }
+
+        return (
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"select='gte(t,{first:0.0000})*(lt(t,{gap:0.0000})+gte(t,{after:0.0000}))',setpts='if(gte(T,{after:0.0000}),max(PTS-{range.Gap:0.000000}/TB,{range.GapStart - range.SeekStart:0.000000}/TB),max(PTS,0))'"
+            ),
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"asetnsamples=n=48:p=0,aselect='gte(t,0)*(lt(t,{gap:0.0000})+gte(t,{resumes:0.0000}))',asetpts='PTS-gte(T,{resumes:0.0000})*{range.Gap:0.000000}/TB'"
+            )
+        );
+    }
+
+    internal static async Task<MediaInfo?> ReencodeAsync(
+        string path,
+        TrimRange range,
+        CropBox? crop,
+        string output,
+        IProgress<double>? progress,
+        CancellationToken token
+    )
+    {
+        var media = await MediaProbe.ProbeAsync(path, token, withPackets: true)
+            ?? throw ClipExporter.Unread(path);
+        var (width, height, left, top) = crop?.PixelsOf(media.Width, media.Height)
+            ?? (media.Width, media.Height, 0, 0);
+        var rate = (int)(MetadataOf(path)?.FrameRate ?? ClipExporter.FrameRateOf(media, false));
+        var size = new FileInfo(path).Length;
+        var bitrate = ClipExporter.WeighEncode(size, media, range, crop, []).VideoBits;
+        var plain = VideoEncoders.Candidates();
+        var hardware = plain.Where(encoder => encoder.IsHardware);
+        IEnumerable<VideoEncoder> candidates =
+        [
+            .. media.VideoCodec == "hevc" ? hardware.Select(VideoEncoders.HevcOf) : [],
+            .. plain,
+        ];
+        Exception? failed = null;
+        foreach (var candidate in candidates)
+        {
+            if (!await VideoEncoders.WorksAsync(candidate, width, height, rate, token))
+            {
+                continue;
+            }
+
+            try
+            {
+                await EncodeWithAsync(candidate);
+                return await MediaProbe.ProbeAsync(output, token, withPackets: true);
+            }
+            catch (Exception exception)
+                when (candidate.IsHardware && ClipExporter.IsEncoderFault(exception))
+            {
+                s_logger.Warn($"Failed To Reencode A Clip: Encoder={candidate.Name}");
+                failed = exception;
+            }
+        }
+
+        throw failed ?? new InvalidDataException("No encoder works for this clip");
+
+        Task EncodeWithAsync(VideoEncoder encoder)
+        {
+            var aim = encoder.IsHardware ? bitrate * ClipExporter.HardwareAim : bitrate;
+            var (pictures, sounds) = KeptFilters(media.Packets, range);
+            var cropping = string.Create(
+                CultureInfo.InvariantCulture,
+                $",crop={width}:{height}:{left}:{top}"
+            );
+            string[] sound = sounds is ""
+                ? ["-c:a", "copy"]
+                :
+                [
+                    "-filter:a",
+                    sounds,
+                    "-c:a",
+                    "aac",
+                    "-b:a",
+                    ClipExporter.Kilobits(SizeBudget.AudioBitsPerSecond),
+                ];
+            return ClipExporter.RunPassAsync(
+                [
+                    "-noaccurate_seek",
+                    .. FFmpeg.PartOf(path, range),
+                    "-map",
+                    "0:v:0",
+                    "-map",
+                    "0:a?",
+                    "-map_metadata",
+                    "0",
+                    "-vf",
+                    pictures + (crop is null ? "" : cropping),
+                    "-fps_mode",
+                    "passthrough",
+                    "-c:v",
+                    encoder.Codec,
+                    .. ClipExporter.QualityArguments(encoder),
+                    "-bf",
+                    "0",
+                    .. ClipExporter.RateArguments(aim, rate),
+                    .. encoder.IsHevc ? ClipExporter.HevcProfile : [],
+                    .. VideoEncoders.ColourTags,
+                    .. sound,
+                    "-bsf:v",
+                    $"setts=duration={LeftAfter(range.Length)}",
+                    "-movflags",
+                    "+faststart",
+                    "-f",
+                    "mp4",
+                    output,
+                ],
+                range.Length,
+                crop is null ? "Cut" : "Crop",
+                0,
+                1,
+                progress,
+                token
+            );
+        }
     }
 
     internal static string PartialPathIn(string folder)
@@ -273,20 +419,6 @@ public sealed partial class ClipLibrary
         }
     }
 
-    public static string? WholeClipOf(string path)
-    {
-        if (
-            MetadataOf(path) is not { WholeClip: { } whole, WholeClipRecycled: { } left } metadata
-            || !(metadata.Cut || metadata.Shrunk)
-        )
-        {
-            return null;
-        }
-
-        var recycled = RecycledFrom(Path.GetDirectoryName(whole)!, "$I*.mp4");
-        return Nearest(recycled, whole, left, s_stampGap)?.Info;
-    }
-
     private static string AsideOf(string path)
     {
         return Path.Combine(
@@ -296,103 +428,7 @@ public sealed partial class ClipLibrary
         );
     }
 
-    public static bool CanUndoSave(string path, DateTimeOffset savedAt)
-    {
-        return ReplacedFileOf(path, savedAt) is not null;
-    }
-
-    public static Task UndoSaveAsync(string path, ClipMetadata before, DateTimeOffset savedAt)
-    {
-        return ReplacedFileOf(path, savedAt) is { } replaced
-            ? RestoreAsync(path, replaced, before)
-            : throw new ExportException(BinMessage);
-    }
-
-    private static string? ReplacedFileOf(string path, DateTimeOffset savedAt)
-    {
-        var aside = AsideOf(path);
-        var recycled = RecycledFrom(Path.GetDirectoryName(aside)!, "$I*.mp4");
-        return Nearest(recycled, aside, savedAt)?.Info;
-    }
-
-    public static async Task RestoreAsync(
-        string path,
-        string wholeClip,
-        ClipMetadata? before = null
-    )
-    {
-        var metadata = MetadataOf(path) ?? throw new ExportException(ClipExporter.GoneMessage);
-        if (before is null && metadata.CloudLink is not null)
-        {
-            throw new InvalidDataException("Only a clip outside the cloud restores");
-        }
-
-        var temporary = PartialPathIn(Path.GetDirectoryName(path) ?? "");
-        try
-        {
-            try
-            {
-                Unrecycle(wholeClip, temporary);
-            }
-            catch (Exception exception)
-                when (exception is FileNotFoundException or DirectoryNotFoundException)
-            {
-                throw new ExportException(BinMessage);
-            }
-
-            MediaInfo? media = null;
-            try
-            {
-                media = await MediaProbe.ProbeAsync(temporary, CancellationToken.None);
-            }
-            catch (Exception exception) when (exception is TimeoutException or Win32Exception)
-            {
-                s_logger.Warn(
-                    $"Failed To Probe A Restored Clip: Clip={Path.GetFileName(path)}, Error={exception.GetType().Name}"
-                );
-            }
-
-            await ReplaceClipAsync(path, temporary, stored =>
-                before
-                ?? stored.WithRange(null) with
-                {
-                    Cut = false,
-                    Shrunk = false,
-                    WholeClip = null,
-                    WholeClipRecycled = null,
-                    Width = media?.Width ?? stored.Width,
-                    Height = media?.Height ?? stored.Height,
-                    Duration = media?.Duration ?? stored.Duration,
-                }
-            );
-            s_logger.Info(
-                $"{(before is null ? "Restored The Whole Clip" : "Undid A Save")}: Clip={Path.GetFileName(path)}"
-            );
-        }
-        finally
-        {
-            if (
-                File.Exists(temporary)
-                && Recycle(temporary, "Whole Clip")
-                && before is null or { Cut: false, WholeClip: null }
-            )
-            {
-                UpdateMetadata(path, stored =>
-                    stored with
-                    {
-                        WholeClip = temporary,
-                        WholeClipRecycled = DateTimeOffset.Now,
-                    }
-                );
-            }
-        }
-    }
-
-    private static async Task ReplaceClipAsync(
-        string path,
-        string temporary,
-        Func<ClipMetadata, ClipMetadata> change
-    )
+    private static string RoomAside(string path)
     {
         var aside = AsideOf(path);
         var folder = Directory.CreateDirectory(Path.GetDirectoryName(aside)!);
@@ -405,6 +441,69 @@ public sealed partial class ClipLibrary
             );
         }
 
+        return aside;
+    }
+
+    private static void RecycleAside(string aside)
+    {
+        _ = Recycle(aside, "Whole Clip");
+        RemoveEmptyFolder(Path.GetDirectoryName(aside)!);
+    }
+
+    public static bool CanUndoSave(string path, ClipMetadata before)
+    {
+        return ReplacedFileOf(path, before) is not null;
+    }
+
+    private static string? ReplacedFileOf(string path, ClipMetadata before)
+    {
+        return RecycledFrom(Path.GetDirectoryName(AsideOf(path))!, "$I*.mp4")
+            .Select(file => file.Info)
+            .FirstOrDefault(info => Describes(before, new FileInfo(RecycledPathOf(info))));
+    }
+
+    public static async Task UndoSaveAsync(string path, ClipMetadata before)
+    {
+        if (MetadataOf(path) is null)
+        {
+            throw ClipExporter.Unread(path);
+        }
+
+        var replaced = ReplacedFileOf(path, before) ?? throw new ExportException(BinMessage);
+        var temporary = PartialPathIn(Path.GetDirectoryName(path) ?? "");
+        try
+        {
+            try
+            {
+                Unrecycle(replaced, temporary);
+            }
+            catch (Exception exception)
+                when (exception is FileNotFoundException or DirectoryNotFoundException)
+            {
+                throw new ExportException(BinMessage);
+            }
+
+            await ReplaceClipAsync(path, temporary, _ => before);
+            s_logger.Info($"Undid A Save: Clip={Path.GetFileName(path)}");
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                var aside = RoomAside(path);
+                await ReplaceWhileBusyAsync(() => File.Move(temporary, aside));
+                RecycleAside(aside);
+            }
+        }
+    }
+
+    private static async Task ReplaceClipAsync(
+        string path,
+        string temporary,
+        Func<ClipMetadata, ClipMetadata> change
+    )
+    {
+        var aside = RoomAside(path);
         await ReplaceWhileBusyAsync(() =>
         {
             try
@@ -418,32 +517,19 @@ public sealed partial class ClipLibrary
             }
         });
 
-        var wasWhole = false;
         lock (s_metadataGate)
         {
             if (ReadStored(path) is { } stored)
             {
-                wasWhole = stored is { Cut: false, WholeClip: null };
                 WriteMetadata(path, change(stored));
             }
         }
 
-        if (Recycle(aside, "Whole Clip") && wasWhole)
-        {
-            UpdateMetadata(path, stored =>
-                stored with
-                {
-                    WholeClip = aside,
-                    WholeClipRecycled = DateTimeOffset.Now,
-                }
-            );
-        }
-
-        RemoveEmptyFolder(folder.FullName);
-        if (MetadataOf(path) is { } saved)
-        {
-            await ThumbnailAsync(path, saved.Duration);
-        }
+        var picture = MetadataOf(path) is { } saved
+            ? ThumbnailAsync(path, saved.Duration)
+            : Task.CompletedTask;
+        RecycleAside(aside);
+        await picture;
     }
 
     private static bool ReturnSetAside(string folder)
@@ -477,26 +563,15 @@ public sealed partial class ClipLibrary
         return allBack;
     }
 
-    private static void RecycleSetAside(string folder, string? clipsFolder = null)
+    private static void RecycleSetAside(string folder)
     {
-        foreach (var file in FilesIn(Path.Combine(folder, OriginalsFolder), "*"))
+        var originals = Path.Combine(folder, OriginalsFolder);
+        foreach (var file in FilesIn(originals, "*"))
         {
-            var clip = Path.Combine(clipsFolder ?? folder, Path.GetFileName(file));
-            if (Recycle(file, "Whole Clip") && File.Exists(clip))
-            {
-                UpdateMetadata(clip, stored =>
-                    stored.WholeClipRecycled is null && (stored.Cut || stored.Shrunk)
-                        ? stored with
-                        {
-                            WholeClip = file,
-                            WholeClipRecycled = DateTimeOffset.Now,
-                        }
-                        : stored
-                );
-            }
+            _ = Recycle(file, "Whole Clip");
         }
 
-        RemoveEmptyFolder(Path.Combine(folder, OriginalsFolder));
+        RemoveEmptyFolder(originals);
     }
 
     private static void RemoveEmptyFolder(string folder)
@@ -512,7 +587,7 @@ public sealed partial class ClipLibrary
         { }
     }
 
-    public static bool CanWriteTo(string folder)
+    public static bool CanWriteTo(string folder, bool orIsFull = false)
     {
         try
         {
@@ -524,7 +599,7 @@ public sealed partial class ClipLibrary
         catch (Exception exception)
             when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            return false;
+            return orIsFull && ClipSaver.IsDiskFull(exception);
         }
     }
 

@@ -60,10 +60,10 @@ public readonly record struct Hotkey(HotkeyModifiers Modifiers, int VirtualKey)
         {
             modifiers |= part.ToUpperInvariant() switch
             {
-                "CTRL" or "CONTROL" => HotkeyModifiers.Control,
+                "CTRL" => HotkeyModifiers.Control,
                 "ALT" => HotkeyModifiers.Alt,
                 "SHIFT" => HotkeyModifiers.Shift,
-                "WIN" or "WINDOWS" => HotkeyModifiers.Windows,
+                "WIN" => HotkeyModifiers.Windows,
                 _ => (HotkeyModifiers)(-1),
             };
         }

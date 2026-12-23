@@ -45,40 +45,13 @@ public static partial class FFmpeg
     private const int IndexBytesPerPacket = 24;
     private const int IndexFloor = 1 << 16;
 
-    private const uint KillOnJobClose = 0x2000;
-    private const int ExtendedLimitInformation = 9;
-    private static readonly nint s_job = CreateKillOnCloseJob();
-
-    private static List<FileStream> s_heldFiles = [];
-
     private const int ProcessPowerThrottling = 4;
     private const uint ThrottleExecutionSpeed = 0x1;
     private const uint ThrottleTimerResolution = 0x4;
 
-    public static bool IsAvailable => File.Exists(FFmpegPath) && File.Exists(FFprobePath);
+    public const string MissingMessage = "Part of LetsClip is missing so exit it and open it again";
 
-    public static void HoldFiles()
-    {
-        try
-        {
-            s_heldFiles =
-            [
-                .. Directory
-                    .EnumerateFiles(s_folder)
-                    .Concat(Directory.EnumerateFiles(VoiceTrigger.Folder))
-                    .Select(path => new FileStream(
-                        path,
-                        FileMode.Open,
-                        FileAccess.Read,
-                        FileShare.Read
-                    )),
-            ];
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            s_logger.Warn($"Failed To Hold FFmpeg Files: Error={exception.GetType().Name}");
-        }
-    }
+    public static bool IsAvailable => File.Exists(FFmpegPath) && File.Exists(FFprobePath);
 
     public static Process Start(
         string executable,
@@ -98,6 +71,7 @@ public static partial class FFmpeg
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
             WorkingDirectory = workingDirectory ?? s_folder,
+            KillOnParentExit = true,
         };
         foreach (var argument in arguments)
         {
@@ -107,7 +81,6 @@ public static partial class FFmpeg
         var starting = Stopwatch.GetTimestamp();
         var process = Process.Start(startInfo.WithoutWebView())
             ?? throw new InvalidOperationException($"Failed To Start {executable}");
-        _ = AssignProcessToJobObject(s_job, process.Handle);
         KeepFullSpeed(process.Handle);
 
         var took = Stopwatch.GetElapsedTime(starting).TotalMilliseconds;
@@ -218,12 +191,7 @@ public static partial class FFmpeg
 
     public static async Task ReleaseAsync(Process process, params Task[] readers)
     {
-        using (var drained = new CancellationTokenSource())
-        {
-            await Task.WhenAny(Task.WhenAll(readers), Task.Delay(s_drainLimit, drained.Token));
-            drained.Cancel();
-        }
-
+        await Waiting.AtMostAsync(Task.WhenAll(readers), s_drainLimit);
         if (readers.All(reader => reader.IsCompleted))
         {
             Release(process);
@@ -344,26 +312,6 @@ public static partial class FFmpeg
         return trimmed.Contains('=') && !trimmed.Contains(' ');
     }
 
-    private static nint CreateKillOnCloseJob()
-    {
-        var job = CreateJobObjectW(0, null);
-        var limits = new ExtendedLimits { LimitFlags = KillOnJobClose };
-        _ = SetInformationJobObject(
-            job,
-            ExtendedLimitInformation,
-            ref limits,
-            (uint)Marshal.SizeOf<ExtendedLimits>()
-        );
-        return job;
-    }
-
-    [StructLayout(LayoutKind.Explicit, Size = 144)]
-    private struct ExtendedLimits
-    {
-        [FieldOffset(16)]
-        public uint LimitFlags;
-    }
-
     [StructLayout(LayoutKind.Sequential)]
     private struct PowerThrottlingState
     {
@@ -380,20 +328,4 @@ public static partial class FFmpeg
         ref PowerThrottlingState information,
         uint size
     );
-
-    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
-    private static partial nint CreateJobObjectW(nint attributes, string? name);
-
-    [LibraryImport("kernel32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SetInformationJobObject(
-        nint job,
-        int informationClass,
-        ref ExtendedLimits information,
-        uint length
-    );
-
-    [LibraryImport("kernel32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool AssignProcessToJobObject(nint job, nint process);
 }

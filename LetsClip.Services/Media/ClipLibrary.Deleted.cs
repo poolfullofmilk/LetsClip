@@ -20,10 +20,6 @@ public sealed partial class ClipLibrary
     private const int ShellItemDeleted = 0x4;
     private const uint ShellPathFlag = 0x5;
 
-    private static readonly TimeSpan s_companionGap = TimeSpan.FromMinutes(1);
-
-    private static readonly TimeSpan s_stampGap = TimeSpan.FromSeconds(2);
-
     static ClipLibrary()
     {
         Debug.Assert(RecycleBinSelfTestPasses());
@@ -81,36 +77,64 @@ public sealed partial class ClipLibrary
     public static IReadOnlyList<DeletedClip> DeletedFrom(string folder)
     {
         var recycled = RecycledFrom(folder, "$I*.mp4", "$I*.json");
+        var details = recycled
+            .Where(file => file.Original.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            .Select(file => (file.Info, file.Original, Stored: ReadJson(RecycledPathOf(file.Info))))
+            .ToList();
+        var cards = StoredIn(folder, _ => true)
+            .Where(card => File.Exists(card.Path) || StaysInCloud(card.Stored))
+            .Select(card => card.Stored)
+            .ToList();
         var clips = new List<DeletedClip>();
         foreach (var (info, original, deletedAt) in recycled)
         {
-            if (
-                original.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
-                && !Path.GetFileName(original).StartsWith(PartialPrefix, StringComparison.Ordinal)
-                && Paths.AreSame(Path.GetDirectoryName(original), folder)
-            )
+            var file = new FileInfo(RecycledPathOf(info));
+            if (!IsClipIn(folder, original) || cards.Exists(card => Describes(card, file)))
             {
-                var detailsInfo = DetailsWith(recycled, info, original, deletedAt);
-                var details = detailsInfo is null ? null : ReadJson(RecycledPathOf(detailsInfo));
-                clips.Add(
-                    new DeletedClip(
-                        info,
-                        original,
-                        deletedAt,
-                        TitleOf(original, details),
-                        details?.RecordedAt
-                            ?? ClipNames.DateOf(Path.GetFileNameWithoutExtension(original))
-                            ?? new DateTimeOffset(
-                                File.GetLastWriteTimeUtc(RecycledPathOf(info)),
-                                TimeSpan.Zero
-                            ),
-                        detailsInfo
-                    )
-                );
+                continue;
             }
+
+            var place = MetadataPathOf(original);
+            var (detailsInfo, _, stored) = details
+                .Where(left => Describes(left.Stored, file))
+                .OrderByDescending(left => Paths.AreSame(left.Original, place))
+                .FirstOrDefault();
+            clips.Add(
+                new DeletedClip(
+                    info,
+                    original,
+                    deletedAt,
+                    TitleOf(original, stored),
+                    stored?.RecordedAt
+                        ?? ClipNames.DateOf(Path.GetFileNameWithoutExtension(original))
+                        ?? new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero),
+                    detailsInfo
+                )
+            );
         }
 
         return [.. clips.OrderByDescending(clip => clip.DeletedAt)];
+    }
+
+    public static bool HasFileLeft(string path)
+    {
+        var folder = Path.GetDirectoryName(path)!;
+        return File.Exists(path)
+            || (
+                ReadStored(path) is { } stored
+                && RecycledFrom(folder, "$I*.mp4")
+                    .Exists(file =>
+                        IsClipIn(folder, file.Original)
+                        && Describes(stored, new FileInfo(RecycledPathOf(file.Info)))
+                    )
+            );
+    }
+
+    private static bool IsClipIn(string folder, string file)
+    {
+        return file.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
+            && !Path.GetFileName(file).StartsWith(PartialPrefix, StringComparison.Ordinal)
+            && Paths.AreSame(Path.GetDirectoryName(file), folder);
     }
 
     public static string Restore(DeletedClip clip)
@@ -136,20 +160,16 @@ public sealed partial class ClipLibrary
         foreach (var clip in clips)
         {
             infos.Add(clip.InfoPath);
-            if (clip.DetailsInfoPath is not { } details)
+            if (clip.DetailsInfoPath is { } details)
             {
-                continue;
+                infos.Add(details);
             }
 
-            infos.Add(details);
-            if (
-                ReadJson(RecycledPathOf(details))
-                    is { WholeClip: { } whole, WholeClipRecycled: { } left }
-                && Nearest(recycled, whole, left, s_stampGap) is { } original
-            )
-            {
-                infos.Add(original.Info);
-            }
+            infos.UnionWith(
+                recycled
+                    .Where(file => IsOriginalOf(clip, file.Original, file.DeletedAt))
+                    .Select(file => file.Info)
+            );
         }
 
         var stems = StemsOf([.. ClipsIn(folder), .. clips.Select(clip => clip.OriginalPath)]);
@@ -172,6 +192,19 @@ public sealed partial class ClipLibrary
             $"Cleared Deleted Clips: Clips={clips.Count}, Files={cleared}, Failed={infos.Count - cleared}"
         );
         return cleared == infos.Count;
+    }
+
+    private static bool IsOriginalOf(DeletedClip clip, string file, DateTimeOffset replacedAt)
+    {
+        var aside = AsideOf(clip.OriginalPath);
+        var recorded = ClipNames.DateOf(Path.GetFileNameWithoutExtension(file));
+        return Paths.AreSame(Path.GetDirectoryName(file), Path.GetDirectoryName(aside))
+            && replacedAt >= clip.RecordedAt
+            && replacedAt <= clip.DeletedAt
+            && (
+                Paths.AreSame(file, aside)
+                || (clip.RecordedAt - recorded)?.TotalSeconds is >= 0 and < 1
+            );
     }
 
     private static bool DeleteForGood(string info)
@@ -308,44 +341,6 @@ public sealed partial class ClipLibrary
         return Path.Combine(Path.GetDirectoryName(info)!, "$R" + Path.GetFileName(info)[2..]);
     }
 
-    private static string? DetailsWith(
-        List<(string Info, string Original, DateTimeOffset DeletedAt)> recycled,
-        string info,
-        string original,
-        DateTimeOffset deletedAt
-    )
-    {
-        var details = MetadataPathOf(original);
-        if (Nearest(recycled, details, deletedAt) is { } companion)
-        {
-            return companion.Info;
-        }
-
-        var clip = new FileInfo(RecycledPathOf(info));
-        return recycled
-            .Where(file => Paths.AreSame(file.Original, details))
-            .Select(file => file.Info)
-            .FirstOrDefault(file => Describes(ReadJson(RecycledPathOf(file)), clip));
-    }
-
-    private static (string Info, string Original, DateTimeOffset DeletedAt)? Nearest(
-        List<(string Info, string Original, DateTimeOffset DeletedAt)> recycled,
-        string original,
-        DateTimeOffset deletedAt,
-        TimeSpan? gap = null
-    )
-    {
-        var within = gap ?? s_companionGap;
-        return recycled
-            .Where(file =>
-                Paths.AreSame(file.Original, original)
-                && (file.DeletedAt - deletedAt).Duration() <= within
-            )
-            .OrderBy(file => (file.DeletedAt - deletedAt).Duration())
-            .Cast<(string, string, DateTimeOffset)?>()
-            .FirstOrDefault();
-    }
-
     public static string TitleOf(string clip, ClipMetadata? metadata)
     {
         var name = Path.GetFileNameWithoutExtension(clip);
@@ -385,6 +380,17 @@ public sealed partial class ClipLibrary
         const string Dated = "Overwatch 2026-11-21 10-15-00";
         bool IsGone(string name) =>
             IsOrphanExport($@"C:\Clips\Exports\{name}", [.. stems, Dated + " (5)"], named);
+        var recorded = ClipNames.DateOf(Dated) ?? deleted;
+        var ace = new DeletedClip(
+            "",
+            @"C:\Clips\Ace.mp4",
+            recorded.AddMinutes(15),
+            "Ace",
+            recorded.AddSeconds(0.4),
+            null
+        );
+        bool Clears(string file, double minutes) =>
+            IsOriginalOf(ace, $@"C:\Clips\{file}", recorded.AddMinutes(minutes));
         return IsGone(Dated + ".mp4")
             && IsGone(Dated + " (2).m4a")
             && !IsGone("My Own Film.mp4")
@@ -395,6 +401,12 @@ public sealed partial class ClipLibrary
             && IsCopyOf(@"C:\Clips\Exports\Kept (3).ogg", stems)
             && IsCopyOf(@"C:\Clips\Exports\Twin (2).mp4", stems)
             && !IsCopyOf(@"C:\Clips\Exports\Renamed Before.ogg", stems)
+            && Clears(".Originals\\Ace.mp4", 5)
+            && Clears($".Originals\\{Dated}.mp4", 5)
+            && !Clears(".Originals\\Ace.mp4", -1)
+            && !Clears(".Originals\\Ace.mp4", 16)
+            && !Clears(".Originals\\Overwatch 2026-11-21 10-15-01.mp4", 5)
+            && !Clears("Ace.mp4", 5)
             && InfoOf(record) is { } read
             && read.Original == Original
             && read.DeletedAt == deleted

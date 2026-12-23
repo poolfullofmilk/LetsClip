@@ -43,6 +43,8 @@ public static class AppInfo
         FolderName
     );
 
+    public static readonly string WebViewDirectory = Path.Combine(DataDirectory, "WebView2");
+
     public static readonly string LocalDirectory = Path.Combine(
         BaseOf(Environment.SpecialFolder.LocalApplicationData, "LocalAppData"),
         FolderName

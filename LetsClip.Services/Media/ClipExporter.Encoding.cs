@@ -34,35 +34,7 @@ public static partial class ClipExporter
         return $"{SoundSource(request, track, balanced)},{level}{limit}[sound]";
     }
 
-    private static async Task<double> LoudnessGainAsync(
-        ExportRequest request,
-        int track,
-        bool balanced,
-        CancellationToken token
-    )
-    {
-        var file = new FileInfo(request.SourcePath);
-        var key = string.Create(
-            CultureInfo.InvariantCulture,
-            $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|{request.Range}|{track}|{balanced}|{string.Join(';', request.Balance ?? [])}"
-        );
-        if (s_lastGain is { } last && last.Key == key)
-        {
-            return last.Gain;
-        }
-
-        if (await MeasureGainAsync(request, track, balanced, token) is not { } gain)
-        {
-            return 0;
-        }
-
-        s_lastGain = (key, gain);
-        return gain;
-    }
-
-    private static (string Key, double Gain)? s_lastGain;
-
-    private static async Task<double?> MeasureGainAsync(
+    private static async Task<double> MeasureGainAsync(
         ExportRequest request,
         int track,
         bool balanced,
@@ -84,7 +56,7 @@ public static partial class ClipExporter
                     FFmpeg.TrustHeader,
                     .. FFmpeg.PartOf(request.SourcePath, request.Range),
                     "-filter_complex",
-                    $"{SoundSource(request, track, balanced)},ebur128=peak=true:framelog=quiet[sound]",
+                    $"{SoundSource(request, track, balanced)},ebur128=peak=sample:framelog=quiet[sound]",
                     "-map",
                     "[sound]",
                     "-f",
@@ -126,7 +98,7 @@ public static partial class ClipExporter
                         loudness = value;
                     }
                     else if (
-                        section == "True peak:"
+                        section == "Sample peak:"
                         && trimmed.StartsWith("Peak:", StringComparison.Ordinal)
                     )
                     {
@@ -138,12 +110,7 @@ public static partial class ClipExporter
         catch (Exception exception) when (exception is TimeoutException or Win32Exception)
         {
             s_logger.Info($"Kept The Sound As Recorded: Error={exception.GetType().Name}");
-            return null;
-        }
-
-        if (loudness is null)
-        {
-            return null;
+            return 0;
         }
 
         if (loudness is not (> -60 and < 0))
@@ -159,14 +126,20 @@ public static partial class ClipExporter
         return Math.Round(gain, 1);
     }
 
-    private static string[] VideoArguments(VideoEncoder encoder, double bitrate, double frameRate)
+    private static string[] VideoArguments(
+        VideoEncoder encoder,
+        double bitrate,
+        double frameRate,
+        bool light
+    )
     {
+        var pictures = light && encoder.Codec == "h264_amf" ? "1" : "3";
         return
         [
             "-c:v",
             encoder.Codec,
-            .. QualityArguments(encoder),
-            .. encoder.IsHardware && !encoder.IsHevc ? ["-bf", "3"] : Array.Empty<string>(),
+            .. QualityArguments(encoder, light),
+            .. encoder.IsHardware && !encoder.IsHevc ? ["-bf", pictures] : Array.Empty<string>(),
             .. encoder.IsHevc ? HevcProfile : ["-profile:v", "high"],
             .. RateArguments(bitrate, FitKeyframeSeconds * frameRate),
         ];
@@ -194,7 +167,7 @@ public static partial class ClipExporter
         return string.Create(CultureInfo.InvariantCulture, $"{(int)Math.Max(1, bitrate / 1000)}k");
     }
 
-    internal static string[] QualityArguments(VideoEncoder encoder)
+    internal static string[] QualityArguments(VideoEncoder encoder, bool light = false)
     {
         return encoder.Codec switch
         {
@@ -203,7 +176,7 @@ public static partial class ClipExporter
                 "-usage",
                 "transcoding",
                 "-quality",
-                "quality",
+                light ? "balanced" : "quality",
                 "-rc",
                 "vbr_peak",
             ],
@@ -288,20 +261,20 @@ public static partial class ClipExporter
         if (!result.Succeeded)
         {
             s_logger.Warn($"Failed An Encoding Pass: Code=0x{result.ExitCode:X8}");
-            ThrowIfFull(result);
-            throw new ExportException("The new file could not be made this time");
+            throw new ExportException(
+                ReasonOf(result) ?? "The new file could not be made this time"
+            );
         }
     }
 
-    internal static void ThrowIfFull(ProcessResult result)
+    internal static string? ReasonOf(ProcessResult failed)
     {
-        if (
-            !result.Succeeded
-            && result.LastError.Contains("No space", StringComparison.OrdinalIgnoreCase)
-        )
-        {
-            throw new ExportException(FullMessage);
-        }
+        bool Said(string text) =>
+            failed.LastError.Contains(text, StringComparison.OrdinalIgnoreCase);
+        return Said("No space") ? FullMessage
+            : !Said("Permission denied") ? null
+            : Said("opening input") ? InUseMessage
+            : RefusedMessage;
     }
 
     private static int EvenUp(double value)

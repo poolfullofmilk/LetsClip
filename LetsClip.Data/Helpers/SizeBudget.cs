@@ -16,8 +16,6 @@ public static class SizeBudget
 
     private const int AudioPacketsPerSecond = 47;
 
-    private const double KeyframeSeconds = 1;
-
     private const int IndexBytesPerPacket = 12;
     private const int HeaderBytes = 1000;
 
@@ -48,12 +46,6 @@ public static class SizeBudget
     static SizeBudget()
     {
         Debug.Assert(SelfTestPasses());
-    }
-
-    public static bool KeepsClip(double? megabytes, double seconds, double bytesPerSecond)
-    {
-        return megabytes is not { } limit
-            || (seconds + KeyframeSeconds) * bytesPerSecond <= limit * 1_000_000;
     }
 
     private static double IndexBitsPerSecond(double frameRate, bool hasAudio)
@@ -325,12 +317,6 @@ public static class SizeBudget
             && Plan(20, clip with { Seconds = 120, FrameRate = 30 }).Lines == FullLines
             && Plan(0.05, clip with { Seconds = 10 }).Verdict == BudgetVerdict.TooSmall
             && Plan(20, clip with { Seconds = 0 }).Verdict == BudgetVerdict.TooSmall
-            && Plan(20, clip with { Seconds = 2400 }).Verdict == BudgetVerdict.Blurry
-            && KeepsClip(null, 3600, 40_000_000)
-            && KeepsClip(20, 10, 1_000_000)
-            && !KeepsClip(20, 30, 1_000_000)
-            && KeepsClip(50, 30, 1_000_000)
-            && !KeepsClip(50, 60, 1_000_000)
-            && KeepsClip(1000, 60, 1_000_000);
+            && Plan(20, clip with { Seconds = 2400 }).Verdict == BudgetVerdict.Blurry;
     }
 }

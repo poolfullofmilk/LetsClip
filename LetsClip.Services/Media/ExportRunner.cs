@@ -140,6 +140,11 @@ public sealed class ExportRunner
         try
         {
             var token = _cancel.Token;
+            if (await Task.Run(() => ClipLibrary.IsHeld(request.SourcePath)))
+            {
+                throw new ExportException(ClipExporter.InUseMessage);
+            }
+
             if (request.Send is not null)
             {
                 outcome = await SendAsync(request, progress, token);
@@ -180,7 +185,7 @@ public sealed class ExportRunner
             outcome = outcome with
             {
                 Problem =
-                    !FFmpeg.IsAvailable ? "Reinstall LetsClip because part of it is missing"
+                    !FFmpeg.IsAvailable ? FFmpeg.MissingMessage
                     : request.Cloud is not null ? "The clip could not be uploaded this time"
                     : request.Send is not null ? "The clip could not be sent this time"
                     : "The copy could not be made this time",
@@ -240,7 +245,6 @@ public sealed class ExportRunner
                 path,
                 TrimRange.Whole(seconds),
                 null,
-                0,
                 0,
                 "",
                 Cloud: new CloudSend(token, webhook)
@@ -368,7 +372,6 @@ public sealed class ExportRunner
         var outcome = new ExportOutcome(request, null, null);
         var uploading = new Phased(progress, SendPhase);
         double? refused = null;
-        double? untaken = null;
         var attempt = request;
         while (attempt.Send is { } send)
         {
@@ -404,21 +407,12 @@ public sealed class ExportRunner
 
             if (answer == PostAnswer.Sent)
             {
-                return outcome with
-                {
-                    File = file,
-                    SentLimit = send.Limit,
-                    RefusedLimit = refused ?? untaken,
-                };
+                return outcome with { File = file, SentLimit = send.Limit, RefusedLimit = refused };
             }
 
             if (answer == PostAnswer.TooBig)
             {
                 refused = send.Limit;
-            }
-            else if (send.Trial)
-            {
-                untaken = send.Limit;
             }
 
             var steps = answer == PostAnswer.TooBig || (send.Trial && answer == PostAnswer.Busy);
@@ -457,18 +451,18 @@ public sealed class ExportRunner
     )
     {
         var path = request.SourcePath;
-        var metadata = ClipLibrary.MetadataOf(path)
-            ?? throw new ExportException(ClipExporter.GoneMessage);
+        var metadata = ClipLibrary.MetadataOf(path) ?? throw ClipExporter.Unread(path);
         var uploading = new Phased(progress, CloudPhase);
-        var light = CloudUpload.PreviewBytesOf(path);
-        var share = light / 2 / (new FileInfo(path).Length + light);
+        var light = CloudUpload.PreviewBytesOf(path, request.Range.Length);
+        var total = new FileInfo(path).Length + light;
         var (sent, made) = (0.0, 0.0);
-        void Report() => uploading.Report(sent + (made * share));
+        void Report() => uploading.Report(Math.Min(sent, made));
         Report();
 
         using var ending = CancellationTokenSource.CreateLinkedTokenSource(token);
         var previewing = PreviewAsync(
-            request,
+            path,
+            light / 1e6,
             new Progress<double>(fraction =>
             {
                 made = Math.Max(made, fraction);
@@ -490,19 +484,17 @@ public sealed class ExportRunner
                         cloud.Token,
                         path,
                         previewing,
+                        making,
                         ClipLibrary.CloudPageOf(path, metadata),
-                        await making,
-                        fraction =>
+                        bytes =>
                         {
-                            sent = fraction;
+                            sent = bytes / total;
                             Report();
                         },
                         stored => KeepLink(path, stored),
                         token
                     );
-                    await pictures
-                        .WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None)
-                        .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                    await Data.Helpers.Waiting.AtMostAsync(pictures, TimeSpan.FromSeconds(10));
                     return answer;
                 },
                 token
@@ -569,21 +561,20 @@ public sealed class ExportRunner
     }
 
     private static async Task<string?> PreviewAsync(
-        ExportRequest request,
+        string path,
+        double megabytes,
         IProgress<double> progress,
         CancellationToken token
     )
     {
-        var path = request.SourcePath;
-        if (CloudUpload.PreviewBytesOf(path) == 0)
-        {
-            return null;
-        }
-
         try
         {
             if (
-                await Task.Run(() => MediaProbe.ProbeAsync(path, token, withPackets: true), token)
+                megabytes == 0
+                || await Task.Run(
+                    () => MediaProbe.ProbeAsync(path, token, withPackets: true),
+                    token
+                )
                     is not { } media
                 || !media.HasVideo
             )
@@ -594,8 +585,7 @@ public sealed class ExportRunner
             var fit = new ExportRequest(
                 path,
                 TrimRange.Whole(media.Duration),
-                CloudUpload.PreviewMegabytes,
-                ClipExporter.FrameRateOf(media, planned: true),
+                megabytes,
                 0,
                 AppInfo.ThumbnailsDirectory,
                 PlaysAnywhere: true
@@ -614,6 +604,10 @@ public sealed class ExportRunner
         {
             s_logger.Warn($"Failed To Make A Cloud Preview: Error={exception.GetType().Name}");
             return null;
+        }
+        finally
+        {
+            progress.Report(1);
         }
     }
 

@@ -31,18 +31,11 @@ public static partial class ClipExporter
             s_logger.Info("Cancelled An Export");
             throw;
         }
-        catch (UnauthorizedAccessException)
-        {
-            s_logger.Warn("Failed To Export: Reason=Folder Refused Writing");
-            throw new ExportException("The folder refused the new file");
-        }
-        catch (IOException exception)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             s_logger.Warn($"Failed To Export: Error={exception.GetType().Name}");
             throw new ExportException(
-                ClipSaver.IsDiskFull(exception)
-                    ? FullMessage
-                    : "The new file could not be written this time"
+                ClipSaver.ProblemOf(exception) ?? "The new file could not be written this time"
             );
         }
     }
@@ -92,7 +85,7 @@ public static partial class ClipExporter
     )
     {
         var source = await MediaProbe.ProbeAsync(request.SourcePath, token, withPackets: true)
-            ?? throw new ExportException(GoneMessage);
+            ?? throw Unread(request.SourcePath);
         if (!source.HasVideo || !request.Range.IsValidFor(source.Duration))
         {
             throw new ExportException("The selection does not fit inside the clip");
@@ -106,21 +99,15 @@ public static partial class ClipExporter
                     : 0
                 : null;
         var withAudio = track is not null;
-        var sourceBytes = new FileInfo(request.SourcePath).Length;
-        var sourceRate = sourceBytes / source.Duration;
         Directory.CreateDirectory(request.ExportsFolder);
         var started = Stopwatch.StartNew();
 
         var video = request.Video || !withAudio;
         var balanced = request.IsBalanced && source.HasSeparateTracks;
 
-        var copyRate = video ? sourceRate : SizeBudget.AudioBitsPerSecond / 8;
-        if (
-            (video || request.Limit is null)
-            && SizeBudget.KeepsClip(request.Limit, duration, copyRate)
-            && await CopyAsync(request, track, video, balanced, progress, token) is { } copied
-        )
+        if (request.Limit is not { } limit)
         {
+            var copied = await CopyAsync(request, track, video, balanced, progress, token);
             s_logger.Info(
                 $"Exported A Copy: Clip={Path.GetFileName(copied)}, Kind={(balanced ? $"Picture Copied, Mixed {MixedParts(request, source)}" : "Lossless")}{(video ? "" : ", SoundOnly=True")}, Size={Formatter.FormatSize(new FileInfo(copied).Length)}, Took={started.Elapsed.TotalSeconds:0.0} s"
             );
@@ -128,25 +115,20 @@ public static partial class ClipExporter
         }
 
         var budget = SizeBudget.Plan(
-            request.Limit ?? UnlimitedMegabytes,
-            new ExportShape(duration, request.FrameRate, withAudio, video)
+            limit,
+            new ExportShape(duration, FrameRateOf(source, planned: true), withAudio, video)
         );
         var (width, height) = OutputSize(source.Width, source.Height, budget.Lines);
-        var frameRate = Math.Min(request.FrameRate, budget.FrameRate);
+        var frameRate = budget.FrameRate;
         var shown = video
             ? $"Picture={width} x {height}, Fps={frameRate}, Sound={(withAudio ? $"{budget.AudioBitsPerSecond / 1000:0} kbps" : "None")}"
             : $"SoundOnly={budget.AudioBitsPerSecond / 1000:0} kbps";
         s_logger.Info(
             $"Began An Export: Clip={Path.GetFileName(request.SourcePath)}, From={Formatter.FormatDuration(request.Range.Start)}, To={Formatter.FormatDuration(request.Range.End)}, {shown}{(balanced ? $", Mixed={MixedParts(request, source)}" : "")}, Aim={Formatter.FormatSize(budget.TargetBytes)}, Verdict={budget.Verdict}"
         );
-        if (budget.Verdict == BudgetVerdict.TooSmall)
-        {
-            throw new ExportException(TooSmallMessage);
-        }
-
         var hardware = VideoEncoders
             .Candidates()
-            .Where(candidate => video && candidate.IsHardware && !candidate.GpuFrames)
+            .Where(candidate => video && candidate.IsHardware)
             .ToList();
         IEnumerable<VideoEncoder> encoders =
         [
@@ -154,9 +136,10 @@ public static partial class ClipExporter
             .. hardware,
             VideoEncoders.Software,
         ];
-        var gain = track is { } measured
-            ? await LoudnessGainAsync(request, measured, balanced, token)
-            : 0;
+        var gain =
+            track is { } measured && !request.PlaysAnywhere
+                ? await MeasureGainAsync(request, measured, balanced, token)
+                : 0;
         var workFolder = CacheFolders.NewFolder();
         var temporary = ClipLibrary.PartialPathIn(request.ExportsFolder);
         try
@@ -296,7 +279,7 @@ public static partial class ClipExporter
                 rate,
                 "-fps_mode",
                 "cfr",
-                .. VideoArguments(encoder, bitrate, frameRate),
+                .. VideoArguments(encoder, bitrate, frameRate, request.PlaysAnywhere),
                 .. VideoEncoders.ColourTags,
             ];
             List<string> output = [];
@@ -398,7 +381,7 @@ public static partial class ClipExporter
         );
     }
 
-    private static async Task<string?> CopyAsync(
+    private static async Task<string> CopyAsync(
         ExportRequest request,
         int? track,
         bool video,
@@ -407,9 +390,6 @@ public static partial class ClipExporter
         CancellationToken token
     )
     {
-        var gain = balanced ? await LoudnessGainAsync(request, 0, true, token) : 0;
-
-        progress.Report(0.5);
         var range = request.Range;
         var temporary = ClipLibrary.PartialPathIn(request.ExportsFolder);
         try
@@ -420,7 +400,7 @@ public static partial class ClipExporter
             {
                 streams.AddRange([
                     "-filter_complex",
-                    SoundGraph(request, track ?? 0, balanced, gain),
+                    $"{SoundSource(request, track ?? 0, balanced)}{(balanced ? $",{RecordedLimit}" : "")}[sound]",
                     "-map",
                     "[sound]",
                 ]);
@@ -438,6 +418,7 @@ public static partial class ClipExporter
                 range,
                 streams,
                 temporary,
+                progress,
                 token,
                 mixes ? ["-c:a", "aac", "-b:a", Kilobits(SizeBudget.AudioBitsPerSecond)] : null
             );
@@ -451,9 +432,7 @@ public static partial class ClipExporter
                 throw new ExportException(RejectedMessage);
             }
 
-            return request.Limit is { } limit && new FileInfo(temporary).Length > limit * 1_000_000
-                ? null
-                : await KeepAsync(request, temporary, video ? ".mp4" : ".m4a");
+            return await KeepAsync(request, temporary, video ? ".mp4" : ".m4a");
         }
         finally
         {

@@ -21,8 +21,8 @@ public sealed partial class ClipLibrary : IDisposable
     private const string ThumbnailSuffix = ".end.jpg";
 
     public const int StripCells = 40;
-    private const double StripReadSeconds = 120;
     private const double StripWholeSeconds = 2;
+    private const int StripReach = 11;
     private const int StripHeight = 144;
 
     private const int ReplaceAttempts = 5;
@@ -64,13 +64,6 @@ public sealed partial class ClipLibrary : IDisposable
         StringComparer.OrdinalIgnoreCase
     );
 
-    private const int Painters = 4;
-    private readonly Lock _picturesGate = new();
-    private readonly List<ClipInfo> _waitingPictures = [];
-    private readonly HashSet<(string Path, DateTime Written)> _failedPictures = [];
-    private int _painters;
-    private volatile HashSet<string> _shownFirst = [];
-
     private readonly ConcurrentDictionary<
         (string Path, long Size, DateTime Written),
         byte
@@ -103,26 +96,11 @@ public sealed partial class ClipLibrary : IDisposable
 
     public event Action? Returned;
 
-    public event Action? PicturesDone;
-
-    public event Action<string, string>? PictureMade;
-
     public string Folder { get; private set; }
 
     public string ShownFolder { get; private set; }
 
     public bool IsFallback => !Paths.AreSame(ShownFolder, Folder);
-
-    public bool IsMakingPictures
-    {
-        get
-        {
-            lock (_picturesGate)
-            {
-                return _painters > 0;
-            }
-        }
-    }
 
     public IReadOnlyList<string> Unreadable { get; private set; } = [];
 
@@ -143,19 +121,22 @@ public sealed partial class ClipLibrary : IDisposable
         Changed?.Invoke();
     }
 
-    public async Task<IReadOnlyList<ClipInfo>> ListAsync(CancellationToken token)
+    public string FindFolder()
     {
-        IsUnavailable = !Directory.Exists(Folder);
-        var folder =
-            IsUnavailable && Directory.Exists(AppInfo.DefaultClipsDirectory)
-                ? AppInfo.DefaultClipsDirectory
-                : Folder;
+        IsUnavailable = !Directory.Exists(Folder) || !CanWriteTo(Folder, orIsFull: true);
+        var folder = IsUnavailable ? AppInfo.DefaultClipsDirectory : Folder;
         if (!Paths.AreSame(folder, ShownFolder))
         {
             ShownFolder = folder;
             Changed?.Invoke();
         }
 
+        return folder;
+    }
+
+    public async Task<IReadOnlyList<ClipInfo>> ListAsync(CancellationToken token)
+    {
+        var folder = FindFolder();
         var sweeps =
             !IsUnavailable
             && !IsMoving
@@ -202,103 +183,21 @@ public sealed partial class ClipLibrary : IDisposable
                 )
                 .Select(file => file.Name),
         ];
-        var listed = clips
-            .OfType<ClipInfo>()
-            .Concat(
-                CloudOnlyIn(folder, KeysOf(paths))
-                    .Select(clip => CloudCardOf(clip.Path, clip.Stored))
-            )
-            .OrderByDescending(clip => clip.RecordedAt)
-            .ToList();
-        FillThumbnails([.. listed.Where(clip => clip.ThumbnailPath is null)]);
         if (sweeps && Interlocked.Exchange(ref _sweptLeftovers, 1) == 0)
         {
             _ = Task.Run(() => Guard(() => SweepLeftovers(folder, paths)), CancellationToken.None);
         }
 
-        return listed;
-    }
-
-    public void ShowFirst(IEnumerable<string> paths)
-    {
-        _shownFirst = paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
-    }
-
-    private void FillThumbnails(List<ClipInfo> missing)
-    {
-        int starting;
-        lock (_picturesGate)
-        {
-            _waitingPictures.AddRange(
-                missing.Where(clip =>
-                    !_failedPictures.Contains((clip.Path, clip.WrittenUtc))
-                    && _waitingPictures.TrueForAll(waiting => waiting.Path != clip.Path)
+        return
+        [
+            .. clips
+                .OfType<ClipInfo>()
+                .Concat(
+                    CloudOnlyIn(folder, KeysOf(paths))
+                        .Select(clip => CloudCardOf(clip.Path, clip.Stored))
                 )
-            );
-            starting = _waitingPictures.Count == 0 ? 0 : Painters - _painters;
-            _painters += starting;
-        }
-
-        for (var painter = 0; painter < starting; painter++)
-        {
-            _ = Task.Run(PaintAsync);
-        }
-    }
-
-    private async Task PaintAsync()
-    {
-        while (!_closing.IsCancellationRequested && NextPicture() is { } clip)
-        {
-            string? picture = null;
-            try
-            {
-                picture = await ThumbnailAsync(clip.Path, clip.Duration);
-            }
-            catch (Exception exception)
-            {
-                s_logger.Warn($"Failed To Make A Picture: Error={exception.GetType().Name}");
-            }
-
-            if (picture is not null)
-            {
-                PictureMade?.Invoke(clip.Path, picture);
-            }
-            else if (!clip.IsCloudOnly)
-            {
-                lock (_picturesGate)
-                {
-                    _failedPictures.Add((clip.Path, clip.WrittenUtc));
-                }
-            }
-        }
-    }
-
-    private ClipInfo? NextPicture()
-    {
-        bool done;
-        lock (_picturesGate)
-        {
-            if (_waitingPictures.Count > 0 && !_closing.IsCancellationRequested)
-            {
-                var shown = _shownFirst;
-                var index = Math.Max(
-                    0,
-                    _waitingPictures.FindIndex(clip => shown.Contains(clip.Path))
-                );
-                var next = _waitingPictures[index];
-                _waitingPictures.RemoveAt(index);
-                return next;
-            }
-
-            done = --_painters == 0;
-        }
-
-        if (done)
-        {
-            PicturesDone?.Invoke();
-        }
-
-        return null;
+                .OrderByDescending(clip => clip.RecordedAt),
+        ];
     }
 
     public Task<ClipInfo?> GetAsync(string path, CancellationToken token)
@@ -348,7 +247,6 @@ public sealed partial class ClipLibrary : IDisposable
             metadata.Monitor,
             file.LastWriteTimeUtc,
             metadata.Cut,
-            metadata.Shrunk,
             metadata.CloudLink,
             IsCloudBehind: metadata.CloudBehind
         );
@@ -384,7 +282,6 @@ public sealed partial class ClipLibrary : IDisposable
             stored.Monitor,
             stored.FileWriteTimeUtc,
             stored.Cut,
-            stored.Shrunk,
             stored.CloudLink,
             IsCloudOnly: true
         );
@@ -397,6 +294,10 @@ public sealed partial class ClipLibrary : IDisposable
         try
         {
             Directory.CreateDirectory(Folder);
+            if (!CanWriteTo(Folder, orIsFull: true))
+            {
+                throw new UnauthorizedAccessException();
+            }
 
             var watcher = new FileSystemWatcher(Folder, "*.mp4")
             {

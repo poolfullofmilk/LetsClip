@@ -6,5 +6,4 @@ public enum CaptureFix
     Display,
     Storage,
     Monitor,
-    Reinstall,
 }

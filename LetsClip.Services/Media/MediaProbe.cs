@@ -76,7 +76,7 @@ public static class MediaProbe
     private static string? KeyOf(string path)
     {
         var file = new FileInfo(path);
-        return file.Exists ? $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}" : null;
+        return file.Exists ? $"{file.Length}|{file.LastWriteTimeUtc.Ticks}" : null;
     }
 
     private static void Remember(string? key, MediaInfo? media)
@@ -272,8 +272,8 @@ public static class MediaProbe
 
     public static async Task<bool> HasSilentGameAsync(string path, CancellationToken token)
     {
-        return await ProbeAsync(path, token, withPackets: true) is { HasAudio: true } media
-            && media.IsSilent(AudioTracks.Game);
+        return await ProbeAsync(path, token, withPackets: true)
+            is { HasAudio: true, IsGameSilent: true };
     }
 
     public static async Task<bool> IsBlackAsync(string path, CancellationToken token)

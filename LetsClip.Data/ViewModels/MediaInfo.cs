@@ -1,3 +1,5 @@
+using LetsClip.Data.Helpers;
+
 namespace LetsClip.Data.ViewModels;
 
 public sealed record MediaInfo(
@@ -31,13 +33,11 @@ public sealed record MediaInfo(
             ? heard
             : Parts;
 
-    public bool IsSilent(string stem)
-    {
-        return HasSeparateTracks
-            ? TrackOf(stem) is { } track
+    public bool IsGameSilent =>
+        HasSeparateTracks
+            ? TrackOf(AudioTracks.Game) is { } track
                 && Packets?.PartBytesPerSecond?.ElementAtOrDefault(track - 1) < QuietBytesPerSecond
             : Packets?.AudioBytesPerSecond < QuietBytesPerSecond;
-    }
 
     public int? TrackOf(string stem)
     {

@@ -22,7 +22,6 @@ public static class VideoEncoders
     private static readonly VideoEncoder s_amf = new("AMD AMF", "h264_amf", true);
     private static readonly VideoEncoder s_nvenc = new("NVIDIA NVENC", "h264_nvenc", true);
     private static readonly VideoEncoder s_quickSync = new("Intel Quick Sync", "h264_qsv", true);
-    private static readonly VideoEncoder s_quickSyncGpu = s_quickSync with { GpuFrames = true };
     public static readonly VideoEncoder Software = new("x264 on the CPU", "libx264", false);
 
     public static readonly string[] ColourTags =
@@ -45,14 +44,17 @@ public static class VideoEncoders
         var candidates = new List<VideoEncoder>();
         foreach (var vendor in MonitorCatalog.AdapterVendors(adapter))
         {
-            VideoEncoder[] encoders = vendor switch
+            var encoder = vendor switch
             {
-                0x1002 => [s_amf],
-                0x10DE => [s_nvenc],
-                0x8086 => [s_quickSyncGpu, s_quickSync],
-                _ => [],
+                0x1002 => s_amf,
+                0x10DE => s_nvenc,
+                0x8086 => s_quickSync,
+                _ => null,
             };
-            candidates.AddRange(encoders.Where(encoder => !candidates.Contains(encoder)));
+            if (encoder is not null && !candidates.Contains(encoder))
+            {
+                candidates.Add(encoder);
+            }
         }
 
         candidates.Add(Software);
@@ -63,7 +65,7 @@ public static class VideoEncoders
     {
         return Candidates(adapter)
             .SelectMany(encoder =>
-                encoder.IsHardware && !encoder.GpuFrames && !encoder.IsQuickSync
+                encoder.IsHardware
                     ? new[] { encoder with { GpuFrames = true }, encoder }
                     : [encoder]
             );
@@ -74,7 +76,6 @@ public static class VideoEncoders
         return encoder with
         {
             Codec = encoder.Codec.Replace("h264_", "hevc_", StringComparison.Ordinal),
-            GpuFrames = false,
         };
     }
 

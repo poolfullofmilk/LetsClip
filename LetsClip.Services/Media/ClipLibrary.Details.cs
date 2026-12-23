@@ -151,7 +151,7 @@ public sealed partial class ClipLibrary
         return stems.Contains(stem) || (numbered > 0 && stems.Contains(stem[..numbered]));
     }
 
-    public static bool HasRecycleBin(string folder)
+    private static bool HasRecycleBin(string folder)
     {
         try
         {
@@ -296,15 +296,40 @@ public sealed partial class ClipLibrary
 
         lock (s_metadataGate)
         {
+            var held = IsHeld(MetadataPathOf(file.FullName));
             if (MetadataOf(file.FullName) is { } landed)
             {
                 return landed;
             }
 
-            WriteMetadata(file.FullName, metadata);
+            if (!held)
+            {
+                WriteMetadata(file.FullName, metadata);
+            }
         }
 
         return metadata;
+    }
+
+    internal static bool IsHeld(string path)
+    {
+        try
+        {
+            using (File.OpenRead(path)) { }
+            return false;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            if (!File.Exists(path))
+            {
+                return false;
+            }
+
+            s_logger.Warn(
+                $"Failed To Open A File: File={Path.GetFileName(path)}, Error={exception.GetType().Name}"
+            );
+            return true;
+        }
     }
 
     private async Task<MediaInfo?> ProbeOnceAsync(FileInfo file, CancellationToken token)
@@ -324,7 +349,7 @@ public sealed partial class ClipLibrary
                 return media;
             }
 
-            if (file.LastWriteTimeUtc < DateTime.UtcNow - s_arriving)
+            if (file.LastWriteTimeUtc < DateTime.UtcNow - s_arriving && !IsHeld(file.FullName))
             {
                 _unreadable[version] = 0;
             }
@@ -494,11 +519,14 @@ public sealed partial class ClipLibrary
         );
     }
 
-    public static void TryDelete(string path)
+    public static void TryDelete(string? path)
     {
         try
         {
-            File.Delete(path);
+            if (path is not null)
+            {
+                File.Delete(path);
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         { }

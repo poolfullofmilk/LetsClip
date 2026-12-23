@@ -13,7 +13,6 @@ public sealed record ExportRequest(
     string SourcePath,
     TrimRange Range,
     double? Limit,
-    double FrameRate,
     int? AudioTrack,
     string ExportsFolder,
     CropBox? Crop = null,
@@ -25,7 +24,7 @@ public sealed record ExportRequest(
     bool PlaysAnywhere = false
 )
 {
-    public bool IsBalanced => AudioTrack == 0 && Balance is { Count: > 1 };
+    public bool IsBalanced => Balance is not null;
 }
 
 public sealed record DiscordSend(
@@ -44,8 +43,7 @@ public sealed record ExportChoice(
     MediaInfo Media,
     TrimRange Range,
     SoundMix Mix,
-    bool Video,
-    CropBox? Crop
+    bool Video
 );
 
 public sealed record ExportProgress(string Phase, double Fraction);
@@ -83,19 +81,22 @@ public static partial class ClipExporter
 
     private const double UnlimitedMegabytes = 1_000_000;
 
-    private const string BlurryWarning = "This is long for Discord and will look very blurry";
+    private const double MegabytesPerMebibyte = 1.048576;
 
-    private const string TooSmallMessage = "Pick a shorter selection to fit Discord's limit";
+    private const string BlurryWarning = "This is long for Discord and will look very blurry";
 
     internal const string RejectedMessage = "The new file did not check out so nothing was kept";
     internal const string GoneMessage = "The clip could not be read and may have moved";
+    public const string InUseMessage = "The clip could not be read and may be in use";
     internal const string FullMessage = "The disk is full and needs some free space";
+    internal const string RefusedMessage = "Cannot write to the clips folder";
 
     private const double TargetLoudness = -14;
     private const double MostBoost = 10;
     private const double PeakCeiling = -3;
     private const double MostLimiting = 6;
     private const string PeakLimit = "alimiter=limit=0.708:level=0:latency=1";
+    private const string RecordedLimit = "alimiter=limit=0.95:level=0:latency=1";
 
     static ClipExporter()
     {
@@ -104,7 +105,14 @@ public static partial class ClipExporter
 
     internal static bool IsEncoderFault(Exception exception)
     {
-        return exception is TimeoutException or ExportException { Message: not FullMessage };
+        return exception
+            is TimeoutException
+                or ExportException { Message: not (FullMessage or RefusedMessage or InUseMessage) };
+    }
+
+    internal static ExportException Unread(string path)
+    {
+        return new(File.Exists(path) ? InUseMessage : GoneMessage);
     }
 
     internal static double Rounded(double seconds)
@@ -208,12 +216,12 @@ public static partial class ClipExporter
                 mix.LevelOf(stem)
             ))
             .ToList();
+        var untouched = picks.TrueForAll(pick => pick.Volume == 1);
         return kept.Count switch
         {
             0 => (null, null),
-            _ when kept.Count == media.HeardParts.Count
-                    && (kept.Count == 1 || picks.All(pick => pick.Volume == 1)) => (0, null),
-            1 => (picks[0].Track, null),
+            _ when untouched && kept.Count == media.HeardParts.Count => (0, null),
+            1 when untouched => (picks[0].Track, null),
             _ => (0, picks),
         };
     }
@@ -264,12 +272,12 @@ public static partial class ClipExporter
         );
     }
 
-    public static string KeyOf(ExportChoice choice, string? destination)
+    public static string KeyOf(ExportChoice choice, string destination)
     {
-        var (clip, _, range, mix, video, crop) = choice;
+        var (clip, _, range, mix, video) = choice;
         var text = string.Create(
             CultureInfo.InvariantCulture,
-            $"{range.Start:0.000}|{range.End:0.000}|{mix}|{video}|{crop}|{clip.WrittenUtc.Ticks}|{destination}{(range.HasGap ? $"|{range.GapStart:0.000}|{range.GapEnd:0.000}" : "")}"
+            $"{range.Start:0.000}|{range.End:0.000}|{mix}|{video}||{clip.WrittenUtc.Ticks}|{destination}{(range.HasGap ? $"|{range.GapStart:0.000}|{range.GapEnd:0.000}" : "")}"
         );
         return HashOf(text);
     }
@@ -286,7 +294,7 @@ public static partial class ClipExporter
 
     private static DiscordCopy ForDiscord(ExportChoice choice, double limit)
     {
-        var (clip, media, range, mix, video, _) = choice;
+        var (clip, media, range, mix, video) = choice;
         var (track, balance) = SoundOf(media, mix);
         var keepsVideo = KeepsVideo(media, video, mix);
         var weighed = CopyBytes(
@@ -309,8 +317,12 @@ public static partial class ClipExporter
             && !range.CutsShort(media.Duration)
             && clip.SizeBytes <= limit * 1e6;
 
-        var frameRate = FrameRateOf(media, planned);
-        var shape = new ExportShape(range.Length, frameRate, track is not null, keepsVideo);
+        var shape = new ExportShape(
+            range.Length,
+            FrameRateOf(media, planned: true),
+            track is not null,
+            keepsVideo
+        );
         var budget = planned ? SizeBudget.Plan(limit, shape) : null;
         if (budget?.Verdict == BudgetVerdict.TooSmall)
         {
@@ -324,7 +336,6 @@ public static partial class ClipExporter
                 clip.Path,
                 range,
                 planned ? limit : null,
-                frameRate,
                 track,
                 ClipLibrary.ExportsOf(clip.Path),
                 Video: keepsVideo,
@@ -349,12 +360,14 @@ public static partial class ClipExporter
             ? whole
             : null;
         var fitted = ForDiscord(choice, limit);
+        var most = SizeBudget
+            .ServerLimits.Select(size => size * MegabytesPerMebibyte)
+            .LastOrDefault(size => !(size >= refused));
         var trial =
             asIs is not null
             && fitted.Request is not { Limit: null }
             && asIs.Megabytes > limit
-            && asIs.Megabytes <= SizeBudget.ServerLimits[^1]
-            && !(asIs.Megabytes >= refused);
+            && asIs.Megabytes <= most;
         List<(DiscordCopy Copy, bool Trial)> tries = [];
         if (asIs is not null && (asIs.Megabytes <= limit || trial))
         {
@@ -415,7 +428,19 @@ public static partial class ClipExporter
             DateTime.UnixEpoch,
             false
         );
-        var choice = new ExportChoice(clip, media, TrimRange.Whole(60), new SoundMix(), true, null);
+        var choice = new ExportChoice(clip, media, TrimRange.Whole(60), new SoundMix(), true);
+        bool Tries(long bytes, double refusedAt) =>
+            ToChannel(
+                choice with
+                {
+                    Clip = clip with { SizeBytes = bytes },
+                },
+                "Hook",
+                null,
+                20,
+                refusedAt
+            ).Request
+                is { Send.Trial: true };
         var sent = ToChannel(choice, "Hook", null, 20, null).Request;
         var refused = ToChannel(choice, "Hook", null, 20, 50).Request;
         var boosted = ToChannel(choice, "Hook", null, 50, null).Request;
@@ -474,6 +499,10 @@ public static partial class ClipExporter
                     }
                 }
             && refused is { Limit: 20, Send: { Limit: 20, Trial: false, Smaller: null } }
+            && Tries(52_000_000, 60)
+            && !Tries(53_000_000, 60)
+            && Tries(20_900_000, 50)
+            && !Tries(21_000_000, 50)
             && small is { Limit: null, Send: { Itself: true, Smaller: null } }
             && slightlyOver is { Limit: null, Send: { Itself: false, Trial: false, Smaller: null } }
             && Math.Abs(first - (10_000_000 * 47.5 / 51.4 * 0.97)) < 1
@@ -497,7 +526,9 @@ public static partial class ClipExporter
             && SoundOf(parts, new SoundMix(MicrophoneVolume: 0.5))
                 is (0, [{ Track: 1, Volume: 1 }, { Track: 2, Volume: 0.5 }])
             && SoundOf(quietMicrophone, new SoundMix()) is (0, null)
-            && SoundOf(quietMicrophone, new SoundMix(GameVolume: 0.5)) is (0, null)
+            && SoundOf(quietMicrophone, new SoundMix(GameVolume: 0.5))
+                is (0, [{ Track: 1, Volume: 0.5 }])
+            && LevelsOf(parts, new SoundMix(Microphone: false, GameVolume: 0.3)) is [0, 0.3, 0]
             && LevelsOf(parts, new SoundMix()) is [1, 0, 0]
             && LevelsOf(parts, new SoundMix(Microphone: false)) is [0, 1, 0]
             && LevelsOf(parts, new SoundMix(MicrophoneVolume: 0.5)) is [0, 1, 0.5]

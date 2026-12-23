@@ -30,9 +30,11 @@ public sealed record UserSettings(
     bool SystemAudio = true,
     bool OnlyGameAndDiscord = true,
     double VoiceVolume = 0.8,
+    bool VoiceMuted = false,
     bool Microphone = true,
     string MicrophoneDeviceId = "",
     double MicrophoneVolume = 0.5,
+    bool MicrophoneMuted = false,
     bool NoiseCancellation = true,
     string Hotkey = "F10",
     string? ClipsFolder = null,
@@ -43,7 +45,6 @@ public sealed record UserSettings(
     double PlayerVolume = UserSettings.OpeningVolume,
     bool PlayerMuted = false,
     WindowBounds? Window = null,
-    string[]? OfferedApps = null,
     string? DiscordWebhook = null,
     string? DiscordChannel = null,
     double DiscordLimit = SizeBudget.ServerLimit,
@@ -82,6 +83,10 @@ public sealed record UserSettings(
         WriteIndented = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
+    private static readonly JsonSerializerOptions s_logged = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     private static volatile bool s_unreadable;
 
@@ -89,10 +94,18 @@ public sealed record UserSettings(
     public string ClipsDirectory =>
         string.IsNullOrWhiteSpace(ClipsFolder) ? AppInfo.DefaultClipsDirectory : ClipsFolder;
 
+    [JsonIgnore]
+    public double VoiceLevel => VoiceMuted ? 0 : VoiceVolume;
+
+    [JsonIgnore]
+    public double MicrophoneLevel => MicrophoneMuted ? 0 : MicrophoneVolume;
+
     static UserSettings()
     {
         Debug.Assert(SelfTestPasses());
     }
+
+    public static bool IsRead { get; private set; } = true;
 
     public static UserSettings Load()
     {
@@ -131,6 +144,7 @@ public sealed record UserSettings(
                 s_logger.Warn(
                     $"Failed To Read Settings: Error={exception.GetType().Name}, Kept=A Copy"
                 );
+                IsRead = false;
                 return new UserSettings();
             }
         }
@@ -142,6 +156,7 @@ public sealed record UserSettings(
             $"Failed To Read Settings: Error={exception.GetType().Name}, Kept=The File, Saving=Off"
         );
         s_unreadable = true;
+        IsRead = false;
         return new UserSettings();
     }
 
@@ -174,7 +189,6 @@ public sealed record UserSettings(
             PlayerVolume = PlayerVolume,
             PlayerMuted = PlayerMuted,
             Window = Window,
-            OfferedApps = OfferedApps,
             DiscordWebhook = DiscordWebhook,
             DiscordChannel = DiscordChannel,
             DiscordLimit = DiscordLimit,
@@ -207,7 +221,12 @@ public sealed record UserSettings(
         };
     }
 
-    public UserSettings ForLog()
+    public string ToLog()
+    {
+        return JsonSerializer.Serialize(ForLog(), s_logged);
+    }
+
+    private UserSettings ForLog()
     {
         return this with
         {
@@ -230,8 +249,16 @@ public sealed record UserSettings(
                 continue;
             }
 
-            var old = JsonSerializer.Serialize(property.GetValue(before), property.PropertyType);
-            var now = JsonSerializer.Serialize(property.GetValue(this), property.PropertyType);
+            var old = JsonSerializer.Serialize(
+                property.GetValue(before),
+                property.PropertyType,
+                s_logged
+            );
+            var now = JsonSerializer.Serialize(
+                property.GetValue(this),
+                property.PropertyType,
+                s_logged
+            );
             if (old == now)
             {
                 continue;
@@ -315,7 +342,13 @@ public sealed record UserSettings(
                     PlayerVolume = 0,
                 }
             ).Normalized()
-                is { MicrophoneVolume: 0, VoiceVolume: 0.1, PlayerVolume: 0.1 };
+                is {
+                    MicrophoneMuted: true,
+                    MicrophoneVolume: 0.5,
+                    MicrophoneLevel: 0,
+                    VoiceLevel: 0.1,
+                    PlayerVolume: 0.1,
+                };
     }
 
     private static string? Protect(string? secret)
@@ -409,15 +442,16 @@ public sealed record UserSettings(
             Hotkey = HotkeyGesture.Parse(Hotkey).ToString(),
             ClipsFolder = Path.IsPathFullyQualified(ClipsFolder ?? "") ? ClipsFolder : null,
             SaveSoundVolume = SoundMix.Level(SaveSoundVolume, 1, defaults.SaveSoundVolume),
+            MicrophoneMuted = MicrophoneMuted || MicrophoneVolume == 0,
             MicrophoneVolume =
                 MicrophoneVolume == 0
-                    ? 0
+                    ? defaults.MicrophoneVolume
                     : SoundMix.Level(MicrophoneVolume, MaximumVolume, defaults.MicrophoneVolume),
+            VoiceMuted = VoiceMuted || VoiceVolume == 0,
             VoiceVolume =
                 VoiceVolume == 0
-                    ? 0
+                    ? defaults.VoiceVolume
                     : SoundMix.Level(VoiceVolume, MaximumVolume, defaults.VoiceVolume),
-            OfferedApps = OfferedApps?.Where(key => !string.IsNullOrWhiteSpace(key)).ToArray(),
             DiscordWebhook = DiscordPost.WebhookOf(DiscordWebhook),
             DiscordLimit =
                 double.IsFinite(DiscordLimit) && DiscordLimit >= SizeBudget.ServerLimit

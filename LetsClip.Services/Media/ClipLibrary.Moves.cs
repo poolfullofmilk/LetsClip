@@ -44,48 +44,6 @@ public sealed partial class ClipLibrary
         return target;
     }
 
-    public static void Duplicate(string path)
-    {
-        var folder = Path.GetDirectoryName(path)!;
-        var stored = MetadataOf(path);
-        var target = ClipSaver.UniquePath(folder, Path.GetFileNameWithoutExtension(path));
-        var temporary = PartialPathIn(folder);
-        try
-        {
-            File.Copy(path, temporary);
-            File.Move(temporary, target);
-        }
-        finally
-        {
-            TryDelete(temporary);
-        }
-
-        if (stored is not null)
-        {
-            var mark = Path.GetFileNameWithoutExtension(target)[
-                Path.GetFileNameWithoutExtension(path).Length..
-            ];
-            WriteMetadata(
-                target,
-                stored with
-                {
-                    Title = stored.Title is { } title ? title + mark : null,
-                    CloudLink = null,
-                    CloudBehind = false,
-                    CloudRenamed = false,
-                    Uploaded = null,
-                    Export = null,
-                    WholeClip = null,
-                    WholeClipRecycled = null,
-                }
-            );
-        }
-
-        s_logger.Info(
-            $"Duplicated A Clip: Clip={Path.GetFileName(path)}, Copy={Path.GetFileName(target)}"
-        );
-    }
-
     public static async Task<(int Moved, int Failed)> MoveAllAsync(
         string from,
         string to,
@@ -113,12 +71,19 @@ public sealed partial class ClipLibrary
             progress.Report((done, Math.Max(done, total)));
         }
 
+        var listed = CloudOnlyIn(to);
+        string TargetOf(string clip) =>
+            ReadStored(clip)?.CloudLink is { } link
+            && listed.Find(card => card.Stored.CloudLink == link) is { Path: { } card }
+                ? card
+                : ClipSaver.UniquePath(to, Path.GetFileNameWithoutExtension(clip));
+
         List<string> arrived = [];
         foreach (var clip in ClipsIn(from).Where(clip => !onlyAway || IsAway(ReadStored(clip))))
         {
             try
             {
-                var target = ClipSaver.UniquePath(to, Path.GetFileNameWithoutExtension(clip));
+                var target = TargetOf(clip);
                 await MoveFileAsync(clip, target, Moved);
                 MoveDetails(clip, target);
 
@@ -136,7 +101,7 @@ public sealed partial class ClipLibrary
 
         foreach (var (clip, _) in CloudOnlyIn(from).Where(clip => !onlyAway || IsAway(clip.Stored)))
         {
-            MoveDetails(clip, ClipSaver.UniquePath(to, Path.GetFileNameWithoutExtension(clip)));
+            MoveDetails(clip, TargetOf(clip));
         }
 
         Dictionary<string, string> renamed = [with(StringComparer.OrdinalIgnoreCase)];
@@ -191,7 +156,7 @@ public sealed partial class ClipLibrary
 
         if (stuck == 0 && !onlyAway)
         {
-            RecycleSetAside(from, to);
+            RecycleSetAside(from);
         }
 
         RemoveEmptyFolder(Path.Combine(from, DetailsFolder));
@@ -347,7 +312,7 @@ public sealed partial class ClipLibrary
                 {
                     Away =
                         read.Away
-                        && Paths.AreSame(Path.GetDirectoryName(from)!, Path.GetDirectoryName(to)!),
+                        && Paths.AreSame(Path.GetDirectoryName(from), Path.GetDirectoryName(to)),
                 }
                     is var stored
                 && (
