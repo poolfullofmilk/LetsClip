@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsShared.Look.Components;
 
-public partial class SettingRow
+public sealed partial class SettingRow
 {
     [Parameter]
     public required string Title { get; set; }

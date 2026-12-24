@@ -10,18 +10,19 @@
         {
             <MudIcon Icon="@Icons.Material.Rounded.Check"
                      Size="Size.Small"
-                     Style="@(isChecked ? null : "visibility:hidden")" />
+                     Class="@(isChecked ? null : "invisible")" />
         }
         <MudText Typo="Typo.body2"
                  Color="Color"
-                 Class="mud-typography-nowrap">
+                 Truncate>
             @Text
         </MudText>
     </MudStack>
     @if (Detail is not null)
     {
         <MudText Typo="Typo.body2"
-                 Class="mud-text-secondary ellipsis">
+                 Truncate
+                 Class="mud-text-secondary">
             @Detail
         </MudText>
     }

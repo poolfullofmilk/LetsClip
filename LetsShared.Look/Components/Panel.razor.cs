@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsShared.Look.Components;
 
-public partial class Panel
+public sealed partial class Panel
 {
     [Parameter]
     public required string Title { get; set; }

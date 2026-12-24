@@ -3,7 +3,7 @@ using MudBlazor;
 
 namespace LetsShared.Look.Components;
 
-public partial class FormPopover
+public sealed partial class FormPopover
 {
     private const int PageLayer = 5;
 

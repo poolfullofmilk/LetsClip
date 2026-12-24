@@ -1,3 +1,6 @@
 namespace LetsShared.Desktop.Updates;
 
-public sealed record ReleaseInfo(string Tag, Version Version);
+public sealed record ReleaseInfo(Version Version)
+{
+    public string Tag => "v" + Version;
+}

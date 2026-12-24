@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsShared.Look.Components;
 
-public partial class SearchField
+public sealed partial class SearchField
 {
     [Parameter]
     public string? Value { get; set; }

@@ -6,7 +6,7 @@
                      HomeText="@HomeText">
     <MudPopoverProvider />
     <MudDialogProvider BackdropClick="false"
-                       CloseOnEscapeKey="true" />
+                       CloseOnEscapeKey />
     <MudSnackbarProvider />
 
     <MudLayout>
@@ -17,6 +17,7 @@
                           AlignItems="AlignItems.Center"
                           Spacing="2">
                     <MudText Typo="Typo.h6"
+                             HtmlTag="div"
                              Class="mud-typography-nowrap mx-2">
                         @Name
                     </MudText>

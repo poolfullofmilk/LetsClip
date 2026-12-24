@@ -2,12 +2,12 @@
        Class="fade-in">
     <MudStack Row
               AlignItems="AlignItems.Center"
-              Spacing="4">
+              Spacing="4"
+              Class="setting-row">
         <MudText Typo="Typo.body2"
                  Class="mud-text-secondary">
             @Text
         </MudText>
-        <MudSpacer />
         <MudButton Variant="Variant.Filled"
                    Color="Color.Info"
                    StartIcon="@(_checking ? null : AppTheme.UpdateIcon)"

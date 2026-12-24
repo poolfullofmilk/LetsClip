@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsShared.Look.Components;
 
-public partial class SegmentedButtonGroup<TValue>
+public sealed partial class SegmentedButtonGroup<TValue>
 {
     [Parameter]
     public required IReadOnlyList<SegmentedButtonOption<TValue>> Options { get; set; }

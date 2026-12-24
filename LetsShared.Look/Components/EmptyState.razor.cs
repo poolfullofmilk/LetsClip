@@ -3,7 +3,7 @@ using MudBlazor;
 
 namespace LetsShared.Look.Components;
 
-public partial class EmptyState
+public sealed partial class EmptyState
 {
     [Parameter]
     public string? Icon { get; set; }

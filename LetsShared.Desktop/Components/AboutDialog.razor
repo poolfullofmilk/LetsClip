@@ -7,7 +7,10 @@
     <DialogContent>
         <MudStack AlignItems="AlignItems.Start">
             <MudStack Spacing="0">
-                <MudText Typo="Typo.h5">@Updater.App.Name</MudText>
+                <MudText Typo="Typo.h5"
+                         HtmlTag="p">
+                    @Updater.App.Name
+                </MudText>
                 <MudText Typo="Typo.body2"
                          Class="mud-text-secondary">
                     @Updater.App.VersionText · @Updater.App.Author

@@ -33,11 +33,12 @@
                             <MudStack Spacing="0"
                                       Class="deleted-title">
                                 <MudText Typo="Typo.body2"
-                                         Class="ellipsis">
+                                         Truncate>
                                     @clip.Title
                                 </MudText>
                                 <MudText Typo="Typo.caption"
-                                         Class="mud-text-secondary ellipsis">
+                                         Truncate
+                                         Class="mud-text-secondary">
                                     @Formatter.FormatDateTime(clip.RecordedAt)
                                 </MudText>
                             </MudStack>

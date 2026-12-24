@@ -3,7 +3,7 @@ using MudBlazor;
 
 namespace LetsShared.Look.Components;
 
-public partial class DialogTitle
+public sealed partial class DialogTitle
 {
     [Parameter]
     public required IMudDialogInstance Dialog { get; set; }

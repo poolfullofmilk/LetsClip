@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsShared.Look.Components;
 
-public partial class FilterRow
+public sealed partial class FilterRow
 {
     [Parameter]
     public required string Text { get; set; }

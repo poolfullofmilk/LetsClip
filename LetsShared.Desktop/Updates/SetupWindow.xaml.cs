@@ -12,7 +12,7 @@ using NLog;
 
 namespace LetsShared.Desktop.Updates;
 
-public partial class SetupWindow : Window
+public sealed partial class SetupWindow : Window
 {
     private const int HandleDiskFull = 39;
     private const int DiskFull = 112;
@@ -96,20 +96,20 @@ public partial class SetupWindow : Window
         Heading.Text = $"Install {App.Name}";
         Subheading.Text = $"Version {ReleasedApp.TextOf(App.Version)}";
         Detail.Text = $"You open {App.Name} from Start";
-        FolderText.Text = Shown(App.InstallDirectory);
+        FolderText.Text = ShownPath(App.InstallDirectory);
         MainButton.Content = "Install";
         _main = () => _ = InstallAsync(update: false);
-        Question(folder: true, uninstall: false, leave: "Cancel");
+        Question(folder: true, leave: "Cancel");
     }
 
     private void AskOpen()
     {
         Heading.Text = $"{App.Name} is Installed";
         Subheading.Text = $"Version {ReleasedApp.TextOf(_installed!)}";
-        Detail.Text = $"You find it in Start and in {Shown(App.InstallDirectory)}";
+        Detail.Text = $"You find it in Start and in {ShownPath(App.InstallDirectory)}";
         MainButton.Content = $"Open {App.Name}";
         _main = () => _ = OpenAsync();
-        Question(folder: false, uninstall: true, leave: "Close");
+        Question(folder: false, leave: "Close");
     }
 
     private void AskUpdate()
@@ -117,21 +117,21 @@ public partial class SetupWindow : Window
         Heading.Text = $"Update {App.Name}";
         Subheading.Text =
             $"From {ReleasedApp.TextOf(_installed!)} to {ReleasedApp.TextOf(App.Version)}";
-        Detail.Text = $"It stays in {Shown(App.InstallDirectory)} and this download goes away";
+        Detail.Text = $"It stays in {ShownPath(App.InstallDirectory)} and this download goes away";
         MainButton.Content = "Update";
         _main = () => _ = InstallAsync(update: true);
-        Question(folder: false, uninstall: true, leave: "Cancel");
+        Question(folder: false, leave: "Cancel");
     }
 
-    private void Question(bool folder, bool uninstall, string leave)
+    private void Question(bool folder, string leave)
     {
-        FolderRow.Visibility = Shown(folder);
-        DesktopBox.Visibility = Shown(folder);
-        UninstallButton.Visibility = Shown(uninstall);
+        FolderRow.Visibility = VisibilityOf(folder);
+        DesktopBox.Visibility = VisibilityOf(folder);
+        UninstallButton.Visibility = VisibilityOf(!folder);
         LeaveButton.Content = leave;
         Detail.Visibility = Visibility.Visible;
         Buttons.Visibility = Visibility.Visible;
-        Problem.Visibility = Shown(Problem.Text.Length > 0);
+        Problem.Visibility = VisibilityOf(Problem.Text.Length > 0);
         Track.Visibility = Visibility.Collapsed;
     }
 
@@ -140,7 +140,7 @@ public partial class SetupWindow : Window
         Heading.Text = heading;
         Subheading.Text = subheading;
         Detail.Text = $"{App.Name} opens by itself in a moment";
-        Detail.Visibility = Shown(opens);
+        Detail.Visibility = VisibilityOf(opens);
         foreach (var part in new UIElement[] { FolderRow, DesktopBox, Problem, Buttons })
         {
             part.Visibility = Visibility.Collapsed;
@@ -178,7 +178,7 @@ public partial class SetupWindow : Window
             update ? $"Updating {App.Name}" : $"Installing {App.Name}",
             update
                 ? $"To version {ReleasedApp.TextOf(App.Version)}"
-                : $"Into {Shown(App.InstallDirectory)}",
+                : $"Into {ShownPath(App.InstallDirectory)}",
             extra =>
                 Updater.Install(
                     _running,
@@ -264,11 +264,11 @@ public partial class SetupWindow : Window
 
     internal static void ShowHandedOver(string[] arguments)
     {
-        var index = Array.IndexOf(arguments, Updater.SetupArgument);
         if (
-            index < 0
-            || index + 1 >= arguments.Length
-            || arguments[index + 1].Split('|')
+            arguments
+                .SkipWhile(argument => argument != Updater.SetupArgument)
+                .ElementAtOrDefault(1)
+                ?.Split('|')
                 is not [var name, var left, var top, var heading, var subheading]
             || !int.TryParse(left, CultureInfo.InvariantCulture, out var x)
             || !int.TryParse(top, CultureInfo.InvariantCulture, out var y)
@@ -340,7 +340,7 @@ public partial class SetupWindow : Window
 
     private void OnUninstall(object sender, RoutedEventArgs eventArgs)
     {
-        Work($"Uninstalling {App.Name}", $"From {Shown(App.InstallDirectory)}", opens: false);
+        Work($"Uninstalling {App.Name}", $"From {ShownPath(App.InstallDirectory)}", opens: false);
         UpdateLayout();
         try
         {
@@ -382,7 +382,7 @@ public partial class SetupWindow : Window
         }
 
         App.InstallDirectory = Path.Combine(dialog.FolderName, App.Name);
-        FolderText.Text = Shown(App.InstallDirectory);
+        FolderText.Text = ShownPath(App.InstallDirectory);
         Problem.Text = "";
         Problem.Visibility = Visibility.Collapsed;
     }
@@ -416,12 +416,12 @@ public partial class SetupWindow : Window
         }
     }
 
-    private static Visibility Shown(bool visible)
+    private static Visibility VisibilityOf(bool visible)
     {
         return visible ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private static string Shown(string folder)
+    private static string ShownPath(string folder)
     {
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         return Paths.IsInside(folder, profile) ? Path.GetRelativePath(profile, folder) : folder;

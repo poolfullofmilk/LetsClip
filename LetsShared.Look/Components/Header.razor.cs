@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsShared.Look.Components;
 
-public partial class Header
+public sealed partial class Header
 {
     [Parameter]
     public required string Title { get; set; }

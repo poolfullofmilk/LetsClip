@@ -8,7 +8,7 @@ using NLog;
 
 namespace LetsShared.Desktop.Components;
 
-public partial class UpdateDialog
+public sealed partial class UpdateDialog
 {
     private const string Starting = "Starting";
 
@@ -154,7 +154,7 @@ public partial class UpdateDialog
         }
         catch (InvalidDataException exception)
         {
-            s_logger.Error(exception, "Failed To Verify An Update");
+            s_logger.Error($"Failed To Verify An Update: Reason={exception.Message}");
             Snackbar.Add(
                 "The update could not be verified and was not installed",
                 Severity.Warning
@@ -162,7 +162,9 @@ public partial class UpdateDialog
         }
         catch (UnauthorizedAccessException exception)
         {
-            s_logger.Error(exception, "Failed To Update: Reason=App Folder Is Protected");
+            s_logger.Error(
+                $"Failed To Update: Reason=App Folder Is Protected, Error={exception.GetType().Name}"
+            );
             Snackbar.Add(
                 $"{Updater.App.Name} cannot write to its own folder so download the update from the page that opened",
                 Severity.Warning

@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsShared.Desktop.Components;
 
-public partial class AppShell
+public sealed partial class AppShell
 {
     [Parameter]
     public required string Name { get; set; }

@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsShared.Desktop.Components;
 
-public partial class UpdatePanel
+public sealed partial class UpdatePanel
 {
     private bool _checking;
 

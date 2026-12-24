@@ -15,13 +15,13 @@
             {
                 <ProgressRow Text="@_progressText"
                              Detail="@(IsStarting || _total == 0 ? null : $"{_percent}%")"
-                             Value="@_percent"
+                             Value="_percent"
                              Indeterminate="@(IsStarting || _total == 0)" />
             }
         </MudStack>
     </DialogContent>
     <DialogActions>
-        <MudButton Disabled="@_isInstalling"
+        <MudButton Disabled="_isInstalling"
                    OnClick="() => MudDialog.Cancel()">
             Later
         </MudButton>
@@ -29,7 +29,7 @@
                    Variant="Variant.Filled"
                    Color="Color.Info"
                    StartIcon="@(_isInstalling ? null : AppTheme.UpdateIcon)"
-                   Disabled="@_isInstalling"
+                   Disabled="_isInstalling"
                    OnClick="InstallAsync">
             @if (_isInstalling)
             {

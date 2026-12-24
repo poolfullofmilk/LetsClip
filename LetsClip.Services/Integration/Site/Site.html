@@ -59,7 +59,7 @@
 
 <template id="state-template">
 <div class="mud-paper mud-elevation-4 rounded-panel fade-in">
-<div class="d-flex flex-column justify-center align-center gap-4 pa-8 empty-state">
+<div class="d-flex flex-column justify-center align-center gap-4 pa-6 empty-state">
 <svg class="mud-icon-root mud-svg-icon mud-icon-size-large mud-text-secondary" aria-hidden="true"><use></use></svg>
 <p class="mud-typography mud-typography-subtitle1 mud-typography-align-center mud-text-secondary"></p>
 <button class="mud-button-root mud-button mud-button-text mud-button-text-info mud-button-text-size-small" type="button"><span class="mud-button-label"></span></button>
@@ -94,7 +94,7 @@
 
 <template id="cover-template"><div class="clip-title-room"><div class="clip-title-cover"></div></div></template>
 
-<template id="chip-template"><div class="mud-chip mud-chip-size-small source-chip"><span class="mud-chip-content"><span class="place"></span><span class="ellipsis"></span></span></div></template>
+<template id="chip-template"><div class="mud-chip mud-chip-size-small source-chip"><span class="mud-chip-content"><span class="place"></span><span class="mud-typography-nowrap"></span></span></div></template>
 
 <template id="volume-template">
 <div class="volume"><button class="mud-button-root mud-icon-button mud-icon-button-size-small" type="button" data-side="left"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use></use></svg></span></button><div class="volume-pop"><div class="mud-paper mud-elevation-4 volume-paper"><span class="mud-typography mud-typography-caption volume-level"></span><div class="mud-slider mud-slider-medium mud-slider-info mud-slider-vertical"><div class="mud-slider-container"><div class="mud-slider-inner-container"><div class="mud-slider-filled"></div></div><input type="range" class="mud-slider-input" min="0" max="1" step="0.1" aria-label="Volume"></div></div></div></div></div>
@@ -113,8 +113,8 @@
 </div>
 <div class="d-flex flex-row align-center gap-1 clip-title-row">
 <div class="clip-text">
-<p class="name mud-typography mud-typography-subtitle2 ellipsis"></p>
-<span class="mud-typography mud-typography-caption clip-time ellipsis mud-text-secondary"></span>
+<p class="name mud-typography mud-typography-subtitle2 mud-typography-nowrap"></p>
+<span class="mud-typography mud-typography-caption mud-typography-nowrap clip-time mud-text-secondary"></span>
 </div>
 <span class="menu-place d-flex"><button class="mud-button-root mud-icon-button mud-icon-button-size-small" type="button" popovertarget="clip-menu" aria-label="More" data-tip="More"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use href="#MoreVert"></use></svg></span></button></span>
 </div>
@@ -137,7 +137,7 @@
 <div class="about">
 <button class="back owner mud-button-root mud-icon-button mud-icon-button-size-small" type="button" aria-label="Back to Clips" data-tip="Back to Clips"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use href="#ArrowBack"></use></svg></span></button>
 <div class="words">
-<h5 class="name mud-typography mud-typography-h5 ellipsis"></h5>
+<h5 class="name mud-typography mud-typography-h5 mud-typography-nowrap"></h5>
 <div class="facts"><p class="when mud-typography mud-typography-body2 mud-text-secondary"></p></div>
 </div>
 <div class="actions">

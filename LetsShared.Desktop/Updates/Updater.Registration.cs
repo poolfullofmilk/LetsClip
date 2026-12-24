@@ -48,7 +48,7 @@ public static partial class Updater
         approved.DeleteValue(App.Name, throwOnMissingValue: false);
     }
 
-    public static void Register(bool isInstall, bool startsWithWindows = false)
+    public static void Register(bool isInstall, bool? startsWithWindows = false)
     {
         if (!Registers)
         {
@@ -65,12 +65,12 @@ public static partial class Updater
                 );
 
                 using var runKey = Registry.CurrentUser.CreateSubKey(RunKeyPath);
-                if (startsWithWindows)
+                if (startsWithWindows == true)
                 {
                     ForgetStartupTurnedOff();
                     runKey.SetValue(App.Name, $"\"{Environment.ProcessPath}\" {TrayArgument}");
                 }
-                else
+                else if (startsWithWindows == false)
                 {
                     runKey.DeleteValue(App.Name, throwOnMissingValue: false);
                 }
@@ -104,12 +104,9 @@ public static partial class Updater
 
         try
         {
-            if (App.RunsInTray)
-            {
-                using var runKey = Registry.CurrentUser.CreateSubKey(RunKeyPath);
-                runKey.DeleteValue(App.Name, throwOnMissingValue: false);
-                ForgetStartupTurnedOff();
-            }
+            using var runKey = Registry.CurrentUser.CreateSubKey(RunKeyPath);
+            runKey.DeleteValue(App.Name, throwOnMissingValue: false);
+            ForgetStartupTurnedOff();
 
             Registry.CurrentUser.DeleteSubKeyTree(
                 UninstallKeyPath + App.Name,
@@ -135,7 +132,7 @@ public static partial class Updater
         var executable = Environment.ProcessPath!;
         using var key = Registry.CurrentUser.CreateSubKey(UninstallKeyPath + App.Name);
         key.SetValue("DisplayName", App.Name);
-        key.SetValue("DisplayVersion", App.VersionText.TrimStart('v'));
+        key.SetValue("DisplayVersion", ReleasedApp.TextOf(App.Version));
         key.SetValue("Publisher", App.Author);
         key.SetValue("DisplayIcon", executable);
         key.SetValue("InstallLocation", Path.GetDirectoryName(executable)!);

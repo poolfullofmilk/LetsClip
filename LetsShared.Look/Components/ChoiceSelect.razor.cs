@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsShared.Look.Components;
 
-public partial class ChoiceSelect<T>
+public sealed partial class ChoiceSelect<T>
 {
     [Parameter]
     public T? Value { get; set; }

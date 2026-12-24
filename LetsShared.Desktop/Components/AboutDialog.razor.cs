@@ -4,7 +4,7 @@ using MudBlazor;
 
 namespace LetsShared.Desktop.Components;
 
-public partial class AboutDialog
+public sealed partial class AboutDialog
 {
     [CascadingParameter]
     public required IMudDialogInstance MudDialog { get; set; }

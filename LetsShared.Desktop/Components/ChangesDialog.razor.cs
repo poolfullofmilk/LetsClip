@@ -3,7 +3,7 @@ using MudBlazor;
 
 namespace LetsShared.Desktop.Components;
 
-public partial class ChangesDialog
+public sealed partial class ChangesDialog
 {
     [CascadingParameter]
     public required IMudDialogInstance MudDialog { get; set; }

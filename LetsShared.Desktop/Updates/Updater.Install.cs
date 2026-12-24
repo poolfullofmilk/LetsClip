@@ -81,14 +81,7 @@ public static partial class Updater
 
     private static void ShareUnpacked()
     {
-        var unpacked = new DirectoryInfo(
-            Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)
-        );
-        if (
-            unpacked.Parent is not { } version
-            || !IsUnpackedName(version.Name)
-            || version.Parent is not { Name: ".net" } root
-        )
+        if (UnpackedFolder() is not { Parent.Parent: { } root } unpacked)
         {
             return;
         }
@@ -242,9 +235,10 @@ public static partial class Updater
 
     public static string? DownloadOf(string[] arguments)
     {
-        var index = Array.IndexOf(arguments, InstalledFromArgument);
-        return IsReleaseRun && index >= 0 && index + 1 < arguments.Length
-            ? arguments[index + 1]
+        return IsReleaseRun
+            ? arguments
+                .SkipWhile(argument => argument != InstalledFromArgument)
+                .ElementAtOrDefault(1)
             : null;
     }
 
@@ -359,9 +353,7 @@ public static partial class Updater
             }
         }
 
-        s_logger.Info(
-            $"Started An Update: File={Path.GetFileName(target)}, Tray={(inTray ? "Yes" : "No")}"
-        );
+        s_logger.Info($"Started An Update: File={Path.GetFileName(target)}, InTray={inTray}");
         try
         {
             var child = StartProcess(
@@ -420,22 +412,16 @@ public static partial class Updater
 
     public static string? WaitForPreviousVersion(string[] arguments)
     {
-        var index = Array.IndexOf(arguments, AfterUpdateArgument);
-        if (
-            !IsReleaseRun
-            || index < 0
-            || index + 1 >= arguments.Length
-            || !int.TryParse(arguments[index + 1], out var processId)
-        )
+        var handedOver = arguments.SkipWhile(argument => argument != AfterUpdateArgument);
+        if (!IsReleaseRun || !int.TryParse(handedOver.ElementAtOrDefault(1), out var processId))
         {
             return null;
         }
 
-        var started = Array.IndexOf(arguments, StartedArgument);
         if (
-            started >= 0
-            && started + 1 < arguments.Length
-            && EventWaitHandle.TryOpenExisting(arguments[started + 1], out var waiting)
+            arguments.SkipWhile(argument => argument != StartedArgument).ElementAtOrDefault(1)
+                is { } started
+            && EventWaitHandle.TryOpenExisting(started, out var waiting)
         )
         {
             using (waiting)
@@ -444,7 +430,7 @@ public static partial class Updater
             }
         }
 
-        var previousPath = index + 2 < arguments.Length ? arguments[index + 2] : null;
+        var previousPath = handedOver.ElementAtOrDefault(2);
         try
         {
             using var previous = Process.GetProcessById(processId);
@@ -517,15 +503,7 @@ public static partial class Updater
 
     public static void DeleteOldUnpackedVersions()
     {
-        var current = new DirectoryInfo(
-            Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)
-        );
-        if (
-            !IsReleaseRun
-            || current.Parent is not { } version
-            || !IsUnpackedName(version.Name)
-            || version.Parent is not { Name: ".net" } root
-        )
+        if (!IsReleaseRun || UnpackedFolder() is not { Parent.Parent: { } root } current)
         {
             return;
         }
@@ -539,6 +517,14 @@ public static partial class Updater
         {
             DeleteUnpacked(unpacked);
         }
+    }
+
+    private static DirectoryInfo? UnpackedFolder()
+    {
+        var folder = new DirectoryInfo(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory));
+        return folder.Parent is { Parent.Name: ".net" } version && IsUnpackedName(version.Name)
+            ? folder
+            : null;
     }
 
     private static bool IsUnpackedName(string name)

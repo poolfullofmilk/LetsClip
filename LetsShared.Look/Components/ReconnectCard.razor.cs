@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsShared.Look.Components;
 
-public partial class ReconnectCard
+public sealed partial class ReconnectCard
 {
     [Parameter]
     public string? HealthAddress { get; set; }

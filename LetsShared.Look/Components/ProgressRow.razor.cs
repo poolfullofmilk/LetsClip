@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsShared.Look.Components;
 
-public partial class ProgressRow
+public sealed partial class ProgressRow
 {
     [Parameter]
     public string? Text { get; set; }

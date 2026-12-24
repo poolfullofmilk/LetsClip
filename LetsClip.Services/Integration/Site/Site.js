@@ -271,7 +271,7 @@ const iconElement = ({ icon, glyph }, size, more = "") => {
 };
 
 const chipElement = (card, looks) => {
-    const chip = made("chip", { ".ellipsis": card.source });
+    const chip = made("chip", { ".mud-typography-nowrap": card.source });
     chip.classList.add(...looks);
     chip.querySelector(".place").replaceWith(iconElement(card, 18, "mud-chip-icon"));
     return chip;

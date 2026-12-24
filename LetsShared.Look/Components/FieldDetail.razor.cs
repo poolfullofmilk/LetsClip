@@ -3,7 +3,7 @@ using MudBlazor;
 
 namespace LetsShared.Look.Components;
 
-public partial class FieldDetail
+public sealed partial class FieldDetail
 {
     [Parameter]
     public string? Detail { get; set; }

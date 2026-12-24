@@ -75,12 +75,12 @@ public static partial class Updater
                 App.ReleasePage,
                 HttpCompletionOption.ResponseHeadersRead
             );
-            var location = response.Headers.Location?.ToString() ?? string.Empty;
+            var location = response.Headers.Location?.ToString() ?? "";
             var tag = location[(location.LastIndexOf('/') + 1)..];
             if (VersionOfTag(tag) is { } latest)
             {
                 s_logger.Debug($"Checked For Updates: Latest={tag}");
-                return new ReleaseInfo(tag, latest);
+                return new ReleaseInfo(latest);
             }
 
             s_logger.Info(
@@ -170,7 +170,7 @@ public static partial class Updater
         IProgress<(long Received, long Total)>? progress
     )
     {
-        if (VersionOfTag(release.Tag) != release.Version || release.Version <= App.Version)
+        if (release.Version <= App.Version)
         {
             throw new InvalidDataException($"Not An Update: {release.Tag}");
         }
@@ -304,9 +304,9 @@ public static partial class Updater
             throw new InvalidDataException($"Unreadable Release Details For {tag}", exception);
         }
 
-        const string prefix = "sha256:";
-        return digest?.StartsWith(prefix, StringComparison.Ordinal) == true
-            ? (digest[prefix.Length..].ToLowerInvariant(), signature)
+        const string Prefix = "sha256:";
+        return digest?.StartsWith(Prefix, StringComparison.Ordinal) == true
+            ? (digest[Prefix.Length..].ToLowerInvariant(), signature)
             : throw new InvalidDataException($"Release {tag} Lists No Checksum");
     }
 

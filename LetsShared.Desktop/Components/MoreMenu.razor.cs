@@ -7,7 +7,7 @@ using MudBlazor;
 
 namespace LetsShared.Desktop.Components;
 
-public partial class MoreMenu
+public sealed partial class MoreMenu
 {
     private MudMenu? _menu;
     private bool _checking;
@@ -52,6 +52,7 @@ public partial class MoreMenu
         }
 
         _checking = true;
+        await (_menu?.CloseMenuAsync() ?? Task.CompletedTask);
         var latest = await Updater.CheckAsync();
 
         _checking = false;
@@ -69,11 +70,6 @@ public partial class MoreMenu
         }
         else
         {
-            if (_menu is not null)
-            {
-                await _menu.CloseMenuAsync();
-            }
-
             await UpdateFound.InvokeAsync(latest);
         }
     }
@@ -104,6 +100,7 @@ public partial class MoreMenu
 
     private async Task ShowAboutAsync()
     {
+        await (_menu?.CloseMenuAsync() ?? Task.CompletedTask);
         var parameters = new DialogParameters<AboutDialog>
         {
             { dialog => dialog.Description, Description },

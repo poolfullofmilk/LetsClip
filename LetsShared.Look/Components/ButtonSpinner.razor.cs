@@ -3,7 +3,7 @@ using MudBlazor;
 
 namespace LetsShared.Look.Components;
 
-public partial class ButtonSpinner
+public sealed partial class ButtonSpinner
 {
     [Parameter]
     public Size Size { get; set; } = Size.Medium;

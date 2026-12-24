@@ -49,12 +49,9 @@ public static partial class Updater
         }
 
         List<string> removed = [.. folders];
-        var unpacked = new DirectoryInfo(
-            Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)
-        ).Parent;
-        if (unpacked is { Parent.Name: ".net" } && IsUnpackedName(unpacked.Name))
+        if (UnpackedFolder()?.Parent is { } version)
         {
-            removed.Add(unpacked.FullName);
+            removed.Add(version.FullName);
         }
 
         removed.RemoveAll(folder => Paths.IsInside(keptFolder, folder));

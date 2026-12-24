@@ -3,13 +3,13 @@ using MudBlazor;
 
 namespace LetsShared.Look.Components;
 
-public partial class Tooltip
+public sealed partial class Tooltip
 {
     [Parameter]
     public string? Text { get; set; }
 
     [Parameter]
-    public required RenderFragment ChildContent { get; set; }
+    public RenderFragment? ChildContent { get; set; }
 
     [Parameter]
     public Placement Placement { get; set; } = Placement.Top;

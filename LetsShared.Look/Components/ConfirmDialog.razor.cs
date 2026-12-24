@@ -3,7 +3,7 @@ using MudBlazor;
 
 namespace LetsShared.Look.Components;
 
-public partial class ConfirmDialog
+public sealed partial class ConfirmDialog
 {
     [CascadingParameter]
     public required IMudDialogInstance MudDialog { get; set; }
@@ -18,14 +18,38 @@ public partial class ConfirmDialog
     public bool Removes { get; set; }
 
     [Parameter]
-    public string YesText { get; set; } = "Yes";
+    public required string YesText { get; set; }
 
     [Parameter]
-    public string NoText { get; set; } = "No";
+    public required string NoText { get; set; }
 
     private string[] Parts => Question.Split("{0}");
 
     public static async Task<bool> AskAsync(
+        IDialogService dialogService,
+        string title,
+        string question,
+        bool removes = false,
+        string yesText = "Yes",
+        string noText = "No",
+        string? name = null,
+        bool enterIsYes = false
+    )
+    {
+        return await ChooseAsync(
+            dialogService,
+            title,
+            question,
+            removes,
+            yesText,
+            noText,
+            name,
+            enterIsYes
+        )
+            is true;
+    }
+
+    public static async Task<bool?> ChooseAsync(
         IDialogService dialogService,
         string title,
         string question,
@@ -52,6 +76,6 @@ public partial class ConfirmDialog
         };
         var dialog = await dialogService.ShowAsync<ConfirmDialog>(title, parameters, options);
         var result = await dialog.Result;
-        return result is { Canceled: false };
+        return result is { Canceled: false, Data: bool isYes } ? isYes : null;
     }
 }

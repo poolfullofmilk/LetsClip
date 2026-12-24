@@ -3,7 +3,7 @@ using MudBlazor;
 
 namespace LetsShared.Look.Components;
 
-public partial class HeaderAction
+public sealed partial class HeaderAction
 {
     [Parameter]
     public required string Icon { get; set; }

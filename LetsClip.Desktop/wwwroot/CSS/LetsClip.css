@@ -232,7 +232,7 @@ body {
         text-overflow: ellipsis;
     }
 
-    .source-chip .mud-chip-content:has(> .ellipsis) {
+    .source-chip .mud-chip-content:has(> .mud-typography-nowrap) {
         min-width: 0;
     }
 

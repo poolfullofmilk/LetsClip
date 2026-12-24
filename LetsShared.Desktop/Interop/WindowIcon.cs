@@ -20,9 +20,8 @@ public static partial class WindowIcon
 
     public static nint Extract(string executable, int pixels)
     {
-        var icons = new nint[1];
-        return PrivateExtractIcons(executable, 0, pixels, pixels, icons, 0, 1, 0) == 1
-            ? icons[0]
+        return PrivateExtractIcons(executable, 0, pixels, pixels, out var icon, 0, 1, 0) == 1
+            ? icon
             : 0;
     }
 
@@ -50,7 +49,7 @@ public static partial class WindowIcon
         int index,
         int width,
         int height,
-        [Out] nint[] icons,
+        out nint icon,
         nint ids,
         uint count,
         uint flags
