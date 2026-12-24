@@ -11,7 +11,7 @@ public partial class ProblemChips
     public required DesktopShell Shell { get; set; }
 
     [Inject]
-    public required NavigationManager Navigation { get; set; }
+    public required NavigationManager NavigationManager { get; set; }
 
     private static Action? s_remeasure;
 

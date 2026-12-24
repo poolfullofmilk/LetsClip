@@ -88,23 +88,23 @@ public static class SoundPlan
 
     private static bool SelfTestPasses()
     {
-        const int game = 10;
-        const int voice = 50;
-        return Plans([(game, 1), (11, game)], [game, 11], [game])
-            && Plans([(game, 1), (-11, game), (-12, 11)], [], [game, 11])
-            && Plans([(game, 1), (-11, game), (-12, 11)], [12], [game, 11])
-            && Plans([(game, 1), (-11, game), (-12, 11)], [11, 12], [game, 12])
+        const int Game = 10;
+        const int Voice = 50;
+        return Plans([(Game, 1), (11, Game)], [Game, 11], [Game])
+            && Plans([(Game, 1), (-11, Game), (-12, 11)], [], [Game, 11])
+            && Plans([(Game, 1), (-11, Game), (-12, 11)], [12], [Game, 11])
+            && Plans([(Game, 1), (-11, Game), (-12, 11)], [11, 12], [Game, 12])
             && Plans(
-                [(game, 1), (11, game), (12, 11), (13, 12), (14, 13)],
+                [(Game, 1), (11, Game), (12, 11), (13, 12), (14, 13)],
                 [14, 13, 12, 11],
-                [game, 12, 14]
+                [Game, 12, 14]
             )
-            && Plans([(game, 1), (11, game), (12, 11), (13, 12)], [13], [game, 13])
-            && Plans([(game, 1), (voice, 2), (51, voice), (90, 3)], [51, 90], [game, -voice])
-            && Plans([(voice, 1), (game, voice), (51, voice)], [51, game], [game, -51])
-            && Plans([(voice, 1), (game, voice)], [voice], [game])
-            && Plans([(game, 1), (voice, game), (51, voice)], [51], [game, -51])
-            && Plans([(game, 1), (9, game), (8, 9)], [8], [game], olderThanParent: 9);
+            && Plans([(Game, 1), (11, Game), (12, 11), (13, 12)], [13], [Game, 13])
+            && Plans([(Game, 1), (Voice, 2), (51, Voice), (90, 3)], [51, 90], [Game, -Voice])
+            && Plans([(Voice, 1), (Game, Voice), (51, Voice)], [51, Game], [Game, -51])
+            && Plans([(Voice, 1), (Game, Voice)], [Voice], [Game])
+            && Plans([(Game, 1), (Voice, Game), (51, Voice)], [51], [Game, -51])
+            && Plans([(Game, 1), (9, Game), (8, 9)], [8], [Game], olderThanParent: 9);
 
         bool Plans(
             (int Id, int Parent)[] processes,
@@ -121,7 +121,7 @@ public static class SoundPlan
                 )),
                 id => DateTime.UnixEpoch.AddDays(id == olderThanParent ? 0 : 1)
             );
-            return PlanFor(tree, game, tree.Contains(voice) ? [voice] : [], sounding)
+            return PlanFor(tree, Game, tree.Contains(Voice) ? [Voice] : [], sounding)
                 .Select(planned => planned.IsVoice ? -planned.ProcessId : planned.ProcessId)
                 .Order()
                 .SequenceEqual(expected.Order());

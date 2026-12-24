@@ -34,7 +34,7 @@ public partial class Clips : IDisposable
     [Inject]
     public required IJSRuntime JavaScript { get; set; }
 
-    public const string Route = "clips";
+    public const string Route = "Clips";
 
     private const int BatchSize = 60;
 
@@ -113,6 +113,15 @@ public partial class Clips : IDisposable
         !_draftUnedited && UneditedCount is var count && (count == 0 || count == s_clips?.Count);
 
     private static bool OneSource => Sources.Count < 2;
+
+    private bool FilterDisabled => !IsFiltered && OneSource && UneditedDisabled;
+
+    private static bool SearchDisabled => s_clips is not { Count: > 0 } && !IsSearched;
+
+    private bool SortDisabled =>
+        _shown.Count < 2 && Controller.Settings.ClipSort == ClipSort.Newest;
+
+    public static IReadOnlyList<string> PendingDeletes => [.. s_deleting];
 
     private bool IsGrouped => Controller.Settings.ClipSort is ClipSort.Newest or ClipSort.Oldest;
 
@@ -319,6 +328,13 @@ public partial class Clips : IDisposable
         return s_clips is not { Count: > 0 } clips ? ""
             : IsFiltered || IsSearched ? $"{shown} of {clips.Count}"
             : $"{clips.Count}";
+    }
+
+    private static string UnreadableTip(IReadOnlyList<string> unreadable)
+    {
+        var named = string.Join(", ", unreadable.Take(NamedFiles));
+        var more = unreadable.Count - NamedFiles;
+        return $"Open Clips Folder, Not Listed: {named}{(more > 0 ? $" and {more} More" : "")}";
     }
 
     private static bool Matches(ClipInfo clip)
@@ -773,8 +789,6 @@ public partial class Clips : IDisposable
     {
         return s_deleting.Contains(path);
     }
-
-    public static IReadOnlyList<string> PendingDeletes => [.. s_deleting];
 
     public static bool KeepHere(string path)
     {

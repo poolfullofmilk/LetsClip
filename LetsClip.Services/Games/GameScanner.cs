@@ -113,7 +113,7 @@ public static partial class GameScanner
 
     static GameScanner()
     {
-        Debug.Assert(SelfTestPasses(), "GameScanner SelfTest Failed");
+        Debug.Assert(SelfTestPasses());
     }
 
     #region Scan
@@ -370,8 +370,6 @@ public static partial class GameScanner
     #endregion
 
     #region Libraries
-    private sealed record GameRoot(string Folder, string? Name = null);
-
     private static List<TRoot> RootsFrom<TRoot>(Action<List<TRoot>> discover)
     {
         List<TRoot> roots = [];
@@ -683,17 +681,16 @@ public static partial class GameScanner
     #endregion
 
     #region Self Test
-    private static readonly string[] s_vetoedSamples =
-    [
-        "RustCrashHandler",
-        "CrsVideo",
-        "Uninstall",
-        "EasyAntiCheat_Setup",
-        "SomeService",
-    ];
-
     private static bool SelfTestPasses()
     {
+        List<string> vetoed =
+        [
+            "RustCrashHandler",
+            "CrsVideo",
+            "Uninstall",
+            "EasyAntiCheat_Setup",
+            "SomeService",
+        ];
         List<AddedGame> shortcuts =
         [
             new("lghub", "LGHUB", @"C:\Program Files\LGHUB\lghub.exe"),
@@ -726,7 +723,7 @@ public static partial class GameScanner
             && NamedAsIn(shortcuts, new("winword", "Office", shortcuts[3].Path!.ToLowerInvariant()))
                 == new AddedGame("winword", "Word", shortcuts[3].Path!.ToLowerInvariant())
             && NamedAsIn(shortcuts, new("winword", "Other", @"D:\winword.exe")).Name == "Other"
-            && s_vetoedSamples.All(IsRejectedExecutable)
+            && vetoed.TrueForAll(IsRejectedExecutable)
             && !IsRejectedExecutable("Rust")
             && !IsRejectedExecutable("CrashBandicootNSaneTrilogy")
             && IsWindowsOwn(Path.Combine(s_windows, "System32", "mstsc.exe"))
@@ -747,4 +744,6 @@ public static partial class GameScanner
     [GeneratedRegex("\"path\"\\s*\"(?<libraryPath>[^\"]+)\"")]
     private static partial Regex LibraryPathRegex();
     #endregion
+
+    private sealed record GameRoot(string Folder, string? Name = null);
 }

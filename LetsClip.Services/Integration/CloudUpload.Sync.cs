@@ -36,7 +36,7 @@ public static partial class CloudUpload
                         is not { } next
                 )
                 {
-                    return ListFailed($"{(int)answer.StatusCode}");
+                    return ListFailed($"Status={(int)answer.StatusCode}");
                 }
 
                 marker = next;
@@ -48,7 +48,7 @@ public static partial class CloudUpload
         catch (Exception exception)
             when (NetworkTrouble.IsPassing(exception, CancellationToken.None))
         {
-            return ListFailed(exception.GetType().Name);
+            return ListFailed($"Error={exception.GetType().Name}");
         }
     }
 
@@ -56,7 +56,7 @@ public static partial class CloudUpload
     {
         if (!s_listFailed)
         {
-            s_logger.Warn($"Failed To List The Cloud's Clips: Error={reason}");
+            s_logger.Warn($"Failed To List The Cloud's Clips: {reason}");
         }
 
         s_listFailed = true;
@@ -138,7 +138,7 @@ public static partial class CloudUpload
                 }
             }
 
-            s_logger.Info($"Wrote The Cloud Gallery: Version={AppInfo.VersionText}");
+            s_logger.Info("Wrote The Cloud Gallery");
         }
         catch (Exception exception)
             when (NetworkTrouble.IsPassing(exception, CancellationToken.None))

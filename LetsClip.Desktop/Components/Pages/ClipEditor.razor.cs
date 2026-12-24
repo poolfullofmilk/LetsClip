@@ -186,6 +186,12 @@ public partial class ClipEditor : IAsyncDisposable
 
     private bool Fetching => IsStreamed && _bringing is not null;
 
+    private bool CanCut => (Changeable || _naming) && !Fetching;
+
+    private bool Cutting => _cutting || Fetching || Renaming;
+
+    private bool Busy => (_swapping && !_naming) || Fetching || SavedElsewhere;
+
     protected override void OnInitialized()
     {
         Controller.Changed += OnChanged;

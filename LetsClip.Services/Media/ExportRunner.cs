@@ -81,14 +81,7 @@ public sealed class ExportRunner
 
     public bool IsExporting(string? path)
     {
-        return RequestOf(path) is not null;
-    }
-
-    public ExportRequest? RequestOf(string? path)
-    {
-        return path is null ? null
-            : Running?.SourcePath == path ? Running
-            : _waiting.FirstOrDefault(request => request.SourcePath == path);
+        return path is not null && (Running?.SourcePath == path || IsWaiting(path));
     }
 
     public bool IsWaiting(string? path)
@@ -183,9 +176,7 @@ public sealed class ExportRunner
         }
         catch (Exception exception)
         {
-            s_logger.Warn(
-                $"Failed To Export: Error={exception.GetType().Name}, Reason={exception.Message}"
-            );
+            s_logger.Warn($"Failed To Export: Error={exception.GetType().Name}");
             outcome = outcome with
             {
                 Problem =

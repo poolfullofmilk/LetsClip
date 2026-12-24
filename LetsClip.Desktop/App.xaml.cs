@@ -15,7 +15,7 @@ using NLog;
 
 namespace LetsClip.Desktop;
 
-public partial class App : Application
+public sealed partial class App : Application
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 

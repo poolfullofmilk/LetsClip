@@ -1,6 +1,7 @@
 using System.Globalization;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
+using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Services.Media;
 using LetsShared.Desktop.Interop;
@@ -16,7 +17,7 @@ public partial class CaptureChip
     public required IDialogService DialogService { get; set; }
 
     [Inject]
-    public required NavigationManager Navigation { get; set; }
+    public required NavigationManager NavigationManager { get; set; }
 
     private bool IsError => Controller.ShowsError;
 
@@ -58,7 +59,7 @@ public partial class CaptureChip
                 ),
 
                 CaptureFix.Monitor => ("Pick Another Monitor", () =>
-                    Navigation.NavigateTo("settings")
+                    NavigationManager.NavigateTo(Settings.Route)
                 ),
                 _ => null,
             }

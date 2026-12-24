@@ -51,8 +51,8 @@ public static partial class TrayMenu
     private static partial int TrackPopupMenuEx(
         nint menu,
         uint flags,
-        int x,
-        int y,
+        int left,
+        int top,
         nint window,
         nint parameters
     );

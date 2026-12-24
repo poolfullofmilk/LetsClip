@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Threading;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Services.Integration;
 using LetsShared.Desktop.Updates;
 using Microsoft.Win32;
 using MudBlazor;
@@ -243,7 +244,15 @@ public sealed class DesktopShell
         return answer;
     }
 
-    public static string Copy(object data, string copied, ISnackbar snackbar)
+    public static void CopyLink(ClipInfo clip, ISnackbar snackbar)
+    {
+        if (clip.CloudLink is { } link)
+        {
+            Copy(link, CloudUpload.CopiedText, snackbar);
+        }
+    }
+
+    private static string Copy(object data, string copied, ISnackbar snackbar)
     {
         if (TryCopy(data))
         {
@@ -297,7 +306,7 @@ public sealed class DesktopShell
     {
         var dialog = new OpenFolderDialog
         {
-            Title = "Choose Where LetsClip Saves Clips",
+            Title = $"Choose Where {AppInfo.DisplayName} Saves Clips",
             InitialDirectory = Directory.Exists(current) ? current : null,
         };
         return dialog.ShowDialog(Application.Current.MainWindow) == true ? dialog.FolderName : null;

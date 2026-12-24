@@ -14,7 +14,7 @@ public sealed record ProcessResult(int ExitCode, string Output, string? LastErro
 {
     public bool Succeeded => ExitCode == 0;
 
-    public string LastError => LastErrorLine ?? $"Exit code {ExitCode}";
+    public string LastError => LastErrorLine ?? $"Exit Code {ExitCode}";
 }
 
 public static partial class FFmpeg
@@ -49,7 +49,8 @@ public static partial class FFmpeg
     private const uint ThrottleExecutionSpeed = 0x1;
     private const uint ThrottleTimerResolution = 0x4;
 
-    public const string MissingMessage = "Part of LetsClip is missing so exit it and open it again";
+    public const string MissingMessage =
+        $"Part of {AppInfo.DisplayName} is missing so exit it and open it again";
 
     public static bool IsAvailable => File.Exists(FFmpegPath) && File.Exists(FFprobePath);
 

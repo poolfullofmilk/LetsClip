@@ -1,5 +1,5 @@
-@page "/settings"
-@page "/settings/{Tab:int}"
+@page "/Settings"
+@page "/Settings/{Tab:int}"
 
 <MudElement HtmlTag="div"
             Class="page-fill fill-column settings-page">
@@ -89,7 +89,7 @@
                         <SettingRow Title="Save by Saying &quot;Clip That&quot;"
                                     Switch="Controller.Settings.SaveByVoice"
                                     SwitchChanged="SetSaveByVoice"
-                                    SwitchDisabled="@(!Controller.Settings.SaveByVoice && _microphones is [])" />
+                                    SwitchDisabled="SaveByVoiceDisabled" />
                         <MudDivider />
                         <SettingRow Title="Save Sound">
                             <VolumeButton Text="@(Controller.Settings.SaveSound ? "Mute Save Sound" : "Unmute Save Sound")"
@@ -136,7 +136,7 @@
                                              Tip="Open Storage Settings"
                                              OnClick="@(() => Explorer.Open("ms-settings:storagesense"))" />
                             }
-                            <DeletedClips Empty="@(!_hasDeleted && Clips.PendingDeletes is [])"
+                            <DeletedClips Empty="NothingDeleted()"
                                           OnChange="MeasureSpaceAsync" />
                             <MudElement HtmlTag="div"
                                         Class="fixed-width">
@@ -148,7 +148,7 @@
                                                   Justify="Justify.SpaceBetween">
                                             <MudText Typo="Typo.body2"
                                                      Color="Color.Info">
-                                                @($"{Formatter.FormatSize(clips)} LetsClip")
+                                                @($"{Formatter.FormatSize(clips)} {AppInfo.DisplayName}")
                                             </MudText>
                                             <MudText Typo="Typo.body2">@($"{Formatter.FormatSize(used)} Used")</MudText>
                                             <MudText Typo="Typo.body2"
@@ -202,7 +202,7 @@
                         <SettingRow Title="System Audio"
                                     Switch="Controller.Settings.SystemAudio"
                                     SwitchChanged="@(enabled => Controller.UpdateSettings(settings => settings with { SystemAudio = enabled }))"
-                                    SwitchDisabled="@(!Controller.Settings.SystemAudio && _playback is [])">
+                                    SwitchDisabled="SystemAudioDisabled">
                             <VolumeButton Text="@(Controller.Settings.VoiceMuted ? "Unmute Voice Chat" : "Mute Voice Chat")"
                                           OnIcon="@Icons.Material.Rounded.Headset"
                                           OffIcon="@Icons.Material.Rounded.HeadsetOff"
@@ -212,13 +212,13 @@
                                           ValueChanged="SetVoiceVolume"
                                           Disabled="@(!RecordsVoiceChat)" />
                             <FieldDetail Class="fixed-width"
-                                         Detail="@(!Controller.Settings.SystemAudio && _playback is not [] ? "Not Used" : null)">
+                                         Detail="@RecordedAudioDetail">
                                 <ChoiceSelect T="bool"
                                               Value="PicksVoiceChat"
                                               ValueChanged="@(only => Controller.UpdateSettings(settings => settings with { OnlyGameAndDiscord = only }))"
                                               ToStringFunc="RecordedAudioText"
-                                              aria-label="Records"
-                                              Disabled="@(!Controller.Settings.SystemAudio || _playback is [])">
+                                              aria-label="System Audio"
+                                              Disabled="@RecordedAudioDisabled">
                                     <MudSelectItem T="bool"
                                                    Value="true"
                                                    Disabled="@(!Controller.Settings.GamesOnly)">
@@ -238,7 +238,7 @@
                         <SettingRow Title="Microphone"
                                     Switch="Controller.Settings.Microphone"
                                     SwitchChanged="SetMicrophone"
-                                    SwitchDisabled="@(!Controller.Settings.Microphone && _microphones is [])">
+                                    SwitchDisabled="MicrophoneDisabled">
                             <VolumeButton Text="@(Controller.Settings.MicrophoneMuted ? "Unmute Microphone" : "Mute Microphone")"
                                           OnIcon="@Icons.Material.Rounded.Mic"
                                           OffIcon="@Icons.Material.Rounded.MicOff"
@@ -250,7 +250,7 @@
                             <IconButton Icon="@(Testing() ? Icons.Material.Rounded.Stop : Icons.Material.Rounded.Hearing)"
                                         Text="@(Testing() ? "Stop Test" : "Test Microphone")"
                                         Color="@(Testing() ? Color.Info : Color.Default)"
-                                        Disabled="@(!Testing() && (!HearsMicrophone || _microphones is [] || _playback is []))"
+                                        Disabled="TestDisabled"
                                         OnClick="ToggleMicrophoneTestAsync" />
                             <DeviceSelect Devices="_microphones"
                                           SavedId="@Controller.Settings.MicrophoneDeviceId"
@@ -266,7 +266,7 @@
                         <SettingRow Title="Noise Cancellation"
                                     Switch="Controller.Settings.NoiseCancellation"
                                     SwitchChanged="SetNoiseCancellationAsync"
-                                    SwitchDisabled="@(!Controller.Settings.NoiseCancellation && CleansNothing)" />
+                                    SwitchDisabled="NoiseCancellationDisabled" />
                     </MudPaper>
                 </MudTabPanel>
 

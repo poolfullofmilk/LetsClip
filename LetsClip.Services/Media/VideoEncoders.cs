@@ -107,7 +107,7 @@ public static class VideoEncoders
         int height
     )
     {
-        const string level = "22";
+        const string Level = "22";
         var load = LoadOf(width, height, frameRate);
         var peak = Megabits(40 * load);
         var group = frameRate.ToString(CultureInfo.InvariantCulture);
@@ -142,7 +142,7 @@ public static class VideoEncoders
                 "-rc",
                 "vbr",
                 "-cq",
-                level,
+                Level,
                 "-b:v",
                 "0",
                 "-maxrate",
@@ -157,7 +157,7 @@ public static class VideoEncoders
                 "-preset",
                 "medium",
                 "-global_quality",
-                level,
+                Level,
                 "-look_ahead",
                 "0",
                 "-forced_idr",
@@ -168,7 +168,7 @@ public static class VideoEncoders
                 "-preset",
                 "veryfast",
                 "-crf",
-                level,
+                Level,
                 "-maxrate",
                 peak,
                 "-bufsize",

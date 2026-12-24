@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using LetsClip.Data.Helpers;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
@@ -224,7 +225,7 @@ public sealed partial class AudioMixer
                 using var process = Process.GetProcessById(processId);
                 var isOwn = processId == Environment.ProcessId;
                 var from = isOwn
-                    ? "Everything But LetsClip"
+                    ? $"Everything But {AppInfo.DisplayName}"
                     : $"{process.ProcessName} ({processId}) And Its Children";
 
                 var recorder = new WasapiRecorderBuilder()
@@ -515,6 +516,8 @@ public sealed partial class AudioMixer
             {
                 s_logger.Debug($"Slewed A Device Clock: Kind={kind}, Frames={_slewedFrames}");
             }
+
+            GC.SuppressFinalize(this);
         }
     }
 }

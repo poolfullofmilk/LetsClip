@@ -278,7 +278,7 @@ public static class MediaProbe
 
     public static async Task<bool> IsBlackAsync(string path, CancellationToken token)
     {
-        const string share = "lavfi.blackframe.pblack=";
+        const string Share = "lavfi.blackframe.pblack=";
         List<string> shares = [];
         var result = await FFmpeg.RunAsync(
             FFmpeg.FFmpegPath,
@@ -306,9 +306,9 @@ public static class MediaProbe
             token,
             errorLine: line =>
             {
-                if (line.IndexOf(share, StringComparison.Ordinal) is var at and >= 0)
+                if (line.IndexOf(Share, StringComparison.Ordinal) is var at and >= 0)
                 {
-                    shares.Add(line[(at + share.Length)..].Trim());
+                    shares.Add(line[(at + Share.Length)..].Trim());
                 }
             }
         );

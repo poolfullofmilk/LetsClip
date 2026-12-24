@@ -20,7 +20,6 @@ public partial class ClipEditor
         return await BringBackAsync() && !_swapping && opened == _panelKey ? _path : null;
     }
 
-    #region Cuts
     private Task<ClipMetadata?> SaveCutAsync(string path, TrimRange range, CropBox? crop)
     {
         return SaveAsync(path, crop, (progress, token) =>
@@ -403,5 +402,4 @@ public partial class ClipEditor
 
         return before;
     }
-    #endregion
 }

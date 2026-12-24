@@ -9,6 +9,23 @@ namespace LetsClip.Desktop.Components.Pages;
 
 public partial class ClipEditor
 {
+    private TrimRange? _fadingGap;
+
+    private TrimRange ShownGap => _range.HasGap ? _range : _fadingGap ?? _range;
+
+    private bool GapDisabled =>
+        !Changeable || (!_range.HasGap && _range.End - _range.Start < 10 * TrimRange.Step);
+
+    private bool CropDisabled => !Changeable || !CanCrop;
+
+    private bool CanStartLater =>
+        (_range.HasGap ? _range.GapStart : _range.End) - _range.Start
+        > TrimRange.Step + TrimRange.Tolerance;
+
+    private bool CanEndEarlier =>
+        _range.End - (_range.HasGap ? _range.GapEnd : _range.Start)
+        > TrimRange.Step + TrimRange.Tolerance;
+
     #region Player Calls
     [JSInvokable]
     public void OnPaused(bool paused)
@@ -155,20 +172,6 @@ public partial class ClipEditor
         _range = range;
         ScheduleTrimSave();
     }
-
-    private bool CanCutOut => _range.End - _range.Start >= 10 * TrimRange.Step;
-
-    private bool CanStartLater =>
-        (_range.HasGap ? _range.GapStart : _range.End) - _range.Start
-        > TrimRange.Step + TrimRange.Tolerance;
-
-    private bool CanEndEarlier =>
-        _range.End - (_range.HasGap ? _range.GapEnd : _range.Start)
-        > TrimRange.Step + TrimRange.Tolerance;
-
-    private TrimRange? _fadingGap;
-
-    private TrimRange ShownGap => _range.HasGap ? _range : _fadingGap ?? _range;
 
     private async Task ToggleGapAsync()
     {

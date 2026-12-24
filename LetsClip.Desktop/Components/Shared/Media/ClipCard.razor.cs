@@ -136,14 +136,6 @@ public partial class ClipCard
         : _sent ? "Send to Discord Again"
         : "Send to Discord";
 
-    private void CopyLink()
-    {
-        if (Clip.CloudLink is { } link)
-        {
-            DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
-        }
-    }
-
     private IEnumerable<ClipMenu.Step> Steps()
     {
         if (HasChannel)
@@ -162,7 +154,7 @@ public partial class ClipCard
             yield return new(
                 ClipMenu.Place.CopyLink,
                 "Copy Link",
-                EventCallback.Factory.Create(this, CopyLink)
+                EventCallback.Factory.Create(this, () => DesktopShell.CopyLink(Clip, Snackbar))
             );
         }
 

@@ -155,7 +155,7 @@ public partial class CloudAccount
     }
 
     public static async Task<bool> RemoveClipAsync(
-        IDialogService dialogs,
+        IDialogService dialogService,
         ISnackbar snackbar,
         CaptureController controller,
         ClipInfo clip
@@ -175,7 +175,7 @@ public partial class CloudAccount
         var hasFile = await Task.Run(() => ClipLibrary.HasFileLeft(clip.Path));
         if (
             !await ConfirmDialog.AskAsync(
-                dialogs,
+                dialogService,
                 "Remove From Cloud",
                 clip.IsCloudBehind ? "Shared links stop working and only the cut stays on this PC"
                     : !clip.IsCloudOnly ? "Shared links stop working but the clip stays on this PC"

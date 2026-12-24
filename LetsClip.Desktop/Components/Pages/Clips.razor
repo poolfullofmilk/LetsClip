@@ -1,11 +1,9 @@
 @page "/"
-@page "/clips"
+@page "/Clips"
 
 @{
     var shown = _shown = ShownClips;
     var counts = GroupCounts(shown);
-
-    var sortLocked = shown.Count < 2 && Controller.Settings.ClipSort == ClipSort.Newest;
 }
 
 <MudElement HtmlTag="div"
@@ -16,7 +14,7 @@
               Spacing="1"
               Class="header-row">
         <Tooltip Text="Sort Clips"
-                 Disabled="sortLocked">
+                 Disabled="SortDisabled">
             <MudBadge Dot
                       Color="Color.Info"
                       Overlap
@@ -26,7 +24,7 @@
                          AriaLabel="Sort Clips"
                          Size="Size.Small"
                          Dense
-                         Disabled="sortLocked"
+                         Disabled="SortDisabled"
                          AnchorOrigin="Origin.BottomRight"
                          TransformOrigin="Origin.TopRight">
                     @foreach (var sort in Enum.GetValues<ClipSort>())
@@ -41,7 +39,7 @@
         </Tooltip>
         <FilterButton Text="Filter by Source"
                       Count="FilterCount"
-                      Disabled="@(!IsFiltered && OneSource && UneditedDisabled)"
+                      Disabled="FilterDisabled"
                       Opening="OpenFilter"
                       Reset="ResetFilterAsync">
             <MudElement HtmlTag="div"
@@ -69,7 +67,7 @@
         <SearchField Value="@s_query"
                      ValueChanged="@(query => ChangeAsync(() => s_query = query, fromTop: true))"
                      DebounceInterval="250"
-                     Disabled="@(s_clips is not { Count: > 0 } && !IsSearched)"
+                     Disabled="@SearchDisabled"
                      aria-label="Search Clips"
                      Class="clip-search my-0" />
     </MudStack>
@@ -87,7 +85,7 @@
             @if (Controller.Library.Unreadable is [_, ..] unreadable)
             {
                 <ProblemChip Text="@($"{unreadable.Count} Unreadable")"
-                             Tip="@($"Not Listed: {string.Join(", ", unreadable.Take(NamedFiles))}{(unreadable.Count > NamedFiles ? $" and {unreadable.Count - NamedFiles} More" : "")}")"
+                             Tip="@UnreadableTip(unreadable)"
                              OnClick="@(() => Explorer.OpenFolder(Controller.Library.ShownFolder))" />
             }
         </MudStack>

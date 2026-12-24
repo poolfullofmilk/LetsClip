@@ -294,6 +294,8 @@ public sealed class CaptureController : IDisposable
 
     public event Action? Changed;
 
+    public event Action? SaveStarted;
+
     public UserSettings Settings { get; private set; }
 
     public ReplayRecorder Recorder { get; }
@@ -354,6 +356,15 @@ public sealed class CaptureController : IDisposable
 
     private bool RetriesQuietly =>
         _quietRetry && !WasRefused && Recorder.Status.State == CaptureState.Error;
+
+    private bool WasRefused =>
+        _refusals > 0 && _refusedGame is not null && _refusedGame == Games.GameKey;
+
+    private bool RefusalLasts => _refusals >= 2 && WasRefused;
+
+    public DateTimeOffset? RecordingSince => Recorder.RecordingSince;
+
+    public bool CanSave => IsRecording || Recorder.KeptSeconds > 0;
 
     public bool IsSaving => Volatile.Read(ref _presses) > 0 || Recorder.Status.IsSaving;
 
@@ -774,8 +785,6 @@ public sealed class CaptureController : IDisposable
             ) { }
     }
 
-    public event Action? SaveStarted;
-
     public async Task<SaveOutcome> SaveAsync()
     {
         var pressed = Stopwatch.GetTimestamp();
@@ -814,10 +823,6 @@ public sealed class CaptureController : IDisposable
             Changed?.Invoke();
         }
     }
-
-    public bool CanSave => IsRecording || Recorder.KeptSeconds > 0;
-
-    public DateTimeOffset? RecordingSince => Recorder.RecordingSince;
 
     public async Task<bool> StartRecordingAsync()
     {
@@ -874,11 +879,6 @@ public sealed class CaptureController : IDisposable
         _holds = holds;
         s_logger.Info($"{what}, Holding={holds}");
     }
-
-    private bool WasRefused =>
-        _refusals > 0 && _refusedGame is not null && _refusedGame == Games.GameKey;
-
-    private bool RefusalLasts => _refusals >= 2 && WasRefused;
 
     private async Task RetryAsync(CaptureFailure failure)
     {

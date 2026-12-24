@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+    <linearGradient id="tile" x2="0" y2="1">
+        <stop stop-color="#e7e7e7" />
+        <stop offset="1" stop-color="#cfcfcf" />
+    </linearGradient>
+    <rect width="256" height="256" rx="60" fill="url(#tile)" />
+    <g stroke="#000000" stroke-width="16" stroke-linecap="round">
+        <path d="M70 104v-18a16 16 0 0 1 16 -16h18M152 70h18a16 16 0 0 1 16 16v18M186 152v18a16 16 0 0 1 -16 16h-18M104 186h-18a16 16 0 0 1 -16 -16v-18" fill="none" />
+        <circle cx="128" cy="128" r="24" fill="#666666" />
+    </g>
+</svg>

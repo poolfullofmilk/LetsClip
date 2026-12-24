@@ -463,7 +463,7 @@ public static partial class DiscordPost
         return $"guilds/{Uri.EscapeDataString(server)}/soundboard-sounds";
     }
 
-    internal static string SoundNameOf(string title)
+    private static string SoundNameOf(string title)
     {
         var name = title.Trim();
         if (name.Length > LongestSoundName)

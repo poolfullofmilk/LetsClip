@@ -17,8 +17,7 @@ public sealed class VoiceTrigger : IDisposable
     private const float Threshold = 0.1f;
     private const int Paths = 8;
 
-    internal static string Folder { get; } = Path.Combine(AppContext.BaseDirectory, "Voice");
-
+    private static readonly string s_folder = Path.Combine(AppContext.BaseDirectory, "Voice");
     private static readonly TimeSpan s_reopen = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan s_retry = TimeSpan.FromSeconds(10);
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
@@ -92,7 +91,7 @@ public sealed class VoiceTrigger : IDisposable
 
     private static KeywordSpotter LoadModel()
     {
-        if (!File.Exists(Path.Combine(Folder, Keywords)))
+        if (!File.Exists(Path.Combine(s_folder, Keywords)))
         {
             throw new FileNotFoundException(null, Keywords);
         }
@@ -113,7 +112,7 @@ public sealed class VoiceTrigger : IDisposable
         lock (s_loading)
         {
             var folder = Environment.CurrentDirectory;
-            Environment.CurrentDirectory = Folder;
+            Environment.CurrentDirectory = s_folder;
             try
             {
                 return new KeywordSpotter(config);

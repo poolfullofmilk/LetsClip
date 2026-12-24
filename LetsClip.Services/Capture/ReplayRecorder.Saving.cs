@@ -243,10 +243,11 @@ public sealed partial class ReplayRecorder
         }
         catch (Exception exception)
         {
+            var message = SaveErrorOf(exception);
             s_logger.Warn(
-                $"Failed To Save A Clip: Kind={kind}, Error={exception.GetType().Name}, Detail={exception.Message}"
+                $"Failed To Save A Clip: Kind={kind}, Error={exception.GetType().Name}, Shown={message}"
             );
-            return new SaveOutcome(null, SaveErrorOf(exception));
+            return new SaveOutcome(null, message);
         }
 
         s_logger.Info(
@@ -614,7 +615,8 @@ public sealed partial class ReplayRecorder
         {
             CaptureBlockedException or WindowRefusedException => exception.Message,
             Win32Exception => RecorderFailed,
-            IOException or UnauthorizedAccessException => "LetsClip cannot write to its own folder",
+            IOException or UnauthorizedAccessException =>
+                $"{AppInfo.DisplayName} cannot write to its own folder",
             TimeoutException => "Recording did not start in time",
             _ => "Recording could not start",
         };

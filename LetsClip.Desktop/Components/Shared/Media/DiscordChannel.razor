@@ -2,7 +2,7 @@
 
 @if (Controller.Settings.DiscordWebhook is not null)
 {
-    @if (HasSoundboard)
+    @if (Controller.Settings.HasSoundboard)
     {
         <AccountChip Icon="@ClipMenu.IconOf(ClipMenu.Place.Soundboard)"
                      Text="Soundboard" />

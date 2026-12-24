@@ -102,6 +102,9 @@ public sealed record UserSettings(
     [JsonIgnore]
     public double MicrophoneLevel => MicrophoneMuted ? 0 : MicrophoneVolume;
 
+    [JsonIgnore]
+    public bool HasSoundboard => SoundboardBot is not null && SoundboardServer is not null;
+
     static UserSettings()
     {
         Debug.Assert(SelfTestPasses());

@@ -209,9 +209,6 @@ public partial class ExportPanel : IDisposable
 
     private bool HasChannel => Controller.Settings.DiscordWebhook is not null;
 
-    private bool HasSoundboard =>
-        Controller.Settings is { SoundboardBot: not null, SoundboardServer: not null };
-
     private bool CanSound =>
         CanSend && WithAudio && Range.Length < DiscordPost.SoundSeconds + (TrimRange.Step / 2);
 
@@ -304,7 +301,7 @@ public partial class ExportPanel : IDisposable
             );
         }
 
-        if (HasSoundboard)
+        if (Controller.Settings.HasSoundboard)
         {
             yield return new(
                 ClipMenu.Place.Soundboard,
@@ -719,11 +716,7 @@ public partial class ExportPanel : IDisposable
 
     private Task CopyLinkAsync()
     {
-        if (Clip.CloudLink is { } link)
-        {
-            DesktopShell.Copy(link, CloudUpload.CopiedText, Snackbar);
-        }
-
+        DesktopShell.CopyLink(Clip, Snackbar);
         return Task.CompletedTask;
     }
 

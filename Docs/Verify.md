@@ -44,7 +44,7 @@ powershell -File Tests/Sandbox.ps1 Clean <root>
 import { connect, pause } from "<repo as file URL>/Tests/cdp.mjs";
 const page = await connect(9588);
 await page.until(`document.querySelector(".clip-card")`);
-await page.go("settings");
+await page.go("Settings");
 await page.press(page.byText("Edit Games and Apps"));
 await page.size(1600, 845);
 const height = await page.run(`return document.querySelector(".mud-appbar").offsetHeight;`);
@@ -53,7 +53,7 @@ console.log(page.errors);
 page.end();
 ```
 
-Also `hover`, `click`, `drag`, `key`, `type`, `text`, `byLabel`, `boxOf`, `move`, `send`. Elements are JavaScript expressions. Errors must stay empty. Pages: `clips` by default, `settings` (Recording), `settings/1` (Saving), `settings/2` (Sharing), `settings/3` (Audio).
+Also `hover`, `click`, `drag`, `key`, `type`, `text`, `byLabel`, `boxOf`, `move`, `send`. Elements are JavaScript expressions. Errors must stay empty. Pages: `Clips` by default, `Settings` (Recording), `Settings/1` (Saving), `Settings/2` (Sharing), `Settings/3` (Audio).
 
 - Presses are real mouse events: a `MudSelect`, a preview and a drag need them. The preview starts only when the pointer itself moves, not when a card slides under it: wait out a blend (about 0.7 s) first. A screenshot moves the pointer off a card and ends its preview, unless a press holds its bar. Two calls of `boxOf` can scroll between them, so take the boxes last.
 - `size` lasts while its connection is open and undoes the zoom `FitToScreen` gives on a small monitor. Media queries are read again only when a size starts or ends, and its pictures are resampled: check scales and scrollbar edges at the window's own size.

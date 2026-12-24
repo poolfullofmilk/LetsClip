@@ -1,4 +1,4 @@
-@page "/clips/{FileName}"
+@page "/Clips/{FileName}"
 
 @if (_missing)
 {
@@ -88,12 +88,12 @@ else
                             <IconButton Icon="@Icons.Material.Rounded.ContentCut"
                                         Text="@(_range.HasGap ? "Keep This Part" : "Cut Out a Part")"
                                         Color="@(_range.HasGap ? Color.Info : Color.Default)"
-                                        Disabled="@(!Changeable || (!_range.HasGap && !CanCutOut))"
+                                        Disabled="GapDisabled"
                                         OnClick="ToggleGapAsync" />
                             <IconButton Icon="@Icons.Material.Rounded.Crop"
                                         Text="@(_cropping ? "Remove Crop" : "Crop")"
                                         Color="@(_cropping ? Color.Info : Color.Default)"
-                                        Disabled="@(!CanCrop || !Changeable)"
+                                        Disabled="CropDisabled"
                                         OnClick="ToggleCrop" />
                             <MudElement HtmlTag="div"
                                         Class="trim-fields">
@@ -191,7 +191,6 @@ else
                             </MudElement>
                         </MudElement>
                     </MudElement>
-
                 </MudStack>
             </MudPaper>
         </MudElement>
@@ -229,12 +228,12 @@ else
                              SaveCut="SaveCutAsync"
                              SaveSelection="SaveSelectionAsync"
                              SettledPath="SettledPathAsync"
-                             CanCut="@((Changeable || _naming) && !Fetching)"
-                             Cutting="@(_cutting || Fetching || Renaming)"
+                             CanCut="CanCut"
+                             Cutting="Cutting"
                              Saving="_saving"
                              CancelSaving="@(() => _saveCancel?.Cancel())"
                              Saved="OfferUndoAsync"
-                             Busy="@((_swapping && !_naming) || Fetching || SavedElsewhere)"
+                             Busy="Busy"
                              KeptRange="_range"
                              KeptCrop="_crop"
                              StreamsChanged="OnStreamsChanged"

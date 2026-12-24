@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Web;
+using LetsClip.Data.Helpers;
 using LetsShared.Desktop.Interop;
 using NLog;
 
@@ -125,7 +126,7 @@ public sealed class BrowserSignIn<T>(
                     : null;
                 ended = signedIn is null
                     ? NetworkTrouble.UnfinishedSignIn
-                    : "LetsClip is connected and you can close this tab";
+                    : $"{AppInfo.DisplayName} is connected and you can close this tab";
                 await AnswerAsync(stream, ended, waiting.Token);
                 s_logger.Info(
                     signedIn is null
@@ -266,7 +267,7 @@ public sealed class BrowserSignIn<T>(
     )
     {
         var page =
-            $"<!doctype html><meta charset=utf-8><title>LetsClip</title><body style=\"background:#202020;color:#e0e0e0;font:16px 'Segoe UI',sans-serif;display:grid;place-items:center;height:100vh;margin:0\">{WebUtility.HtmlEncode(text)}</body>";
+            $"<!doctype html><meta charset=utf-8><title>{AppInfo.DisplayName}</title><body style=\"background:#202020;color:#e0e0e0;font:16px 'Segoe UI',sans-serif;display:grid;place-items:center;height:100vh;margin:0\">{WebUtility.HtmlEncode(text)}</body>";
         var body = Encoding.UTF8.GetBytes(page);
         var head = Encoding.ASCII.GetBytes(
             $"HTTP/1.1 {(moveTo is null ? "200 OK" : $"302 Found\r\nLocation: {moveTo}")}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"

@@ -33,9 +33,9 @@ public partial class SoundboardDialog
         }
     }
 
-    private void Key(KeyboardEventArgs pressed)
+    private void OnKeyDown(KeyboardEventArgs key)
     {
-        if (pressed.Key == "Enter")
+        if (key.Key == "Enter")
         {
             Connect();
         }

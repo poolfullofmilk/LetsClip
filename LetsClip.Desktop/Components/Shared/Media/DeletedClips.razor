@@ -59,14 +59,14 @@
             <MudButton Variant="Variant.Filled"
                        Color="Color.Error"
                        Size="Size.Small"
-                       Disabled="@(_deleted is not { Count: > 0 } || IsBusy())"
+                       Disabled="AllDisabled"
                        OnClick="ClearAsync">
                 Clear
             </MudButton>
             <MudButton Variant="Variant.Filled"
                        Color="Color.Info"
                        Size="Size.Small"
-                       Disabled="@(_deleted is not { Count: > 0 } || IsBusy())"
+                       Disabled="AllDisabled"
                        OnClick="RestoreAllAsync">
                 Restore All
             </MudButton>

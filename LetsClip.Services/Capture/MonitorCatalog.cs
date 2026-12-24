@@ -135,13 +135,13 @@ public static unsafe partial class MonitorCatalog
         return GetCursorPos(out var point) ? MonitorAt(monitors, point.X, point.Y) : null;
     }
 
-    private static MonitorInfo? MonitorAt(IEnumerable<MonitorInfo> monitors, int x, int y)
+    private static MonitorInfo? MonitorAt(IEnumerable<MonitorInfo> monitors, int left, int top)
     {
         return monitors.FirstOrDefault(monitor =>
-            x >= monitor.Left
-            && x < monitor.Left + monitor.Width
-            && y >= monitor.Top
-            && y < monitor.Top + monitor.Height
+            left >= monitor.Left
+            && left < monitor.Left + monitor.Width
+            && top >= monitor.Top
+            && top < monitor.Top + monitor.Height
         );
     }
 
@@ -337,13 +337,13 @@ public static unsafe partial class MonitorCatalog
     private static int Call(nint instance, int slot, uint index, out nint result)
     {
         nint value = 0;
-        var hr = ((delegate* unmanaged[Stdcall]<nint, uint, nint*, int>)Method(instance, slot))(
+        var status = ((delegate* unmanaged[Stdcall]<nint, uint, nint*, int>)Method(instance, slot))(
             instance,
             index,
             &value
         );
         result = value;
-        return hr;
+        return status;
     }
 
     private static void Release(nint instance)
@@ -449,7 +449,7 @@ public static unsafe partial class MonitorCatalog
     }
 
     [LibraryImport("dxgi.dll")]
-    private static partial int CreateDXGIFactory1(in Guid riid, out nint factory);
+    private static partial int CreateDXGIFactory1(in Guid interfaceId, out nint factory);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

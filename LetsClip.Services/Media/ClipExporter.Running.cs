@@ -309,31 +309,17 @@ public static partial class ClipExporter
                     ? ["-movflags", "+faststart", "-f", "mp4", temporary]
                     : ["-f", "ogg", temporary]
             );
-            if (!video)
+            if (!video || encoder.IsHardware)
             {
                 await RunPassAsync(
-                    [.. input, .. output],
-                    range.Length,
-                    "Export",
-                    0,
-                    1,
-                    progress,
-                    token
-                );
-                return;
-            }
-
-            if (encoder.IsHardware)
-            {
-                await RunPassAsync(
-                    [.. input, .. picture, .. output],
+                    [.. input, .. video ? picture : [], .. output],
                     range.Length,
                     "Export",
                     0,
                     1,
                     progress,
                     token,
-                    s_hardwareStart
+                    encoder.IsHardware ? s_hardwareStart : null
                 );
                 return;
             }

@@ -17,7 +17,7 @@ public partial class ExportChip : IDisposable
     public required DesktopShell Shell { get; set; }
 
     [Inject]
-    public required NavigationManager Navigation { get; set; }
+    public required NavigationManager NavigationManager { get; set; }
 
     [Inject]
     public required ISnackbar Snackbar { get; set; }
@@ -34,12 +34,12 @@ public partial class ExportChip : IDisposable
         Exports.Changed += OnChanged;
         Exports.Progressed += OnChanged;
         Exports.Finished += OnFinished;
-        Navigation.LocationChanged += OnLocationChanged;
+        NavigationManager.LocationChanged += OnLocationChanged;
     }
 
     private bool IsOpen(string path)
     {
-        return Uri.UnescapeDataString(Navigation.ToBaseRelativePath(Navigation.Uri))
+        return Uri.UnescapeDataString(NavigationManager.ToBaseRelativePath(NavigationManager.Uri))
             == $"{Clips.Route}/{Path.GetFileName(path)}";
     }
 
@@ -119,7 +119,7 @@ public partial class ExportChip : IDisposable
     {
         if (Exports.Running is { } running)
         {
-            Navigation.NavigateTo(Clips.EditorOf(running.SourcePath));
+            NavigationManager.NavigateTo(Clips.EditorOf(running.SourcePath));
         }
     }
 
@@ -128,7 +128,7 @@ public partial class ExportChip : IDisposable
         Exports.Changed -= OnChanged;
         Exports.Progressed -= OnChanged;
         Exports.Finished -= OnFinished;
-        Navigation.LocationChanged -= OnLocationChanged;
+        NavigationManager.LocationChanged -= OnLocationChanged;
         GC.SuppressFinalize(this);
     }
 }

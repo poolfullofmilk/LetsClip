@@ -193,7 +193,11 @@ public sealed partial class Tray
 
         if (!UserSettings.IsRead)
         {
-            Notify("Settings Not Read", "LetsClip uses its defaults for now", isProblem: true);
+            Notify(
+                "Settings Not Read",
+                $"{AppInfo.DisplayName} uses its defaults for now",
+                isProblem: true
+            );
         }
     }
 

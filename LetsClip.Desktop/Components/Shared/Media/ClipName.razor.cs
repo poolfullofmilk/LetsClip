@@ -57,7 +57,7 @@ public partial class ClipName
         (_name, _editing) = (name ?? "", true);
     }
 
-    private async Task KeyAsync(KeyboardEventArgs key)
+    private async Task OnKeyDownAsync(KeyboardEventArgs key)
     {
         if (key.Key == "Enter")
         {

@@ -36,7 +36,8 @@ public static partial class CloudUpload
             ("site.css", "text/css; charset=utf-8", Packed(StylesOf(await ThemeAsync()))),
             ("site.js", "text/javascript; charset=utf-8", Packed(Script())),
             ("icon.ico", "image/x-icon", Embedded("Icon.ico")),
-            ("icon.png", "image/png", Embedded("TouchIcon.png")),
+            ("icon.png", "image/png", Embedded("Touch.png")),
+            ("start.png", "image/png", Embedded("Start.png")),
             (RareLetters, "font/woff2", Embedded(RareLetters)),
             ("card.json", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Card)),
             ("gallery", Html, Packed(Gallery())),
@@ -53,6 +54,7 @@ public static partial class CloudUpload
             <meta name="mobile-web-app-capable" content="yes">
             <meta name="apple-mobile-web-app-capable" content="yes">
             <meta name="apple-mobile-web-app-title" content="LetsClip">
+            <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="start.png">
             """,
             ""
         );

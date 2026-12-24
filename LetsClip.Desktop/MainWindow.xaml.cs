@@ -20,7 +20,7 @@ using Forms = System.Windows.Forms;
 
 namespace LetsClip.Desktop;
 
-public partial class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     private const double PageWidth = 1280;
     private const double PageHeight = 540;
@@ -158,7 +158,7 @@ public partial class MainWindow : Window
         var page = new BlazorWebView
         {
             HostPage = @"wwwroot\index.html",
-            StartPath = "/clips",
+            StartPath = $"/{Clips.Route}",
             Services = _services,
 
             Template = new ControlTemplate
@@ -309,7 +309,7 @@ public partial class MainWindow : Window
 
         browser.ProcessFailed += (_, eventArgs) =>
         {
-            s_logger.Warn($"Browser Failed: Kind={eventArgs.ProcessFailedKind}");
+            s_logger.Warn($"Failed In The Browser: Kind={eventArgs.ProcessFailedKind}");
             if (
                 eventArgs.ProcessFailedKind
                 is CoreWebView2ProcessFailedKind.RenderProcessExited

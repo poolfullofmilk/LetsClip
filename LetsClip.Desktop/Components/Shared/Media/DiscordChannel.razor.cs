@@ -70,9 +70,6 @@ public partial class DiscordChannel
     private bool IsGone =>
         Controller.Settings is { DiscordWebhook: null, DiscordChannel: not null };
 
-    private bool HasSoundboard =>
-        Controller.Settings is { SoundboardBot: not null, SoundboardServer: not null };
-
     private bool IsSoundboardGone =>
         Controller.Settings is { SoundboardBot: null, SoundboardServer: not null };
 
@@ -141,7 +138,7 @@ public partial class DiscordChannel
         Controller.UpdateSettings(settings =>
             settings.SoundboardBot == bot ? settings with { SoundboardServer = server } : settings
         );
-        if (HasSoundboard)
+        if (Controller.Settings.HasSoundboard)
         {
             Snackbar.Add("Sounds can be added to the soundboard now", Severity.Success);
         }

@@ -75,7 +75,7 @@ public static partial class CloudUpload
 
     private const string PreviewSuffix = ".small.mp4";
 
-    public const string PosterSuffix = ".jpg";
+    private const string PosterSuffix = ".jpg";
 
     private const string SignInAgain = "Connect to the cloud again in Settings";
 
@@ -168,7 +168,7 @@ public static partial class CloudUpload
     private const string Changing = "no-cache";
 
     private const string Card =
-        $$"""{"version":"1.0","type":"video","provider_name":"LetsClip","provider_url":"{{AppInfo.RepositoryUrl}}"}""";
+        $$"""{"version":"1.0","type":"video","provider_name":"{{AppInfo.DisplayName}}","provider_url":"{{AppInfo.RepositoryUrl}}"}""";
 
     private static readonly CancellationTokenSource s_downloadsEnd = new();
     private static int s_downloads;

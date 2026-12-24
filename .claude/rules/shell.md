@@ -17,7 +17,7 @@ paths:
 - `Gen0MaxBudget` in the project file is about what .NET picks for a processor with a small cache; without it a large one lets 50 MB pile up. Microsoft documents it nowhere, so measure the tray's memory again after a .NET update.
 - Start with Windows follows Windows: switched off in Task Manager, the app's own switch goes off at the next start (`IsStartupTurnedOff`), and turning it on clears both.
 - Settings that could not be read say so in a pill, and nothing is written over them in that run (`UserSettings.IsRead`).
-- The app icon is Viewfinder: four black corners round a black ring with a `#666666` lens on the light `#DBDBDB` tile LetsWatch and LetsTesla have too (corner 60 of 256), two thirds of it up to 48 px and half above, each size drawn for itself on whole pixels. `Tray.cs` recolours by the tile's grey and the black (`TileGrey`, `GlyphGrey`), so change them together.
+- The app icon is Viewfinder: four black corners round a black ring with a `#666666` lens on the light tile every app has (`..\LetsShared\.claude\rules\look.md`), two thirds of it up to 48 px and half above, each size drawn for itself on whole pixels. `Tray.cs` recolours by the tile's grey and the black (`TileGrey`, `GlyphGrey`), so change them together.
 
 **WebView2**
 - The hidden page suspends after 1 s and is released after 10 minutes. Memory is cleaned then and again two minutes later, since .NET lets its shared buffers go only at a full collection more than 60 s after the first. Never set its memory target to Low.

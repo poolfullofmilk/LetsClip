@@ -331,7 +331,7 @@ public sealed partial class ReplayRecorder : IDisposable
                 }
             );
             s_logger.Warn(
-                $"Failed To Start Recording: Error={exception.GetType().Name}, Detail={exception.Message}, Shown={message}"
+                $"Failed To Start Recording: Error={exception.GetType().Name}, Shown={message}"
             );
         }
         finally
@@ -469,8 +469,7 @@ public sealed partial class ReplayRecorder : IDisposable
             );
         }
 
-        var skipped = new List<string>();
-
+        HashSet<string> unavailable = [];
         var encoders = VideoEncoders
             .CaptureCandidates(monitor.AdapterIndex)
             .SelectMany(encoder =>
@@ -478,9 +477,8 @@ public sealed partial class ReplayRecorder : IDisposable
             );
         foreach (var encoder in encoders)
         {
-            var unavailable = $"{encoder.Name} unavailable";
             if (
-                skipped.Contains(unavailable)
+                unavailable.Contains(encoder.Name)
                 || !await VideoEncoders.WorksAsync(
                     encoder,
                     width,
@@ -490,7 +488,7 @@ public sealed partial class ReplayRecorder : IDisposable
                 )
             )
             {
-                skipped.Add(unavailable);
+                unavailable.Add(encoder.Name);
                 continue;
             }
 
@@ -510,7 +508,6 @@ public sealed partial class ReplayRecorder : IDisposable
             }
             catch (Exception exception)
             {
-                skipped.Add($"{encoder.Name} failed");
                 s_logger.Warn(
                     $"Failed To Capture: Encoder={encoder.Name}, Gpu={encoder.GpuFrames}, Error={exception.GetType().Name}"
                 );
@@ -528,7 +525,7 @@ public sealed partial class ReplayRecorder : IDisposable
             }
         }
 
-        throw new InvalidOperationException(string.Join(", ", skipped.Distinct()));
+        throw new InvalidOperationException();
     }
 
     private async Task WatchEndAsync(CaptureSession session)

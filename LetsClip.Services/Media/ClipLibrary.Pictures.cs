@@ -72,7 +72,7 @@ public sealed partial class ClipLibrary
     public static Func<string, Task<string?>> IconOf { get; set; } =
         _ => Task.FromResult<string?>(null);
 
-    public static async Task<List<(string Suffix, string File)>> SharedPicturesOfAsync(string path)
+    private static async Task<List<(string Suffix, string File)>> SharedPicturesOfAsync(string path)
     {
         var icon = DetailsOf(path)?.Game is { } game ? await IconOf(game) : null;
         return
@@ -279,7 +279,7 @@ public sealed partial class ClipLibrary
             )
         {
             s_logger.Warn(
-                $"Failed To Make A Picture: Kind={purpose}, Clip={Path.GetFileName(target)}, Error={exception.GetType().Name}"
+                $"Failed To Make A Picture: Kind={purpose}, File={Path.GetFileName(target)}, Error={exception.GetType().Name}"
             );
             return null;
         }

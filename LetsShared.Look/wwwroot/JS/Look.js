@@ -177,3 +177,65 @@ const fadeGone = (element) => {
         }
     }).observe(document.body, { subtree: true, childList: true });
 })();
+
+if (navigator.standalone) {
+    const farEnough = 130;
+    let puller = null;
+    let start = null;
+    let pulled = 0;
+
+    const show = (distance) => {
+        pulled = Math.min(Math.max(distance / farEnough, 0), 1);
+        puller.style.setProperty("--pulled", pulled);
+        puller.classList.toggle("pulling", distance > 12);
+    };
+    const hide = () => puller?.classList.remove("pulling");
+
+    const isAtTop = (target) => {
+        const never = [".mud-dialog-container, .mud-popover, .mud-overlay, input, textarea, video", puller.dataset.never].filter(Boolean).join(", ");
+        if (scrollY > 0 || target.closest(never)) return false;
+        for (let element = target; element; element = element.parentElement) if (element.scrollTop > 0) return false;
+        return true;
+    };
+
+    document.addEventListener("touchstart", (event) => {
+        puller = document.getElementById("pull-reload");
+        const isPull = puller !== null && event.touches.length === 1 && event.target instanceof Element && isAtTop(event.target);
+        start = isPull ? event.touches[0] : null;
+        pulled = 0;
+        if (!isPull) hide();
+    }, { passive: true });
+
+    const pull = (event) => {
+        if (!start) return;
+        const down = event.touches[0].clientY - start.clientY;
+        const across = Math.abs(event.touches[0].clientX - start.clientX);
+
+        const isOut = puller.classList.contains("pulling");
+        if (!isOut && (down < 0 || across > down)) {
+            start = null;
+            return;
+        }
+
+        if (event.cancelable) event.preventDefault();
+        show(down);
+    };
+
+    const watchTop = () => {
+        if (scrollY > 0) document.removeEventListener("touchmove", pull);
+        else document.addEventListener("touchmove", pull, { passive: false });
+    };
+    addEventListener("scroll", watchTop, { passive: true });
+    watchTop();
+
+    const letGo = (event) => {
+        if (!start) return;
+        start = null;
+
+        if (event.type !== "touchend" || pulled < 1 || !navigator.onLine) return hide();
+        puller.classList.add("reloading");
+        location.reload();
+    };
+    document.addEventListener("touchend", letGo);
+    document.addEventListener("touchcancel", letGo);
+}

@@ -1125,3 +1125,38 @@ mark {
     background-color: var(--tonal-info-hover);
     color: inherit;
 }
+
+#pull-reload {
+    position: fixed;
+    top: calc(env(safe-area-inset-top) + var(--mud-appbar-height) + 16px);
+    left: 50%;
+    z-index: calc(var(--mud-zindex-appbar) - 1);
+    display: flex;
+    padding: 8px;
+    border-radius: 50%;
+    background-color: var(--lifted-surface);
+    box-shadow: var(--mud-elevation-4);
+    translate: -50% calc(-100% - 36px);
+    visibility: hidden;
+    transition: translate var(--fade), visibility var(--fade);
+}
+
+    #pull-reload.pulling {
+        translate: -50%;
+        visibility: visible;
+    }
+
+    #pull-reload .mud-icon-root {
+        opacity: calc(0.3 + 0.7 * var(--pulled, 0));
+        rotate: calc(var(--pulled, 0) * 180deg);
+    }
+
+    #pull-reload.reloading .mud-icon-root {
+        animation: pull-turn 1s linear infinite;
+    }
+
+@keyframes pull-turn {
+    to {
+        transform: rotate(360deg);
+    }
+}

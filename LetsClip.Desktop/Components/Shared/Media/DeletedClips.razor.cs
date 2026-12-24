@@ -32,6 +32,8 @@ public partial class DeletedClips
     private IReadOnlyList<DeletedClip>? _deleted;
     private DeletedClip? _restoring;
 
+    private bool AllDisabled => _deleted is not { Count: > 0 } || IsBusy();
+
     private bool IsBusy()
     {
         return _listing || _restoring is not null;

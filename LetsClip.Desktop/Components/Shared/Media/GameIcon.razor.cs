@@ -23,7 +23,7 @@ public partial class GameIcon : IDisposable
     public required string Fallback { get; set; }
 
     [Parameter]
-    public int Size { get; set; } = 24;
+    public int Size { get; set; } = 20;
 
     [Parameter]
     public string? Class { get; set; }

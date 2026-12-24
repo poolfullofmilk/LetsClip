@@ -165,7 +165,7 @@ public static partial class ClipExporter
         var (width, height, _, _) = (crop ?? CropBox.Whole).PixelsOf(media.Width, media.Height);
         var share = width * height / (media.Width * (double)media.Height);
         var frameRate = FrameRateOf(media, planned: false);
-        const double usualSound = SizeBudget.AudioBitsPerSecond / 8;
+        const double UsualSound = SizeBudget.AudioBitsPerSecond / 8;
         double Pictures(double mostPerKey = double.MaxValue) =>
             share
             * (
@@ -173,11 +173,11 @@ public static partial class ClipExporter
                     ? SizeBudget.EncodedPictureBytes(packets, range, frameRate, mostPerKey)
                     : Math.Max(
                         0,
-                        (clipBytes / media.Duration) - (media.AudioTrackCount * usualSound)
+                        (clipBytes / media.Duration) - (media.AudioTrackCount * UsualSound)
                     ) * range.Length
             );
         var sound = tracks.Sum(track =>
-            media.Packets is { } listed ? SizeBudget.SoundBytesPerSecond(listed, track) : usualSound
+            media.Packets is { } listed ? SizeBudget.SoundBytesPerSecond(listed, track) : UsualSound
         );
 
         var bits = Math.Max(

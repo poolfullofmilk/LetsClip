@@ -20,6 +20,9 @@ namespace LetsClip.Desktop.Components.Pages;
 
 public partial class Settings : IDisposable
 {
+    private const string GameAndVoiceText = "Game and Voice Chat";
+    private const string AllAudioText = "All Audio";
+
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
     private static readonly TimeSpan s_chimeDelay = TimeSpan.FromMilliseconds(300);
@@ -29,9 +32,11 @@ public partial class Settings : IDisposable
     [Parameter]
     public int Tab { get; set; }
 
-    public const string SavingRoute = "settings/1";
+    public const string Route = "Settings";
 
-    public const string SharingRoute = "settings/2";
+    public const string SavingRoute = $"{Route}/1";
+
+    public const string SharingRoute = $"{Route}/2";
 
     private int _tab;
 
@@ -45,7 +50,7 @@ public partial class Settings : IDisposable
     public required IJSRuntime JavaScript { get; set; }
 
     [Inject]
-    public required NavigationManager Navigation { get; set; }
+    public required NavigationManager NavigationManager { get; set; }
 
     [Inject]
     public required IDialogService DialogService { get; set; }
@@ -97,6 +102,33 @@ public partial class Settings : IDisposable
 
     private bool IsDefault => Controller.Settings.WithChoicesOf(new()) == Controller.Settings;
 
+    private bool SaveByVoiceDisabled => !Controller.Settings.SaveByVoice && _microphones is [];
+
+    private bool NothingDeleted() => !_hasDeleted && Clips.PendingDeletes is [];
+
+    private bool SystemAudioDisabled => !Controller.Settings.SystemAudio && _playback is [];
+
+    private bool RecordedAudioDisabled => !Controller.Settings.SystemAudio || _playback is [];
+
+    private string? RecordedAudioDetail =>
+        !Controller.Settings.SystemAudio && _playback is not [] ? "Not Used" : null;
+
+    private bool PicksVoiceChat =>
+        Controller.Settings is { GamesOnly: true, OnlyGameAndDiscord: true };
+
+    private bool RecordsVoiceChat => PicksVoiceChat && Controller.Settings.SystemAudio;
+
+    private bool MicrophoneDisabled => !Controller.Settings.Microphone && _microphones is [];
+
+    private bool HearsMicrophone =>
+        Controller.Settings.Microphone || Controller.Settings.SaveByVoice;
+
+    private bool TestDisabled =>
+        !Testing() && (!HearsMicrophone || _microphones is [] || _playback is []);
+
+    private bool NoiseCancellationDisabled =>
+        Controller.Settings is { NoiseCancellation: false, Microphone: false } && !RecordsVoiceChat;
+
     private void OnLocationChanged(object? sender, LocationChangedEventArgs location)
     {
         if (!_closed)
@@ -130,7 +162,7 @@ public partial class Settings : IDisposable
         Controller.Changed += OnChanged;
         Shell.HotkeyChanged += OnChanged;
 
-        Navigation.LocationChanged += OnLocationChanged;
+        NavigationManager.LocationChanged += OnLocationChanged;
         Controller.Library.Changed += OnSpaceChanged;
         Clips.ClipsChanged += OnSpaceChanged;
         if (System.Windows.Application.Current.MainWindow is { } window)
@@ -232,9 +264,6 @@ public partial class Settings : IDisposable
     }
 
     #region Audio Devices
-    private const string GameAndVoiceText = "Game and Voice Chat";
-    private const string AllAudioText = "All Audio";
-
     private string RecordedAudioText(bool onlyGameAndVoice)
     {
         return _playback is [] ? "No Output Device Detected"
@@ -247,9 +276,6 @@ public partial class Settings : IDisposable
         Controller.UpdateSettings(settings => settings with { Microphone = enabled });
         StopTestIfUnheard();
     }
-
-    private bool HearsMicrophone =>
-        Controller.Settings.Microphone || Controller.Settings.SaveByVoice;
 
     private void StopTestIfUnheard()
     {
@@ -264,13 +290,6 @@ public partial class Settings : IDisposable
         Controller.UpdateSettings(settings => settings with { NoiseCancellation = enabled });
         await RestartMicrophoneTestAsync();
     }
-
-    private bool PicksVoiceChat =>
-        Controller.Settings is { GamesOnly: true, OnlyGameAndDiscord: true };
-
-    private bool RecordsVoiceChat => PicksVoiceChat && Controller.Settings.SystemAudio;
-
-    private bool CleansNothing => !Controller.Settings.Microphone && !RecordsVoiceChat;
 
     private void ToggleVoiceVolume()
     {
@@ -600,7 +619,10 @@ public partial class Settings : IDisposable
             || Paths.IsInside(full, AppInfo.WebViewDirectory)
         )
         {
-            Snackbar.Add("Pick a folder outside LetsClip's own folders", Severity.Warning);
+            Snackbar.Add(
+                $"Pick a folder outside {AppInfo.DisplayName}'s own folders",
+                Severity.Warning
+            );
             return;
         }
 
@@ -613,7 +635,10 @@ public partial class Settings : IDisposable
 
         if (!ClipLibrary.CanWriteTo(full))
         {
-            Snackbar.Add("LetsClip cannot write there so pick another folder", Severity.Warning);
+            Snackbar.Add(
+                $"{AppInfo.DisplayName} cannot write there so pick another folder",
+                Severity.Warning
+            );
             return;
         }
 
@@ -710,7 +735,7 @@ public partial class Settings : IDisposable
         _deviceTimer?.Dispose();
         Controller.Changed -= OnChanged;
         Shell.HotkeyChanged -= OnChanged;
-        Navigation.LocationChanged -= OnLocationChanged;
+        NavigationManager.LocationChanged -= OnLocationChanged;
         Controller.Library.Changed -= OnSpaceChanged;
         Clips.ClipsChanged -= OnSpaceChanged;
         if (System.Windows.Application.Current.MainWindow is { } window)

@@ -9,7 +9,7 @@ public sealed partial class Tray
 {
     private void ShowMenu()
     {
-        var picked = TrayMenu.Show(_shell.Messages.Handle, "Open LetsClip", "Exit");
+        var picked = TrayMenu.Show(_shell.Messages.Handle, $"Open {AppInfo.DisplayName}", "Exit");
         if (picked == 0)
         {
             _window.ShowFromTray();
@@ -79,15 +79,15 @@ public sealed partial class Tray
     {
         using var bitmap = baseIcon.ToBitmap();
 
-        for (var x = 0; x < bitmap.Width; x++)
+        for (var column = 0; column < bitmap.Width; column++)
         {
-            for (var y = 0; y < bitmap.Height; y++)
+            for (var row = 0; row < bitmap.Height; row++)
             {
-                var pixel = bitmap.GetPixel(x, y);
+                var pixel = bitmap.GetPixel(column, row);
                 var light = Math.Clamp((pixel.R - TileGrey) / (double)(GlyphGrey - TileGrey), 0, 1);
                 bitmap.SetPixel(
-                    x,
-                    y,
+                    column,
+                    row,
                     Drawing.Color.FromArgb(
                         pixel.A,
                         Blend(color.R, pixel.R, light),

@@ -5,26 +5,26 @@
     <ProblemChip Text="Disk Almost Full"
                  Tip="Free Up Space"
                  Placement="Placement.Bottom"
-                 OnClick="@(() => Navigation.NavigateTo(Settings.SavingRoute))" />
+                 OnClick="@(() => NavigationManager.NavigateTo(Settings.SavingRoute))" />
 }
 @if (Controller.Library.IsFallback)
 {
     <ProblemChip Text="Clips Folder Not Available"
-                 Tip="@($"Using {FilePaths.ShownPath(Controller.Library.ShownFolder)} Meanwhile")"
+                 Tip="@($"Change Clips Folder, Using {FilePaths.ShownPath(Controller.Library.ShownFolder)} Meanwhile")"
                  Placement="Placement.Bottom"
-                 OnClick="@(() => Navigation.NavigateTo(Settings.SavingRoute))" />
+                 OnClick="@(() => NavigationManager.NavigateTo(Settings.SavingRoute))" />
 }
 @if (CloudAccount.IsSignedOut(Controller.Settings))
 {
     <ProblemChip Text="Signed Out of Cloud"
                  Tip="Connect Again"
                  Placement="Placement.Bottom"
-                 OnClick="@(() => Navigation.NavigateTo(Settings.SharingRoute))" />
+                 OnClick="@(() => NavigationManager.NavigateTo(Settings.SharingRoute))" />
 }
 @if (Shell.HotkeyProblem is not null)
 {
     <ProblemChip Text="@($"{Shell.HotkeyText} is Taken")"
                  Tip="Change Hotkey"
                  Placement="Placement.Bottom"
-                 OnClick="@(() => Navigation.NavigateTo(Settings.SavingRoute))" />
+                 OnClick="@(() => NavigationManager.NavigateTo(Settings.SavingRoute))" />
 }
