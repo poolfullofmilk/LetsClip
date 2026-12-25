@@ -1,12 +1,34 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Windows;
 using LetsShared.Desktop.Interop;
 
 namespace LetsShared.Desktop.Updates;
 
 public static partial class Updater
 {
-    public static bool Uninstall()
+    public static int UninstallThenTell(
+        IReadOnlyList<string> folders,
+        (string Name, string Folder)? kept = null
+    )
+    {
+        if (!Uninstall())
+        {
+            Tell($"Close {App.Name} before you uninstall it", MessageBoxImage.Warning);
+            return 1;
+        }
+
+        Tell(
+            kept is { } stays
+                ? $"{App.Name} is uninstalled, your {stays.Name} stay in {Paths.Shown(stays.Folder)}"
+                : $"{App.Name} is uninstalled",
+            MessageBoxImage.Information
+        );
+        DeleteInstallAfterExit(folders, kept?.Folder);
+        return 0;
+    }
+
+    private static bool Uninstall()
     {
         _ = App.InstallDirectory;
 
@@ -38,10 +60,7 @@ public static partial class Updater
         return true;
     }
 
-    public static void DeleteInstallAfterExit(
-        IReadOnlyList<string> folders,
-        string? keptFolder = null
-    )
+    private static void DeleteInstallAfterExit(IReadOnlyList<string> folders, string? keptFolder)
     {
         if (!CanInstall)
         {

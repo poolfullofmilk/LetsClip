@@ -75,7 +75,7 @@ public partial class SaveClipButton
             if (!Paths.IsInside(clip.Path, Controller.Library.Folder))
             {
                 Snackbar.Add(
-                    $"Saved in {FilePaths.ShownPath(Path.GetDirectoryName(clip.Path) ?? clip.Path)} because the clips folder is not available",
+                    $"Saved in {Paths.Shown(Path.GetDirectoryName(clip.Path) ?? clip.Path)} because the clips folder is not available",
                     Severity.Warning
                 );
                 return;

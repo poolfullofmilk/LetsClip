@@ -45,8 +45,19 @@ public static class Paths
         }
     }
 
+    public static string Shown(string path)
+    {
+        var profile =
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            + Path.DirectorySeparatorChar;
+        return path.StartsWith(profile, StringComparison.OrdinalIgnoreCase)
+            ? path[profile.Length..]
+            : path;
+    }
+
     private static bool SelfTestPasses()
     {
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         return AreSame(@"C:\Programs\App\", @"c:\programs\APP")
             && AreSame(@"C:\Programs\..\Programs\App", @"C:\Programs\App")
             && !AreSame(@"C:\Programs\App", @"C:\Programs\App 2")
@@ -56,6 +67,9 @@ public static class Paths
             && !IsInside(@"C:\App Debug", @"C:\App")
             && IsInside(@"D:\Clips", @"D:\")
             && !IsInside(@"D:\Clips", null)
-            && NormalPath(" ") is null;
+            && NormalPath(" ") is null
+            && Shown(Path.Combine(profile, "Videos", "App")) == @"Videos\App"
+            && Shown(@"D:\Clips") == @"D:\Clips"
+            && Shown(profile + @" Old\Clips") == profile + @" Old\Clips";
     }
 }

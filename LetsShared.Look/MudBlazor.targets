@@ -1,0 +1,12 @@
+<Project>
+    <ItemGroup>
+        <StaticWebAsset
+            Update="$(NuGetPackageRoot)mudblazor\**\MudBlazor.min.css"
+            RelativePath="MudBlazor.min#[.{fingerprint}]?.css"
+        />
+        <StaticWebAsset
+            Update="$(NuGetPackageRoot)mudblazor\**\MudBlazor.min.js"
+            RelativePath="MudBlazor.min#[.{fingerprint}]?.js"
+        />
+    </ItemGroup>
+</Project>

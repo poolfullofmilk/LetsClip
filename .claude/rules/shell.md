@@ -4,7 +4,6 @@ paths:
   - "LetsClip.Desktop/MainWindow*"
   - "LetsClip.Desktop/Tray*.cs"
   - "LetsClip.Desktop/Interop/**"
-  - "LetsClip.Desktop/app.manifest"
   - "LetsShared.Desktop/**"
 ---
 
@@ -21,11 +20,11 @@ paths:
 
 **WebView2**
 - The hidden page suspends after 1 s and is released after 10 minutes. Memory is cleaned then and again two minutes later, since .NET lets its shared buffers go only at a full collection more than 60 s after the first. Never set its memory target to Low.
-- The window follows the page into full screen and back only while it is visible (`FollowFullScreen`), and once more after it is shown, or one closed in full screen comes back without a title bar. Inside the Claude app's container WebView2 refuses full screen (`not granted`), so it is tested through `explorer.exe`.
-- A page that cannot start is tried again (`RetryPageAsync`), logged once per streak.
+- The window follows the page into full screen and back only while it is visible (`FollowFullScreen`), and once more after it is shown and restored, or one closed in full screen comes back without a title bar and one minimised in it comes back maximised. Inside the Claude app's container WebView2 refuses full screen (`not granted`), so it is tested through `explorer.exe`.
 - The right click menu holds Cut, Copy and Paste alone, by name. `MenuItems.Remove(item)` removes nothing, `RemoveAt` does.
 - It keeps a mapped folder until the next page load, so another clips folder reloads the page once, at the next page change (`MainWindow._reloads`).
 - `--autoplay-policy=no-user-gesture-required` stays: previews play with sound without a press, and changed flags refuse a profile still in use.
+- An inherited `WEBVIEW2_USER_DATA_FOLDER` would win over the folder in code, so `App.Start` clears it. A test's `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` stays, its flags come on top.
 - Nothing LetsClip starts carries its profile or flags (`ProcessStarts.WithoutWebView`, links through `explorer.exe`).
 
 **Updates** (LetsClip's own side; the shared updater is described in `..\LetsShared\.claude\rules\desktop.md`)

@@ -9,7 +9,7 @@
         <MudStack>
             <MudText Typo="Typo.body2"
                      Class="text-relaxed">
-                @($"Every clip moves to {FilePaths.ShownPath(To)} while recording keeps going")
+                @($"Every clip moves to {Paths.Shown(To)} while recording keeps going")
             </MudText>
             <ProgressRow Text="@MovedText"
                          Detail="@(_total > 0 ? $"{_percent}%" : null)"

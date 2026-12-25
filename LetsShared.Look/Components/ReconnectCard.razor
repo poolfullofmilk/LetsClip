@@ -3,8 +3,7 @@
             Class="reconnect-card"
             role="status"
             data-nosnippet
-            data-health="@HealthAddress"
-            data-build="@Build">
+            data-build="@AppBuild.Version">
     <MudPaper Elevation="4"
               Class="rounded-panel px-6 py-4">
         <MudStack Row
@@ -43,3 +42,6 @@
         </MudStack>
     </MudPaper>
 </MudElement>
+<script src="@Assets["_framework/blazor.web.js"]"
+        autostart="false">
+</script>

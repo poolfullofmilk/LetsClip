@@ -3,6 +3,7 @@ using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Pages;
+using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
@@ -301,7 +302,7 @@ public partial class ExportPanel : IDisposable
             );
         }
 
-        if (Controller.Settings.HasSoundboard)
+        if (HasChannel)
         {
             yield return new(
                 ClipMenu.Place.Soundboard,
@@ -663,6 +664,14 @@ public partial class ExportPanel : IDisposable
 
     private async Task SoundboardAsync()
     {
+        if (
+            Controller.Settings is not { SoundboardBot: not null, SoundboardServer: not null }
+            && !await SoundboardDialog.ConnectAsync(DialogService)
+        )
+        {
+            return;
+        }
+
         if (Controller.Settings is not { SoundboardBot: { } bot, SoundboardServer: { } server })
         {
             return;

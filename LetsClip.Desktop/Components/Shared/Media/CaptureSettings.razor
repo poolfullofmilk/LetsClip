@@ -14,29 +14,13 @@
             {
                 <MudSelectItem T="MonitorInfo"
                                Value="monitor">
-                    <MudStack Row
-                              Justify="Justify.SpaceBetween"
-                              AlignItems="AlignItems.Center"
-                              Spacing="4">
-                        <MudText Typo="Typo.body2">@monitor.FriendlyName</MudText>
-                        <MudStack Spacing="0"
-                                  AlignItems="AlignItems.End">
-                            <MudText Typo="Typo.body2"
-                                     Class="mud-text-secondary">
-                                @Formatter.FormatResolution(monitor.Width, monitor.Height)
-                            </MudText>
-                            <MudText Typo="Typo.body2"
-                                     Class="mud-text-secondary">
-                                @($"{monitor.RefreshRate} Hz")
-                            </MudText>
-                        </MudStack>
-                    </MudStack>
+                    <ItemLabel Text="@monitor.FriendlyName"
+                               Detail="@MonitorDetail(monitor)" />
                 </MudSelectItem>
             }
         </ChoiceSelect>
     </FieldDetail>
 </SettingRow>
-<MudDivider />
 <SettingRow Title="Replay Length">
     <CostSelect Label="Replay Length"
                 Value="Controller.Settings.ReplaySeconds"
@@ -46,7 +30,6 @@
                 ColorOf="CostColors.Replay"
                 Recommended="UserSettings.RecommendedReplaySeconds" />
 </SettingRow>
-<MudDivider />
 <SettingRow Title="Resolution">
     <CostSelect Label="Resolution"
                 Value="Controller.Resolution"
@@ -56,7 +39,6 @@
                 ColorOf="CostColors.Resolution"
                 Recommended="Controller.RecommendedResolution" />
 </SettingRow>
-<MudDivider />
 <SettingRow Title="Frame Rate">
     <CostSelect Label="Frame Rate"
                 Value="Controller.FrameRate"
@@ -66,7 +48,6 @@
                 ColorOf="CostColors.FrameRate"
                 Recommended="Controller.RecommendedFrameRate" />
 </SettingRow>
-<MudDivider />
 <SettingRow Title="Replay Size">
     <MudText Typo="Typo.body2"
              Class="mud-text-secondary">

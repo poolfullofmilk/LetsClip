@@ -1,46 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
     <PropertyGroup>
-        <OutputType>WinExe</OutputType>
         <TargetFramework>net11.0-windows</TargetFramework>
         <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-        <GenerateSupportedOSPlatformAttribute>false</GenerateSupportedOSPlatformAttribute>
-        <UseWPF>true</UseWPF>
         <UseWindowsForms>true</UseWindowsForms>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <RootNamespace>LetsClip.Desktop</RootNamespace>
-        <ApplicationIcon>Icon.ico</ApplicationIcon>
-        <ApplicationManifest>app.manifest</ApplicationManifest>
-        <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-        <Copyright>Copyright (c) 2026 poolfullofmilk</Copyright>
-        <Version>2.2.9</Version>
-        <AssemblyTitle>LetsClip</AssemblyTitle>
+        <Version>2.2.10</Version>
         <Product>LetsClip</Product>
-        <Company>poolfullofmilk</Company>
-        <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     </PropertyGroup>
-    <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-        <AssemblyName>LetsClip_v$(Version)</AssemblyName>
-        <SelfContained>true</SelfContained>
-        <PublishSingleFile>true</PublishSingleFile>
-        <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
-        <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-        <PublishReadyToRun>true</PublishReadyToRun>
-        <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
-        <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
-        <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);NETSDK1244</MSBuildWarningsAsMessages>
-    </PropertyGroup>
-    <Target
-        Name="AddCommit"
-        BeforeTargets="GetAssemblyAttributes"
-        DependsOnTargets="InitializeSourceControlInformation"
-    >
-        <ItemGroup Condition="'$(SourceRevisionId)' != ''">
-            <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
-                <_Parameter1>Commit</_Parameter1>
-                <_Parameter2>$(SourceRevisionId)</_Parameter2>
-            </AssemblyAttribute>
-        </ItemGroup>
-    </Target>
+    <Import Project="..\LetsShared.Desktop\App.targets" />
     <Target Name="RequireFFmpeg" BeforeTargets="BeforeBuild">
         <Error
             Condition="!Exists('FFmpeg\ffmpeg.exe') Or !Exists('FFmpeg\ffprobe.exe')"
@@ -51,40 +18,13 @@
             Hash="7CB744BEC753CEBEA0E6914B6594D25226F4AEA4C1D9E7821661814205E09F9C"
         />
     </Target>
-    <Target
-        Name="BundleWebRoot"
-        BeforeTargets="_ComputeFilesToBundle"
-        DependsOnTargets="CopyStaticWebAssetsToPublishDirectory"
-    >
-        <ItemGroup>
-            <WebRootFile
-                Include="$(PublishDir)wwwroot\**"
-                Exclude="$(PublishDir)wwwroot\**\*.br;$(PublishDir)wwwroot\**\*.gz;$(PublishDir)wwwroot\**\*.map"
-            />
-            <ResolvedFileToPublish
-                Include="@(WebRootFile)"
-                RelativePath="wwwroot\%(RecursiveDir)%(Filename)%(Extension)"
-            />
-        </ItemGroup>
-    </Target>
-    <Target Name="RemoveLooseWebRoot" AfterTargets="Publish">
-        <RemoveDir Directories="$(PublishDir)wwwroot" />
-        <Delete Files="$(PublishDir)$(AssemblyName).staticwebassets.endpoints.json" />
-    </Target>
     <ItemGroup>
         <Using Remove="System.Drawing" />
         <Using Remove="System.Windows.Forms" />
-        <Using Include="System.IO" />
     </ItemGroup>
     <ItemGroup>
         <None
             Include="FFmpeg\*.exe;FFmpeg\*.dll;FFmpeg\LICENSE.txt;Voice\*"
-            CopyToOutputDirectory="PreserveNewest"
-            CopyToPublishDirectory="PreserveNewest"
-        />
-        <None
-            Include="..\THIRD-PARTY-NOTICES.txt"
-            Link="THIRD-PARTY-NOTICES.txt"
             CopyToOutputDirectory="PreserveNewest"
             CopyToPublishDirectory="PreserveNewest"
         />
@@ -99,10 +39,5 @@
         <ProjectReference Include="..\LetsClip.Data\LetsClip.Data.csproj" />
         <ProjectReference Include="..\LetsClip.Services\LetsClip.Services.csproj" />
         <ProjectReference Include="..\LetsShared.Desktop\LetsShared.Desktop.csproj" />
-    </ItemGroup>
-    <ItemGroup>
-        <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
-            <_Parameter1>windows10.0.22000</_Parameter1>
-        </AssemblyAttribute>
     </ItemGroup>
 </Project>

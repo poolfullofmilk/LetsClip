@@ -248,7 +248,8 @@ public sealed partial class ClipLibrary : IDisposable
             file.LastWriteTimeUtc,
             metadata.Cut,
             metadata.CloudLink,
-            IsCloudBehind: metadata.CloudBehind
+            IsCloudBehind: metadata.CloudBehind,
+            SavedByVoice: metadata.SavedByVoice
         );
     }
 
@@ -283,7 +284,8 @@ public sealed partial class ClipLibrary : IDisposable
             stored.FileWriteTimeUtc,
             stored.Cut,
             stored.CloudLink,
-            IsCloudOnly: true
+            IsCloudOnly: true,
+            SavedByVoice: stored.SavedByVoice
         );
     }
 

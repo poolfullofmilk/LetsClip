@@ -22,7 +22,7 @@ dotnet build LetsClip.slnx
 ```
 
 - Fetch FFmpeg after cloning and whenever its pin moves; `RequireFFmpeg` stops a build without it.
-- A Release is one self contained ReadyToRun exe of about 112 MB, unpacked once under `%Temp%\.net\LetsClip`. `PublishReadyToRunComposite` stays off: Defender rescans one big unsigned file for 20 to 42 s.
+- A Release is one self contained ReadyToRun exe of about 112 MB, unpacked once under `%Temp%\.net\LetsClip`.
 - Razor errors in unchanged files in Release alone: `dotnet build-server shutdown`.
 - `System.Numerics.Tensors` is referenced only to lift a transitive version. NLog and WebView2 come with the shared projects; MudBlazor stays named in Services, whose path to its stylesheet needs it, so its version is raised there and in LetsShared together.
 
@@ -45,14 +45,14 @@ A Debug build uses `LetsClip Debug` (`AppInfo.FolderName`). `LETSCLIP_ROOT` move
 **Working**
 - A remark about one place is a rule for every place; pixel perfect means measured. A handoff or audit never overrides these rules, and each fix it claims is rerun.
 - The path that counts: a save, a name, a cut, then Save, Upload and Send. No extra press on it, nothing lost, nothing said twice. Record Until Stopped, monitor recording and sound alone are used on another PC, so a log that never shows them is no reason to remove them.
-- Clips stay on the PC until an upload is pressed. Reliability goes before lighter or smoother. Performance work is reported with numbers first and done only on his pick.
+- Clips stay on the PC until an upload is pressed. Reliability goes before lighter or smoother. Performance work is reported with numbers first and done only on the owner's pick.
 - Windows 11 only, no fallback and no mention of anything older. HDR stays blocked with its message.
 - No code for old versions or their data: a migration goes once its release is past.
 - A new look is first shown as a few designs side by side, at real size and enlarged.
 - No new hotkey, ever: no mouse buttons, screenshot key or second save key.
 
 **Words**
-- Say clip or copy, never export. No full path on screen (`FilePaths.ShownPath`). Numbers follow the Windows culture.
+- Say clip or copy, never export. No full path on screen (`Paths.Shown`). Numbers follow the Windows culture.
 - Dates read `17th of November at 11h22` (`Formatter.FormatDateTime`), only the time under Today or Yesterday. Group headers: Today, Yesterday, This Week, Last Week, `November`, `October 2025`.
 - About shows the GitHub description word for word without its full stop; change both together.
 - The log reads like LetsWatch's, secrets only as Set or Removed (`UserSettings.ToLog`).
@@ -63,15 +63,14 @@ A Debug build uses `LetsClip Debug` (`AppInfo.FolderName`). `LETSCLIP_ROOT` move
 
 **Look and movement**
 - Everything moves on `--ease`: 160 ms for a hover, 220 ms for what arrives or leaves, 340 ms (`--travel-time`) on `--travel-ease` for what crosses the page. Nothing cuts where it can fade, sound included. Loading is one centred spinner after 300 ms, never a skeleton.
-- Filled buttons and the picked page link carry the chips' slight shadow; an unpicked page link lightens on hover, since the app bar is too dark to darken.
 - The window is at least 1280 wide; a smaller screen zooms the page (`FitToScreen`), never a stacked layout.
 - Tooltips open above, the app bar's below, the volume buttons' to the left.
 
-**Removed, never to return:** 2 second jumps, a capture panel on Clips, Next and Previous clip, editor keys and the wheel, the size beside the clip count, bitrate and verdict chips, the Size Limit info button, Bitrate in Details, Use Default Folder, titles inside Settings tabs, On or Muted beside Audio, Use Recommended Settings, the filter's Apply and All, a facts tooltip on cards, skimming a card by moving the pointer alone (dragging the preview's bar is wanted), a glow behind the player alone, Reset Crop, captions and speech search, the Discord Plan row, the Exported panel, Fit for Discord, Delete Originals When Cutting, Kept Originals, Export Time, a Quality setting, Copy Export on cards, Search Sources, the Frame Rate detail row, a Name field in Details, a Rename button beside the editor's name, Today or Yesterday inside a date, a Default item in a select, Shrink Clips, Restore Original, Duplicate, the offer to record an unknown app, Add a Game and Add an App behind Browse, Rename and the limit line in a card's menu, anything in the tray menu beyond Open LetsClip and Exit.
+**Removed, never to return:** 2 second jumps, a capture panel on Clips, Next and Previous clip, editor keys and the wheel, the size beside the clip count, bitrate and verdict chips, the Size Limit info button, Bitrate in Details, Use Default Folder, titles inside Settings tabs, On or Muted beside Audio, Use Recommended Settings, the filter's Apply and All, a facts tooltip on cards, skimming a card by moving the pointer alone (dragging the preview's bar is wanted), a glow behind the player alone, a glow round new cards, Reset Crop, captions and speech search, the Discord Plan row, the Exported panel, Fit for Discord, Delete Originals When Cutting, Kept Originals, Export Time, a Quality setting, Copy Export on cards, Search Sources, the Frame Rate detail row, a Name field in Details, a Rename button beside the editor's name, Today or Yesterday inside a date, a Default item in a select, Shrink Clips, Restore Original, Duplicate, the offer to record an unknown app, Add a Game and Add an App behind Browse, Rename and the limit line in a card's menu, a Cloud Limit setting, a Soundboard row in Settings, anything in the tray menu beyond Open LetsClip and Exit.
 
 **Turned down, never to offer again:** multi select, favourites, looping the selection, Shift keeping the crop's shape, a second exports folder button, a lasting mark on new cards, a header Copy File, a header over the editor, a level over the picture, keeping the PC awake during a long copy or upload, uploading in blocks, Ctrl+F for Search, finer trim handles, any change to Save by Saying "Clip That".
 
-**Kept on purpose:** the hover preview with sound, Sort Clips, Only Unedited Clips, facts under Details in a card's menu, the folder's space, the Replay Size row, Open Logs Folder, Full Screen, Test Microphone, automatic healing, group headers with counts, the source chip, step arrows on Start and End, Recently Deleted, the crop's side grips, a question before Restore All and Clear. Saving a cut or crop asks nothing and offers Undo.
+**Kept on purpose:** the hover preview with sound, Sort Clips, Only Unedited Clips, the icons on a card's picture, facts under Details in a card's menu, the folder's space, the Replay Size row, Open Logs Folder, Full Screen, Test Microphone, automatic healing, group headers with counts, the source chip, step arrows on Start and End, Recently Deleted, the crop's side grips, a question before Restore All and Clear. Saving a cut or crop asks nothing and offers Undo.
 
 ## Every Round
 

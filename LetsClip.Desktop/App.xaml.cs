@@ -5,12 +5,10 @@ using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
-using LetsShared.Desktop.Interop;
 using LetsShared.Desktop.Updates;
 using LetsShared.Look;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
-using MudBlazor.Services;
 using NLog;
 
 namespace LetsClip.Desktop;
@@ -22,10 +20,6 @@ public sealed partial class App : Application
     private const string LogLayout =
         "[${date:format=yyyy-MM-dd HH\\:mm\\:ss.fff}] [${level:uppercase=true}] ${logger:shortName=true}${newline}    ${message}"
         + "${onexception:inner=${newline}        ${when:when=level>=LogLevel.Error:inner=${exception:format=ToString}:else=${exception:format=Type}}}";
-
-    private EventWaitHandle? _showSignal;
-    private EventWaitHandle? _exitSignal;
-    private EventWaitHandle? _checkSignal;
 
     public Tray? Tray { get; private set; }
 
@@ -67,7 +61,7 @@ public sealed partial class App : Application
                 SigningKey =
                     "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXVuVWirBvHy4LvU4Tw+CV1+JO9hQWAiLIGOvP2QIWFAgmXclQKJ7laFwF8gttv+X7cZDkXiowsEkOxeWck30VQ==",
                 Version = AppInfo.Version,
-                Commit = AppInfo.Commit,
+                ShowSignalName = AppInfo.SignalName(Updater.ShowSignal),
                 ExitSignalName = AppInfo.SignalName(Updater.ExitSignal),
                 IsSandboxed = AppInfo.SandboxRoot is not null,
                 RunsInTray = true,
@@ -78,7 +72,12 @@ public sealed partial class App : Application
         Updater.ShowSetup(eventArgs.Args);
         if (eventArgs.Args.Contains(Updater.UninstallArgument))
         {
-            Uninstall();
+            Shutdown(
+                Updater.UninstallThenTell(
+                    [AppInfo.WebViewDirectory, AppInfo.LocalDirectory],
+                    ("clips", Services.Storage.UserSettings.Load().ClipsDirectory)
+                )
+            );
             return;
         }
 
@@ -89,38 +88,8 @@ public sealed partial class App : Application
             return;
         }
 
-        bool isFirstInstance;
-        try
+        if (!Updater.IsFirstInstance())
         {
-            _showSignal = new EventWaitHandle(
-                false,
-                EventResetMode.AutoReset,
-                AppInfo.SignalName(Updater.ShowSignal),
-                out isFirstInstance
-            );
-        }
-        catch (UnauthorizedAccessException)
-        {
-            s_logger.Warn("Left The Start To A Copy Run As Administrator");
-            Updater.EndSetup();
-            if (!eventArgs.Args.Contains(Updater.TrayArgument))
-            {
-                MessageBox.Show(
-                    $"{AppInfo.DisplayName} already runs as administrator so open it from the tray",
-                    AppInfo.DisplayName,
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information
-                );
-            }
-
-            Shutdown();
-            return;
-        }
-
-        if (!isFirstInstance)
-        {
-            WindowFocus.HandOver();
-            _showSignal.Set();
             Shutdown();
             return;
         }
@@ -135,22 +104,7 @@ public sealed partial class App : Application
         }
         catch (Exception exception)
         {
-            s_logger.Fatal(exception, "Failed To Start");
-            Updater.EndSetup();
-
-            if (previousVersion is not null)
-            {
-                Updater.Launch(previousVersion, eventArgs.Args.Contains(Updater.TrayArgument));
-                Shutdown(1);
-                return;
-            }
-
-            MessageBox.Show(
-                $"{AppInfo.DisplayName} could not start, see the log in {FilePaths.ShownPath(AppInfo.LogsDirectory)}",
-                AppInfo.DisplayName,
-                MessageBoxButton.OK,
-                MessageBoxImage.Error
-            );
+            Updater.EndFailedStart(exception, previousVersion, AppInfo.LogsDirectory);
             Shutdown(1);
         }
     }
@@ -158,12 +112,7 @@ public sealed partial class App : Application
     private void Start(bool startsInTray, string? previousVersion, string? download)
     {
         Directory.CreateDirectory(AppInfo.DataDirectory);
-        Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", AppInfo.WebViewDirectory);
-
-        Environment.SetEnvironmentVariable(
-            "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-            $"{Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")} --autoplay-policy=no-user-gesture-required".Trim()
-        );
+        Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", null);
 
         _ = Task.Run(CacheFolders.DeleteLeftovers);
 
@@ -206,16 +155,7 @@ public sealed partial class App : Application
 #if DEBUG
         services.AddBlazorWebViewDeveloperTools();
 #endif
-        services.AddMudServices(configuration =>
-        {
-            AppTheme.SetSnackbars(configuration.SnackbarConfiguration);
-
-            (
-                configuration.PopoverOptions.FlipMargin,
-                configuration.PopoverOptions.OverflowPadding,
-                configuration.PopoverOptions.ModalOverlay
-            ) = (8, 8, true);
-        });
+        services.AddLook();
 
         services.AddSingleton(controller);
         services.AddSingleton(shell);
@@ -225,11 +165,13 @@ public sealed partial class App : Application
         Tray = new Tray(window, controller, shell);
         WatchSystem(controller);
         SessionEnding += (_, ending) => ending.Cancel = Tray.EndSession();
-        Answer(_showSignal!, window.ShowFromTray);
-        _exitSignal = SignalFor(Updater.ExitSignal);
-        Answer(_exitSignal, () => _ = Tray.ExitAsync("Asked By Another Copy"));
-        _checkSignal = SignalFor(Tray.CheckSignal);
-        Answer(_checkSignal, Tray.CheckNow);
+        Updater.Answer(Updater.App.ShowSignalName, window.ShowFromTray);
+        Updater.Answer(
+            Updater.App.ExitSignalName,
+            () => _ = Tray.ExitAsync("Asked By Another Copy"),
+            once: true
+        );
+        Updater.Answer(AppInfo.SignalName(Tray.CheckSignal), Tray.CheckNow);
 
         if (startsInTray)
         {
@@ -264,50 +206,6 @@ public sealed partial class App : Application
             $"Finished Starting: Took={(DateTime.Now - self.StartTime).TotalMilliseconds:0} ms"
         );
         Updater.DeleteOtherVersions();
-    }
-
-    private static EventWaitHandle SignalFor(string signal)
-    {
-        return new EventWaitHandle(false, EventResetMode.AutoReset, AppInfo.SignalName(signal));
-    }
-
-    private void Answer(EventWaitHandle signal, Action act)
-    {
-        ThreadPool.RegisterWaitForSingleObject(
-            signal,
-            (_, _) => Dispatcher.InvokeAsync(act),
-            null,
-            Timeout.Infinite,
-            executeOnlyOnce: false
-        );
-    }
-
-    private void Uninstall()
-    {
-        var clips = Services.Storage.UserSettings.Load().ClipsDirectory;
-
-        var uninstalled = Updater.Uninstall();
-        Updater.EndSetup();
-        if (!uninstalled)
-        {
-            MessageBox.Show(
-                $"Close {AppInfo.DisplayName} before you uninstall it",
-                AppInfo.DisplayName,
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning
-            );
-            Shutdown(1);
-            return;
-        }
-
-        MessageBox.Show(
-            $"{AppInfo.DisplayName} is uninstalled, your clips stay in {FilePaths.ShownPath(clips)}",
-            AppInfo.DisplayName,
-            MessageBoxButton.OK,
-            MessageBoxImage.Information
-        );
-        Updater.DeleteInstallAfterExit([AppInfo.WebViewDirectory, AppInfo.LocalDirectory], clips);
-        Shutdown();
     }
 
     private static void WatchSystem(CaptureController controller)

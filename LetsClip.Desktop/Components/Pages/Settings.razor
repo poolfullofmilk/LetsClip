@@ -36,9 +36,7 @@
                                 Edit Games and Apps
                             </MudButton>
                         </SettingRow>
-                        <MudDivider />
                         <CaptureSettings />
-                        <MudDivider />
                         <SettingRow Title="Start with Windows"
                                     Switch="Controller.Settings.StartWithWindows"
                                     SwitchChanged="@(enabled => Controller.UpdateSettings(settings => settings with { StartWithWindows = enabled }))" />
@@ -85,23 +83,37 @@
                                 </MudButton>
                             </Tooltip>
                         </SettingRow>
-                        <MudDivider />
                         <SettingRow Title="Save by Saying &quot;Clip That&quot;"
                                     Switch="Controller.Settings.SaveByVoice"
                                     SwitchChanged="SetSaveByVoice"
                                     SwitchDisabled="SaveByVoiceDisabled" />
-                        <MudDivider />
                         <SettingRow Title="Save Sound">
                             <VolumeButton Text="@(Controller.Settings.SaveSound ? "Mute Save Sound" : "Unmute Save Sound")"
                                           OnClick="ToggleSaveSound"
                                           Value="@(Controller.Settings.SaveSound ? Controller.Settings.SaveSoundVolume : 0)"
                                           ValueChanged="SetSaveSoundVolume" />
+                            <FieldDetail Class="fixed-width"
+                                         Detail="@(Controller.Settings.SaveSound ? null : "Not Used")">
+                                <ChoiceSelect T="SaveTone"
+                                              Value="Controller.Settings.SaveTone"
+                                              ValueChanged="SetSaveTone"
+                                              ToStringFunc="@(tone => tone.ToString())"
+                                              aria-label="Save Sound"
+                                              Disabled="@(!Controller.Settings.SaveSound)">
+                                    @foreach (var tone in Enum.GetValues<SaveTone>())
+                                    {
+                                        <MudSelectItem T="SaveTone"
+                                                       Value="tone">
+                                            <ItemLabel Text="@tone.ToString()"
+                                                       Checked="@(tone == Controller.Settings.SaveTone)" />
+                                        </MudSelectItem>
+                                    }
+                                </ChoiceSelect>
+                            </FieldDetail>
                         </SettingRow>
-                        <MudDivider />
                         <SettingRow Title="Notifications"
                                     Switch="Controller.Settings.Notifications"
                                     SwitchChanged="@(enabled => Controller.UpdateSettings(settings => settings with { Notifications = enabled }))" />
-                        <MudDivider />
                         <SettingRow Title="Clips Folder">
                             @if (Controller.Library.IsUnavailable)
                             {
@@ -128,7 +140,6 @@
                                 Change
                             </MudButton>
                         </SettingRow>
-                        <MudDivider />
                         <SettingRow Title="Storage">
                             @if (IsAlmostFull)
                             {
@@ -174,23 +185,9 @@
                         <SettingRow Title="Discord">
                             <DiscordChannel />
                         </SettingRow>
-                        <MudDivider />
                         <SettingRow Title="Cloud">
                             <CloudAccount />
                         </SettingRow>
-                        @if (Controller.Settings.CloudUser is not null)
-                        {
-                            <MudDivider Class="fade-in" />
-                            <SettingRow Title="Cloud Limit"
-                                        Class="fade-in">
-                                <CostSelect Label="Cloud Limit"
-                                            Value="Controller.Settings.CloudSeconds"
-                                            ValueChanged="@(seconds => Controller.UpdateSettings(settings => settings with { CloudSeconds = seconds }))"
-                                            Choices="UserSettings.CloudChoices"
-                                            Format="@(seconds => Formatter.FormatDuration(seconds))"
-                                            Recommended="UserSettings.RecommendedCloudSeconds" />
-                            </SettingRow>
-                        }
                     </MudPaper>
                 </MudTabPanel>
 
@@ -234,7 +231,6 @@
                                 </ChoiceSelect>
                             </FieldDetail>
                         </SettingRow>
-                        <MudDivider />
                         <SettingRow Title="Microphone"
                                     Switch="Controller.Settings.Microphone"
                                     SwitchChanged="SetMicrophone"
@@ -262,7 +258,6 @@
                                 }
                             </DeviceSelect>
                         </SettingRow>
-                        <MudDivider />
                         <SettingRow Title="Noise Cancellation"
                                     Switch="Controller.Settings.NoiseCancellation"
                                     SwitchChanged="SetNoiseCancellationAsync"

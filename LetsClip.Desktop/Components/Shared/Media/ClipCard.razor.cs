@@ -108,6 +108,35 @@ public partial class ClipCard
         }
     }
 
+    private IEnumerable<(string Icon, Color Color, string Text)> Marks
+    {
+        get
+        {
+            if (!Clip.IsEdited)
+            {
+                yield return (Icons.Material.Rounded.EditOff, Color.Info, "Unedited");
+            }
+
+            if (Clip.SavedByVoice)
+            {
+                yield return (Icons.Material.Rounded.Mic, Color.Info, "Saved by Voice");
+            }
+
+            if (Clip.CloudLink is null)
+            {
+                yield break;
+            }
+
+            yield return Clip.IsCloudBehind
+                ? (Icons.Material.Rounded.Cloud, Color.Warning, "Older Version in the Cloud")
+                : (Icons.Material.Rounded.Cloud, Color.Info, "In the Cloud");
+            if (!Clip.IsCloudOnly)
+            {
+                yield return (Icons.Material.Rounded.SaveAlt, Color.Info, "On This PC");
+            }
+        }
+    }
+
     private string Description =>
         string.Join(", ", Facts.Select(fact => $"{fact.Label} {fact.Value}"));
 
@@ -128,8 +157,6 @@ public partial class ClipCard
             _hovered,
             Controller.GameNamed(Clip.Source)
         );
-
-    private string CloudText => Clip.IsCloudBehind ? "Older Version in the Cloud" : "In the Cloud";
 
     private string DiscordText =>
         Uploads ? "Upload and Send"

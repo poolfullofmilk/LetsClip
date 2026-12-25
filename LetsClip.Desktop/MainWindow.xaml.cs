@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Runtime;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -15,7 +14,6 @@ using LetsShared.Desktop.Interop;
 using Microsoft.AspNetCore.Components.WebView.Wpf;
 using Microsoft.Web.WebView2.Core;
 using NLog;
-using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
 
 namespace LetsClip.Desktop;
@@ -29,12 +27,12 @@ public sealed partial class MainWindow : Window
 
     private static readonly TimeSpan s_releaseDelay = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan s_secondCleanUp = TimeSpan.FromMinutes(2);
-    private static readonly TimeSpan s_retryDelay = TimeSpan.FromSeconds(2);
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
     private readonly IServiceProvider _services;
     private readonly CaptureController _controller;
     private readonly DesktopShell _shell;
+    private readonly WindowFullScreen _fullScreen;
 
     private BlazorWebView? _page;
     private CoreWebView2? _browser;
@@ -42,9 +40,6 @@ public sealed partial class MainWindow : Window
     private int _visibility;
     private string? _mappedClipsFolder;
     private bool _reloads;
-    private bool _pageFailed;
-    private WindowState _windowedState;
-    private Size _windowedSize;
     private double _pageZoom = 1;
     private bool _placing;
 
@@ -56,6 +51,7 @@ public sealed partial class MainWindow : Window
         _services = services;
         _controller = controller;
         _shell = shell;
+        _fullScreen = new WindowFullScreen(this);
         SourceInitialized += (_, _) =>
         {
             WindowCaptionTheme.Apply(this);
@@ -116,11 +112,7 @@ public sealed partial class MainWindow : Window
 
     public void RememberPlacement()
     {
-        if (
-            WindowStyle != WindowStyle.None
-            && WindowPlacement.Read(this) is { } bounds
-            && bounds != _controller.Settings.Window
-        )
+        if (WindowPlacement.Read(this) is { } bounds && bounds != _controller.Settings.Window)
         {
             _controller.UpdateSettings(settings => settings with { Window = bounds });
         }
@@ -169,9 +161,12 @@ public sealed partial class MainWindow : Window
         page.RootComponents.Add(
             new RootComponent { Selector = "#app", ComponentType = typeof(Routes) }
         );
-        page.BlazorWebViewInitializing += (_, _) =>
-            page.WebView.CoreWebView2InitializationCompleted += (_, eventArgs) =>
-                _ = RetryPageAsync(page, eventArgs.InitializationException);
+        page.BlazorWebViewInitializing += (_, initializing) =>
+        {
+            initializing.UserDataFolder = AppInfo.WebViewDirectory;
+            initializing.EnvironmentOptions = new("--autoplay-policy=no-user-gesture-required");
+            ((PageWebView)page.WebView).BrowserLost += () => _ = RebuildPageAsync(page);
+        };
         page.BlazorWebViewInitialized += (_, eventArgs) =>
         {
             if (page == _page)
@@ -206,22 +201,7 @@ public sealed partial class MainWindow : Window
         }
 
         var released = Stopwatch.StartNew();
-        try
-        {
-            await page.DisposeAsync()
-                .AsTask()
-                .WaitAsync(browserGone ? TimeSpan.Zero : TimeSpan.FromSeconds(5));
-        }
-        catch (TimeoutException)
-        {
-            page.WebView?.Dispose();
-            s_logger.Debug("Disposed WebView2 Directly: Reason=Host Was Still Waiting");
-        }
-        catch (Exception exception) when (browserGone)
-        {
-            s_logger.Debug($"Disposed A Dead Page: Error={exception.GetType().Name}");
-        }
-
+        await PageRelease.LetGoAsync(page, page.WebView, browserGone);
         if (Content == page)
         {
             Content = null;
@@ -229,35 +209,12 @@ public sealed partial class MainWindow : Window
 
         if (!browserGone)
         {
-            GiveMemoryBack();
+            PageRelease.GiveMemoryBack();
         }
 
         s_logger.Info(
             $"Released The Page: Reason={(browserGone ? "Browser Exited" : "10 Minutes In The Tray")}, Took={released.ElapsedMilliseconds} ms"
         );
-    }
-
-    private static void GiveMemoryBack()
-    {
-        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
-        GC.WaitForPendingFinalizers();
-        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
-    }
-
-    private async Task RetryPageAsync(BlazorWebView page, Exception? failure)
-    {
-        if (failure is not null && !_pageFailed)
-        {
-            s_logger.Warn($"Failed To Start The Page: Error={failure.GetType().Name}");
-        }
-
-        _pageFailed = failure is not null;
-        if (_pageFailed)
-        {
-            await Task.Delay(s_retryDelay);
-            await RebuildPageAsync(page);
-        }
     }
 
     private async Task RebuildPageAsync(BlazorWebView page)
@@ -304,27 +261,7 @@ public sealed partial class MainWindow : Window
     {
         _browser = browser;
 
-        page.WebView.DefaultBackgroundColor = Drawing.Color.FromArgb(0x20, 0x20, 0x20);
         page.WebView.ZoomFactor = _pageZoom;
-
-        browser.ProcessFailed += (_, eventArgs) =>
-        {
-            s_logger.Warn($"Failed In The Browser: Kind={eventArgs.ProcessFailedKind}");
-            if (
-                eventArgs.ProcessFailedKind
-                is CoreWebView2ProcessFailedKind.RenderProcessExited
-                    or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive
-            )
-            {
-                browser.Reload();
-            }
-            else if (
-                eventArgs.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited
-            )
-            {
-                _ = RebuildPageAsync(page);
-            }
-        };
 
         browser.Settings.AreDefaultContextMenusEnabled = true;
         browser.ContextMenuRequested += (_, eventArgs) =>
@@ -337,10 +274,6 @@ public sealed partial class MainWindow : Window
                 }
             }
         };
-        browser.Settings.AreBrowserAcceleratorKeysEnabled = false;
-        browser.Settings.IsZoomControlEnabled = false;
-        browser.Settings.IsPinchZoomEnabled = false;
-        browser.NewWindowRequested += (_, eventArgs) => eventArgs.Handled = true;
         browser.ContainsFullScreenElementChanged += (_, _) => FollowFullScreen();
         browser.SourceChanged += (_, _) =>
         {
@@ -367,25 +300,7 @@ public sealed partial class MainWindow : Window
 
     private void FollowFullScreen()
     {
-        var isFullScreen = _browser?.ContainsFullScreenElement == true;
-        if (!IsVisible || isFullScreen == (WindowStyle == WindowStyle.None))
-        {
-            return;
-        }
-
-        if (isFullScreen)
-        {
-            _windowedState = WindowState;
-            _windowedSize = new Size(Width, Height);
-            WindowStyle = WindowStyle.None;
-            WindowState = WindowState.Normal;
-            WindowState = WindowState.Maximized;
-            return;
-        }
-
-        WindowStyle = WindowStyle.SingleBorderWindow;
-        WindowState = _windowedState;
-        (Width, Height) = (_windowedSize.Width, _windowedSize.Height);
+        _fullScreen.Follow(_browser?.ContainsFullScreenElement == true);
     }
 
     private void MapClipsFolder()
@@ -475,7 +390,7 @@ public sealed partial class MainWindow : Window
         await Task.Delay(s_secondCleanUp);
         if (visibility == _visibility)
         {
-            GiveMemoryBack();
+            PageRelease.GiveMemoryBack();
         }
     }
 

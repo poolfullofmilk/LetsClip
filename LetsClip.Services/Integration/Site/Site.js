@@ -270,9 +270,8 @@ const iconElement = ({ icon, glyph }, size, more = "") => {
     return image;
 };
 
-const chipElement = (card, looks) => {
+const chipElement = (card) => {
     const chip = made("chip", { ".mud-typography-nowrap": card.source });
-    chip.classList.add(...looks);
     chip.querySelector(".place").replaceWith(iconElement(card, 18, "mud-chip-icon"));
     return chip;
 };
@@ -364,7 +363,7 @@ const cardElement = (card) => {
     image.onerror = () => image.remove();
     image.src = card.picture;
     Object.assign(part.querySelector(".clip-preview").dataset, { clip: card.preview, start: card.start });
-    part.querySelector(".clip-top-chips").append(chipElement(card, ["mud-chip-filled", "mud-chip-color-dark"]));
+    part.querySelector(".clip-top-chips").append(chipElement(card));
     part.addEventListener(
         "pointerenter",
         () => {
@@ -540,7 +539,16 @@ const playerOf = (card) => {
 };
 
 const showClip = (card, video = playerOf(card)) => {
-    const part = made("clip", { ".name": card.title, ".when": card.date, ".length": lengthText(card.length) });
+    const { Size: weight = "", ...format } = Object.fromEntries(card.facts);
+    const part = made("clip", {
+        ".name": card.title,
+        ".game": card.source === card.title ? "" : card.source,
+        ".when": card.date,
+        ".format": Object.values(format).join(" · "),
+        ".weight": weight,
+        ".length": lengthText(card.length),
+    });
+    part.querySelector(".player-time").dataset.widest = `${lengthText(card.length - 0.1)} / ${lengthText(card.length)}`;
     part.style.setProperty("--clip-aspect", card.width / card.height);
     const player = part.querySelector(".player");
     player.prepend(video);
@@ -603,7 +611,7 @@ const showClip = (card, video = playerOf(card)) => {
         else video.webkitEnterFullscreen?.();
     };
     toggle.after(volumeElement());
-    part.querySelector(".facts").prepend(chipElement(card, ["mud-chip-text", "mud-chip-color-default"]));
+    part.querySelector(".clip-icon").append(iconElement(card, 44));
     part.querySelector(".back").onclick = () => (history.state?.fromList ? history.back() : goHome());
     prepareSteps(part, card);
 

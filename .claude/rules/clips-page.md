@@ -21,18 +21,19 @@ paths:
 
 **Hover preview** (`startPreview`)
 - It starts 250 ms after the pointer itself moves onto a card and plays once with sound at the level `letsClip.setVolume` got last, muted where a browser refuses sound. A clip never cut starts 10 s before its end (`data-start`), since what was worth saving happened just before the save's press. Leaving hushes it over its fade, and opening a clip ends a playing or waiting one first (`letsClip.leave`), so two sounds never play at once and no file loads twice.
-- Its bar (`.clip-preview-bar`) seeks: a 24 px band at the picture's bottom edge round a 6 px bar, with a handle and the time over it. The time rests at the picture's left edge until the handle's centre comes under its own, stays centred on the handle from there and rests again beside the volume button: one `clamp` of `--played`, so playing, dragging and the website's card cannot differ. Its `clip-path` must leave the time its room above. A press or drag pauses, shows that picture at once and plays on after; released outside the card the preview ends. The next seek waits for `seeked`, or a heavy clip queues them (about 40 ms each at 28 Mbps). It never opens the clip or drags its file. While playing it moves by a timer once per pixel, never per frame.
+- Its bar (`.clip-preview-bar`) seeks: a 24 px band at the picture's bottom edge round a 6 px bar, with a handle and the time over it. The time rests 8 px from the picture's left edge until the handle's centre comes under its own, stays centred on the handle from there and rests again beside the volume button: one `clamp` of `--played`, so playing, dragging and the website's card cannot differ. Its `clip-path` must leave the time its room above. A press or drag pauses, shows that picture at once and plays on after; released outside the card the preview ends. The next seek waits for `seeked`, or a heavy clip queues them (about 40 ms each at 28 Mbps). It never opens the clip or drags its file. While playing it moves by a timer once per pixel, never per frame.
 - The volume button is drawn on a card's first hover, replaces the length chip while it plays, never ends the preview, and a slide on it never drags the card. Its slider opens above, where a card has no room there beside it and under the tooltip (`--beside`), never below, where it covers More.
 - `PlayerVolume` is the one volume for playback, in the editor and on a playing card, one saved level (`PlayerVolume`, `PlayerMuted`). Every volume is a `VolumeButton`: a press mutes and gives the level back, a slider above it in steps of 10 shows it, a slide to zero mutes.
 
 **Cards**
-- 10 px round the picture, source and length on it, name, then time. A clip within 12% of 16 by 9 fills the card (`FillsCard`). The thumbnail is `:scope > img` of `.clip-thumb`, since the source chip holds an image too. A newly recorded clip slides in and glows once (`Arriving`).
+- 10 px round the picture, source and length on it, name, then time. A clip within 12% of 16 by 9 fills the card (`FillsCard`). The thumbnail is `:scope > img` of `.clip-thumb`, since the source chip holds an image too. A newly recorded clip slides in (`Arriving`).
+- One chip in the picture's top left corner holds every icon of a card (`Marks`), nothing stands beside the name: a crossed out pencil on a clip neither cut nor named (`ClipInfo.IsEdited`, as Only Unedited Clips counts), a microphone on one saved by saying "clip that" (`ClipMetadata.SavedByVoice`, kept through cuts and in the cloud, unknown for older clips), a cloud on one uploaded, amber while the cloud holds an older version, and beside the cloud On This PC. It fades with the other chips while the preview plays, but stays under the pointer, or its tooltip points at nothing.
 - No render touches the disk. A card redraws only when `Shown` changes (`ShouldRender`), so anything it shows belongs in that tuple; its menu is built on the first press.
 - `@key` and `view-transition-name` are a number that outlives the path (`KeyOf`), so a rename never draws a card anew, and one pressed while its rename still runs opens under the new name (`NowAtAsync`).
 - A card's and the editor's menu is one `ClipMenu` ordered by `ClipMenu.Place`; a new item gets its place there. It closes before its step runs.
 - A name is typed where it stands (`ClipName`): Enter or leaving saves, Escape keeps the old one, empty gives the default back.
 - Dragging a card out is Windows' own drag of the file (`DesktopShell.DragClip`), a cloud card's its link as text. It starts after 12 px and never on a button, link, field, the volume or the preview's bar, so a press that slips still opens the clip.
-- While a clip uploads, waits its turn, downloads, is renamed or removed, a spinner stands in its menu's place (`IsWorking`). The cloud icon turns amber while the cloud holds an older version.
+- While a clip uploads, waits its turn, downloads, is renamed or removed, a spinner stands in its menu's place (`IsWorking`).
 - An unreadable video shows as an amber chip, never a card. A deleted clip waits for its Undo snackbar (`RequireInteraction = false`, or it never closes); Exit, Recently Deleted, a folder change and a rename of that clip finish pending deletes first.
 
 **Page**
@@ -42,6 +43,6 @@ paths:
 **Looks wrong but is not**
 - The preview plays with sound while recording, so All Audio records it. `applySound` sets `muted` itself, since the attribute never mutes an element Blazor adds.
 - The filter remembers the games left out, so a new game's clip shows, while its badge counts the ones shown. It binds a copy (`_draft`), or boxes flick back during the transition.
-- An open menu or list lies under an overlay (`ModalOverlay`): a press beside it only closes it, a right press too (`Page.js`), and the wheel waits for it.
+- A right press beside an open menu closes it too (`Page.js`).
 - Nothing on a page can be marked by the mouse (`#app`), fields aside; text worth copying takes the shared look's class for it.
 - A `MudButton` in a menu's `ActivatorContent` opens it itself (`ToggleMenuAsync`).

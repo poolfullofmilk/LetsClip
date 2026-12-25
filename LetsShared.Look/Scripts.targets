@@ -1,0 +1,28 @@
+<Project>
+    <ItemGroup>
+        <ScriptSource Include="Scripts\**\*.ts;..\tsconfig*.json;..\package*.json" />
+    </ItemGroup>
+    <Target
+        Name="CompileScripts"
+        BeforeTargets="ResolveProjectStaticWebAssets"
+        Inputs="@(ScriptSource)"
+        Outputs="wwwroot\JS\$(ScriptOutput)"
+    >
+        <Exec
+            Command="npm ci --no-audit --no-fund"
+            WorkingDirectory=".."
+            Condition="!Exists('..\node_modules\typescript')"
+        />
+        <RemoveDir Directories="wwwroot\JS" />
+        <Exec Command="npm run build --silent" WorkingDirectory=".." />
+    </Target>
+    <Target
+        Name="IncludeCompiledScripts"
+        DependsOnTargets="CompileScripts"
+        BeforeTargets="ResolveProjectStaticWebAssets"
+    >
+        <ItemGroup>
+            <Content Include="wwwroot\JS\**\*.js" Exclude="@(Content)" />
+        </ItemGroup>
+    </Target>
+</Project>

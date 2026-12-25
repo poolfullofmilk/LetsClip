@@ -12,16 +12,6 @@ public static class AppInfo
     public static Version Version { get; } =
         Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0, 0);
 
-    public static string? Commit { get; } =
-        Assembly
-            .GetEntryAssembly()
-            ?.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .FirstOrDefault(attribute => attribute.Key == "Commit")
-            ?.Value
-            is { Length: > 0 } commit
-            ? commit
-            : null;
-
     public static string VersionText { get; } = "v" + Version.ToString(3);
 
     public static string WindowsText { get; } =

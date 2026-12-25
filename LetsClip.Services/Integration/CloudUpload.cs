@@ -26,17 +26,18 @@ public static partial class CloudUpload
 
     public const string AlreadyThere = "This clip is already in the cloud";
 
+    private const double UsualSeconds = 30;
+    private const double LongestSeconds = 300;
     private const double LimitMargin = 0.05;
 
     public static bool Fits(double seconds, UserSettings settings)
     {
-        return settings.CloudToken is not null
-            && seconds <= UserSettings.CloudChoices[^1] + LimitMargin;
+        return settings.CloudToken is not null && seconds <= LongestSeconds + LimitMargin;
     }
 
     public static string? LimitUnder(double seconds, UserSettings settings)
     {
-        var limit = Fits(seconds, settings) ? settings.CloudSeconds : UserSettings.CloudChoices[^1];
+        var limit = Fits(seconds, settings) ? UsualSeconds : LongestSeconds;
         return settings.CloudToken is null || seconds <= limit + LimitMargin
             ? null
             : Formatter.FormatDuration(limit);
@@ -46,9 +47,9 @@ public static partial class CloudUpload
     {
         return (LimitUnder(seconds, settings), replaces) switch
         {
-            ({ } limit, false) => $"This clip is over the {limit} limit set in Settings",
+            ({ } limit, false) => $"This clip is over the {limit} limit",
             ({ } limit, true) =>
-                $"This clip is over the {limit} limit set in Settings and replaces the cloud copy, which stops the links already shared",
+                $"This clip is over the {limit} limit and replaces the cloud copy, which stops the links already shared",
             (null, true) => "Replacing the cloud copy stops the links already shared",
             _ => null,
         };
@@ -425,7 +426,7 @@ public static partial class CloudUpload
     private static bool SelfTestPasses()
     {
         Dictionary<string, CloudBlob> listed = [];
-        var connected = new UserSettings { CloudToken = "token", CloudSeconds = 30 };
+        var connected = new UserSettings { CloudToken = "token" };
         return NameOf("e30.eyJuYW1lIjoiUG9vbCJ9.c2ln") == "Pool"
             && Fits(300, connected)
             && !Fits(301, connected)

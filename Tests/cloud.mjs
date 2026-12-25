@@ -41,7 +41,7 @@ function authorize(response, query) {
     const guild = query.get("guild_id");
     if (query.get("scope") === "bot") {
         guilds.set(guild, guilds.get(guild) ?? []);
-        return response.writeHead(200, { "Content-Type": "text/plain" }).end("Added");
+        return response.writeHead(200, { "Content-Type": "text/html" }).end("<script>close()</script>Added");
     }
 
     const code = `code-${++issued}`;
@@ -166,8 +166,10 @@ async function answer(request, response) {
     if (hook && request.method === "GET") return json(response, { id: hook[1], application_id: "1581473135918588007", guild_id: hook[1] });
 
     const board = /^\/v10\/guilds\/(\d+)\/soundboard-sounds(?:\/(\d+))?$/.exec(pathname);
-    if (board || pathname === "/v10/oauth2/applications/@me") {
+    const isServers = pathname === "/v10/users/@me/guilds";
+    if (board || isServers || pathname === "/v10/oauth2/applications/@me") {
         if (!/^Bot bot-/.test(request.headers.authorization ?? "")) return json(response, { message: "401: Unauthorized", code: 0 }, 401);
+        if (isServers) return json(response, [...guilds.keys()].map((id) => ({ id, name: "Test Server", permissions: "8796093022208" })));
         return board ? sounds(request, response, board[1], board[2]) : json(response, { id: "9400" });
     }
 

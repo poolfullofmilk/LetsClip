@@ -1,3 +1,4 @@
+using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Shared.Dialogs;
@@ -82,7 +83,7 @@ public partial class Settings : IDisposable
             Controller.ReplayBytes(Controller.Settings.ReplaySeconds)
         );
 
-    private string ClipsFolderText => FilePaths.ShownPath(Controller.Settings.ClipsDirectory);
+    private string ClipsFolderText => Paths.Shown(Controller.Settings.ClipsDirectory);
 
     private string HotkeyButtonText =>
         !_capturingKey ? Shell.HotkeyText : _pendingKey?.ToString() ?? "Waiting for Keys";
@@ -454,6 +455,12 @@ public partial class Settings : IDisposable
         }
     }
 
+    private void SetSaveTone(SaveTone tone)
+    {
+        Controller.UpdateSettings(settings => settings with { SaveTone = tone });
+        SaveChime.Play(Controller);
+    }
+
     private void SetSaveSoundVolume(double level)
     {
         Controller.UpdateSettings(settings =>
@@ -696,7 +703,7 @@ public partial class Settings : IDisposable
         if (result is not var (moved, failed))
         {
             Snackbar.Add(
-                $"The clips could not be moved and stay in {FilePaths.ShownPath(from)}",
+                $"The clips could not be moved and stay in {Paths.Shown(from)}",
                 Severity.Warning
             );
             return;
@@ -707,7 +714,7 @@ public partial class Settings : IDisposable
             Snackbar.Add(
                 failed > 0
                     ? $"Moved {Plural(moved, "clip")} and moves {Plural(failed, "file")} in use at the next start"
-                    : $"Moved {Plural(moved, "clip")} to {FilePaths.ShownPath(to)}",
+                    : $"Moved {Plural(moved, "clip")} to {Paths.Shown(to)}",
                 failed > 0 ? Severity.Warning : Severity.Success
             );
         }

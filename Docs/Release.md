@@ -8,7 +8,7 @@ Only once the owner said publish. The release commit is the tested tree plus the
 
 1. `git pull`. Commit and push whatever waits in `..\LetsShared`, then sync, so `LetsShared.pin` names a commit GitHub has.
 2. Raise the patch of `<Version>` in `LetsClip.Desktop.csproj`, three parts, never a tag used before, since installs take only a higher version. README and screenshots only where a fact or a shown screen changed.
-3. Commit and push, then publish from that commit, since What Changed compares from `AppInfo.Commit`, and to a scratch folder, since a running exe locks `bin\Release`: `dotnet publish LetsClip.Desktop -c Release -p:BaseOutputPath=<scratch>\`.
+3. Commit and push, then publish from that commit, since What Changed compares from `ReleasedApp.Commit`, and to a scratch folder, since a running exe locks `bin\Release`: `dotnet publish LetsClip.Desktop -c Release -p:BaseOutputPath=<scratch>\`. The app is the 112 MB exe in its `publish` folder; the one of the same name above it is a 104 KB starter that runs only beside its files.
 4. The lone exe test: the exe alone in an empty folder, `LETSCLIP_ROOT` on a scratch folder, records a stand-in window added as an app (`Docs/Verify.md`, Sandbox), then exits through its signal. Waiting or a monitor proves nothing: only a window needs the patched FFmpeg.
 5. `powershell -File ..\LetsShared\Release.ps1 -Exe <scratch>\LetsClip_v<version>.exe` does the rest: signs, checks the signature as an install would, releases the exe as the only asset with the signature as the whole body, waits until GitHub names it, compares digest and body, deletes older `v*` releases two minutes later (a copy offered a deleted one gets a 404) and the runs of other commits, then calls the owner's copy, which installs it a minute after its window was hidden (`Began Installing An Update` in its log). Nobody waits for that. **Never delete the `ffmpeg` pre-release**; the script leaves it alone.
 
@@ -24,15 +24,15 @@ CI (`.github/workflows/build.yml`) builds Release on every push with the pinned 
 
 Only when the updater or the install code changed. Every flow runs on the probe first (`..\LetsShared\.claude\rules\desktop.md`, Verify). Then the owner's own copy takes the release by itself after a minute in the tray: watch its log and install folder. To drive Update Now itself:
 
-- Outside a sandbox a Release exe acts as an install: a lower version only starts or shows his, a higher one replaces it. Back up his Run value, shortcuts, settings (compare them parsed), clip details and logs first. A test of a fresh install ends with `--uninstall` and his released version installed again.
-- Build the test copy with the previous release's version and commit, or it shows What Changed itself: `-p:Version=<old> -p:SourceRevisionId=<old release commit>`. Close his copy through `LetsClip.Exit`, copy the build to `LetsClip.exe.new`, move that over `LetsClip.exe` and start it there.
+- Outside a sandbox a Release exe acts as an install: a lower version only starts or shows the owner's copy, a higher one replaces it. Back up their Run value, shortcuts, settings (compare them parsed), clip details and logs first. A test of a fresh install ends with `--uninstall` and their released version installed again.
+- Build the test copy with the previous release's version and commit, or it shows What Changed itself: `-p:Version=<old> -p:SourceRevisionId=<old release commit>`. Close the owner's copy through `LetsClip.Exit`, copy the build to `LetsClip.exe.new`, move that over `LetsClip.exe` and start it there.
 - Drive Update Now over CDP until the restart, which drops every `WEBVIEW2_` variable; after it read the new version's log and capture the screen (`CopyFromScreen` of the `DwmGetWindowAttribute` 9 rect after `SetProcessDPIAware`; `PrintWindow` gives WebView2 black).
 - Expected: the download in whole MB steps, Starting for about 3 s, the new copy up about 2 s after the old one exited, `LetsClip_v<old>.exe` deleted, `AttemptedUpdate` cleared, What Changed shown, which uses up the owner's own.
-- End by starting his copy outside the Claude app's container, through a `.cmd` that `explorer.exe` opens running `LetsClip.exe --tray`, and check his Run value and shortcuts.
+- End by starting the owner's copy outside the Claude app's container, through a `.cmd` that `explorer.exe` opens running `LetsClip.exe --tray`, and check their Run value and shortcuts.
 
 ## Screenshots
 
-`Screenshots/Clips.png` and `Screenshots/Editor.png`, side by side in the README, never a video. Nothing in them may name the owner, his games or his folders.
+`Screenshots/Clips.png` and `Screenshots/Editor.png`, side by side in the README, never a video. Nothing in them may name the owner, their games or their folders.
 
 - From a sandbox over CDP at 1784 x 942 and scale 2560 / 1784, divided by the page's zoom on a small monitor, which gives 2560 x 1352, on `/Clips`, since `/` marks no page in the app bar. A details file written by hand counts only with the clip's `FileSize`. The chip of a taken hotkey is hidden in the page.
 - The library is made new each time with LetsClip's own FFmpeg, eleven clips of 18 to 60 s: `gradients` in four colours a clip (`speed=0.012`, linear or radial, drawn at 480 x 270 and scaled up, a light `noise` after `format=yuv420p`), `aevalsrc` swells for a waveform, H.264 at 12 Mbps with a keyframe a second, no B frames. Named like recordings (`Rocket League 2026-12-12 11-42-08.mp4`), five today, five yesterday, one last week, so two full rows show, with `Game` in their details and names typed on the cards.

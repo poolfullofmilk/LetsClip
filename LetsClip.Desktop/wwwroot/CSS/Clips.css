@@ -217,23 +217,6 @@
         view-transition-class: arriving;
     }
 
-        .clip-card.arriving::after {
-            content: "";
-            position: absolute;
-            inset: 0;
-            border-radius: inherit;
-            box-shadow: 0 0 24px 4px var(--mud-palette-info);
-            opacity: 0;
-            pointer-events: none;
-            animation: arrive-glow 1.6s var(--travel-time) var(--ease);
-        }
-
-@keyframes arrive-glow {
-    25% {
-        opacity: 0.6;
-    }
-}
-
 ::view-transition-new(.arriving):only-child {
     animation: arrive var(--travel-time) var(--travel-ease);
 }
@@ -283,12 +266,6 @@
             transition: visibility 0s var(--fade-time);
         }
 
-    .hover-card .clip-place {
-        margin: 3px;
-        color: var(--mud-palette-info);
-        cursor: default;
-    }
-
     .working-spinner {
         width: var(--icon-size);
         height: var(--icon-size);
@@ -307,6 +284,7 @@
         left: 8px;
         right: 8px;
         display: flex;
+        gap: 8px;
     }
 
     .clip-thumb .source-chip {
@@ -318,11 +296,20 @@
             padding-inline: 12px;
         }
 
+        .clip-thumb .clip-marks {
+            flex: none;
+            padding-inline: 6px;
+        }
+
+            .clip-marks .mud-chip-content {
+                gap: 6px;
+            }
+
     .clip-thumb :is(.clip-chips, .clip-top-chips) {
         transition: opacity var(--fade);
     }
 
-    .clip-thumb:has(> .clip-preview[data-playing]) :is(.clip-chips, .clip-top-chips) {
+    .clip-thumb:has(> .clip-preview[data-playing]) :is(.clip-chips, .clip-top-chips:not(:has(.clip-marks:hover))) {
         opacity: 0;
     }
 
@@ -451,7 +438,7 @@
         backdrop-filter: var(--glass-blur);
         font-size: var(--mud-typography-caption-size);
         font-variant-numeric: tabular-nums;
-        translate: clamp(0px, var(--played) * 100cqw - 50%, 100cqw - 100% - 46px);
+        translate: clamp(8px, var(--played) * 100cqw - 50%, 100cqw - 100% - 46px);
         opacity: 0;
         transition: opacity var(--quick);
     }

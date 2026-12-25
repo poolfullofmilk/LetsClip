@@ -269,10 +269,16 @@ public sealed class CaptureController : IDisposable
         );
     }
 
-    private void ForgetBot(string bot)
+    private void ForgetBot(string bot, bool isRefused)
     {
         UpdateSettings(settings =>
-            settings.SoundboardBot == bot ? settings with { SoundboardBot = null } : settings
+            settings.SoundboardBot != bot
+                ? settings
+                : settings with
+                {
+                    SoundboardBot = isRefused ? null : bot,
+                    SoundboardServer = null,
+                }
         );
     }
 
@@ -785,7 +791,7 @@ public sealed class CaptureController : IDisposable
             ) { }
     }
 
-    public async Task<SaveOutcome> SaveAsync()
+    public async Task<SaveOutcome> SaveAsync(bool byVoice)
     {
         var pressed = Stopwatch.GetTimestamp();
         var previous = Interlocked.Exchange(ref _lastPress, pressed);
@@ -815,7 +821,7 @@ public sealed class CaptureController : IDisposable
         try
         {
             await WaitForStartAsync();
-            return await Recorder.SaveAsync(MonitorNumberOf, front);
+            return await Recorder.SaveAsync(MonitorNumberOf, front, byVoice);
         }
         finally
         {

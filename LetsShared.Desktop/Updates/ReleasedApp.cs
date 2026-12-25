@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.Win32;
 
 namespace LetsShared.Desktop.Updates;
@@ -13,8 +14,14 @@ public sealed record ReleasedApp
 
     public required Version Version { get; init; }
 
-    public string? Commit { get; init; }
+    public string? Commit { get; } =
+        Assembly
+            .GetEntryAssembly()
+            ?.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(attribute => attribute.Key == "Commit")
+            ?.Value;
 
+    public required string ShowSignalName { get; init; }
     public required string ExitSignalName { get; init; }
 
     public bool IsSandboxed { get; init; }

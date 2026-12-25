@@ -26,7 +26,7 @@
                        Color="Color.Info"
                        Size="Size.Small"
                        StartIcon="@(Controller.IsSaving ? null : Icons.Material.Rounded.Save)"
-                       OnClick="@(() => SaveAsync(Controller.SaveAsync))">
+                       OnClick="@(() => SaveAsync(() => Controller.SaveAsync(byVoice: false)))">
                 @if (Controller.IsSaving)
                 {
                     <ButtonSpinner Size="Size.Small" />

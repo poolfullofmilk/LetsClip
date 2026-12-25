@@ -96,7 +96,7 @@ public sealed partial class SetupWindow : Window
         Heading.Text = $"Install {App.Name}";
         Subheading.Text = $"Version {ReleasedApp.TextOf(App.Version)}";
         Detail.Text = $"You open {App.Name} from Start";
-        FolderText.Text = ShownPath(App.InstallDirectory);
+        FolderText.Text = Paths.Shown(App.InstallDirectory);
         MainButton.Content = "Install";
         _main = () => _ = InstallAsync(update: false);
         Question(folder: true, leave: "Cancel");
@@ -106,7 +106,7 @@ public sealed partial class SetupWindow : Window
     {
         Heading.Text = $"{App.Name} is Installed";
         Subheading.Text = $"Version {ReleasedApp.TextOf(_installed!)}";
-        Detail.Text = $"You find it in Start and in {ShownPath(App.InstallDirectory)}";
+        Detail.Text = $"You find it in Start and in {Paths.Shown(App.InstallDirectory)}";
         MainButton.Content = $"Open {App.Name}";
         _main = () => _ = OpenAsync();
         Question(folder: false, leave: "Close");
@@ -117,7 +117,8 @@ public sealed partial class SetupWindow : Window
         Heading.Text = $"Update {App.Name}";
         Subheading.Text =
             $"From {ReleasedApp.TextOf(_installed!)} to {ReleasedApp.TextOf(App.Version)}";
-        Detail.Text = $"It stays in {ShownPath(App.InstallDirectory)} and this download goes away";
+        Detail.Text =
+            $"It stays in {Paths.Shown(App.InstallDirectory)} and this download goes away";
         MainButton.Content = "Update";
         _main = () => _ = InstallAsync(update: true);
         Question(folder: false, leave: "Cancel");
@@ -178,7 +179,7 @@ public sealed partial class SetupWindow : Window
             update ? $"Updating {App.Name}" : $"Installing {App.Name}",
             update
                 ? $"To version {ReleasedApp.TextOf(App.Version)}"
-                : $"Into {ShownPath(App.InstallDirectory)}",
+                : $"Into {Paths.Shown(App.InstallDirectory)}",
             extra =>
                 Updater.Install(
                     _running,
@@ -340,7 +341,7 @@ public sealed partial class SetupWindow : Window
 
     private void OnUninstall(object sender, RoutedEventArgs eventArgs)
     {
-        Work($"Uninstalling {App.Name}", $"From {ShownPath(App.InstallDirectory)}", opens: false);
+        Work($"Uninstalling {App.Name}", $"From {Paths.Shown(App.InstallDirectory)}", opens: false);
         UpdateLayout();
         try
         {
@@ -382,7 +383,7 @@ public sealed partial class SetupWindow : Window
         }
 
         App.InstallDirectory = Path.Combine(dialog.FolderName, App.Name);
-        FolderText.Text = ShownPath(App.InstallDirectory);
+        FolderText.Text = Paths.Shown(App.InstallDirectory);
         Problem.Text = "";
         Problem.Visibility = Visibility.Collapsed;
     }
@@ -419,12 +420,6 @@ public sealed partial class SetupWindow : Window
     private static Visibility VisibilityOf(bool visible)
     {
         return visible ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private static string ShownPath(string folder)
-    {
-        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return Paths.IsInside(folder, profile) ? Path.GetRelativePath(profile, folder) : folder;
     }
 
     private static BitmapSource? IconOf(string executable)

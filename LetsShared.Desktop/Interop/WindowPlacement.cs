@@ -17,7 +17,10 @@ public static partial class WindowPlacement
     public static WindowBounds? Read(Window window)
     {
         var placement = new Placement { Length = Marshal.SizeOf<Placement>() };
-        if (!GetWindowPlacement(new WindowInteropHelper(window).Handle, ref placement))
+        if (
+            window.WindowStyle == WindowStyle.None
+            || !GetWindowPlacement(new WindowInteropHelper(window).Handle, ref placement)
+        )
         {
             return null;
         }

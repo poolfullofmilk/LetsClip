@@ -151,9 +151,9 @@ public sealed partial class Tray
         shell.HotkeyChanged += () => _window.Dispatcher.InvokeAsync(UpdateIcon);
         UpdateIcon();
 
-        _shell.Messages.HotkeyPressed += () => _ = SaveFromHotkeyAsync();
+        _shell.Messages.HotkeyPressed += () => _ = SaveAsync(byVoice: false);
 
-        _voice.Heard += () => _window.Dispatcher.InvokeAsync(SaveFromHotkeyAsync);
+        _voice.Heard += () => _window.Dispatcher.InvokeAsync(() => SaveAsync(byVoice: true));
         _shell.Messages.DisplayPowerChanged += isOn =>
             _ = isOn
                 ? _controller.ReleaseAsync(CaptureHolds.DisplayOff)

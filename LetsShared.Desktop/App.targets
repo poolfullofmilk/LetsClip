@@ -1,0 +1,86 @@
+<Project>
+    <PropertyGroup>
+        <OutputType>WinExe</OutputType>
+        <UseWPF>true</UseWPF>
+        <GenerateSupportedOSPlatformAttribute>false</GenerateSupportedOSPlatformAttribute>
+        <RootNamespace>$(Product).Desktop</RootNamespace>
+        <ApplicationIcon>Icon.ico</ApplicationIcon>
+        <ApplicationManifest>$(MSBuildThisFileDirectory)app.manifest</ApplicationManifest>
+        <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+        <Copyright>Copyright (c) 2026 poolfullofmilk</Copyright>
+        <AssemblyTitle>$(Product)</AssemblyTitle>
+        <Company>poolfullofmilk</Company>
+        <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+        <StartupHookSupport>false</StartupHookSupport>
+        <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+        <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+        <AssemblyName>$(Product)_v$(Version)</AssemblyName>
+        <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+        <SelfContained>true</SelfContained>
+        <PublishSingleFile>true</PublishSingleFile>
+        <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+        <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+        <PublishReadyToRun>true</PublishReadyToRun>
+        <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
+        <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+        <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);NETSDK1244</MSBuildWarningsAsMessages>
+    </PropertyGroup>
+    <ItemGroup>
+        <Using Include="System.IO" />
+    </ItemGroup>
+    <ItemGroup>
+        <None
+            Include="..\THIRD-PARTY-NOTICES.txt"
+            Link="THIRD-PARTY-NOTICES.txt"
+            CopyToOutputDirectory="PreserveNewest"
+            CopyToPublishDirectory="PreserveNewest"
+        />
+    </ItemGroup>
+    <ItemGroup>
+        <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+            <_Parameter1>windows10.0.22000</_Parameter1>
+        </AssemblyAttribute>
+        <AssemblyAttribute Include="System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute">
+            <_Parameter1>System.Runtime.InteropServices.DllImportSearchPath.System32</_Parameter1>
+            <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
+        </AssemblyAttribute>
+    </ItemGroup>
+    <Target
+        Name="AddCommit"
+        BeforeTargets="GetAssemblyAttributes"
+        DependsOnTargets="InitializeSourceControlInformation"
+    >
+        <ItemGroup Condition="'$(SourceRevisionId)' != ''">
+            <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+                <_Parameter1>Commit</_Parameter1>
+                <_Parameter2>$(SourceRevisionId)</_Parameter2>
+            </AssemblyAttribute>
+        </ItemGroup>
+    </Target>
+    <Target
+        Name="BundleWebRoot"
+        BeforeTargets="_ComputeFilesToBundle"
+        DependsOnTargets="CopyStaticWebAssetsToPublishDirectory"
+    >
+        <ItemGroup>
+            <WebRootFile
+                Include="$(PublishDir)wwwroot\**"
+                Exclude="$(PublishDir)wwwroot\**\*.br;$(PublishDir)wwwroot\**\*.gz;$(PublishDir)wwwroot\**\*.map"
+            />
+            <ResolvedFileToPublish
+                Include="@(WebRootFile)"
+                RelativePath="wwwroot\%(RecursiveDir)%(Filename)%(Extension)"
+            />
+        </ItemGroup>
+    </Target>
+    <Target
+        Name="RemoveLooseWebRoot"
+        AfterTargets="Publish"
+        Condition="'$(PublishSingleFile)' == 'true'"
+    >
+        <RemoveDir Directories="$(PublishDir)wwwroot" />
+        <Delete Files="$(PublishDir)$(AssemblyName).staticwebassets.endpoints.json" />
+    </Target>
+</Project>

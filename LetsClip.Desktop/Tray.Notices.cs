@@ -12,14 +12,14 @@ namespace LetsClip.Desktop;
 
 public sealed partial class Tray
 {
-    private async Task SaveFromHotkeyAsync()
+    private async Task SaveAsync(bool byVoice)
     {
         var front =
             _controller.Settings.GamesOnly && _controller.Games.GameName is null
                 ? GameWatcher.ForegroundApp()
                 : null;
 
-        var outcome = await Task.Run(_controller.SaveAsync);
+        var outcome = await Task.Run(() => _controller.SaveAsync(byVoice));
         if (outcome.Error is not { } error)
         {
             return;
@@ -182,7 +182,7 @@ public sealed partial class Tray
         if (!Paths.AreSame(folder, _controller.Library.Folder) && !_window.IsActive)
         {
             Notify(
-                $"Clip Saved in {FilePaths.ShownPath(folder!)}",
+                $"Clip Saved in {Paths.Shown(folder!)}",
                 "The clips folder is not available",
                 isProblem: true
             );

@@ -72,7 +72,7 @@
 <div class="d-flex flex-row justify-end align-center gap-1 header-row">
 <span class="sort-place mud-badge-root d-flex"><button class="sort mud-button-root mud-icon-button mud-icon-button-size-small" type="button" popovertarget="sort-menu" aria-label="Sort Clips" data-tip="Sort Clips"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use href="#SwapVert"></use></svg></span></button><span class="mud-badge-wrapper mud-badge-top right"><span class="sort-badge mud-badge mud-badge-dot mud-badge-top right mud-theme-info mud-badge-overlap"></span></span></span>
 <span class="filter-place mud-badge-root d-flex"><button class="filter mud-button-root mud-icon-button mud-icon-button-size-small" type="button" popovertarget="filter-menu" aria-label="Filter by Source" data-tip="Filter by Source"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use href="#FilterList"></use></svg></span></button><span class="mud-badge-wrapper mud-badge-top right"><span class="filter-badge mud-badge mud-badge-top right mud-theme-info mud-badge-overlap"></span></span></span>
-<div class="mud-input-control mud-input-control-margin-dense mud-input-input-control clip-search my-0"><div class="mud-input-control-input-container"><div class="mud-input mud-input-outlined mud-input-adorned-start mud-input-margin-dense mud-shrink mud-typography-subtitle1"><div class="mud-input-adornment mud-input-adornment-start"><svg class="mud-icon-root mud-icon-default mud-svg-icon mud-icon-size-medium mud-input-adornment-icon" aria-hidden="true"><use href="#Search"></use></svg></div><input class="mud-input-slot mud-input-root mud-input-root-outlined mud-input-root-adorned-start mud-input-root-margin-dense" type="text" placeholder="Search" aria-label="Search Clips" autocomplete="off" enterkeyhint="search"><button class="clear mud-button-root mud-icon-button mud-icon-button-size-small" type="button" aria-label="Clear"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use href="#Clear"></use></svg></span></button><fieldset class="mud-input-outlined-border"></fieldset></div></div></div>
+<div class="mud-input-control mud-input-control-margin-dense mud-input-input-control clip-search"><div class="mud-input-control-input-container"><div class="mud-input mud-input-outlined mud-input-adorned-start mud-input-margin-dense mud-shrink mud-typography-subtitle1"><div class="mud-input-adornment mud-input-adornment-start"><svg class="mud-icon-root mud-icon-default mud-svg-icon mud-icon-size-medium mud-input-adornment-icon" aria-hidden="true"><use href="#Search"></use></svg></div><input class="mud-input-slot mud-input-root mud-input-root-outlined mud-input-root-adorned-start mud-input-root-margin-dense" type="text" placeholder="Search" aria-label="Search Clips" autocomplete="off" enterkeyhint="search"><button class="clear mud-button-root mud-icon-button mud-icon-button-size-small" type="button" aria-label="Clear"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use href="#Clear"></use></svg></span></button><fieldset class="mud-input-outlined-border"></fieldset></div></div></div>
 </div>
 <div class="page-scroll"></div>
 </div>
@@ -94,7 +94,7 @@
 
 <template id="cover-template"><div class="clip-title-room"><div class="clip-title-cover"></div></div></template>
 
-<template id="chip-template"><div class="mud-chip mud-chip-size-small source-chip"><span class="mud-chip-content"><span class="place"></span><span class="mud-typography-nowrap"></span></span></div></template>
+<template id="chip-template"><div class="mud-chip mud-chip-filled mud-chip-size-small mud-chip-color-dark source-chip"><span class="mud-chip-content"><span class="place"></span><span class="mud-typography-nowrap"></span></span></div></template>
 
 <template id="volume-template">
 <div class="volume"><button class="mud-button-root mud-icon-button mud-icon-button-size-small" type="button" data-side="left"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use></use></svg></span></button><div class="volume-pop"><div class="mud-paper mud-elevation-4 volume-paper"><span class="mud-typography mud-typography-caption volume-level"></span><div class="mud-slider mud-slider-medium mud-slider-info mud-slider-vertical"><div class="mud-slider-container"><div class="mud-slider-inner-container"><div class="mud-slider-filled"></div></div><input type="range" class="mud-slider-input" min="0" max="1" step="0.1" aria-label="Volume"></div></div></div></div></div>
@@ -136,13 +136,14 @@
 </div>
 <div class="about">
 <button class="back owner mud-button-root mud-icon-button mud-icon-button-size-small" type="button" aria-label="Back to Clips" data-tip="Back to Clips"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use href="#ArrowBack"></use></svg></span></button>
+<div class="clip-icon"></div>
 <div class="words">
 <h5 class="name mud-typography mud-typography-h5 mud-typography-nowrap"></h5>
-<div class="facts"><p class="when mud-typography mud-typography-body2 mud-text-secondary"></p></div>
+<div class="facts mud-typography mud-typography-body2 mud-text-secondary"><div class="where"><span class="game mud-typography-nowrap"></span><span class="when"></span></div><span class="format"></span></div>
 </div>
 <div class="actions">
 <button class="share owner mud-button-root mud-button mud-button-text mud-button-text-info mud-button-text-size-medium" type="button"><span class="mud-button-label"><span class="mud-button-icon-start mud-button-icon-size-medium"><svg class="mud-icon-root mud-svg-icon mud-icon-size-medium" aria-hidden="true"><use href="#Link"></use></svg></span><span class="label">Copy Link</span></span></button>
-<a class="download mud-button-root mud-button mud-button-filled mud-button-filled-info mud-button-filled-size-medium"><span class="mud-button-label"><span class="mud-button-icon-start mud-button-icon-size-medium"><svg class="mud-icon-root mud-svg-icon mud-icon-size-medium" aria-hidden="true"><use href="#Download"></use></svg></span>Download</span></a>
+<a class="download mud-button-root mud-button mud-button-filled mud-button-filled-info mud-button-filled-size-medium"><span class="mud-button-label"><span class="mud-button-icon-start mud-button-icon-size-medium"><svg class="mud-icon-root mud-svg-icon mud-icon-size-medium" aria-hidden="true"><use href="#Download"></use></svg></span>Download<span class="weight"></span></span></a>
 </div>
 </div>
 </div>

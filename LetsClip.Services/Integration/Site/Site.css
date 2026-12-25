@@ -14,10 +14,6 @@ body.owner .guest {
     filter: blur(32px);
 }
 
-.page-fill {
-    height: calc(100dvh - var(--page-top) - var(--page-bottom));
-}
-
 .page-scroll {
     view-transition-scope: none;
 }
@@ -208,10 +204,10 @@ body.owner .guest {
     }
 
 .under {
-    width: max(var(--fitted), min(100%, 640px));
+    width: max(var(--fitted), min(100%, 800px));
 }
 
-.under :is(.control-line, .about, .facts, .actions) {
+.under :is(.control-line, .about, .actions) {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -229,11 +225,33 @@ body.owner .guest {
     }
 
 .player-time {
-    min-width: 10ch;
     margin-inline: 4px 8px;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
+
+    .player-time::after {
+        content: attr(data-widest);
+        display: block;
+        height: 0;
+        overflow: hidden;
+    }
+
+.clip-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-inline-end: 4px;
+    border-radius: 25%;
+    background-color: var(--inset-fill);
+}
+
+    .clip-icon > svg {
+        width: 24px;
+        height: 24px;
+    }
 
 .words {
     flex: 1 1 0;
@@ -241,19 +259,31 @@ body.owner .guest {
 }
 
 .facts {
-    margin-top: 4px;
+    display: flex;
+    flex-wrap: wrap;
+    height: 1lh;
+    overflow: hidden;
+    white-space: nowrap;
 }
 
-    .facts > .source-chip {
+    .facts > .where {
+        display: flex;
         min-width: 0;
     }
 
-    .facts > .when {
-        white-space: nowrap;
+    .facts :is(.game:not(:empty) + .when, .format:not(:empty))::before {
+        content: " · ";
+        white-space: pre;
     }
 
 .actions {
     flex: none;
+}
+
+.weight:not(:empty) {
+    margin-inline-start: 8px;
+    font-weight: 400;
+    opacity: 0.7;
 }
 
 ::view-transition-group(clip) {
@@ -271,10 +301,6 @@ body.owner .guest {
 @media (hover: none) {
     :root {
         --scrollbar-width: 0px;
-    }
-
-    html {
-        -webkit-text-size-adjust: 100%;
     }
 
     .volume-pop {
@@ -303,7 +329,7 @@ body.owner .guest {
 
 @media (max-width: 599.98px) {
     :root {
-        --clip-page-room: calc(100dvh - var(--page-top) - var(--page-bottom) - 182px);
+        --clip-page-room: calc(100dvh - var(--page-top) - var(--page-bottom) - 202px);
     }
 
     .clips-page > .header-row {
@@ -346,6 +372,15 @@ body.owner .guest {
         overflow-wrap: anywhere;
         white-space: normal;
     }
+
+    .facts {
+        flex-direction: column;
+        height: auto;
+    }
+
+        .facts > .format::before {
+            content: none !important;
+        }
 
     .about {
         flex-wrap: wrap;

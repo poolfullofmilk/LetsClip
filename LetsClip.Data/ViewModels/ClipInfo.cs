@@ -20,7 +20,8 @@ public sealed record ClipInfo(
     bool IsCut,
     string? CloudLink = null,
     bool IsCloudOnly = false,
-    bool IsCloudBehind = false
+    bool IsCloudBehind = false,
+    bool SavedByVoice = false
 )
 {
     private const double PreviewSeconds = 10;

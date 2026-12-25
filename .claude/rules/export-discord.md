@@ -18,10 +18,12 @@ paths:
 - A webhook Discord calls gone is cleared while the channel name stays, on purpose: Link Stopped Working (`DiscordPost.Gone`). Discord tells the server's name, never the channel's.
 
 **Soundboard**
-- Discord lets only a bot add a sound, never the webhook, so the owner pastes the token of a bot of his own once (`SoundboardDialog`). It is kept like the webhook and never asked for, shown or logged.
-- Connecting keeps the token once Discord knows it, opens the bot's invite for the channel's server with Create Expressions alone and looks every 2 s for 3 minutes until that server lists its sounds (`DiscordPost.InviteAsync`, `JoinedAsync`). A wait given up keeps the token, so the next press opens the browser without asking. The invite is `/api/oauth2/authorize` like the webhook's sign in, so a stand-in gets it too.
-- `SoundboardBot` with `SoundboardServer` is connected. The server alone is Soundboard Stopped Working, left by a 401, 403 or 404 (`DiscordPost.BotGone`); the token alone is a wait given up.
-- Connecting another server forgets the soundboard, the same server keeps it, and so does a webhook called gone. Disconnecting forgets the token here and leaves the bot in its server.
+- Discord lets only a bot add a sound, never the webhook, so the owner pastes the token of a bot of their own once (`SoundboardDialog`). It is kept like the webhook, never shown or logged, and asked for again only after Discord refused it.
+- One row and one unlink in Settings hold both. Clips stay with the webhook: a bot sees only the channels its roles may see, none in the owner's server, so clips sent by it would stop arriving.
+- Add to Soundboard stands in the editor's menu whenever Discord is connected and connects first where needed (`SoundboardDialog.ConnectAsync`). The browser opens only when the bot's own list of servers gives it neither Create Expressions nor Administrator in the channel's server (`DiscordPost.MayAddSoundsAsync`).
+- The bot's invite asks for Create Expressions alone, and that list is read every 2 s for 3 minutes until it holds the right (`InviteAsync`, `JoinedAsync`). Closing the dialog ends the wait and keeps the token. The invite is `/api/oauth2/authorize` like the webhook's sign in, so a stand-in gets it too.
+- `SoundboardBot` with `SoundboardServer` is connected, the token alone connects on the next press without a question. A 401 forgets both, a 403 or 404 only the server (`DiscordPost.BotGone`, `CaptureController.ForgetBot`).
+- Connecting another server keeps the token alone, the same server keeps both, and so does a webhook called gone. Disconnecting forgets both here and leaves the bot in its server.
 - The sound is the selection as the Audio row says, made the way sound alone goes to Discord, and nothing of the clip is saved or changed: a clip that is only in the cloud stays there and is read from its fetched copy (`ExportPanel.SoundSourceAsync`, `cloud.md`). It ends at 5.19 s, since a probe adds Opus's 6.5 ms lead to the length.
 - The step goes by the shown length, so 5.2s may be up to 5.25 s.
 - Discord's limits are 5.2 s, 512 KB, a name of 2 to 32 characters and 8 sounds without boosts; its codes 30000 to 30999 mean a maximum is reached.

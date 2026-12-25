@@ -27,7 +27,8 @@ public sealed record ClipMetadata(
     double? GapStart = null,
     double? GapEnd = null,
     bool CloudRenamed = false,
-    bool Away = false
+    bool Away = false,
+    bool SavedByVoice = false
 )
 {
     [JsonIgnore]

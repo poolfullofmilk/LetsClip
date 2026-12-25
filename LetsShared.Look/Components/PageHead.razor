@@ -1,3 +1,12 @@
+<meta charset="utf-8" />
+<meta name="viewport"
+      content="width=device-width, initial-scale=1@(CoversScreen ? ", viewport-fit=cover" : "")" />
+@if (!IsPublic)
+{
+    <meta name="robots"
+          content="noindex" />
+}
+<base href="/" />
 @if (HasBar)
 {
     <meta name="theme-color"
@@ -18,3 +27,12 @@
       content="yes" />
 <meta name="apple-mobile-web-app-title"
       content="@Name" />
+<link rel="preload"
+      as="font"
+      type="font/woff2"
+      href="_content/LetsShared.Look/Fonts/Nunito-Latin.woff2"
+      crossorigin />
+<link rel="stylesheet"
+      href="@Assets["_content/MudBlazor/MudBlazor.min.css"]" />
+<link rel="stylesheet"
+      href="@Assets["_content/LetsShared.Look/CSS/Look.css"]" />

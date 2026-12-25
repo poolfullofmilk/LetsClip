@@ -40,6 +40,25 @@
                              Class="centred-spinner waiting-spinner" />
         <MudElement HtmlTag="div"
                     Class="clip-top-chips picture-chips">
+            @if (Marks.Any())
+            {
+                <MudChip T="string"
+                         Size="Size.Small"
+                         Variant="Variant.Filled"
+                         Color="Color.Dark"
+                         Class="clip-marks fade-in">
+                    @foreach (var mark in Marks)
+                    {
+                        <Tooltip Text="@mark.Text">
+                            <MudIcon Icon="@mark.Icon"
+                                     Color="@mark.Color"
+                                     Size="Size.Small"
+                                     Class="fade-in"
+                                     aria-label="@mark.Text" />
+                        </Tooltip>
+                    }
+                </MudChip>
+            }
             <SourceChip Clip="Clip"
                         OnPicture />
         </MudElement>
@@ -77,25 +96,6 @@
                 @Time
             </MudText>
         </MudElement>
-        @if (Clip.CloudLink is not null)
-        {
-            <Tooltip Text="@CloudText">
-                <MudIcon Icon="@Icons.Material.Rounded.Cloud"
-                         Color="@(Clip.IsCloudBehind ? Color.Warning : Color.Inherit)"
-                         Size="Size.Small"
-                         Class="clip-place fade-in"
-                         aria-label="@CloudText" />
-            </Tooltip>
-        }
-        @if (Clip.CloudLink is not null && !Clip.IsCloudOnly)
-        {
-            <Tooltip Text="On This PC">
-                <MudIcon Icon="@Icons.Material.Rounded.SaveAlt"
-                         Size="Size.Small"
-                         Class="clip-place fade-in"
-                         aria-label="On This PC" />
-            </Tooltip>
-        }
         <MudElement Class="d-flex"
                     ClickPropagation="false">
             <ClipMenu @ref="_menu"

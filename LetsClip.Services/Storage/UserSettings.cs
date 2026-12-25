@@ -26,6 +26,7 @@ public sealed record UserSettings(
     bool StartWithWindows = true,
     bool SaveSound = true,
     double SaveSoundVolume = 1,
+    SaveTone SaveTone = SaveTone.Chime,
     bool Notifications = true,
     bool SystemAudio = true,
     bool OnlyGameAndDiscord = true,
@@ -52,7 +53,6 @@ public sealed record UserSettings(
     string? DiscordChannelUrl = null,
     string? CloudToken = null,
     string? CloudUser = null,
-    int CloudSeconds = UserSettings.RecommendedCloudSeconds,
     bool SaveByVoice = true,
     string? SoundboardBot = null,
     string? SoundboardServer = null
@@ -65,9 +65,6 @@ public sealed record UserSettings(
     public const int RecommendedReplaySeconds = 60;
     public static readonly int[] ReplayChoices = [30, 60, 120, 300, 600, 1200, 1800];
     public static readonly int[] FrameRateChoices = [30, 60, 120, 144, 165, 240];
-
-    public const int RecommendedCloudSeconds = 30;
-    public static readonly int[] CloudChoices = [30, 60, 120, 300];
 
     private const string ProtectedPrefix = "dpapi:";
 
@@ -101,9 +98,6 @@ public sealed record UserSettings(
 
     [JsonIgnore]
     public double MicrophoneLevel => MicrophoneMuted ? 0 : MicrophoneVolume;
-
-    [JsonIgnore]
-    public bool HasSoundboard => SoundboardBot is not null && SoundboardServer is not null;
 
     static UserSettings()
     {
@@ -202,7 +196,6 @@ public sealed record UserSettings(
             DiscordChannelUrl = DiscordChannelUrl,
             CloudToken = CloudToken,
             CloudUser = CloudUser,
-            CloudSeconds = CloudSeconds,
             SoundboardBot = SoundboardBot,
             SoundboardServer = SoundboardServer,
         };
@@ -448,13 +441,11 @@ public sealed record UserSettings(
                 .ToArray()
                 ?? [],
             ClipSort = Enum.IsDefined(ClipSort) ? ClipSort : defaults.ClipSort,
-            CloudSeconds = CloudChoices.Contains(CloudSeconds)
-                ? CloudSeconds
-                : defaults.CloudSeconds,
             MicrophoneDeviceId = MicrophoneDeviceId ?? "",
             Hotkey = HotkeyGesture.Parse(Hotkey).ToString(),
             ClipsFolder = Path.IsPathFullyQualified(ClipsFolder ?? "") ? ClipsFolder : null,
             SaveSoundVolume = SoundMix.Level(SaveSoundVolume, 1, defaults.SaveSoundVolume),
+            SaveTone = Enum.IsDefined(SaveTone) ? SaveTone : defaults.SaveTone,
             MicrophoneMuted = MicrophoneMuted || MicrophoneVolume == 0,
             MicrophoneVolume =
                 MicrophoneVolume == 0

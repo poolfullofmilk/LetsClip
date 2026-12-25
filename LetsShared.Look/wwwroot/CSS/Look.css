@@ -59,6 +59,7 @@
 
 html {
     color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
 }
 
 .mud-appbar {
@@ -70,7 +71,7 @@ html {
         box-shadow: var(--mud-elevation-25);
     }
 
-.mud-toolbar-gutters:has(> .app-bar) {
+.mud-appbar .mud-toolbar-gutters {
     padding-inline: var(--page-side);
 }
 
@@ -195,7 +196,7 @@ html {
         background-color: var(--row-hover) !important;
     }
 
-:is(.mud-list-item-clickable, .mud-menu-item, .mud-tab) {
+:is(.mud-list-item-clickable, .mud-menu-item) {
     transition: background-color var(--quick);
 }
 
@@ -283,7 +284,7 @@ html {
 }
 
 .page-fill {
-    height: calc(100vh - var(--page-top) - var(--page-bottom));
+    height: calc(100dvh - var(--page-top) - var(--page-bottom));
     min-height: 0;
 }
 
@@ -387,6 +388,10 @@ html {
         margin-inline: -9px;
     }
 
+:where(.rounded-panel > .setting-row) ~ .setting-row {
+    border-top: 1px solid var(--mud-palette-divider);
+}
+
 .header-action {
     min-width: 56px;
     margin-block: -4px;
@@ -429,6 +434,10 @@ html {
         .bar-navigation .mud-nav-link .mud-nav-link-icon {
             min-width: 0;
         }
+
+    .bar-navigation .mud-nav-link.active {
+        box-shadow: var(--mud-elevation-1);
+    }
 
 .mud-badge {
     box-shadow: var(--mud-elevation-1);
@@ -514,6 +523,10 @@ html {
         background-color: var(--row-hover);
     }
 
+    .bar-navigation .mud-nav-link:not(.active):hover {
+        background-color: var(--mud-palette-action-default-hover);
+    }
+
     .mud-button-root:is([aria-pressed="true"], [aria-current="page"]):hover {
         background-color: var(--tonal-info-hover);
     }
@@ -563,6 +576,14 @@ html {
 
     .loading-state.page-loading {
         height: 100%;
+    }
+
+.rounded-panel .rounded-panel:has(> .empty-state) {
+    box-shadow: none;
+}
+
+    .rounded-panel .rounded-panel > .empty-state {
+        min-height: 0;
     }
 
 .centred-spinner {
@@ -733,6 +754,10 @@ html {
     border-radius: var(--radius-pill) !important;
 }
 
+.mud-switch-span .mud-switch-track {
+    transition: background-color var(--fade), opacity var(--fade);
+}
+
 .mud-switch-base:not(.mud-checked, .mud-switch-disabled) .mud-switch-thumb-medium {
     background-color: var(--grip);
 }
@@ -802,11 +827,13 @@ html {
 }
 
 @media (pointer: coarse) {
-    .mud-icon-button {
+    .mud-icon-button,
+    .mud-chip.mud-clickable {
         overflow: visible;
     }
 
-        .mud-icon-button::before {
+        .mud-icon-button::before,
+        .mud-chip.mud-clickable::before {
             content: "";
             position: absolute;
             inset: -8px;
@@ -819,6 +846,10 @@ html {
 
 .mud-select input[readonly] {
     caret-color: transparent;
+}
+
+:root .mud-input-control.mud-input-control-margin-dense {
+    margin-block: 0;
 }
 
 .mud-icon-root,
@@ -843,6 +874,11 @@ html {
 
 .mud-tab-slider {
     transition-duration: var(--fade-time) !important;
+}
+
+.mud-tab-slider,
+.mud-input-label {
+    transition-timing-function: var(--ease) !important;
 }
 
 .appear,
@@ -898,6 +934,10 @@ html {
 .page > *,
 .mud-tab-panel-active > * {
     animation: fade-in var(--fade);
+}
+
+:root:not([data-input]):has(.reconnect-card) .page > * {
+    animation-duration: 0s;
 }
 
 @keyframes fade-in {
@@ -1008,7 +1048,16 @@ html {
 
 .mud-tab {
     min-width: initial !important;
+    color: var(--mud-palette-text-secondary);
+    font-size: var(--mud-typography-body2-size);
+    letter-spacing: normal;
+    text-transform: none;
+    transition: background-color var(--quick), color var(--fade);
 }
+
+    .mud-tab.mud-tab-active {
+        color: var(--mud-palette-text-primary);
+    }
 
 .mud-tabs-tabbar.mud-tabs-rounded {
     overflow: hidden;
@@ -1035,7 +1084,7 @@ html {
 }
 
 @media (pointer: coarse) {
-    .form-popover-overlay {
+    .mud-popover-provider .mud-overlay {
         cursor: pointer;
     }
 }

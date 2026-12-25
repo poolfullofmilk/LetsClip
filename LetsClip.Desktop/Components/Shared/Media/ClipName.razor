@@ -3,20 +3,16 @@
     <MudElement HtmlTag="div"
                 Class="@(AsField ? "clip-name-field title-field" : "clip-name-field fade-in")"
                 ClickPropagation="false">
-        <MudTextField @ref="_field"
-                      T="string"
-                      Value="_name"
-                      ValueChanged="Type"
-                      Immediate
-                      Placeholder="@Clip.DefaultTitle"
-                      MaxLength="ClipNames.MaximumNameLength"
-                      Variant="Variant.Outlined"
-                      Margin="Margin.Dense"
-                      Disabled="@(AsField && Disabled)"
-                      OnKeyDown="OnKeyDownAsync"
-                      OnBlur="SaveAsync"
-                      aria-label="Clip Name"
-                      Class="my-0" />
+        <TextField @ref="_field"
+                   Value="@_name"
+                   ValueChanged="Type"
+                   Immediate
+                   Placeholder="@Clip.DefaultTitle"
+                   MaxLength="ClipNames.MaximumNameLength"
+                   Disabled="@(AsField && Disabled)"
+                   OnKeyDown="OnKeyDownAsync"
+                   OnBlur="SaveAsync"
+                   aria-label="Clip Name" />
     </MudElement>
 }
 else

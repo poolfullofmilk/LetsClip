@@ -1,21 +1,17 @@
 using System.Runtime.InteropServices;
 using LetsClip.Data.ViewModels;
+using LetsShared.Desktop.Interop;
 
 namespace LetsClip.Services.Capture;
 
 public static unsafe partial class MonitorCatalog
 {
     private const uint SoftwareAdapter = 0x2;
-    private const uint OnlyActivePaths = 0x2;
-    private const int SourceNameRequest = 1;
-    private const int TargetNameRequest = 2;
-    private const int AdvancedColorRequest = 9;
-    private const int InsufficientBuffer = 122;
     private static readonly Guid s_factoryId = new("770aae78-f26f-4dba-a829-253c83d1b387");
 
     public static IReadOnlyList<MonitorInfo> Enumerate()
     {
-        var details = DisplayDetails();
+        var details = DisplayDetails.Read();
         var monitors = new List<MonitorInfo>();
         ForEachHardwareAdapter(
             (adapter, adapterIndex, adapterDescription) =>
@@ -48,7 +44,7 @@ public static unsafe partial class MonitorCatalog
                         monitors.Add(
                             new MonitorInfo(
                                 detail?.DevicePath ?? gdiName,
-                                detail?.FriendlyName?.Trim() ?? "",
+                                detail?.Name ?? "",
                                 description.Left,
                                 description.Top,
                                 width,
@@ -79,10 +75,7 @@ public static unsafe partial class MonitorCatalog
                     (monitor, index) =>
                         monitor with
                         {
-                            FriendlyName =
-                                monitor.FriendlyName.Length > 0
-                                    ? $"{monitor.FriendlyName} (Monitor {index + 1})"
-                                    : $"Monitor {index + 1}",
+                            FriendlyName = DisplayDetails.NameOf(monitor.FriendlyName, index),
                         }
                 ),
         ];
@@ -229,106 +222,6 @@ public static unsafe partial class MonitorCatalog
         };
     }
 
-    private sealed record DisplayDetail(
-        string DevicePath,
-        string FriendlyName,
-        bool IsHdr,
-        int RefreshRate
-    );
-
-    private static Dictionary<string, DisplayDetail> DisplayDetails()
-    {
-        var details = new Dictionary<string, DisplayDetail>(StringComparer.OrdinalIgnoreCase);
-        PathInfo[] paths;
-        uint pathCount;
-        int result;
-        var attempts = 0;
-
-        do
-        {
-            if (GetDisplayConfigBufferSizes(OnlyActivePaths, out pathCount, out var modeCount) != 0)
-            {
-                return details;
-            }
-
-            paths = new PathInfo[pathCount];
-            var modes = new ModeInfo[modeCount];
-            fixed (PathInfo* pathPointer = paths)
-            fixed (ModeInfo* modePointer = modes)
-            {
-                result = QueryDisplayConfig(
-                    OnlyActivePaths,
-                    ref pathCount,
-                    pathPointer,
-                    ref modeCount,
-                    modePointer,
-                    0
-                );
-            }
-        } while (result == InsufficientBuffer && ++attempts < 3);
-
-        if (result != 0)
-        {
-            return details;
-        }
-
-        foreach (var path in paths.AsSpan(0, (int)pathCount))
-        {
-            var source = new SourceName
-            {
-                Type = SourceNameRequest,
-                Size = (uint)sizeof(SourceName),
-                AdapterLow = path.SourceAdapterLow,
-                AdapterHigh = path.SourceAdapterHigh,
-                Id = path.SourceId,
-            };
-            var target = new TargetName
-            {
-                Type = TargetNameRequest,
-                Size = (uint)sizeof(TargetName),
-                AdapterLow = path.TargetAdapterLow,
-                AdapterHigh = path.TargetAdapterHigh,
-                Id = path.TargetId,
-            };
-            var color = new AdvancedColor
-            {
-                Type = AdvancedColorRequest,
-                Size = (uint)sizeof(AdvancedColor),
-                AdapterLow = path.TargetAdapterLow,
-                AdapterHigh = path.TargetAdapterHigh,
-                Id = path.TargetId,
-            };
-            if (
-                DisplayConfigGetDeviceInfo(&source) != 0
-                || DisplayConfigGetDeviceInfo(&target) != 0
-            )
-            {
-                continue;
-            }
-
-            var isHdr =
-                DisplayConfigGetDeviceInfo(&color) == 0
-                && (color.Value & 0x2) != 0
-                && (color.Value & 0x4) == 0;
-            var hertz =
-                path.RefreshDenominator == 0
-                    ? 0
-                    : (int)Math.Round(path.RefreshNumerator / (double)path.RefreshDenominator);
-            var gdiName = new string(source.ViewGdiDeviceName).TrimEnd('\0');
-            details.TryAdd(
-                gdiName,
-                new DisplayDetail(
-                    new string(target.MonitorDevicePath).TrimEnd('\0'),
-                    new string(target.MonitorFriendlyDeviceName).TrimEnd('\0'),
-                    isHdr,
-                    hertz > 1 ? hertz : 60
-                )
-            );
-        }
-
-        return details;
-    }
-
     private static nint Method(nint instance, int slot)
     {
         return (*(nint**)instance)[slot];
@@ -377,77 +270,6 @@ public static unsafe partial class MonitorCatalog
         public nint Monitor;
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct PathInfo
-    {
-        public uint SourceAdapterLow;
-        public int SourceAdapterHigh;
-        public uint SourceId;
-        public uint SourceModeIndex;
-        public uint SourceStatus;
-        public uint TargetAdapterLow;
-        public int TargetAdapterHigh;
-        public uint TargetId;
-        public uint TargetModeIndex;
-        public uint OutputTechnology;
-        public uint Rotation;
-        public uint Scaling;
-        public uint RefreshNumerator;
-        public uint RefreshDenominator;
-        public uint ScanLineOrdering;
-        public int TargetAvailable;
-        public uint TargetStatus;
-        public uint Flags;
-    }
-
-    [StructLayout(LayoutKind.Explicit, Size = 64)]
-    private struct ModeInfo
-    {
-        [FieldOffset(0)]
-        public uint InfoType;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct SourceName
-    {
-        public int Type;
-        public uint Size;
-        public uint AdapterLow;
-        public int AdapterHigh;
-        public uint Id;
-        public fixed char ViewGdiDeviceName[32];
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct TargetName
-    {
-        public int Type;
-        public uint Size;
-        public uint AdapterLow;
-        public int AdapterHigh;
-        public uint Id;
-        public uint Flags;
-        public uint OutputTechnology;
-        public ushort ManufactureId;
-        public ushort ProductCodeId;
-        public uint ConnectorInstance;
-        public fixed char MonitorFriendlyDeviceName[64];
-        public fixed char MonitorDevicePath[128];
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct AdvancedColor
-    {
-        public int Type;
-        public uint Size;
-        public uint AdapterLow;
-        public int AdapterHigh;
-        public uint Id;
-        public uint Value;
-        public uint ColorEncoding;
-        public uint BitsPerColorChannel;
-    }
-
     [LibraryImport("dxgi.dll")]
     private static partial int CreateDXGIFactory1(in Guid interfaceId, out nint factory);
 
@@ -480,24 +302,4 @@ public static unsafe partial class MonitorCatalog
         public int X;
         public int Y;
     }
-
-    [LibraryImport("user32.dll")]
-    private static partial int GetDisplayConfigBufferSizes(
-        uint flags,
-        out uint pathCount,
-        out uint modeCount
-    );
-
-    [LibraryImport("user32.dll")]
-    private static partial int QueryDisplayConfig(
-        uint flags,
-        ref uint pathCount,
-        PathInfo* paths,
-        ref uint modeCount,
-        ModeInfo* modes,
-        nint topology
-    );
-
-    [LibraryImport("user32.dll")]
-    private static partial int DisplayConfigGetDeviceInfo(void* request);
 }

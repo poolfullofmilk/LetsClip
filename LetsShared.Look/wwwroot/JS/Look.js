@@ -61,6 +61,20 @@ document.addEventListener("click", (event) => {
     if (event.target instanceof Element && !event.target.closest("button")) event.target.closest(".mud-input-adorned-start")?.querySelector("input")?.focus();
 });
 
+let pressedOverlay = null;
+document.addEventListener("pointerdown", ({ target }) => (pressedOverlay = target.closest?.(".mud-popover-provider .mud-overlay")), true);
+for (const type of ["mousedown", "click"]) {
+    document.addEventListener(
+        type,
+        (event) => {
+            if (!pressedOverlay || !event.detail || event.target === pressedOverlay) return;
+            event.preventDefault();
+            event.stopPropagation();
+        },
+        true
+    );
+}
+
 const scrolls = new WeakMap();
 document.addEventListener(
     "scroll",
@@ -74,20 +88,20 @@ document.addEventListener(
 
 window.letsConnect = (holdsReload = () => false) => {
     const card = document.getElementById("reconnect-modal");
-    const { health, build } = card.dataset;
     let state = "hide";
-    let checkedAt = 0;
-    const tellUpdate = async () => {
-        if (!health || (state !== "rejected" && Date.now() - checkedAt < 3000)) return;
-        checkedAt = Date.now();
-        const answer = await fetch(health, { cache: "no-store" }).catch(() => null);
+    let askedAt = 0;
+    const askServer = async () => {
+        if (state !== "rejected" && Date.now() - askedAt < 3000) return;
+        askedAt = Date.now();
+        const answer = await fetch("/Health", { cache: "no-store", redirect: "manual" }).catch(() => null);
+        if (answer?.type === "opaqueredirect") return location.reload();
         const text = await answer?.text().catch(() => "");
-        if (state !== "hide") card.classList.toggle("updating", !!answer && (!answer.ok || (!!build && !text.includes(build))));
+        if (state !== "hide") card.classList.toggle("updating", !!answer && (!answer.ok || !text.includes(card.dataset.build)));
     };
     card.addEventListener("components-reconnect-state-changed", (event) => {
         state = event.detail?.state;
         if (state === "hide") card.classList.remove("updating");
-        else void tellUpdate();
+        else void askServer();
         if (!holdsReload(state) && state === "rejected") location.reload();
     });
     card.querySelector("[data-reload]").addEventListener("click", () => location.reload());

@@ -17,7 +17,8 @@ public sealed partial class ReplayRecorder
 
     public async Task<SaveOutcome> SaveAsync(
         Func<CaptureOptions, int?> monitorOf,
-        string? gameInFront
+        string? gameInFront,
+        bool byVoice
     )
     {
         CaptureSession? session;
@@ -69,7 +70,8 @@ public sealed partial class ReplayRecorder
                                 kept.Session.NewestEnd,
                                 kept.EndedAt,
                                 monitorOf(kept.Session.Options),
-                                gameInFront
+                                gameInFront,
+                                byVoice: byVoice
                             ),
                         pressed,
                         "Kept Replay"
@@ -91,7 +93,8 @@ public sealed partial class ReplayRecorder
                             end,
                             recordedAt,
                             monitorOf(session.Options),
-                            gameInFront
+                            gameInFront,
+                            byVoice: byVoice
                         ),
                     pressed,
                     "Replay"
@@ -500,7 +503,8 @@ public sealed partial class ReplayRecorder
         DateTimeOffset recordedAt,
         int? monitor,
         string? gameInFront,
-        double? since = null
+        double? since = null,
+        bool byVoice = false
     )
     {
         var from = since ?? end - session.Options.Seconds;
@@ -589,7 +593,8 @@ public sealed partial class ReplayRecorder
                 session.Options.GameName ?? gameInFront,
                 session.Size.Width,
                 session.Size.Height,
-                Monitor: monitor
+                Monitor: monitor,
+                SavedByVoice: byVoice
             ),
             _library
         );

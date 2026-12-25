@@ -26,11 +26,12 @@ public static partial class DiscordPost
 
     private const int LongestSoundName = 32;
 
-    private const string CreateExpressions = "8796093022208";
+    private const long CreateExpressions = 1L << 43;
+    private const long Administrator = 1L << 3;
 
     private const string BotRefused = "Discord refused that token";
     private const string SoundboardGone =
-        "The soundboard stopped working so connect it again in Settings";
+        "The soundboard stopped working so add the sound again to connect it";
     private const string SoundboardFull =
         "The soundboard is full so remove a sound in Discord first";
     private const string SoundRefused = "Discord did not take the sound";
@@ -52,7 +53,7 @@ public static partial class DiscordPost
 
     public static event Action<string>? Gone;
 
-    public static event Action<string>? BotGone;
+    public static event Action<string, bool>? BotGone;
 
     static DiscordPost()
     {
@@ -319,7 +320,7 @@ public static partial class DiscordPost
                     return (null, null, Unreachable);
                 }
 
-                BotGone?.Invoke(bot);
+                BotGone?.Invoke(bot, true);
                 return (null, null, BotRefused);
             }
 
@@ -327,6 +328,11 @@ public static partial class DiscordPost
             {
                 s_logger.Warn("Failed To Check A Discord Bot: Reason=No Server");
                 return (null, null, Unreachable);
+            }
+
+            if ((await MayAddSoundsAsync(bot, server, cancel)).May)
+            {
+                return (server, null, null);
             }
 
             return (
@@ -359,8 +365,8 @@ public static partial class DiscordPost
         {
             try
             {
-                var (status, _) = await AskAsync(HttpMethod.Get, SoundsOf(server), bot, cancel);
-                if (status == HttpStatusCode.OK)
+                var (status, may) = await MayAddSoundsAsync(bot, server, cancel);
+                if (may)
                 {
                     s_logger.Info(
                         $"Found A Discord Bot In Its Server: Waited={waited.Elapsed.TotalSeconds:0} s"
@@ -371,7 +377,7 @@ public static partial class DiscordPost
                 if (status == HttpStatusCode.Unauthorized)
                 {
                     s_logger.Warn("Failed To Find A Discord Bot In Its Server: Status=401");
-                    BotGone?.Invoke(bot);
+                    BotGone?.Invoke(bot, true);
                     return false;
                 }
             }
@@ -387,6 +393,28 @@ public static partial class DiscordPost
 
             await Task.Delay(s_joinLook, cancel);
         }
+    }
+
+    private static async Task<(HttpStatusCode Status, bool May)> MayAddSoundsAsync(
+        string bot,
+        string server,
+        CancellationToken cancel
+    )
+    {
+        var (status, servers) = await AskAsync(HttpMethod.Get, "users/@me/guilds", bot, cancel);
+        return (status, MayAddSounds(servers, server));
+    }
+
+    private static bool MayAddSounds(JsonElement servers, string server)
+    {
+        return servers.ValueKind == JsonValueKind.Array
+            && servers
+                .EnumerateArray()
+                .Any(joined =>
+                    TextOf(joined, "id") == server
+                    && long.TryParse(TextOf(joined, "permissions"), out var permissions)
+                    && (permissions & (CreateExpressions | Administrator)) != 0
+                );
     }
 
     public static async Task<(string? Sound, string? Problem)> AddSoundAsync(
@@ -497,7 +525,7 @@ public static partial class DiscordPost
                 or HttpStatusCode.NotFound
         )
         {
-            BotGone?.Invoke(bot);
+            BotGone?.Invoke(bot, status == HttpStatusCode.Unauthorized);
             return SoundboardGone;
         }
 
@@ -611,7 +639,15 @@ public static partial class DiscordPost
 
     private static bool SelfTestPasses()
     {
-        return ServerOf("https://discord.com/channels/123456789012345678/876543210987654321")
+        using var servers = JsonDocument.Parse(
+            """[{"id":"1","permissions":"52224"},{"id":"2","permissions":"8796093022208"},{"id":"3","permissions":"8"}]"""
+        );
+        return !MayAddSounds(servers.RootElement, "1")
+            && MayAddSounds(servers.RootElement, "2")
+            && MayAddSounds(servers.RootElement, "3")
+            && !MayAddSounds(servers.RootElement, "4")
+            && !MayAddSounds(default, "1")
+            && ServerOf("https://discord.com/channels/123456789012345678/876543210987654321")
                 == "123456789012345678"
             && ServerOf("https://discord.com/channels/@me/876543210987654321") is null
             && ServerOf(null) is null

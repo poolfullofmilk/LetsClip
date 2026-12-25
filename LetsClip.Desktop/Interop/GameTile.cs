@@ -105,7 +105,11 @@ public static class GameTile
             return null;
         }
 
-        using var icon = Icon.ExtractIcon(executable.FullName, 0, 256);
+        using var icon = Icon.ExtractIcon(executable.FullName, 0, 256)
+            ?? executable
+                .Directory?.EnumerateFiles("*.ico")
+                .Select(file => new Icon(file.FullName, 256, 256))
+                .FirstOrDefault();
         return icon?.ToBitmap();
     }
 

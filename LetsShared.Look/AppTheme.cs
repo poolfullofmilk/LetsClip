@@ -1,4 +1,6 @@
+using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
+using MudBlazor.Services;
 
 namespace LetsShared.Look;
 
@@ -94,18 +96,27 @@ public static class AppTheme
         },
     };
 
-    public static void SetSnackbars(SnackbarConfiguration snackbars)
+    public static IServiceCollection AddLook(this IServiceCollection services)
     {
-        snackbars.ShowCloseIcon = false;
-        snackbars.SuccessIcon = Icons.Material.Rounded.CheckCircle;
-        snackbars.WarningIcon = Icons.Material.Rounded.Warning;
-        snackbars.InfoIcon = InfoIcon;
-        snackbars.ErrorIcon = Icons.Material.Rounded.Error;
-        snackbars.PositionClass = Defaults.Classes.Position.BottomRight;
+        return services.AddMudServices(configuration =>
+        {
+            var snackbars = configuration.SnackbarConfiguration;
+            snackbars.ShowCloseIcon = false;
+            snackbars.SuccessIcon = Icons.Material.Rounded.CheckCircle;
+            snackbars.WarningIcon = Icons.Material.Rounded.Warning;
+            snackbars.InfoIcon = InfoIcon;
+            snackbars.ErrorIcon = Icons.Material.Rounded.Error;
+            snackbars.PositionClass = Defaults.Classes.Position.BottomRight;
 
-        snackbars.MaximumOpacity = 90;
-        snackbars.ShowTransitionDuration = 220;
-        snackbars.HideTransitionDuration = 220;
+            snackbars.MaximumOpacity = 90;
+            snackbars.ShowTransitionDuration = 220;
+            snackbars.HideTransitionDuration = 220;
+
+            var popovers = configuration.PopoverOptions;
+            popovers.FlipMargin = 8;
+            popovers.OverflowPadding = 8;
+            popovers.ModalOverlay = true;
+        });
     }
 
     private static Typography BuildTypography()
