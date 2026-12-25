@@ -325,8 +325,6 @@ public partial class ExportPanel : IDisposable
 
     private bool MenuLocked => _working is not null || MenuSteps.All(step => step.Disabled);
 
-    private const string SavingText = "Saving";
-
     private long ExportBytes =>
         (
             Encodes
@@ -463,7 +461,7 @@ public partial class ExportPanel : IDisposable
 
     private async Task SaveAsync(Func<string, Task> then)
     {
-        _working = SavingText;
+        _working = "Saving";
         try
         {
             if (await SettledPath() is not { } path)
@@ -640,11 +638,14 @@ public partial class ExportPanel : IDisposable
             return;
         }
 
-        ClipLibrary.UpdateMetadata(await Clips.NowAtAsync(path), stored =>
-            stored with
-            {
-                Uploaded = ClipExporter.LinkKeyOf(link, webhook),
-            }
+        var now = await Clips.NowAtAsync(path);
+        await Task.Run(() =>
+            ClipLibrary.UpdateMetadata(now, stored =>
+                stored with
+                {
+                    Uploaded = ClipExporter.LinkKeyOf(link, webhook),
+                }
+            )
         );
         snackbar.Add("Sent to Discord", Severity.Success);
     }

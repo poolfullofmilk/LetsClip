@@ -23,8 +23,7 @@ public partial class DiscordChannel
     private async Task SignInAsync()
     {
         var again = DiscordPost.SignIn.Running is not null;
-        var signIn = DiscordPost.SignIn.StartAsync();
-        var signedIn = await signIn;
+        var signedIn = await DiscordPost.SignIn.StartAsync();
         if (again)
         {
             return;

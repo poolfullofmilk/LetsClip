@@ -90,8 +90,7 @@ public sealed record UserSettings(
     private static volatile bool s_unreadable;
 
     [JsonIgnore]
-    public string ClipsDirectory =>
-        string.IsNullOrWhiteSpace(ClipsFolder) ? AppInfo.DefaultClipsDirectory : ClipsFolder;
+    public string ClipsDirectory => ClipsFolder ?? AppInfo.DefaultClipsDirectory;
 
     [JsonIgnore]
     public double VoiceLevel => VoiceMuted ? 0 : VoiceVolume;
@@ -348,13 +347,7 @@ public sealed record UserSettings(
                     PlayerVolume = 0,
                 }
             ).Normalized()
-                is {
-                    MicrophoneMuted: true,
-                    MicrophoneVolume: 0.2,
-                    MicrophoneLevel: 0,
-                    VoiceLevel: 0.1,
-                    PlayerVolume: 0.1,
-                };
+                is { MicrophoneLevel: 0.1, VoiceLevel: 0.1, PlayerVolume: 0.1 };
     }
 
     private static string? Protect(string? secret)
@@ -446,16 +439,12 @@ public sealed record UserSettings(
             ClipsFolder = Path.IsPathFullyQualified(ClipsFolder ?? "") ? ClipsFolder : null,
             SaveSoundVolume = SoundMix.Level(SaveSoundVolume, 1, defaults.SaveSoundVolume),
             SaveTone = Enum.IsDefined(SaveTone) ? SaveTone : defaults.SaveTone,
-            MicrophoneMuted = MicrophoneMuted || MicrophoneVolume == 0,
-            MicrophoneVolume =
-                MicrophoneVolume == 0
-                    ? defaults.MicrophoneVolume
-                    : SoundMix.Level(MicrophoneVolume, MaximumVolume, defaults.MicrophoneVolume),
-            VoiceMuted = VoiceMuted || VoiceVolume == 0,
-            VoiceVolume =
-                VoiceVolume == 0
-                    ? defaults.VoiceVolume
-                    : SoundMix.Level(VoiceVolume, MaximumVolume, defaults.VoiceVolume),
+            MicrophoneVolume = SoundMix.Level(
+                MicrophoneVolume,
+                MaximumVolume,
+                defaults.MicrophoneVolume
+            ),
+            VoiceVolume = SoundMix.Level(VoiceVolume, MaximumVolume, defaults.VoiceVolume),
             DiscordWebhook = DiscordPost.WebhookOf(DiscordWebhook),
             SoundboardBot = DiscordPost.BotOf(SoundboardBot),
             DiscordLimit =

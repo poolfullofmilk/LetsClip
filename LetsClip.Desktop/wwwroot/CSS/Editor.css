@@ -318,7 +318,8 @@
     --grabber: color-mix(in srgb, var(--mud-palette-error) 50%, var(--mud-palette-surface));
 }
 
-    :is(.crop-box, .timeline-selection, .timeline-gap, .timeline-handle)[data-hidden] {
+    :is(.crop-box, .timeline-selection, .timeline-gap, .timeline-handle)[data-hidden],
+    .timeline.loading :is(.timeline-selection, .timeline-gap, .timeline-handle) {
         visibility: hidden;
         opacity: 0;
         pointer-events: none;
@@ -337,13 +338,6 @@
     cursor: ew-resize;
     transition: opacity var(--fade), visibility var(--fade);
 }
-
-    .timeline.loading .timeline-selection,
-    .timeline.loading .timeline-gap,
-    .timeline.loading .timeline-handle {
-        visibility: hidden;
-        opacity: 0;
-    }
 
     .timeline-handle:is([data-handle="start"], [data-handle="gapStart"]) {
         margin-left: calc(-1 * var(--handle-width));

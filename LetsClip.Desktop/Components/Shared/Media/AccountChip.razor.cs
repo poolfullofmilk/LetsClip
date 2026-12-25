@@ -16,7 +16,7 @@ public partial class AccountChip
     public string? Link { get; set; }
 
     [Parameter]
-    public string Tip { get; set; } = "";
+    public required string Tip { get; set; }
 
     private EventCallback<MouseEventArgs> OpenLink =>
         Link is { } link

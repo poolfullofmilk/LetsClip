@@ -33,7 +33,7 @@ dotnet build LetsClip.slnx
 | Settings, WebView2 profile, cloud links to remove | `%AppData%\LetsClip`: `settings.json`, `WebView2`, `cloud-leftovers.txt` |
 | Clips | `Videos\LetsClip` or the picked folder, with `.Details` (a JSON per clip), `.Originals` (only during a swap) and `Exports` (one copy per clip) |
 | Deleted clips, a cut's original, replaced copies | The Recycle Bin |
-| Replay | Native memory up to 1.25 GB or a sixteenth of the PC's, then `%LocalAppData%\LetsClip\Cache\<guid>` |
+| Replay | Native memory up to 1.34 GB or a sixteenth of the PC's, then `%LocalAppData%\LetsClip\Cache\<guid>` |
 | Thumbnails, strips, waveforms, icons, cloud copies | `%LocalAppData%\LetsClip\Thumbnails` |
 | Logs (30 days, Debug) | `%LocalAppData%\LetsClip\Logs` |
 | The install | `%LocalAppData%\Programs\LetsClip\LetsClip.exe` or the folder picked at the first install |

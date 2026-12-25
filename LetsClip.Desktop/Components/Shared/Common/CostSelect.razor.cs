@@ -21,7 +21,7 @@ public partial class CostSelect
     public required Func<int, string> Format { get; set; }
 
     [Parameter]
-    public Func<int, Color>? ColorOf { get; set; }
+    public required Func<int, Color> ColorOf { get; set; }
 
     [Parameter]
     public int? Recommended { get; set; }
@@ -34,10 +34,5 @@ public partial class CostSelect
         return choice == Default ? "Default"
             : choice == Recommended ? "Recommended"
             : null;
-    }
-
-    private Color ColorFor(int choice)
-    {
-        return ColorOf?.Invoke(choice) ?? Color.Default;
     }
 }

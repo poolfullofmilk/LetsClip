@@ -372,7 +372,9 @@ public sealed class ExportRunner
         {
             var making = attempt.Limit is null ? uploading : new Phased(progress, FitPhase);
             making.Report(0);
+            var earlier = _made;
             var file = send.Itself ? null : await MakeAsync(attempt, making, token);
+            var made = _made == earlier ? null : file;
 
             Progress = new(SendPhase, 0);
             _phaseStarted = Stopwatch.GetTimestamp();
@@ -394,9 +396,9 @@ public sealed class ExportRunner
                     token
                 );
             }
-            catch (OperationCanceledException) when (file is not null)
+            catch (OperationCanceledException) when (made is not null)
             {
-                await FFmpeg.DeleteOutputAsync(file);
+                await FFmpeg.DeleteOutputAsync(made);
                 throw;
             }
 
@@ -427,9 +429,9 @@ public sealed class ExportRunner
             s_logger.Info(
                 $"Began A Smaller Upload: Refused={Formatter.FormatSize((long)(send.Limit * 1_000_000))}"
             );
-            if (file is not null)
+            if (made is not null)
             {
-                await FFmpeg.DeleteOutputAsync(file);
+                await FFmpeg.DeleteOutputAsync(made);
             }
 
             attempt = smaller;

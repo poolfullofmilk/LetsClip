@@ -610,6 +610,7 @@ public partial class Clips : IDisposable
             var move = Task.Run(() => ClipLibrary.RenameAsync(clip.Path, title));
             s_moves[clip.Path] = move;
             renamed = await move;
+            s_moves.Remove(renamed);
         }
         catch (Exception exception)
             when (exception is IOException or UnauthorizedAccessException or InvalidDataException)

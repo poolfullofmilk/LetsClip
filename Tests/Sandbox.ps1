@@ -13,11 +13,12 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $Root = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Root).TrimEnd('\')
+$name = if ($Executable -like '*LetsClip_v*') { 'LetsClip' } else { 'LetsClip Debug' }
 
 if ($Action -in 'Show', 'Exit') {
     $hash = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($Root.ToUpperInvariant()))
     $key = ([BitConverter]::ToString($hash) -replace '-', '').Substring(0, 32)
-    [Threading.EventWaitHandle]::OpenExisting("LetsClip Debug.$key.$Action").Set() | Out-Null
+    [Threading.EventWaitHandle]::OpenExisting("$name.$key.$Action").Set() | Out-Null
     return
 }
 
@@ -33,9 +34,9 @@ if ($Action -eq 'Clean') {
     return
 }
 
-$settingsFile = Join-Path $Root 'AppData\LetsClip Debug\settings.json'
+$settingsFile = Join-Path $Root "AppData\$name\settings.json"
 if (-not (Test-Path $settingsFile)) {
-    $clips = Join-Path $Root 'Videos\LetsClip Debug'
+    $clips = Join-Path $Root "Videos\$name"
     New-Item -ItemType Directory -Force $clips, (Split-Path $settingsFile) | Out-Null
     Copy-Item (Join-Path $PSScriptRoot '..\TestClips\*.mp4') $clips
     Rename-Item (Join-Path $clips 'Pattern Game 2026-11-06 21-04-10.mp4') "Pattern Game $(Get-Date -Format yyyy-MM-dd) 00-01-10.mp4"

@@ -193,13 +193,7 @@ public static partial class CloudUpload
                 HttpCompletionOption.ResponseHeadersRead,
                 cancel
             );
-            if (
-                old.StatusCode == HttpStatusCode.NotFound
-                || (
-                    old.IsSuccessStatusCode
-                    && old.Content.Headers.ContentType?.MediaType != "text/html"
-                )
-            )
+            if (old.StatusCode == HttpStatusCode.NotFound)
             {
                 return true;
             }
@@ -216,15 +210,14 @@ public static partial class CloudUpload
                     ? details.First()
                     : null
             );
-            var refused = await DeleteAsync(token, $"{link}.json")
-                ?? await PutPageAsync(
-                    token,
-                    link,
-                    page,
-                    html.Contains(link + PosterSuffix, StringComparison.Ordinal),
-                    html.Contains(link + PreviewSuffix, StringComparison.Ordinal),
-                    cancel
-                );
+            var refused = await PutPageAsync(
+                token,
+                link,
+                page,
+                html.Contains(link + PosterSuffix, StringComparison.Ordinal),
+                html.Contains(link + PreviewSuffix, StringComparison.Ordinal),
+                cancel
+            );
             if (refused is { } status)
             {
                 s_logger.Warn($"Failed To Write A Cloud Page: Status={(int)status}");

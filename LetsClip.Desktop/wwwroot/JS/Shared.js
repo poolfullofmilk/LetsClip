@@ -44,20 +44,6 @@ window.letsClip = (() => {
             .catch((error) => error.name === "NotAllowedError" && Object.assign(video, { muted: true }).play())
             .catch(() => {});
 
-    const nextFrame = (video, act, wait = 100) => {
-        const run = () => {
-            stop();
-            act();
-        };
-        const frame = video.requestVideoFrameCallback?.(run);
-        const timer = setTimeout(run, frame === undefined ? 16 : wait);
-        const stop = () => {
-            clearTimeout(timer);
-            video.cancelVideoFrameCallback?.(frame);
-        };
-        return stop;
-    };
-
     const tenthsOf = (seconds) => Math.round(Number((Math.max(0, seconds) * 10).toFixed(6)));
 
     const lengthText = (seconds, separator) => {
@@ -237,5 +223,5 @@ window.letsClip = (() => {
     document.addEventListener("visibilitychange", stopPreview);
     document.documentElement.addEventListener("pointerleave", stopPreview);
 
-    return { applySound, setVolume, leave, tint, nextFrame, tenthsOf, lengthText };
+    return { applySound, setVolume, leave, tint, tenthsOf, lengthText };
 })();

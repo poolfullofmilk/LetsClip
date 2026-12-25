@@ -214,7 +214,11 @@ public static partial class Updater
 
     internal static Process StartProcess(string executablePath, IEnumerable<string> arguments)
     {
-        var start = new ProcessStartInfo(executablePath) { UseShellExecute = false };
+        var start = new ProcessStartInfo(executablePath)
+        {
+            UseShellExecute = false,
+            WorkingDirectory = Environment.SystemDirectory,
+        };
         foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);

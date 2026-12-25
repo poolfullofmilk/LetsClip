@@ -260,7 +260,7 @@ public sealed class BrowserSignIn<T>(
     }
 
     private static async Task AnswerAsync(
-        Stream stream,
+        NetworkStream stream,
         string text,
         CancellationToken token,
         string? moveTo = null
@@ -276,10 +276,7 @@ public sealed class BrowserSignIn<T>(
         {
             await stream.WriteAsync(head, token);
             await stream.WriteAsync(body, token);
-            if (stream is NetworkStream network)
-            {
-                network.Socket.Shutdown(SocketShutdown.Send);
-            }
+            stream.Socket.Shutdown(SocketShutdown.Send);
         }
         catch (Exception exception) when (exception is IOException or SocketException) { }
     }

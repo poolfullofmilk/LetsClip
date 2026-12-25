@@ -25,14 +25,9 @@ public readonly record struct Hotkey(HotkeyModifiers Modifiers, int VirtualKey)
     }
 
     public bool IsUsable =>
-        s_keys.ContainsValue(VirtualKey)
-        && (
-            s_quietKeys.Contains(VirtualKey)
-            || (
-                Modifiers
-                & (HotkeyModifiers.Control | HotkeyModifiers.Alt | HotkeyModifiers.Windows)
-            ) != 0
-        );
+        s_quietKeys.Contains(VirtualKey)
+        || (Modifiers & (HotkeyModifiers.Control | HotkeyModifiers.Alt | HotkeyModifiers.Windows))
+            != 0;
 
     public override string ToString()
     {
@@ -43,7 +38,7 @@ public readonly record struct Hotkey(HotkeyModifiers Modifiers, int VirtualKey)
             s_modifierNames
                 .Where(modifier => modifiers.HasFlag(modifier.Flag))
                 .Select(modifier => modifier.Name)
-                .Append(s_keys.FirstOrDefault(entry => entry.Value == key).Key ?? $"Key {key}")
+                .Append(s_keys.First(entry => entry.Value == key).Key)
         );
     }
 
@@ -88,11 +83,8 @@ public readonly record struct Hotkey(HotkeyModifiers Modifiers, int VirtualKey)
     {
         var name = code switch
         {
-            _ when code.StartsWith("Key", StringComparison.Ordinal) && code.Length == 4 => key
-                is [var letter]
-            && char.IsAsciiLetter(letter)
-                ? key.ToUpperInvariant()
-                : code[3..],
+            _ when key is [var letter] && char.IsAsciiLetter(letter) => key,
+            _ when code.StartsWith("Key", StringComparison.Ordinal) => code[3..],
             _ when code.StartsWith("Digit", StringComparison.Ordinal) => code[5..],
             _ when code.StartsWith("Numpad", StringComparison.Ordinal) => "Num" + code[6..],
             _ when code.StartsWith("Arrow", StringComparison.Ordinal) => code[5..],
@@ -165,6 +157,7 @@ public readonly record struct Hotkey(HotkeyModifiers Modifiers, int VirtualKey)
             && FromBrowser("KeyS", "s", true, true, false, false)?.ToString() == "Ctrl+Alt+S"
             && FromBrowser("KeyQ", "a", true, false, false, false)?.ToString() == "Ctrl+A"
             && FromBrowser("KeyQ", "й", true, false, false, false)?.ToString() == "Ctrl+Q"
+            && FromBrowser("Semicolon", "m", true, false, false, false)?.ToString() == "Ctrl+M"
             && FromBrowser("Numpad5", "5", true, false, false, false)?.ToString() == "Ctrl+Num5"
             && FromBrowser("ShiftLeft", "Shift", false, false, true, false) is null;
     }

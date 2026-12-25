@@ -8,7 +8,6 @@ using LetsClip.Services.Capture;
 using LetsClip.Services.Games;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Storage;
-using LetsShared.Desktop.Interop;
 using LetsShared.Desktop.Updates;
 using LetsShared.Look;
 using NLog;
@@ -19,8 +18,6 @@ namespace LetsClip.Desktop;
 
 public sealed partial class Tray
 {
-    private const string RecordingNotSaved = "Recording Not Saved";
-
     private const string WindowsEnding = "Windows Ending";
 
     public const string CheckSignal = "Check";
@@ -77,12 +74,11 @@ public sealed partial class Tray
         _window = window;
         _controller = controller;
         _shell = shell;
-        _plainIcon = Drawing.Icon.FromHandle(
-            WindowIcon.Extract(
-                Environment.ProcessPath!,
-                Forms.SystemInformation.SmallIconSize.Width
-            )
-        );
+        _plainIcon = Drawing.Icon.ExtractIcon(
+            Environment.ProcessPath!,
+            0,
+            Forms.SystemInformation.SmallIconSize.Width
+        )!;
         _recordingIcon = WithDot(_plainIcon, ToDrawingColor(AppTheme.Custom.PaletteDark.Error));
         _untilStoppedIcon = Tinted(_plainIcon, ToDrawingColor(AppTheme.Custom.PaletteDark.Error));
         _problemIcon = WithDot(_plainIcon, ToDrawingColor(AppTheme.Custom.PaletteDark.Warning));
@@ -113,7 +109,7 @@ public sealed partial class Tray
         controller.Recorder.RecordingNotSaved += outcome =>
             _window.Dispatcher.InvokeAsync(() =>
                 NotifyRecordingEndedAsync(
-                    RecordingNotSaved,
+                    "Recording Not Saved",
                     (_window.IsExiting ? outcome.Error : outcome.Message) ?? "",
                     isProblem: true,
                     SaveChime.Play(controller, failed: true)

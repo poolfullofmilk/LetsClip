@@ -85,7 +85,7 @@ public sealed class CaptureController : IDisposable
         Recorder = new ReplayRecorder(Library);
         Recorder.Failed += failure => _ = RetryAsync(failure);
         Recorder.Outgrown += () => _ = StepAsync(null, grew: true);
-        Games.GameChanged += name => _ = StepAsync(() => _refusals = 0);
+        Games.GameChanged += () => _ = StepAsync(() => _refusals = 0);
         Games.MayTakeOver = () => !Recorder.IsRecordingUntilStopped && !IsSaving;
         Games.WindowChanged += () => _ = StepAsync(null);
         RefreshMonitors();
@@ -111,9 +111,7 @@ public sealed class CaptureController : IDisposable
         )
         {
             s_logger.Info("Continued Moving Clips: Reason=Some Were Left Behind");
-            _ = Task.Run(() =>
-                MoveClipsAsync(left, Settings.ClipsDirectory, new Progress<(long, long)>())
-            );
+            _ = Task.Run(() => MoveClipsAsync(left, Settings.ClipsDirectory));
         }
         else
         {
@@ -157,7 +155,7 @@ public sealed class CaptureController : IDisposable
     public async Task<(int Moved, int Failed)> MoveClipsAsync(
         string from,
         string to,
-        IProgress<(long Moved, long Total)> progress
+        IProgress<(long Moved, long Total)>? progress = null
     )
     {
         Library.IsMoving = true;
@@ -204,7 +202,7 @@ public sealed class CaptureController : IDisposable
         async Task<(int Moved, int Failed)> BringAsync(string folder, int left)
         {
             return Directory.Exists(folder)
-                ? await ClipLibrary.MoveAllAsync(folder, to, new Progress<(long, long)>())
+                ? await ClipLibrary.MoveAllAsync(folder, to)
                 : (0, left);
         }
     }
@@ -234,12 +232,7 @@ public sealed class CaptureController : IDisposable
     {
         if (ClipLibrary.HasAway(folder))
         {
-            await ClipLibrary.MoveAllAsync(
-                AppInfo.DefaultClipsDirectory,
-                folder,
-                new Progress<(long, long)>(),
-                onlyAway: true
-            );
+            await ClipLibrary.MoveAllAsync(AppInfo.DefaultClipsDirectory, folder, onlyAway: true);
         }
     }
 

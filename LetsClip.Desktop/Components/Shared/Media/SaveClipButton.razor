@@ -19,7 +19,7 @@
 {
     <MudButtonGroup OverrideStyles="false"
                     Class="save-group fade-in">
-        <Tooltip Text="@($"Or Press {Controller.Settings.Hotkey}")"
+        <Tooltip Text="@($"Or Press {Shell.HotkeyText}")"
                  Placement="Placement.Bottom"
                  Disabled="@(Shell.HotkeyProblem is not null)">
             <MudButton Variant="Variant.Filled"

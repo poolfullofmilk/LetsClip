@@ -27,7 +27,7 @@ The binaries are not in git: `Get-FFmpeg.ps1` fetches the zip, refuses another h
 - Encoding: `h264` and `hevc` in `_amf`, `_nvenc` and `_qsv`, `libx264`, `aac`, `libopus`, `mjpeg`, every bitstream filter (`h264_metadata` writes the BT.709 colours)
 - Decoding, so clips from other recorders play, cut and copy: H.264, HEVC, AV1 (dav1d), VP8, VP9, MPEG-4, MPEG-2, AAC, MP3, Opus, Vorbis, FLAC, AC-3, E-AC-3, ALAC, PCM
 - Every native filter, among them `highpass`, `speechnorm`, `afftdn`, `sidechaingate`, `alimiter`, `pan`, `amix`, `asplit` and the waveform's `amultiply`
-- `mov`, `mp4`, `mpegts`, `segment`, `ogg`, raw `f32le`, `null`, the `file` and `pipe` protocols, `ffprobe` with JSON
+- `mov`, `mp4`, `mpegts`, `segment`, `ogg`, `image2` for every picture, raw `f32le`, `null`, the `file` and `pipe` protocols, `ffprobe` with JSON
 
 ## A New Build
 

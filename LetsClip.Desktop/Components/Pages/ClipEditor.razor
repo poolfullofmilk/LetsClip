@@ -250,7 +250,7 @@ else
                         <MudText Typo="Typo.body2"
                                  Align="Align.End"
                                  Class="mud-text-secondary">
-                            @RecordedText
+                            @Formatter.FormatDateTime(clip.RecordedAt)
                         </MudText>
                     </SettingRow>
                 </ExportPanel>

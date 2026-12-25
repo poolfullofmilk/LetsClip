@@ -30,12 +30,11 @@ public partial class MainLayout : IDisposable
     public required IJSRuntime JavaScript { get; set; }
 
     private Task _changesClosed = Task.CompletedTask;
-    private IDisposable? _leaving;
 
     protected override void OnInitialized()
     {
         Shell.UpdatesChanged += OnUpdatesChanged;
-        _leaving = NavigationManager.RegisterLocationChangingHandler(TurnPageAsync);
+        NavigationManager.RegisterLocationChangingHandler(TurnPageAsync);
     }
 
     private async ValueTask TurnPageAsync(LocationChangingContext context)
@@ -130,7 +129,6 @@ public partial class MainLayout : IDisposable
 
     public void Dispose()
     {
-        _leaving?.Dispose();
         Shell.UpdatesChanged -= OnUpdatesChanged;
         GC.SuppressFinalize(this);
     }

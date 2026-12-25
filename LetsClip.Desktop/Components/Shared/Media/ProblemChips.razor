@@ -7,10 +7,10 @@
                  Placement="Placement.Bottom"
                  OnClick="@(() => NavigationManager.NavigateTo(Settings.SavingRoute))" />
 }
-@if (Controller.Library.IsFallback)
+@if (Controller.Library.IsUnavailable)
 {
     <ProblemChip Text="Clips Folder Not Available"
-                 Tip="@($"Change Clips Folder, Using {Paths.Shown(Controller.Library.ShownFolder)} Meanwhile")"
+                 Tip="@(Controller.Library.IsFallback ? $"Change Clips Folder, Using {Paths.Shown(Controller.Library.ShownFolder)} Meanwhile" : "Change Clips Folder")"
                  Placement="Placement.Bottom"
                  OnClick="@(() => NavigationManager.NavigateTo(Settings.SavingRoute))" />
 }

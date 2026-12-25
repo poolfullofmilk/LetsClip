@@ -81,7 +81,8 @@ public static class VideoEncoders
 
     public static long PeakBytesPerSecond(int width, int height, int frameRate)
     {
-        return (long)(LoadOf(width, height, frameRate) * 40_000_000 / 8);
+        var frame = width * (double)height / (1920.0 * 1080);
+        return (long)(Math.Sqrt(frame * frameRate / 60) * 40_000_000 / 8);
     }
 
     public static long AverageBytesPerSecond(int width, int height, int frameRate)
@@ -89,15 +90,12 @@ public static class VideoEncoders
         return PeakBytesPerSecond(width, height, frameRate) * 7 / 10;
     }
 
-    private static double LoadOf(int width, int height, int frameRate)
+    private static string Megabits(long bytesPerSecond)
     {
-        var frame = width * (double)height / (1920.0 * 1080);
-        return Math.Sqrt(frame * frameRate / 60);
-    }
-
-    private static string Megabits(double megabits)
-    {
-        return string.Create(CultureInfo.InvariantCulture, $"{Math.Round(megabits):0}M");
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{Math.Round(bytesPerSecond * 8 / 1e6):0}M"
+        );
     }
 
     public static IReadOnlyList<string> CaptureArguments(
@@ -108,8 +106,7 @@ public static class VideoEncoders
     )
     {
         const string Level = "22";
-        var load = LoadOf(width, height, frameRate);
-        var peak = Megabits(40 * load);
+        var peak = Megabits(PeakBytesPerSecond(width, height, frameRate));
         var group = frameRate.ToString(CultureInfo.InvariantCulture);
         IReadOnlyList<string> shared = ["-g", group, "-bf", "0", "-profile:v", "high"];
         IReadOnlyList<string> specific = encoder.Codec switch
@@ -125,7 +122,7 @@ public static class VideoEncoders
                 "-preanalysis",
                 "0",
                 "-b:v",
-                Megabits(28 * load),
+                Megabits(AverageBytesPerSecond(width, height, frameRate)),
                 "-maxrate",
                 peak,
                 "-bufsize",

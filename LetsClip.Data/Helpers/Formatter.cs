@@ -72,7 +72,7 @@ public static partial class Formatter
 
     public static bool Finds(string text, string? query)
     {
-        return CultureInfo.CurrentCulture.CompareInfo.IndexOf(
+        return Shown.CompareInfo.IndexOf(
                 text,
                 query?.Trim() ?? "",
                 CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace
@@ -94,7 +94,7 @@ public static partial class Formatter
     private static string FormatDay(DateTimeOffset time, DateTime? today)
     {
         var day = time.ToLocalTime().Date;
-        var ordinal = day.Day % 100 is 11 or 12 or 13
+        var ordinal = day.Day is 11 or 12 or 13
             ? "th"
             : (day.Day % 10) switch
             {
@@ -139,12 +139,12 @@ public static partial class Formatter
 
     public static string FormatFrameRate(double rate)
     {
-        return string.Create(CultureInfo.InvariantCulture, $"{rate:0} FPS");
+        return string.Create(s_invariant, $"{rate:0} FPS");
     }
 
     public static string FormatLines(int lines)
     {
-        return string.Create(CultureInfo.InvariantCulture, $"{lines}p");
+        return string.Create(s_invariant, $"{lines}p");
     }
 
     private static bool SelfTestPasses()

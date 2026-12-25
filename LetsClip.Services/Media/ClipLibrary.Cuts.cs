@@ -491,7 +491,11 @@ public sealed partial class ClipLibrary
             if (File.Exists(temporary))
             {
                 var aside = RoomAside(path);
-                await ReplaceWhileBusyAsync(() => File.Move(temporary, aside));
+                await ReplaceWhileBusyAsync(() =>
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(aside)!);
+                    File.Move(temporary, aside);
+                });
                 RecycleAside(aside);
             }
         }
@@ -506,6 +510,7 @@ public sealed partial class ClipLibrary
         var aside = RoomAside(path);
         await ReplaceWhileBusyAsync(() =>
         {
+            Directory.CreateDirectory(Path.GetDirectoryName(aside)!);
             try
             {
                 File.Replace(temporary, path, aside);

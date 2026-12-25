@@ -1,4 +1,3 @@
-using System.Globalization;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Desktop.Components.Pages;
@@ -32,11 +31,8 @@ public partial class CaptureChip
 
     private string StillStyle =>
         Controller.Recorder.FrameSize is var (width, height) && width > 0 && height > 0
-            ? string.Create(
-                CultureInfo.InvariantCulture,
-                $"--still-aspect:{width / (double)height:0.####}"
-            )
-            : "--still-aspect:1.7778";
+            ? $"--still-aspect:{width} / {height}"
+            : "--still-aspect:16 / 9";
 
     private string Icon =>
         IsError ? Icons.Material.Rounded.Error

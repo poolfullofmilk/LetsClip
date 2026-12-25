@@ -10,8 +10,22 @@ Object.assign(
         let left = null;
 
         const duration = () => state.duration;
-        const clamp = (time) => Math.min(duration(), Math.max(0, time));
-        const percent = (time) => `round(${Math.min(100, Math.max(0, (time / duration()) * 100))}%, var(--device-pixel))`;
+        const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+        const percent = (time) => `round(${clamp((time / duration()) * 100, 0, 100)}%, var(--device-pixel))`;
+
+        const nextFrame = (video, act, wait) => {
+            const run = () => {
+                stop();
+                act();
+            };
+            const frame = video.requestVideoFrameCallback(run);
+            const timer = setTimeout(run, wait);
+            const stop = () => {
+                clearTimeout(timer);
+                video.cancelVideoFrameCallback(frame);
+            };
+            return stop;
+        };
 
         const loop = () => {
             if (!state) return;
@@ -33,8 +47,8 @@ Object.assign(
                 dotnet.invokeMethodAsync("OnPaused", video.paused).catch(() => {});
             }
             if (video.paused) return;
-            const ahead = [range.gapStart, range.end].filter((bound) => bound > time).map((bound) => ((bound - time) / video.playbackRate) * 1000);
-            state.rest = window.letsClip.nextFrame(video, loop, Math.min(100, ...ahead));
+            const ahead = [range.gapStart, range.end].filter((bound) => bound > time).map((bound) => (bound - time) * 1000);
+            state.rest = nextFrame(video, loop, Math.min(100, ...ahead));
         };
 
         const follow = () => {
@@ -113,7 +127,7 @@ Object.assign(
             };
             video.addEventListener("error", failed, { signal });
             video.addEventListener("loadeddata", loaded, { signal, once: true });
-            if (hadData || video.readyState >= 2) loaded();
+            if (hadData) loaded();
             if (video.error) failed();
             video.parentElement.addEventListener("click", click, { signal });
             video.parentElement.addEventListener("dblclick", fullScreen, { signal });
@@ -203,7 +217,7 @@ Object.assign(
         };
 
         const fit = (time, low, high) => {
-            const clamped = Math.min(high, Math.max(low, time));
+            const clamped = clamp(time, low, high);
             const index = floorIndex(clamped);
             const near = [state.bounds[index], state.bounds[index + 1]]
                 .filter((bound) => bound !== undefined && bound >= low - 1e-6 && bound <= high + 1e-6 && Math.abs(bound - clamped) <= step / 2)
@@ -290,7 +304,7 @@ Object.assign(
 
         const seek = (time) => {
             state.stops = time <= readRange().end;
-            state.video.currentTime = clamp(time);
+            state.video.currentTime = clamp(time, 0, duration());
         };
 
         const down = (event) => {
@@ -366,8 +380,8 @@ Object.assign(
                 context.globalAlpha = shown;
                 for (let index = 0; index < count; index++) {
                     const centre = ((index + 0.5) * width) / count;
-                    const share = Math.min(Math.max((centre - pad) / Math.max(1, width - 2 * pad), 0), 1);
-                    const cell = Math.min(cells - 1, Math.max(0, Math.floor(share * cells)));
+                    const share = clamp((centre - pad) / Math.max(1, width - 2 * pad), 0, 1);
+                    const cell = clamp(Math.floor(share * cells), 0, cells - 1);
                     const left = Math.round((index * canvas.width) / count);
                     const right = Math.round(((index + 1) * canvas.width) / count);
                     context.drawImage(image, cell * cellWidth, 0, cellWidth, image.naturalHeight, left, 0, right - left, canvas.height);
@@ -465,7 +479,7 @@ Object.assign(
             if (!state) return;
             const { start, end } = readRange();
             const length = Math.max(step, (end - start) / 5);
-            const from = Math.min(end - step - length, Math.max(start + step, state.video.currentTime));
+            const from = clamp(state.video.currentTime, start + step, end - step - length);
             const range = snapped({ start, end, gapStart: from, gapEnd: from + length });
             pause();
             commit(range);
@@ -530,7 +544,6 @@ Object.assign(
             const share = parseFloat(frame.dataset.smallest) || 0.1;
             const smallestWidth = Math.min(box.width, Math.max(box.width * share, 80));
             const smallestHeight = Math.min(box.height, Math.max(box.height * share, 80));
-            const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
             const snap = (value) => (value < 0.001 ? 0 : value > 0.999 ? 1 : value);
             const placed = (left, top, right, bottom) => {
                 const crop = { left: snap((left - box.left) / box.width), top: snap((top - box.top) / box.height) };

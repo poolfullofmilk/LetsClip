@@ -69,7 +69,7 @@ public partial class DeletedClips
     private async Task RestoreAsync(IReadOnlyList<DeletedClip> clips)
     {
         var failed = 0;
-        foreach (var clip in clips.ToList())
+        foreach (var clip in clips)
         {
             _restoring = clip;
             StateHasChanged();

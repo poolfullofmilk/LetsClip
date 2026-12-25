@@ -11,7 +11,7 @@ paths:
 # Clips And Page Scripts
 
 **Scripts**
-- `Shared.js` holds what the app and the website share (the hover preview, the level of every player, `nextFrame`, `tint`) and must run alone. `AppShell.js` and `Editor.js` load after it and add to its `window.letsClip`.
+- `Shared.js` holds what the app and the website share (the hover preview, the level of every player, `tint`) and must run alone. `AppShell.js` and `Editor.js` load after it and add to its `window.letsClip`.
 - Its first lines are the one rule for every double press: the second half of one is dropped when it lands on another control than the first, so No, Undo, a menu's item or a closing list never open what lies under them. Never a guard of a control's own. It goes by the enclosing button, link, label or card, so a switch or step arrow takes quick presses.
 - A blend runs inside `.page-scroll`, without one on `document`, never on `.page`, whose picture then flashes over the whole page.
 - `Page.js` reloads a page whose Blazor broke (it watches `#blazor-error-ui`), and shows the bar only when that happens again within 10 s of a load.

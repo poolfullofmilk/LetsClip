@@ -84,15 +84,15 @@ public sealed partial class Tray
             for (var row = 0; row < bitmap.Height; row++)
             {
                 var pixel = bitmap.GetPixel(column, row);
-                var light = Math.Clamp((pixel.R - TileGrey) / (double)(GlyphGrey - TileGrey), 0, 1);
+                var glyph = Math.Clamp((pixel.R - TileGrey) / (double)(GlyphGrey - TileGrey), 0, 1);
                 bitmap.SetPixel(
                     column,
                     row,
                     Drawing.Color.FromArgb(
                         pixel.A,
-                        Blend(color.R, pixel.R, light),
-                        Blend(color.G, pixel.G, light),
-                        Blend(color.B, pixel.B, light)
+                        Blend(color.R, pixel.R, glyph),
+                        Blend(color.G, pixel.G, glyph),
+                        Blend(color.B, pixel.B, glyph)
                     )
                 );
             }

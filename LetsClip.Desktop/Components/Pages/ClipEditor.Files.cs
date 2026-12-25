@@ -17,7 +17,9 @@ public partial class ClipEditor
     {
         var opened = _panelKey;
         await Waiting.WhileAsync(() => _naming || Renaming, TimeSpan.FromSeconds(30));
-        return await BringBackAsync() && !_swapping && opened == _panelKey ? _path : null;
+        return await BringBackAsync() && (_closed || !_swapping) && opened == _panelKey
+            ? _path
+            : null;
     }
 
     private Task<ClipMetadata?> SaveCutAsync(string path, TrimRange range, CropBox? crop)
@@ -239,9 +241,9 @@ public partial class ClipEditor
             }
 
             await Waiting.WhileAsync(() => _dragging, TimeSpan.FromSeconds(30));
-            if (_closed || _path != path)
+            here = _path == path;
+            if (_closed || !here)
             {
-                here = _closed && _path == path;
                 return;
             }
 
@@ -254,8 +256,16 @@ public partial class ClipEditor
                 await LoadAsync(opening: false);
             }
 
-            await Waiting.WhileAsync(() => _swapping || IsStreamed, TimeSpan.FromSeconds(10));
-            here = !_closed && _path == path && !IsStreamed && !_swapping;
+            await Waiting.WhileAsync(
+                () => !_closed && (_swapping || IsStreamed),
+                TimeSpan.FromSeconds(10)
+            );
+            if (_closed)
+            {
+                return;
+            }
+
+            here = _path == path && !IsStreamed && !_swapping;
             if (here)
             {
                 _cropping |= cropping;
@@ -317,11 +327,12 @@ public partial class ClipEditor
 
     private async Task<ClipMetadata?> ReplaceFileAsync(string path, Func<Task> replace)
     {
-        if ((_swapping && !_closed) || !Clips.StartSaving(path))
+        if ((_swapping && !_closed) || !Clips.KeepHere(path) || !Clips.StartSaving(path))
         {
             return null;
         }
 
+        Snackbar.RemoveByKey(path);
         s_replacing++;
         try
         {

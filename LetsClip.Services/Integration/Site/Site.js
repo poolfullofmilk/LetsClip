@@ -276,7 +276,7 @@ const chipElement = (card) => {
     return chip;
 };
 
-const sound = { volume: 0.8, muted: false };
+const sound = { volume: 0.5, muted: false };
 const isSilent = (part) => sound.muted || !!part.closest(".clip-thumb, .theatre")?.querySelector("video:not([data-hushed])")?.muted;
 const showSound = () => {
     for (const part of document.querySelectorAll(".volume")) {
@@ -299,8 +299,12 @@ const setSound = (volume, muted) => {
 };
 const volumeElement = () => {
     const part = made("volume");
+    const slider = part.querySelector("input");
+    let from = 0;
     part.querySelector("button").onclick = () => setSound(sound.volume, !isSilent(part));
-    part.querySelector("input").oninput = ({ target }) => setSound(Number(target.value) || sound.volume, !Number(target.value));
+    slider.onpointerdown = () => (from = sound.volume);
+    slider.onchange = () => (from = 0);
+    slider.oninput = ({ target }) => setSound(Number(target.value) || from || sound.volume, !Number(target.value));
     return part;
 };
 document.addEventListener(
@@ -392,16 +396,17 @@ const cardElement = (card) => {
 const drawList = (fromTop) => {
     const query = view.query.trim();
     const wanted = plain(query);
+    const sources = new Set(cards.map((card) => card.source));
+    view.left = view.left.intersection(sources);
     const found = cards
         .filter((card) => !view.left.has(card.source) && [card.title, card.stem, card.source, card.group, card.date].some((text) => plain(text).includes(wanted)))
         .sort(orders[view.sort]);
     const grouped = view.sort === "Newest" || view.sort === "Oldest";
-    const sources = new Set(cards.map((card) => card.source)).size;
     listed.querySelector(".sort").disabled = found.length < 2 && view.sort === "Newest";
     listed.querySelector(".sort-badge").hidden = view.sort === "Newest";
-    listed.querySelector(".filter").disabled = sources < 2;
+    listed.querySelector(".filter").disabled = sources.size < 2;
     listed.querySelector(".filter-badge").hidden = !view.left.size;
-    listed.querySelector(".filter-badge").textContent = Math.max(1, sources - view.left.size);
+    listed.querySelector(".filter-badge").textContent = Math.max(1, sources.size - view.left.size);
     listed.querySelector(".clear").hidden = !view.query;
 
     const scroller = listed.querySelector(".page-scroll");

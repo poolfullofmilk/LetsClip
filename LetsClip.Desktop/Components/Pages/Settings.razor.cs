@@ -546,7 +546,7 @@ public partial class Settings : IDisposable
     }
     #endregion
 
-    #region Recording And Clips Folder
+    #region Reset And Clips Folder
     private async Task ResetAsync()
     {
         StopMicrophoneTest();
@@ -691,9 +691,7 @@ public partial class Settings : IDisposable
             result =
                 bytes > 0
                     ? await MoveDialog.MoveAsync(DialogService, to)
-                    : await Task.Run(() =>
-                        Controller.MoveClipsAsync(from, to, new Progress<(long, long)>())
-                    );
+                    : await Task.Run(() => Controller.MoveClipsAsync(from, to));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

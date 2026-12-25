@@ -179,7 +179,9 @@ public sealed partial class ClipLibrary : IDisposable
             .. files
                 .Where(
                     (file, index) =>
-                        clips[index] is null && file.Exists && file.LastWriteTimeUtc < arriving
+                        clips[index] is null
+                        && File.Exists(file.FullName)
+                        && file.LastWriteTimeUtc < arriving
                 )
                 .Select(file => file.Name),
         ];
@@ -194,7 +196,7 @@ public sealed partial class ClipLibrary : IDisposable
                 .OfType<ClipInfo>()
                 .Concat(
                     CloudOnlyIn(folder, KeysOf(paths))
-                        .Select(clip => CloudCardOf(clip.Path, clip.Stored))
+                        .Select(clip => InfoOf(clip.Path, clip.Stored, isCloudOnly: true, present))
                 )
                 .OrderByDescending(clip => clip.RecordedAt),
         ];
@@ -217,50 +219,36 @@ public sealed partial class ClipLibrary : IDisposable
             return null;
         }
 
-        static bool Has(string path, HashSet<string>? names) =>
-            names?.Contains(Path.GetFileName(path)) ?? File.Exists(path);
-
-        var path = file.FullName;
-
         var metadata = ReadMetadata(file)
             ?? Adopt(file, orphans)
             ?? await ProbeMetadataAsync(file, token);
-        if (metadata is null)
-        {
-            return null;
-        }
-
-        var name = Path.GetFileNameWithoutExtension(file.Name);
-        var thumbnail = PicturePathOf(file, ThumbnailSuffix);
-        return new ClipInfo(
-            path,
-            name,
-            metadata.RecordedAt,
-            metadata.Duration,
-            file.Length,
-            Has(thumbnail, present) ? thumbnail : null,
-            metadata.Title,
-            metadata.Game,
-            metadata.Width,
-            metadata.Height,
-            metadata.FrameRate ?? 0,
-            metadata.Monitor,
-            file.LastWriteTimeUtc,
-            metadata.Cut,
-            metadata.CloudLink,
-            IsCloudBehind: metadata.CloudBehind,
-            SavedByVoice: metadata.SavedByVoice
-        );
+        return metadata is null
+            ? null
+            : InfoOf(
+                file.FullName,
+                metadata with
+                {
+                    FileSize = file.Length,
+                    FileWriteTimeUtc = file.LastWriteTimeUtc,
+                },
+                isCloudOnly: false,
+                present
+            );
     }
 
     public static ClipInfo? CloudCardAt(string path)
     {
         return ReadStored(path) is { CloudLink: not null } stored
-            ? CloudCardOf(path, stored)
+            ? InfoOf(path, stored, isCloudOnly: true)
             : null;
     }
 
-    private static ClipInfo CloudCardOf(string path, ClipMetadata stored)
+    private static ClipInfo InfoOf(
+        string path,
+        ClipMetadata stored,
+        bool isCloudOnly,
+        HashSet<string>? present = null
+    )
     {
         var thumbnail = PicturePathOf(
             path,
@@ -268,13 +256,14 @@ public sealed partial class ClipLibrary : IDisposable
             stored.FileWriteTimeUtc,
             ThumbnailSuffix
         );
+        var hasThumbnail = present?.Contains(Path.GetFileName(thumbnail)) ?? File.Exists(thumbnail);
         return new ClipInfo(
             path,
             Path.GetFileNameWithoutExtension(path),
             stored.RecordedAt,
             stored.Duration,
             stored.FileSize,
-            File.Exists(thumbnail) ? thumbnail : null,
+            hasThumbnail ? thumbnail : null,
             stored.Title,
             stored.Game,
             stored.Width,
@@ -284,7 +273,8 @@ public sealed partial class ClipLibrary : IDisposable
             stored.FileWriteTimeUtc,
             stored.Cut,
             stored.CloudLink,
-            IsCloudOnly: true,
+            IsCloudOnly: isCloudOnly,
+            IsCloudBehind: !isCloudOnly && stored.CloudBehind,
             SavedByVoice: stored.SavedByVoice
         );
     }

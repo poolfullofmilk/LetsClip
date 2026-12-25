@@ -149,9 +149,6 @@ public partial class ClipEditor : IAsyncDisposable
 
     private bool SavedElsewhere => !_swapping && _path is { } path && Clips.IsSaving(path);
 
-    private string RecordedText =>
-        _clip is { } clip ? Formatter.FormatDateTime(clip.RecordedAt) : "";
-
     private string SourceKind =>
         _clip?.Game is not { } source ? "Monitor"
         : Controller.IsApp(source) ? "App"
@@ -782,7 +779,7 @@ public partial class ClipEditor : IAsyncDisposable
                 ClipMenu.Place.Delete,
                 clip.DeleteText,
                 EventCallback.Factory.Create(this, DeleteAsync),
-                locked
+                locked || Clips.IsDeleting(clip.Path)
             );
         }
     }

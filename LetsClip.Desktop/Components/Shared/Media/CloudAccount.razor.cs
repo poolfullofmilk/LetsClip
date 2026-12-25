@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Pages;
@@ -31,13 +30,12 @@ public partial class CloudAccount
         with(StringComparer.OrdinalIgnoreCase),
     ];
 
-    private static readonly ConcurrentDictionary<string, bool> s_downloading = new(
-        StringComparer.OrdinalIgnoreCase
-    );
+    private static readonly HashSet<string> s_downloading =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
+    ];
 
-    private static readonly ConcurrentDictionary<string, bool> s_removing = new(
-        StringComparer.OrdinalIgnoreCase
-    );
+    private static readonly HashSet<string> s_removing = [with(StringComparer.OrdinalIgnoreCase)];
 
     public static event Action? DownloadsChanged;
 
@@ -52,8 +50,7 @@ public partial class CloudAccount
     private async Task ConnectAsync()
     {
         var again = CloudUpload.SignIn.Running is not null;
-        var signIn = CloudUpload.SignIn.StartAsync();
-        var signedIn = await signIn;
+        var signedIn = await CloudUpload.SignIn.StartAsync();
         if (again)
         {
             return;
@@ -79,12 +76,12 @@ public partial class CloudAccount
 
     public static bool IsDownloading(string path)
     {
-        return s_downloading.ContainsKey(path);
+        return s_downloading.Contains(path);
     }
 
     public static bool IsRemoving(string path)
     {
-        return s_removing.ContainsKey(path);
+        return s_removing.Contains(path);
     }
 
     public static Task<bool> DownloadAsync(ISnackbar snackbar, ClipInfo clip, bool quiet)
@@ -94,19 +91,16 @@ public partial class CloudAccount
             return Task.FromResult(true);
         }
 
-        lock (s_downloads)
+        if (!s_downloads.TryGetValue(clip.Path, out var running))
         {
-            if (!s_downloads.TryGetValue(clip.Path, out var running))
+            running = FetchAsync(snackbar, clip, quiet);
+            if (!running.IsCompleted)
             {
-                running = FetchAsync(snackbar, clip, quiet);
-                if (!running.IsCompleted)
-                {
-                    s_downloads[clip.Path] = running;
-                }
+                s_downloads[clip.Path] = running;
             }
-
-            return running;
         }
+
+        return running;
     }
 
     private static async Task<bool> FetchAsync(ISnackbar snackbar, ClipInfo clip, bool quiet)
@@ -138,19 +132,15 @@ public partial class CloudAccount
         }
         finally
         {
-            lock (s_downloads)
-            {
-                s_downloads.Remove(path);
-            }
-
-            s_downloading.TryRemove(path, out _);
+            s_downloads.Remove(path);
+            s_downloading.Remove(path);
             DownloadsChanged?.Invoke();
         }
     }
 
-    private static void Mark(ConcurrentDictionary<string, bool> marks, string path)
+    private static void Mark(HashSet<string> marks, string path)
     {
-        marks[path] = true;
+        marks.Add(path);
         DownloadsChanged?.Invoke();
     }
 
@@ -177,7 +167,8 @@ public partial class CloudAccount
             !await ConfirmDialog.AskAsync(
                 dialogService,
                 "Remove From Cloud",
-                clip.IsCloudBehind ? "Shared links stop working and only the cut stays on this PC"
+                clip.IsCloudBehind
+                        ? "Shared links stop working and only the changed clip stays on this PC"
                     : !clip.IsCloudOnly ? "Shared links stop working but the clip stays on this PC"
                     : hasFile ? "Shared links stop working and the clip moves to Recently Deleted"
                     : "The only copy is gone for good and shared links stop working",
@@ -196,7 +187,7 @@ public partial class CloudAccount
         }
         finally
         {
-            s_removing.TryRemove(clip.Path, out _);
+            s_removing.Remove(clip.Path);
             DownloadsChanged?.Invoke();
         }
 
@@ -209,7 +200,8 @@ public partial class CloudAccount
         await Task.Run(() => ClipLibrary.LeaveCloud(clip.Path, link));
         snackbar.Add(
             clip.IsCloudOnly ? "Removed from the cloud"
-                : clip.IsCloudBehind ? "Removed from the cloud but the cut stays on this PC"
+                : clip.IsCloudBehind
+                    ? "Removed from the cloud but the changed clip stays on this PC"
                 : "Removed from the cloud but kept on this PC",
             Severity.Success
         );

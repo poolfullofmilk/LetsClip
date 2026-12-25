@@ -56,7 +56,7 @@ public partial class ProblemChips
 
     private void Measure()
     {
-        var folder = Controller.Settings.ClipsDirectory;
+        var folder = Controller.Library.ShownFolder;
         var replayBytes = Controller.ReplayBytes(Controller.Settings.ReplaySeconds);
         _ = Task.Run(() =>
         {

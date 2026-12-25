@@ -29,10 +29,10 @@ public partial class TrimField
     public EventCallback<int> OnStep { get; set; }
 
     [Parameter]
-    public bool CanEarlier { get; set; } = true;
+    public required bool CanEarlier { get; set; }
 
     [Parameter]
-    public bool CanLater { get; set; } = true;
+    public required bool CanLater { get; set; }
 
     private async Task CommitAsync(string text)
     {

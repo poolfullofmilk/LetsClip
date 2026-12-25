@@ -94,7 +94,7 @@ public sealed partial class GameWatcher : IDisposable
         _timer = new Timer(_ => Check(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
-    public event Action<string?>? GameChanged;
+    public event Action? GameChanged;
 
     public event Action<string, string>? PassedOver;
 
@@ -104,7 +104,7 @@ public sealed partial class GameWatcher : IDisposable
 
     public Func<bool> MayTakeOver { get; set; } = () => true;
 
-    private uint _lastFront;
+    private int _lastFront;
 
     public string? GameName { get; private set; }
 
@@ -241,15 +241,15 @@ public sealed partial class GameWatcher : IDisposable
 
     public static AddedGame? ForegroundApp()
     {
-        var window = ForegroundWindow();
-        if (window == 0 || GetWindowThreadProcessId(window, out var processId) == 0)
+        var processId = OwnerOf(ForegroundWindow());
+        if (processId == 0)
         {
             return null;
         }
 
         try
         {
-            using var process = Process.GetProcessById((int)processId);
+            using var process = Process.GetProcessById(processId);
             return process.Id == Environment.ProcessId || s_shellHosts.Contains(process.ProcessName)
                 ? null
                 : AppOf(process);
@@ -331,8 +331,7 @@ public sealed partial class GameWatcher : IDisposable
         foreach (var window in TopLevelWindows())
         {
             if (
-                GetWindowThreadProcessId(window, out var owner) == 0
-                || owner != processId
+                OwnerOf(window) != processId
                 || refused.Contains(window)
                 || !IsWindowVisible(window)
                 || GetWindow(window, OwnerWindow) != 0
@@ -421,7 +420,7 @@ public sealed partial class GameWatcher : IDisposable
             {
                 s_logger.Info($"Found A Game Closed: Game={running}");
                 ForgetGame();
-                GameChanged?.Invoke(null);
+                GameChanged?.Invoke();
                 running = null;
             }
 
@@ -432,7 +431,7 @@ public sealed partial class GameWatcher : IDisposable
             }
 
             var window = ForegroundWindow();
-            _ = GetWindowThreadProcessId(window, out var front);
+            var front = OwnerOf(window);
 
             var mayPass =
                 running is not null
@@ -454,7 +453,7 @@ public sealed partial class GameWatcher : IDisposable
 
             var isHidden = mayPass && !_isGame && BestWindowOf(GameProcessId, []) == 0;
             var owners = takesOver
-                ? [(int)front]
+                ? [front]
                 : TopLevelWindows().Where(IsWindowVisible).Select(OwnerOf).Distinct();
             foreach (var owner in owners.Where(owner => owner > 0))
             {
@@ -504,7 +503,7 @@ public sealed partial class GameWatcher : IDisposable
                         ? $"Found A Game Filling A Monitor: Game={next.Name}, Before={running}"
                     : $"Found A Game Running: Game={next.Name}, Reason=Goes Before {running}"
                 );
-                GameChanged?.Invoke(next.Name);
+                GameChanged?.Invoke();
                 return;
             }
 
@@ -537,9 +536,9 @@ public sealed partial class GameWatcher : IDisposable
         }
     }
 
-    private void SayPassedOver(uint front, string running)
+    private void SayPassedOver(int front, string running)
     {
-        using var process = Process.GetProcessById((int)front);
+        using var process = Process.GetProcessById(front);
         if (
             _games.GetValueOrDefault(KeyOf(process)) is not { } waiting
             || waiting.Key == GameKey

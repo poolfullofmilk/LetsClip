@@ -104,8 +104,7 @@
                                     {
                                         <MudSelectItem T="SaveTone"
                                                        Value="tone">
-                                            <ItemLabel Text="@tone.ToString()"
-                                                       Checked="@(tone == Controller.Settings.SaveTone)" />
+                                            <ItemLabel Text="@tone.ToString()" />
                                         </MudSelectItem>
                                     }
                                 </ChoiceSelect>
@@ -220,13 +219,11 @@
                                                    Value="true"
                                                    Disabled="@(!Controller.Settings.GamesOnly)">
                                         <ItemLabel Text="@GameAndVoiceText"
-                                                   Detail="@(Controller.Settings.GamesOnly ? null : "Needs Games and Apps Only")"
-                                                   Checked="PicksVoiceChat" />
+                                                   Detail="@(Controller.Settings.GamesOnly ? null : "Needs Games and Apps Only")" />
                                     </MudSelectItem>
                                     <MudSelectItem T="bool"
                                                    Value="false">
-                                        <ItemLabel Text="@AllAudioText"
-                                                   Checked="@(!PicksVoiceChat)" />
+                                        <ItemLabel Text="@AllAudioText" />
                                     </MudSelectItem>
                                 </ChoiceSelect>
                             </FieldDetail>

@@ -478,7 +478,7 @@ public sealed partial class ReplayRecorder
             return false;
         }
 
-        s_logger.Warn("Stopped Recording Until Stopped: Reason=Drive Nearly Full");
+        s_logger.Warn("Stopped Recording Until Stopped: Reason=Disk Almost Full");
         return true;
     }
 

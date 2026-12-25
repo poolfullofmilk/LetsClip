@@ -556,13 +556,7 @@ public static partial class DiscordPost
 
         using var answer = await s_client.SendAsync(request, cancel);
         var text = await answer.Content.ReadAsStringAsync(cancel);
-        if (text.Length == 0)
-        {
-            return (answer.StatusCode, default);
-        }
-
-        using var json = JsonDocument.Parse(text);
-        return (answer.StatusCode, json.RootElement.Clone());
+        return (answer.StatusCode, text.Length == 0 ? default : JsonElement.Parse(text));
     }
 
     internal static async Task<HttpResponseMessage> SendAsync(

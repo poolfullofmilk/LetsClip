@@ -203,7 +203,7 @@ Object.assign(
 
         let dragger = null;
         const dragClips = (dotnet) => (dragger = dotnet);
-        const copyCloud = (link) => dragger?.invokeMethodAsync("CopyCloudClip", link).catch(() => null) ?? Promise.resolve(null);
+        const copyCloud = (link) => dragger?.invokeMethodAsync("CopyCloudClip", link).catch(() => null);
         const prepare = (file) => dragger?.invokeMethodAsync("PrepareClip", file).catch(() => {});
         document.addEventListener("dragstart", (event) => {
             const card = event.target instanceof Element ? event.target.closest(".hover-card") : null;

@@ -548,7 +548,7 @@ public sealed partial class ReplayRecorder : IDisposable
 
         var exited = session.Video is { HasExited: true } video ? video : session.Audio;
         s_logger.Warn(
-            $"Found The Recorder Ended: Part={(exited == session.Video ? "Video" : "Audio")}, Code={exited?.ExitCode}, Error={session.Video?.LastError ?? session.Audio?.LastError ?? "None"}"
+            $"Found The Recorder Ended: Part={(exited == session.Video ? "Video" : "Audio")}, Code={exited?.ExitCode}, Error={exited?.LastError ?? "None"}"
         );
         await FailAsync(session, "Recording stopped because the recorder quit unexpectedly");
     }

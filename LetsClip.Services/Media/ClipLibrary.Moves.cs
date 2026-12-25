@@ -47,7 +47,7 @@ public sealed partial class ClipLibrary
     public static async Task<(int Moved, int Failed)> MoveAllAsync(
         string from,
         string to,
-        IProgress<(long Moved, long Total)> progress,
+        IProgress<(long Moved, long Total)>? progress = null,
         bool onlyAway = false
     )
     {
@@ -68,7 +68,7 @@ public sealed partial class ClipLibrary
         void Moved(long bytes)
         {
             done += bytes;
-            progress.Report((done, Math.Max(done, total)));
+            progress?.Report((done, Math.Max(done, total)));
         }
 
         var listed = CloudOnlyIn(to);
@@ -83,6 +83,16 @@ public sealed partial class ClipLibrary
         {
             try
             {
+                var landed = Path.Combine(to, Path.GetFileName(clip));
+                if (
+                    ReadStored(clip) is { } stored
+                    && stored == ReadStored(landed)
+                    && Describes(stored, new FileInfo(landed))
+                )
+                {
+                    continue;
+                }
+
                 var target = TargetOf(clip);
                 await MoveFileAsync(clip, target, Moved);
                 MoveDetails(clip, target);
@@ -171,7 +181,10 @@ public sealed partial class ClipLibrary
     public static bool HasAway(string folder)
     {
         return !Paths.AreSame(folder, AppInfo.DefaultClipsDirectory)
-            && StoredIn(AppInfo.DefaultClipsDirectory, _ => true).Any(clip => IsAway(clip.Stored))
+            && StoredIn(AppInfo.DefaultClipsDirectory, _ => true)
+                .Any(clip =>
+                    IsAway(clip.Stored) && (File.Exists(clip.Path) || StaysInCloud(clip.Stored))
+                )
             && CanWriteTo(folder);
     }
 
