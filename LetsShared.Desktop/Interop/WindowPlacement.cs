@@ -10,6 +10,7 @@ public static partial class WindowPlacement
     private const int ShowNormal = 1;
     private const int ShowWithoutFocus = 4;
     private const int ShowMaximized = 3;
+    private const int ShowMinimizedWithoutFocus = 7;
     private const int RestoreToMaximized = 2;
 
     private const int MinimumSide = 200;
@@ -59,22 +60,12 @@ public static partial class WindowPlacement
             return;
         }
 
-        var placement = new Placement
-        {
-            Length = Marshal.SizeOf<Placement>(),
-            ShowCommand =
-                bounds.IsMaximized ? ShowMaximized
+        var placement = PlacementOf(
+            bounds,
+            bounds.IsMaximized ? ShowMaximized
                 : window.ShowActivated ? ShowNormal
-                : ShowWithoutFocus,
-            Left = bounds.Left,
-            Top = bounds.Top,
-            Right = bounds.Right,
-            Bottom = bounds.Bottom,
-            MinimizedX = -1,
-            MinimizedY = -1,
-            MaximizedX = -1,
-            MaximizedY = -1,
-        };
+                : ShowWithoutFocus
+        );
         var handle = new WindowInteropHelper(window).Handle;
         if (!SetWindowPlacement(handle, ref placement) || bounds.IsMaximized)
         {
@@ -89,6 +80,30 @@ public static partial class WindowPlacement
             window.Width = (placed.Right - placed.Left) / scale;
             window.Height = (placed.Bottom - placed.Top) / scale;
         }
+    }
+
+    public static void ApplyMinimized(Window window, WindowBounds bounds)
+    {
+        var placement = PlacementOf(bounds, ShowMinimizedWithoutFocus);
+        placement.Flags = bounds.IsMaximized ? RestoreToMaximized : 0;
+        _ = SetWindowPlacement(new WindowInteropHelper(window).Handle, ref placement);
+    }
+
+    private static Placement PlacementOf(WindowBounds bounds, int showCommand)
+    {
+        return new Placement
+        {
+            Length = Marshal.SizeOf<Placement>(),
+            ShowCommand = showCommand,
+            Left = bounds.Left,
+            Top = bounds.Top,
+            Right = bounds.Right,
+            Bottom = bounds.Bottom,
+            MinimizedX = -1,
+            MinimizedY = -1,
+            MaximizedX = -1,
+            MaximizedY = -1,
+        };
     }
 
     [StructLayout(LayoutKind.Sequential)]
