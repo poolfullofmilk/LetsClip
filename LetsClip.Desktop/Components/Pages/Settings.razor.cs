@@ -455,6 +455,11 @@ public partial class Settings : IDisposable
         }
     }
 
+    private static string? DetailOf(SaveTone tone)
+    {
+        return tone == new UserSettings().SaveTone ? "Default" : null;
+    }
+
     private void SetSaveTone(SaveTone tone)
     {
         Controller.UpdateSettings(settings => settings with { SaveTone = tone });

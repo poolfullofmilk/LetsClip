@@ -75,7 +75,7 @@ public partial class ClipCard
         set;
     }
 
-    private bool HasChannel => Controller.Settings.DiscordWebhook is not null;
+    private bool HasChannel => Controller.Settings.DiscordTarget is not null;
 
     private bool CanCloud => Controller.Settings.CloudToken is not null;
 
@@ -213,7 +213,7 @@ public partial class ClipCard
     private async Task<bool> IsSentAsync()
     {
         if (
-            Controller.Settings.DiscordWebhook is not { } webhook
+            Controller.Settings.DiscordTarget is not { } target
             || ClipLibrary.DetailsOf(Clip.Path)?.Uploaded is not { } uploaded
         )
         {
@@ -222,7 +222,7 @@ public partial class ClipCard
 
         if (Clip.SharesLink && Clip.CloudLink is { } link)
         {
-            return uploaded == ClipExporter.LinkKeyOf(link, webhook);
+            return uploaded == ClipExporter.LinkKeyOf(link, target.Channel);
         }
 
         try
@@ -231,7 +231,7 @@ public partial class ClipCard
                 && uploaded
                     == ClipExporter.KeyOf(
                         new ExportChoice(Clip, media, TrimRange.Whole(media.Duration), new(), true),
-                        webhook
+                        target.Channel
                     );
         }
         catch (Exception exception) when (exception is TimeoutException or Win32Exception)

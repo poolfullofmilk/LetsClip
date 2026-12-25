@@ -12,15 +12,9 @@ using NLog;
 
 namespace LetsClip.Services.Integration;
 
-public sealed class BrowserSignIn<T>(
-    string service,
-    int[] ports,
-    Func<string, string> page,
-    Func<KeyValuePair<string, string>[], CancellationToken, Task<T?>> trade
-)
-    where T : struct
+public static class BrowserSignIn
 {
-    private static readonly Logger s_logger = LogManager.GetLogger("BrowserSignIn");
+    private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
     private static readonly TimeSpan s_signInTime = TimeSpan.FromMinutes(5);
 
@@ -33,22 +27,19 @@ public sealed class BrowserSignIn<T>(
         Debug.Assert(SelfTestPasses());
     }
 
-    public Task<T?>? Running
+    public static Task<(string Token, string Name)?>? Running
     {
         get => field is { IsCompleted: false } running ? running : null;
         private set;
     }
 
-    private string? _opened;
+    private static string? s_opened;
 
-    private Task _lingering = Task.CompletedTask;
-    private CancellationTokenSource _endLinger = new();
-
-    public Task<T?> StartAsync()
+    public static Task<(string Token, string Name)?> StartAsync()
     {
         if (Running is { } running)
         {
-            if (_opened is { } opened)
+            if (s_opened is { } opened)
             {
                 Explorer.Open(opened);
             }
@@ -61,31 +52,23 @@ public sealed class BrowserSignIn<T>(
         return signIn;
     }
 
-    private async Task<T?> SignInAsync()
+    private static async Task<(string Token, string Name)?> SignInAsync()
     {
-        await _endLinger.CancelAsync();
-        await _lingering;
-        _endLinger = new CancellationTokenSource();
-
-        if (Listen() is not { } listener)
-        {
-            s_logger.Warn($"Failed To Sign In: Service={service}, Reason=No Free Port");
-            return null;
-        }
-
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
         var redirect = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}";
         var state = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
         var verifier = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
         var challenge = Base64Url.EncodeToString(
             SHA256.HashData(Encoding.ASCII.GetBytes(verifier))
         );
-        var address = page(
+        var address = CloudUpload.SignInPage(
             $"response_type=code&redirect_uri={Uri.EscapeDataString(redirect)}&state={state}"
                 + $"&code_challenge={challenge}&code_challenge_method=S256"
         );
 
-        _opened = $"{redirect}/";
-        Explorer.Open(_opened);
+        s_opened = $"{redirect}/";
+        Explorer.Open(s_opened);
         using var waiting = new CancellationTokenSource(s_signInTime);
         string? ended = null;
         try
@@ -101,7 +84,7 @@ public sealed class BrowserSignIn<T>(
 
                 if (line.StartsWith("GET / ", StringComparison.Ordinal))
                 {
-                    await AnswerAsync(stream, $"Opening {service}", waiting.Token, address);
+                    await AnswerAsync(stream, "Opening Microsoft", waiting.Token, address);
                     continue;
                 }
 
@@ -117,7 +100,7 @@ public sealed class BrowserSignIn<T>(
                     var reason = query["error_description"]?.Split('\n')[0].Trim() ?? error;
                     ended = NetworkTrouble.UnfinishedSignIn;
                     await AnswerAsync(stream, ended, waiting.Token);
-                    s_logger.Warn($"Failed To Sign In: Service={service}, Reason={reason}");
+                    s_logger.Warn($"Failed To Sign In: Reason={reason}");
                     return null;
                 }
 
@@ -128,19 +111,13 @@ public sealed class BrowserSignIn<T>(
                     ? NetworkTrouble.UnfinishedSignIn
                     : $"{AppInfo.DisplayName} is connected and you can close this tab";
                 await AnswerAsync(stream, ended, waiting.Token);
-                s_logger.Info(
-                    signedIn is null
-                        ? $"Failed To Sign In: Service={service}, Reason=No Key"
-                        : $"Signed In: Service={service}"
-                );
+                s_logger.Info(signedIn is null ? "Failed To Sign In: Reason=No Key" : "Signed In");
                 return signedIn;
             }
         }
         catch (OperationCanceledException)
         {
-            s_logger.Info(
-                $"Failed To Sign In: Service={service}, Reason=Nobody Finished In 5 Minutes"
-            );
+            s_logger.Info("Failed To Sign In: Reason=Nobody Finished In 5 Minutes");
             return null;
         }
         finally
@@ -151,38 +128,14 @@ public sealed class BrowserSignIn<T>(
             }
             else
             {
-                _lingering = AnswerLateAsync(listener, ended, _endLinger.Token);
+                _ = AnswerLateAsync(listener, ended);
             }
         }
     }
 
-    private TcpListener? Listen()
+    private static async Task AnswerLateAsync(TcpListener listener, string text)
     {
-        foreach (var port in ports)
-        {
-            var listener = new TcpListener(IPAddress.Loopback, port);
-            try
-            {
-                listener.Start();
-                return listener;
-            }
-            catch (SocketException)
-            {
-                listener.Dispose();
-            }
-        }
-
-        return null;
-    }
-
-    private static async Task AnswerLateAsync(
-        TcpListener listener,
-        string text,
-        CancellationToken ended
-    )
-    {
-        using var lingering = CancellationTokenSource.CreateLinkedTokenSource(ended);
-        lingering.CancelAfter(s_linger);
+        using var lingering = new CancellationTokenSource(s_linger);
         try
         {
             while (true)
@@ -203,7 +156,7 @@ public sealed class BrowserSignIn<T>(
         }
     }
 
-    private async Task<T?> TradeAsync(
+    private static async Task<(string Token, string Name)?> TradeAsync(
         string code,
         string redirect,
         string verifier,
@@ -212,7 +165,7 @@ public sealed class BrowserSignIn<T>(
     {
         try
         {
-            return await trade(
+            return await CloudUpload.TradeAsync(
                 [
                     new("grant_type", "authorization_code"),
                     new("code", code),
@@ -224,9 +177,7 @@ public sealed class BrowserSignIn<T>(
         }
         catch (Exception exception) when (NetworkTrouble.IsPassing(exception, cancel))
         {
-            s_logger.Warn(
-                $"Failed To Sign In: Service={service}, Error={exception.GetType().Name}"
-            );
+            s_logger.Warn($"Failed To Sign In: Error={exception.GetType().Name}");
             return null;
         }
     }

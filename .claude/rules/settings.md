@@ -16,14 +16,14 @@ paths:
 # Settings And Game Icons
 
 **The file**
-- `settings.json` is written about 300 ms after a change through a flushed temporary file and a rename, at once before Exit, an update and after Reset; a write that failed goes along with the next. Unreadable: kept as `.damaged`. Still locked: defaults, saving off for that run. The webhook, the cloud token and the soundboard's bot token are DPAPI encrypted (`dpapi:`), so its bytes differ on every save.
-- Defaults are the owner's own settings, for a first start and Reset to Default: 1 minute, 1080p60, Games and Apps Only, Game and Voice Chat at 80%, the microphone on at 20%, Noise Cancellation, Save Sound as Chime, Notifications, Save by Saying "Clip That" and Start with Windows on. An existing install keeps its choices; a new default reaches it only when the owner asks.
+- `settings.json` is written about 300 ms after a change through a flushed temporary file and a rename, at once before Exit, an update and after Reset; a write that failed goes along with the next. Unreadable: kept as `.damaged`. Still locked: defaults, saving off for that run. The cloud token and the Discord bot's token are DPAPI encrypted (`dpapi:`), so its bytes differ on every save.
+- Defaults are the owner's own settings, for a first start and Reset to Default: 1 minute, 1080p60, Games and Apps Only, Game and Voice Chat at 80%, the microphone on at 20%, Noise Cancellation, Save Sound as Marimba, Notifications, Save by Saying "Clip That" and Start with Windows on. An existing install keeps its choices; a new default reaches it only when the owner asks.
 - Reset acts at once and offers Undo. It keeps the clips folder, games, Discord, the cloud and what pages remember (`UserSettings.WithChoicesOf`), so a new setting resets by itself.
 
 **The page**
 - Tabs Recording, Saving, Sharing and Audio in one centred column of at most 960 px. Fix chips open `Settings.SavingRoute` and `SharingRoute`, which are tab numbers.
 - No line under a title, so the title says it all. A greyed control shows Not Used where its value was, never a tooltip; only an empty Recently Deleted says No Deleted Clips in one.
-- A row holds one account and its one red unlink icon, or nobody can tell which account it ends. What else needs that account connects where it is used and has no row (the soundboard's bot, `export-discord.md`).
+- A row holds one account and its one red unlink icon, or nobody can tell which account it ends. What else needs that account gets no row (the soundboard).
 - Save Sound is its volume button, whose mute is off, beside a select of `SaveTone`, and a pick plays at once.
 - The default or recommended choice of a select carries that word greyed on its right (`CostSelect`), never as an item. Automatic in a device list is a real choice: it follows Windows and shows the device it follows. A select marks its picked item by itself, so only the microphones carry a check mark, where Automatic also checks the device it follows. No select has a label of its own beside a row's title, only an `aria-label`.
 - Everything counts at once, a game's own length, resolution and frame rate too: no Save anywhere, a pick equal to the general one is forgotten (`GameSettingsButton`).

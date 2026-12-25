@@ -1,0 +1,53 @@
+@inherits LiveComponent
+
+@if (Controller.Settings.DiscordServerName is { } name)
+{
+    <AccountChip Icon="@Icons.Material.Rounded.Forum"
+                 Text="@name"
+                 Link="@Link"
+                 Tip="Open in Discord" />
+}
+@if (Controller.Settings.HasDiscord)
+{
+    <FieldDetail Class="fixed-width">
+        <ChoiceSelect T="string"
+                      Value="Controller.Settings.DiscordChannel"
+                      ValueChanged="PickChannel"
+                      ToStringFunc="NameOf"
+                      Placeholder="Pick a Channel"
+                      aria-label="Clip Channel">
+            @foreach (var channel in _channels)
+            {
+                <MudSelectItem T="string"
+                               Value="channel.Id">
+                    <ItemLabel Text="@($"#{channel.Name}")" />
+                </MudSelectItem>
+            }
+        </ChoiceSelect>
+    </FieldDetail>
+}
+else
+{
+    @if (Controller.Settings.DiscordServerName is not null)
+    {
+        <ProblemChip Text="Bot Stopped Working"
+                     Tip="Connect Again"
+                     OnClick="ConnectAsync" />
+    }
+    <MudButton Variant="Variant.Filled"
+               Color="Color.Info"
+               Size="Size.Small"
+               StartIcon="@Icons.Material.Rounded.Link"
+               Class="fade-in"
+               OnClick="ConnectAsync">
+        @(s_invite is null ? "Connect" : "Waiting for the Browser")
+    </MudButton>
+}
+@if (s_invite is null && Controller.Settings is { DiscordBot: not null } or { DiscordServerName: not null })
+{
+    <IconButton Icon="@Icons.Material.Rounded.LinkOff"
+                Text="Disconnect Discord"
+                Color="Color.Error"
+                Class="fade-in"
+                OnClick="Disconnect" />
+}

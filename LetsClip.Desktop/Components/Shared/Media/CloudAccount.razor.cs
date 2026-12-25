@@ -41,7 +41,7 @@ public partial class CloudAccount
 
     protected override async Task OnInitializedAsync()
     {
-        if (CloudUpload.SignIn.Running is { } running)
+        if (BrowserSignIn.Running is { } running)
         {
             await running;
         }
@@ -49,8 +49,8 @@ public partial class CloudAccount
 
     private async Task ConnectAsync()
     {
-        var again = CloudUpload.SignIn.Running is not null;
-        var signedIn = await CloudUpload.SignIn.StartAsync();
+        var again = BrowserSignIn.Running is not null;
+        var signedIn = await BrowserSignIn.StartAsync();
         if (again)
         {
             return;

@@ -21,7 +21,7 @@ else
                StartIcon="@Icons.Material.Rounded.Link"
                Class="fade-in"
                OnClick="ConnectAsync">
-        @(CloudUpload.SignIn.Running is not null ? "Waiting for the Browser" : "Connect")
+        @(BrowserSignIn.Running is not null ? "Waiting for the Browser" : "Connect")
     </MudButton>
 }
 @if (Controller.Settings.CloudUser is not null)

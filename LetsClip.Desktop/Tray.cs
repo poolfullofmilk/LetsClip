@@ -155,8 +155,13 @@ public sealed partial class Tray
                 ? _controller.ReleaseAsync(CaptureHolds.DisplayOff)
                 : _controller.HoldAsync(CaptureHolds.DisplayOff);
 
-        DiscordPost.Gone += webhook => _window.Dispatcher.InvokeAsync(() => ForgetWebhook(webhook));
-        controller.Exports.IsConnected = webhook => controller.Settings.DiscordWebhook == webhook;
+        DiscordPost.Lost += change =>
+            _window.Dispatcher.InvokeAsync(() =>
+            {
+                controller.UpdateSettings(change);
+                controller.Exports.CancelSends(running: false);
+            });
+        controller.Exports.IsConnected = target => controller.Settings.DiscordBot == target.Bot;
 
         _window.IsVisibleChanged += (_, _) =>
         {

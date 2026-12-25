@@ -93,7 +93,7 @@
                                           Value="@(Controller.Settings.SaveSound ? Controller.Settings.SaveSoundVolume : 0)"
                                           ValueChanged="SetSaveSoundVolume" />
                             <FieldDetail Class="fixed-width"
-                                         Detail="@(Controller.Settings.SaveSound ? null : "Not Used")">
+                                         Detail="@(Controller.Settings.SaveSound ? DetailOf(Controller.Settings.SaveTone) : "Not Used")">
                                 <ChoiceSelect T="SaveTone"
                                               Value="Controller.Settings.SaveTone"
                                               ValueChanged="SetSaveTone"
@@ -104,7 +104,8 @@
                                     {
                                         <MudSelectItem T="SaveTone"
                                                        Value="tone">
-                                            <ItemLabel Text="@tone.ToString()" />
+                                            <ItemLabel Text="@tone.ToString()"
+                                                       Detail="@DetailOf(tone)" />
                                         </MudSelectItem>
                                     }
                                 </ChoiceSelect>
@@ -182,7 +183,7 @@
                     <MudPaper Elevation="4"
                               Class="rounded-panel px-6 py-2">
                         <SettingRow Title="Discord">
-                            <DiscordChannel />
+                            <DiscordAccount />
                         </SettingRow>
                         <SettingRow Title="Cloud">
                             <CloudAccount />

@@ -1,0 +1,35 @@
+<MudDialog>
+
+    <DialogContent>
+        <MudStack>
+            <MudText Typo="Typo.body2"
+                     Class="text-relaxed">
+                A bot of your own sends clips and sounds, so make an application there, press Reset Token under Bot and paste the token here
+            </MudText>
+            <MudButton Color="Color.Info"
+                       Size="Size.Small"
+                       Class="ms-n1 align-self-start"
+                       OnClick="@(() => Explorer.Open("https://discord.com/developers/applications"))">
+                Open Developer Portal
+            </MudButton>
+            <TextField @bind-Value="Token"
+                       Label="Bot Token"
+                       InputType="InputType.Password"
+                       Immediate
+                       AutoFocus
+                       OnKeyDown="OnKeyDown" />
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => MudDialog.Cancel()">
+            Cancel
+        </MudButton>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Info"
+                   Disabled="@string.IsNullOrWhiteSpace(Token)"
+                   OnClick="Connect">
+            Connect
+        </MudButton>
+    </DialogActions>
+
+</MudDialog>

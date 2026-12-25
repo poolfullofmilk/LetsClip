@@ -215,15 +215,6 @@ public sealed partial class Tray
         _endingSaid?.TrySetResult();
     }
 
-    private void ForgetWebhook(string webhook)
-    {
-        _controller.UpdateSettings(settings =>
-            settings.DiscordWebhook == webhook ? settings with { DiscordWebhook = null } : settings
-        );
-
-        _controller.Exports.CancelSends(webhook, running: false);
-    }
-
     private async Task WarnIfBrokenAsync(ClipInfo clip)
     {
         var name = Path.GetFileName(clip.Path);

@@ -198,17 +198,17 @@ public partial class ExportPanel : IDisposable
     private bool IsInCloud => Clip.SharesLink && !ChangesFile;
 
     private bool IsSentToDiscord =>
-        Controller.Settings.DiscordWebhook is { } webhook
+        Controller.Settings.DiscordTarget is { } target
         && _marks?.Uploaded
             == (
                 IsInCloud && Clip.CloudLink is { } link
-                    ? ClipExporter.LinkKeyOf(link, webhook)
-                    : ClipExporter.KeyOf(CurrentChoice(), webhook)
+                    ? ClipExporter.LinkKeyOf(link, target.Channel)
+                    : ClipExporter.KeyOf(CurrentChoice(), target.Channel)
             );
 
     private string? _working;
 
-    private bool HasChannel => Controller.Settings.DiscordWebhook is not null;
+    private bool HasChannel => Controller.Settings.DiscordTarget is not null;
 
     private bool CanSound =>
         CanSend && WithAudio && Range.Length < DiscordPost.SoundSeconds + (TrimRange.Step / 2);
@@ -302,7 +302,7 @@ public partial class ExportPanel : IDisposable
             );
         }
 
-        if (HasChannel)
+        if (Controller.Settings.HasDiscord)
         {
             yield return new(
                 ClipMenu.Place.Soundboard,
@@ -626,12 +626,12 @@ public partial class ExportPanel : IDisposable
         ISnackbar snackbar
     )
     {
-        if (settings.DiscordWebhook is not { } webhook)
+        if (settings.DiscordTarget is not { } target)
         {
             return;
         }
 
-        var answer = await ExportRunner.SendLinkAsync(webhook, link, Path.GetFileName(path));
+        var answer = await ExportRunner.SendLinkAsync(target, link, Path.GetFileName(path));
         if (answer != PostAnswer.Sent)
         {
             snackbar.Add(ExportRunner.ProblemOf(answer), Severity.Warning);
@@ -643,7 +643,7 @@ public partial class ExportPanel : IDisposable
             ClipLibrary.UpdateMetadata(now, stored =>
                 stored with
                 {
-                    Uploaded = ClipExporter.LinkKeyOf(link, webhook),
+                    Uploaded = ClipExporter.LinkKeyOf(link, target.Channel),
                 }
             )
         );
@@ -665,15 +665,7 @@ public partial class ExportPanel : IDisposable
 
     private async Task SoundboardAsync()
     {
-        if (
-            Controller.Settings is not { SoundboardBot: not null, SoundboardServer: not null }
-            && !await SoundboardDialog.ConnectAsync(DialogService)
-        )
-        {
-            return;
-        }
-
-        if (Controller.Settings is not { SoundboardBot: { } bot, SoundboardServer: { } server })
+        if (Controller.Settings is not { DiscordBot: { } bot, DiscordServer: { } server })
         {
             return;
         }
@@ -807,9 +799,7 @@ public partial class ExportPanel : IDisposable
     private void Upload(string path, double seconds, bool send)
     {
         var settings = Controller.Settings;
-        if (
-            Exports.Cloud(path, seconds, settings, send ? settings.DiscordWebhook : null) is { } say
-        )
+        if (Exports.Cloud(path, seconds, settings, send ? settings.DiscordTarget : null) is { } say)
         {
             Snackbar.Add(say, Severity.Warning);
         }

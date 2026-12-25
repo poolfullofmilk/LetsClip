@@ -5,6 +5,7 @@ using System.Text;
 using LetsClip.Data.Enums;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
+using LetsClip.Services.Integration;
 using NLog;
 
 namespace LetsClip.Services.Media;
@@ -28,7 +29,7 @@ public sealed record ExportRequest(
 }
 
 public sealed record DiscordSend(
-    string Webhook,
+    DiscordTarget Target,
     string? Message,
     double Limit,
     ExportRequest? Smaller,
@@ -36,7 +37,7 @@ public sealed record DiscordSend(
     bool Trial
 );
 
-public sealed record CloudSend(string Token, string? Webhook);
+public sealed record CloudSend(string Token, DiscordTarget? Target);
 
 public sealed record ExportChoice(
     ClipInfo Clip,
@@ -350,7 +351,7 @@ public static partial class ClipExporter
 
     public static DiscordCopy ToChannel(
         ExportChoice choice,
-        string webhook,
+        DiscordTarget target,
         string? message,
         double limit,
         double? refused
@@ -398,7 +399,7 @@ public static partial class ClipExporter
             var (copy, trying) = tries[index];
             next = copy.Request! with
             {
-                Send = new DiscordSend(webhook, message, copy.Megabytes, next, copy.Itself, trying),
+                Send = new DiscordSend(target, message, copy.Megabytes, next, copy.Itself, trying),
             };
         }
 
@@ -429,27 +430,28 @@ public static partial class ClipExporter
             false
         );
         var choice = new ExportChoice(clip, media, TrimRange.Whole(60), new SoundMix(), true);
+        var target = new DiscordTarget("Bot", "Channel");
         bool Tries(long bytes, double refusedAt) =>
             ToChannel(
                 choice with
                 {
                     Clip = clip with { SizeBytes = bytes },
                 },
-                "Hook",
+                target,
                 null,
                 20,
                 refusedAt
             ).Request
                 is { Send.Trial: true };
-        var sent = ToChannel(choice, "Hook", null, 20, null).Request;
-        var refused = ToChannel(choice, "Hook", null, 20, 50).Request;
-        var boosted = ToChannel(choice, "Hook", null, 50, null).Request;
+        var sent = ToChannel(choice, target, null, 20, null).Request;
+        var refused = ToChannel(choice, target, null, 20, 50).Request;
+        var boosted = ToChannel(choice, target, null, 50, null).Request;
         var small = ToChannel(
             choice with
             {
                 Clip = clip with { SizeBytes = 10_000_000 },
             },
-            "Hook",
+            target,
             null,
             20,
             null
@@ -469,7 +471,7 @@ public static partial class ClipExporter
                 Media = parts,
                 Clip = clip with { SizeBytes = 21_400_000 },
             },
-            "Hook",
+            target,
             null,
             20,
             null

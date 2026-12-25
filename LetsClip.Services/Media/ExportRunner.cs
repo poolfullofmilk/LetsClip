@@ -77,7 +77,7 @@ public sealed class ExportRunner
 
     public bool IsBusy => Running is not null || _waiting.Count > 0;
 
-    public Func<string, bool> IsConnected { get; set; } = _ => true;
+    public Func<DiscordTarget, bool> IsConnected { get; set; } = _ => true;
 
     public bool IsExporting(string? path)
     {
@@ -196,8 +196,8 @@ public sealed class ExportRunner
 
         var uploaded =
             outcome.SentLimit is not null ? request.Done
-            : outcome is { LinkSent: true, Link: { } link } && request.Cloud?.Webhook is { } channel
-                ? ClipExporter.LinkKeyOf(link, channel)
+            : outcome is { LinkSent: true, Link: { } link } && request.Cloud?.Target is { } target
+                ? ClipExporter.LinkKeyOf(link, target.Channel)
             : null;
         if (outcome.File is not null || uploaded is not null)
         {
@@ -218,7 +218,7 @@ public sealed class ExportRunner
         Finished?.Invoke(outcome);
     }
 
-    public string? Cloud(string path, double seconds, UserSettings settings, string? webhook)
+    public string? Cloud(string path, double seconds, UserSettings settings, DiscordTarget? target)
     {
         if (settings.CloudToken is not { } token)
         {
@@ -242,7 +242,7 @@ public sealed class ExportRunner
                 null,
                 0,
                 "",
-                Cloud: new CloudSend(token, webhook)
+                Cloud: new CloudSend(token, target)
             )
         );
         return null;
@@ -250,21 +250,21 @@ public sealed class ExportRunner
 
     public string? Discord(ExportChoice choice, UserSettings settings)
     {
-        if (settings.DiscordWebhook is not { } webhook)
+        if (settings.DiscordTarget is not { } target)
         {
             return null;
         }
 
         var send = ClipExporter.ToChannel(
             choice,
-            webhook,
+            target,
             ClipLibrary.MetadataOf(choice.Clip.Path)?.Title,
             settings.DiscordLimit,
             settings.DiscordRefused
         );
         if (send.Request is { } request)
         {
-            _ = RunAsync(request with { Done = ClipExporter.KeyOf(choice, webhook) });
+            _ = RunAsync(request with { Done = ClipExporter.KeyOf(choice, target.Channel) });
         }
 
         return send.Problem ?? send.Warning;
@@ -289,12 +289,12 @@ public sealed class ExportRunner
         _cancel?.Cancel();
     }
 
-    public void CancelSends(string webhook, bool running)
+    public void CancelSends(bool running)
     {
         foreach (
             var send in _waiting
                 .Append(running ? Running : null)
-                .Where(request => request?.Send?.Webhook == webhook)
+                .Where(request => request?.Send is not null)
                 .ToList()
         )
         {
@@ -386,7 +386,7 @@ public sealed class ExportRunner
                 answer = await RetriedAsync(
                     () =>
                         DiscordPost.PostAsync(
-                            send.Webhook,
+                            send.Target,
                             posted,
                             send.Message,
                             uploading.Report,
@@ -497,14 +497,14 @@ public sealed class ExportRunner
                 token
             );
             var uploaded = new ExportOutcome(request, null, problem, Link: link);
-            if (link is null || cloud.Webhook is not { } webhook || !IsConnected(webhook))
+            if (link is null || cloud.Target is not { } target || !IsConnected(target))
             {
                 return uploaded;
             }
 
             try
             {
-                var answer = await SendLinkAsync(webhook, link, Path.GetFileName(path), token);
+                var answer = await SendLinkAsync(target, link, Path.GetFileName(path), token);
                 return answer == PostAnswer.Sent
                     ? uploaded with
                     {
@@ -609,14 +609,14 @@ public sealed class ExportRunner
     }
 
     public static Task<PostAnswer> SendLinkAsync(
-        string webhook,
+        DiscordTarget target,
         string link,
         string clip,
         CancellationToken token = default
     )
     {
         return RetriedAsync(
-            () => DiscordPost.PostLinkAsync(webhook, link, clip, token),
+            () => DiscordPost.PostLinkAsync(target, link, clip, token),
             PostAttempts,
             token
         );
@@ -695,7 +695,7 @@ public sealed class ExportRunner
         return answer switch
         {
             PostAnswer.Busy => DiscordPost.Unreachable,
-            PostAnswer.Gone => "The Discord link stopped working so connect it again in Settings",
+            PostAnswer.Gone => DiscordPost.Stopped,
             _ => "Discord did not take the clip",
         };
     }

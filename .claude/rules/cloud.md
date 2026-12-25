@@ -7,7 +7,7 @@ paths:
 
 # Cloud
 
-- Both sign ins share one loopback page on `127.0.0.1` (`BrowserSignIn`, PKCE, no secret): Discord on ports 47611 to 47613 as registered, Microsoft on any free one. Discord's public application is `1581473135918588007`; Disconnect deletes its webhook once Undo is gone.
+- The sign in comes back to a loopback page on any free port of `127.0.0.1` (`BrowserSignIn`, PKCE, no secret), which stays 5 minutes for a tab that asks again.
 - The cloud is the owner's alone (single tenant), its row always shown. Account `poolfullofmilk`, container `clips`, public blobs under random 96 bit names, `x-ms-version` 2021-08-06 so ranges answer 206. Pictures and clips are immutable, pages `no-cache`. Links stay on `blob.core.windows.net`, since a custom domain needs a paid front.
 - A clip's blobs all start with its link: `.mp4`, `.small.mp4` (for a clip over 25 MB, itself at most that and 1.5 MB a second, since Discord draws no card for a big `og:video`), `.jpg`, `.strip40.jpg`, `.sound.txt`, `.icon.png` (sent again by a sync once the PC's is newer and of another size), and the page itself. Their one oEmbed answer is the site's `card.json`. A new kind goes into `ClipLibrary.SharedSuffixes` when it is a file from Thumbnails, sent by a sync, otherwise into `CloudUpload.PartsOf`, or a removal leaves it behind.
 

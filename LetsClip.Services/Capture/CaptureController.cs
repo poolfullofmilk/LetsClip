@@ -93,7 +93,6 @@ public sealed class CaptureController : IDisposable
 
         Exports.Finished += LearnDiscordLimit;
         CloudUpload.Renewed += KeepCloudKey;
-        DiscordPost.BotGone += ForgetBot;
 
         Exports.Finished += outcome => _ = outcome.Link is null ? null : SyncCloudAsync();
         ClipLibrary.CloudCardLost += () => _ = SyncCloudAsync();
@@ -262,24 +261,11 @@ public sealed class CaptureController : IDisposable
         );
     }
 
-    private void ForgetBot(string bot, bool isRefused)
-    {
-        UpdateSettings(settings =>
-            settings.SoundboardBot != bot
-                ? settings
-                : settings with
-                {
-                    SoundboardBot = isRefused ? null : bot,
-                    SoundboardServer = null,
-                }
-        );
-    }
-
     private void LearnDiscordLimit(ExportOutcome outcome)
     {
         if (
             outcome.Request.Send is not { } send
-            || send.Webhook != Settings.DiscordWebhook
+            || send.Target.Bot != Settings.DiscordBot
             || outcome is { SentLimit: null, RefusedLimit: null }
         )
         {

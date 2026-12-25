@@ -26,7 +26,7 @@ public sealed record UserSettings(
     bool StartWithWindows = true,
     bool SaveSound = true,
     double SaveSoundVolume = 1,
-    SaveTone SaveTone = SaveTone.Chime,
+    SaveTone SaveTone = SaveTone.Marimba,
     bool Notifications = true,
     bool SystemAudio = true,
     bool OnlyGameAndDiscord = true,
@@ -46,16 +46,16 @@ public sealed record UserSettings(
     double PlayerVolume = UserSettings.OpeningVolume,
     bool PlayerMuted = false,
     WindowBounds? Window = null,
-    string? DiscordWebhook = null,
-    string? DiscordChannel = null,
     double DiscordLimit = SizeBudget.ServerLimit,
     double? DiscordRefused = null,
-    string? DiscordChannelUrl = null,
+    string? DiscordBot = null,
+    string? DiscordServer = null,
+    string? DiscordServerName = null,
+    string? DiscordChannel = null,
+    string? DiscordChannelName = null,
     string? CloudToken = null,
     string? CloudUser = null,
-    bool SaveByVoice = true,
-    string? SoundboardBot = null,
-    string? SoundboardServer = null
+    bool SaveByVoice = true
 )
 {
     public const double OpeningVolume = 0.5;
@@ -91,6 +91,15 @@ public sealed record UserSettings(
 
     [JsonIgnore]
     public string ClipsDirectory => ClipsFolder ?? AppInfo.DefaultClipsDirectory;
+
+    [JsonIgnore]
+    public bool HasDiscord => this is { DiscordBot: not null, DiscordServer: not null };
+
+    [JsonIgnore]
+    public DiscordTarget? DiscordTarget =>
+        HasDiscord && this is { DiscordBot: { } bot, DiscordChannel: { } channel }
+            ? new(bot, channel)
+            : null;
 
     [JsonIgnore]
     public double VoiceLevel => VoiceMuted ? 0 : VoiceVolume;
@@ -166,16 +175,15 @@ public sealed record UserSettings(
         return (
             settings with
             {
-                DiscordWebhook = Unprotect(settings.DiscordWebhook),
+                DiscordBot = Unprotect(settings.DiscordBot),
                 CloudToken = Unprotect(settings.CloudToken),
-                SoundboardBot = Unprotect(settings.SoundboardBot),
             }
         ).Normalized();
     }
 
     public UserSettings WithChoicesOf(UserSettings other)
     {
-        return other with
+        return other.WithDiscordOf(this) with
         {
             ClipsFolder = ClipsFolder,
             MovingFrom = MovingFrom,
@@ -188,15 +196,22 @@ public sealed record UserSettings(
             PlayerVolume = PlayerVolume,
             PlayerMuted = PlayerMuted,
             Window = Window,
-            DiscordWebhook = DiscordWebhook,
-            DiscordChannel = DiscordChannel,
-            DiscordLimit = DiscordLimit,
-            DiscordRefused = DiscordRefused,
-            DiscordChannelUrl = DiscordChannelUrl,
             CloudToken = CloudToken,
             CloudUser = CloudUser,
-            SoundboardBot = SoundboardBot,
-            SoundboardServer = SoundboardServer,
+        };
+    }
+
+    public UserSettings WithDiscordOf(UserSettings other)
+    {
+        return this with
+        {
+            DiscordLimit = other.DiscordLimit,
+            DiscordRefused = other.DiscordRefused,
+            DiscordBot = other.DiscordBot,
+            DiscordServer = other.DiscordServer,
+            DiscordServerName = other.DiscordServerName,
+            DiscordChannel = other.DiscordChannel,
+            DiscordChannelName = other.DiscordChannelName,
         };
     }
 
@@ -230,13 +245,13 @@ public sealed record UserSettings(
     {
         return this with
         {
-            DiscordWebhook = DiscordWebhook is null ? null : MaskedSecret,
+            DiscordBot = DiscordBot is null ? null : MaskedSecret,
+            DiscordServer = DiscordServer is null ? null : MaskedSecret,
+            DiscordServerName = DiscordServerName is null ? null : MaskedSecret,
             DiscordChannel = DiscordChannel is null ? null : MaskedSecret,
-            DiscordChannelUrl = DiscordChannelUrl is null ? null : MaskedSecret,
+            DiscordChannelName = DiscordChannelName is null ? null : MaskedSecret,
             CloudToken = CloudToken is null ? null : MaskedSecret,
             CloudUser = CloudUser is null ? null : MaskedSecret,
-            SoundboardBot = SoundboardBot is null ? null : MaskedSecret,
-            SoundboardServer = SoundboardServer is null ? null : MaskedSecret,
         };
     }
 
@@ -294,9 +309,8 @@ public sealed record UserSettings(
             {
                 var stored = this with
                 {
-                    DiscordWebhook = Protect(DiscordWebhook),
+                    DiscordBot = Protect(DiscordBot),
                     CloudToken = Protect(CloudToken),
-                    SoundboardBot = Protect(SoundboardBot),
                 };
                 JsonSerializer.Serialize(stream, stored, s_json);
                 stream.Flush(flushToDisk: true);
@@ -333,10 +347,8 @@ public sealed record UserSettings(
             && Changes(fresh with { CloudToken = "new" }, fresh with { CloudToken = "old" }) is []
             && Changes(fresh with { CloudToken = "new" }, fresh)
                 is ["Setting=CloudToken, Change=Set"]
-            && Changes(fresh, fresh with { DiscordWebhook = "old" })
-                is ["Setting=DiscordWebhook, Change=Removed"]
-            && Changes(fresh with { SoundboardBot = "new" }, fresh)
-                is ["Setting=SoundboardBot, Change=Set"]
+            && Changes(fresh, fresh with { DiscordBot = "old" })
+                is ["Setting=DiscordBot, Change=Removed"]
             && Changes(fresh with { FrameRate = 30 }, fresh)
                 is ["Setting=FrameRate, From=60, To=30"]
             && (
@@ -445,8 +457,7 @@ public sealed record UserSettings(
                 defaults.MicrophoneVolume
             ),
             VoiceVolume = SoundMix.Level(VoiceVolume, MaximumVolume, defaults.VoiceVolume),
-            DiscordWebhook = DiscordPost.WebhookOf(DiscordWebhook),
-            SoundboardBot = DiscordPost.BotOf(SoundboardBot),
+            DiscordBot = DiscordPost.BotOf(DiscordBot),
             DiscordLimit =
                 double.IsFinite(DiscordLimit) && DiscordLimit >= SizeBudget.ServerLimit
                     ? DiscordLimit

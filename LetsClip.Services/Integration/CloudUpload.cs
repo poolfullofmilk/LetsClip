@@ -122,16 +122,6 @@ public static partial class CloudUpload
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
     };
 
-    public static BrowserSignIn<(string Token, string Name)> SignIn { get; } =
-        new(
-            "Microsoft",
-            [0],
-            query =>
-                $"{LoginUrl}/authorize?client_id={ClientId}&{query}"
-                + $"&scope={Uri.EscapeDataString(Scope)}&prompt=select_account",
-            TradeAsync
-        );
-
     public static event Action<string, string?>? Renewed;
 
     private static readonly HttpClient s_client = new() { Timeout = TimeSpan.FromSeconds(30) };
@@ -184,7 +174,13 @@ public static partial class CloudUpload
     private static string LoginUrl { get; } =
         $"{s_standIn ?? "https://login.microsoftonline.com"}/{Tenant}/oauth2/v2.0";
 
-    private static async Task<(string Token, string Name)?> TradeAsync(
+    internal static string SignInPage(string query)
+    {
+        return $"{LoginUrl}/authorize?client_id={ClientId}&{query}"
+            + $"&scope={Uri.EscapeDataString(Scope)}&prompt=select_account";
+    }
+
+    internal static async Task<(string Token, string Name)?> TradeAsync(
         KeyValuePair<string, string>[] form,
         CancellationToken cancel
     )

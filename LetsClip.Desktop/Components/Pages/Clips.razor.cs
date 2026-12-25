@@ -405,7 +405,7 @@ public partial class Clips : IDisposable
     {
         if (CloudUpload.Takes(clip, Controller.Settings))
         {
-            await ToCloudAsync(clip, Controller.Settings.DiscordWebhook);
+            await ToCloudAsync(clip, Controller.Settings.DiscordTarget);
             return;
         }
 
@@ -437,12 +437,12 @@ public partial class Clips : IDisposable
         }
     }
 
-    private async Task ToCloudAsync(ClipInfo clip, string? webhook = null)
+    private async Task ToCloudAsync(ClipInfo clip, DiscordTarget? target = null)
     {
         if (
             !await ExportPanel.MayUploadAsync(
                 DialogService,
-                webhook is null ? "Upload to Cloud" : "Upload and Send",
+                target is null ? "Upload to Cloud" : "Upload and Send",
                 clip,
                 clip.Duration,
                 Controller.Settings
@@ -454,7 +454,7 @@ public partial class Clips : IDisposable
 
         Snackbar.RemoveByKey(clip.Path);
         if (
-            Controller.Exports.Cloud(clip.Path, clip.Duration, Controller.Settings, webhook) is
+            Controller.Exports.Cloud(clip.Path, clip.Duration, Controller.Settings, target) is
             { } say
         )
         {
