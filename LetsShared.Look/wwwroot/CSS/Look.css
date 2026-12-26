@@ -481,6 +481,69 @@ html {
     transition: box-shadow var(--quick);
 }
 
+.volume {
+    display: flex;
+    anchor-name: --volume;
+    anchor-scope: --volume;
+}
+
+.volume-pop {
+    position: fixed;
+    position-anchor: --volume;
+    position-area: top;
+    position-try-fallbacks: flip-block;
+    top: var(--mud-appbar-height);
+    align-self: end;
+    z-index: 10;
+    padding-block: 8px;
+    visibility: hidden;
+    transition: visibility var(--fade);
+    animation: settle var(--fade);
+}
+
+    .mud-dialog .volume-pop {
+        top: 0;
+    }
+
+    .volume:is(:hover, :has(:focus-visible)) :is(.volume-pop, .volume-paper) {
+        visibility: visible;
+        opacity: 1;
+    }
+
+@keyframes settle {
+    from, to {
+        position-try-fallbacks: none;
+    }
+}
+
+.volume-paper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 144px;
+    padding-top: 24px;
+    opacity: 0;
+    background-color: color-mix(in srgb, var(--mud-palette-surface) var(--popover-opacity), transparent);
+    backdrop-filter: var(--glass-blur);
+    transition: opacity var(--fade);
+}
+
+    .volume-level {
+        position: absolute;
+        top: 6px;
+        inset-inline: 0;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .volume-paper .mud-slider {
+        flex: none;
+        width: 100px;
+        height: auto;
+    }
+
 .header-row {
     box-sizing: content-box;
     min-height: var(--field-height);
@@ -679,6 +742,7 @@ html {
 .mud-dialog {
     border-radius: var(--radius-panel) !important;
     box-shadow: var(--mud-elevation-4);
+    animation-fill-mode: none;
 }
 
     .mud-dialog .mud-dialog-content {

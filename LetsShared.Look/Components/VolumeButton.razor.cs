@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
-namespace LetsClip.Desktop.Components.Shared.Common;
+namespace LetsShared.Look.Components;
 
-public partial class VolumeButton
+public sealed partial class VolumeButton
 {
     private const double Step = 0.1;
 
