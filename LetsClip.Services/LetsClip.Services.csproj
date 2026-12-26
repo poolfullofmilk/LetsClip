@@ -16,7 +16,7 @@
     </ItemGroup>
     <ItemGroup>
         <EmbeddedResource
-            Include="Integration\Site\*;$(PkgMudBlazor)\staticwebassets\MudBlazor.min.css;..\LetsShared.Look\wwwroot\CSS\Look.css;..\LetsShared.Look\wwwroot\JS\Look.js;..\LetsShared.Look\wwwroot\Fonts\*.woff2;..\LetsClip.Desktop\Icon.ico;..\LetsClip.Desktop\wwwroot\CSS\LetsClip.css;..\LetsClip.Desktop\wwwroot\CSS\Clips.css;..\LetsClip.Desktop\wwwroot\JS\Shared.js"
+            Include="Integration\Site\*;$(PkgMudBlazor)\staticwebassets\MudBlazor.min.css;..\LetsShared.Look\wwwroot\CSS\Look.css;..\LetsShared.Look\wwwroot\JS\Look.js;..\LetsShared.Look\wwwroot\Fonts\*.woff2;..\LetsClip.Desktop\Icon.ico;..\LetsClip.Desktop\wwwroot\CSS\LetsClip.css;..\LetsClip.Desktop\wwwroot\CSS\Clips.css;..\LetsClip.Desktop\wwwroot\CSS\Editor.css;..\LetsClip.Desktop\wwwroot\JS\Shared.js;..\LetsClip.Desktop\wwwroot\JS\Editor.js"
             LogicalName="%(Filename)%(Extension)"
         />
     </ItemGroup>

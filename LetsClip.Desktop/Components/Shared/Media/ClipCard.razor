@@ -18,7 +18,7 @@
             <MudImage Src="@DesktopShell.ThumbnailUrl(Picture)"
                       Alt="@Clip.Title"
                       ObjectFit="@(FillsCard ? ObjectFit.Cover : ObjectFit.Contain)"
-                      Class="fade-in"
+                      Class="d-block mud-width-full mud-height-full fade-in"
                       loading="lazy"
                       decoding="async"
                       draggable="false" />
@@ -83,7 +83,7 @@
     <MudStack Row
               AlignItems="AlignItems.Center"
               Spacing="1"
-              Class="clip-title-row">
+              Class="pt-2 ps-2">
         <MudElement HtmlTag="div"
                     Class="clip-text">
             <ClipName Clip="Clip"

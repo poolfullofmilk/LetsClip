@@ -9,7 +9,7 @@ paths:
 
 # Window, Tray, Notices And Updates
 
-- Closing the window hides it to the tray without a question; only the tray's Exit ends LetsClip, once a recording, a cut or crop being saved is whole, a folder move is through and an upload had 30 s more, which a pill then says. Windows' own end holds for all but the upload.
+- Closing the window hides it to the tray without a question; only the tray's Exit ends LetsClip, once a recording, a cut or crop being saved is whole, a folder move is through and a pressed upload had 30 s more, which a pill then says. Windows' own end holds for all but the upload.
 - Every notice outside the window is one `OverlayNotice` pill: never a Windows notification, never clickable, top middle of what is recorded, only with nothing recorded on the monitor in use (`Tray.Notify`). A save's pill and chime start together. Notifications gates only a save and the game being recorded; problems always show.
 - A hotkey another app holds is asked for again every 15 s (`RetryHotkey`).
 - WPF draws in software (`RenderMode.SoftwareOnly`): only the frame and the pills are WPF's, and a graphics device for them held 37 MB, 24 MB of graphics memory and 500 handles all day. The page keeps the graphics card.

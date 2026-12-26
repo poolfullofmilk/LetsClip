@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
 using LetsClip.Services.Media;
 using LetsClip.Services.Storage;
@@ -24,14 +25,13 @@ public sealed class MicrophoneMeter : IDisposable
     private readonly TaskCompletionSource _ended = new(
         TaskCreationOptions.RunContinuationsAsynchronously
     );
-    private MMDevice? _microphone;
-    private WasapiRecorder? _recorder;
-    private WasapiPlayer? _player;
-    private Process? _filters;
+    private readonly WasapiRecorder? _recorder;
+    private readonly WasapiPlayer? _player;
+    private readonly Process? _filters;
     private readonly Task[] _readers = [];
-    private Stream? _toFilters;
+    private readonly Stream? _toFilters;
     private readonly NoiseCleaner? _cleaner;
-    private BufferedWaveProvider? _heard;
+    private readonly BufferedWaveProvider? _heard;
     private float _peak;
 
     public bool HeardSound { get; private set; }
@@ -42,9 +42,8 @@ public sealed class MicrophoneMeter : IDisposable
     {
         try
         {
-            var microphone = _microphone = AudioDevices.Find(_enumerator, deviceId)
+            using var microphone = AudioDevices.Find(_enumerator, deviceId)
                 ?? _enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console);
-
             using var output = _enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Console);
             _player = new WasapiPlayerBuilder()
                 .WithDevice(output)
@@ -89,7 +88,6 @@ public sealed class MicrophoneMeter : IDisposable
         catch
         {
             StopAll();
-            _enumerator.Dispose();
             throw;
         }
     }
@@ -124,7 +122,6 @@ public sealed class MicrophoneMeter : IDisposable
         var cleaning = noiseCancellation ? $"{CaptureSession.MicrophoneCleaning}," : "";
         return
         [
-            "-hide_banner",
             "-loglevel",
             "error",
             "-f",
@@ -138,10 +135,7 @@ public sealed class MicrophoneMeter : IDisposable
             "-i",
             "pipe:0",
             "-af",
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"asetrate={AudioMixer.SampleRate},{cleaning}aresample={sampleRate}"
-            ),
+            $"asetrate={AudioMixer.SampleRate},{cleaning}aresample={sampleRate}",
             "-f",
             "f32le",
             "pipe:1",
@@ -198,12 +192,7 @@ public sealed class MicrophoneMeter : IDisposable
 
     private void Measure(ReadOnlySpan<float> samples)
     {
-        var peak = 0f;
-        foreach (var sample in samples)
-        {
-            peak = Math.Max(peak, Math.Abs(sample));
-        }
-
+        var peak = samples.IsEmpty ? 0 : Math.Abs(TensorPrimitives.MaxMagnitude(samples));
         lock (_gate)
         {
             _peak = Math.Max(_peak, peak);
@@ -227,8 +216,6 @@ public sealed class MicrophoneMeter : IDisposable
             }
 
             _cleaner?.Dispose();
-
-            _microphone?.Dispose();
             _player?.Dispose();
         }
         catch (COMException) { }
@@ -238,20 +225,12 @@ public sealed class MicrophoneMeter : IDisposable
             _ = FFmpeg.ReleaseAsync(filters, _readers);
         }
 
-        (_microphone, _recorder, _player, _filters, _toFilters, _heard) = (
-            null,
-            null,
-            null,
-            null,
-            null,
-            null
-        );
+        _enumerator.Dispose();
     }
 
     public void Dispose()
     {
         StopAll();
-        _enumerator.Dispose();
         s_logger.Info("Stopped Testing A Microphone");
         GC.SuppressFinalize(this);
     }

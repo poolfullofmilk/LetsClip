@@ -18,7 +18,7 @@
 3. Press F10 to save a clip
 
 ## ⚠️ Important
-- Nothing leaves your PC unless you post it
+- Nothing leaves your PC unless you post it or connect your own cloud
 - Made for Windows 11, HDR is not supported
 - Windows may warn on the first run since the app is not signed: More info, then Run anyway
 

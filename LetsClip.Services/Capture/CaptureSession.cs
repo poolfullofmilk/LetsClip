@@ -80,14 +80,8 @@ public sealed class CaptureSession(
 
     public void Adjust(CaptureOptions wanted)
     {
-        Options = Options with
-        {
-            Seconds = wanted.Seconds,
-            MicrophoneVolume = wanted.MicrophoneVolume,
-            VoiceVolume = wanted.VoiceVolume,
-        };
-        Mixer?.SetMicrophoneVolume(wanted.MicrophoneVolume);
-        Mixer?.SetVoiceVolume(wanted.VoiceVolume);
+        Options = wanted;
+        Mixer?.SetVolumes(wanted);
     }
 
     private long CacheBytes =>
@@ -179,15 +173,13 @@ public sealed class CaptureSession(
             Folder,
             OnSegmentAdded
         );
-        bool IsReady() =>
-            (WaitsForWindow || Video.FirstSegment.IsCompleted)
-            && Audio?.FirstSegment.IsCompleted != false;
+        bool IsReady() => (WaitsForWindow || Video.HasStarted) && Audio?.HasStarted != false;
         await Waiting.WhileAsync(() => !IsReady() && !HasEnded, s_startTimeout);
         if (!IsReady())
         {
             var ended = HasEnded;
             s_logger.Warn(
-                $"Failed To Start Capture: Reason={(ended ? "FFmpeg Ended" : "Waited Too Long")}, Frames={Video.FramesSoFar}, VideoStarted={Video.FirstSegment.IsCompleted}, AudioStarted={Audio?.FirstSegment.IsCompleted}, Error={Video.LastError ?? Audio?.LastError ?? "None"}"
+                $"Failed To Start Capture: Reason={(ended ? "FFmpeg Ended" : "Waited Too Long")}, Frames={Video.FramesSoFar}, VideoStarted={Video.HasStarted}, AudioStarted={Audio?.HasStarted}, Error={Video.LastError ?? Audio?.LastError ?? "None"}"
             );
             throw ended
                 ? new InvalidOperationException("FFmpeg Ended")
@@ -312,22 +304,13 @@ public sealed class CaptureSession(
                 CultureInfo.InvariantCulture,
                 $"gfxcapture=hwnd={Options.GameWindow}:max_framerate={rate}:capture_cursor=1:width={width}:height={height}:resize_mode=scale_aspect:scale_mode=lanczos"
             )
-            : string.Create(
-                CultureInfo.InvariantCulture,
-                $"ddagrab=output_idx={monitor.OutputIndex}:framerate={rate}:draw_mouse=1:dup_frames=1"
-            );
+            : $"ddagrab=output_idx={monitor.OutputIndex}:framerate={rate}:draw_mouse=1:dup_frames=1";
 
-        var start = string.Create(
-            CultureInfo.InvariantCulture,
-            $"if(eq(N,0),st(0,(RTCTIME-{baseMicroseconds})/1000000/TB-PTS);st(1,PTS));"
-        );
+        var start = $"if(eq(N,0),st(0,(RTCTIME-{baseMicroseconds})/1000000/TB-PTS);st(1,PTS));";
 
         var clock = isWindow
             ? start
-                + string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"st(4,round((PTS+ld(0))*{rate}*TB));st(3,if(gt(ld(4),ld(3)),ld(4),if(eq(ld(4),ld(3)),ld(3)+1,ld(3))));ld(3)/({rate}*TB)"
-                )
+                + $"st(4,round((PTS+ld(0))*{rate}*TB));st(3,if(gt(ld(4),ld(3)),ld(4),if(eq(ld(4),ld(3)),ld(3)+1,ld(3))));ld(3)/({rate}*TB)"
             : start
                 + "st(2,ld(1)+N/(FR*TB));if(gt(abs(PTS-ld(2)),1.5/(FR*TB)),st(1,PTS-N/(FR*TB));st(2,PTS));ld(2)+ld(0)";
         var scaledWidth = rotated ? height : width;
@@ -342,21 +325,13 @@ public sealed class CaptureSession(
         var chain = new List<string> { source, $"setpts='{clock}'" };
         if (Encoder.GpuFrames && !Encoder.IsQuickSync)
         {
-            chain.Add(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"scale_d3d11=width={width}:height={height}{turn}:format=nv12"
-                )
-            );
+            chain.Add($"scale_d3d11=width={width}:height={height}{turn}:format=nv12");
         }
         else if (Encoder.GpuFrames)
         {
             chain.AddRange([
                 "hwmap=derive_device=qsv",
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"vpp_qsv=w={scaledWidth}:h={scaledHeight}{turn}:format=nv12:out_range=tv:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709"
-                ),
+                $"vpp_qsv=w={scaledWidth}:h={scaledHeight}{turn}:format=nv12:out_range=tv:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709",
             ]);
         }
         else
@@ -364,10 +339,7 @@ public sealed class CaptureSession(
             chain.AddRange([
                 "hwdownload",
                 "format=bgra",
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"scale={scaledWidth}:{scaledHeight}:flags=lanczos:out_color_matrix=bt709:out_range=tv"
-                ),
+                $"scale={scaledWidth}:{scaledHeight}:flags=lanczos:out_color_matrix=bt709:out_range=tv",
                 "format=nv12",
             ]);
             chain.AddRange(
@@ -383,19 +355,11 @@ public sealed class CaptureSession(
 
         string[] spareDevice =
             isWindow && Encoder.IsHardware && !Encoder.GpuFrames && !Encoder.IsQuickSync
-                ?
-                [
-                    "-init_hw_device",
-                    string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"d3d11va=spare:{monitor.AdapterIndex}"
-                    ),
-                ]
+                ? ["-init_hw_device", $"d3d11va=spare:{monitor.AdapterIndex}"]
                 : [];
 
         return
         [
-            "-hide_banner",
             "-loglevel",
             "level+warning",
             "-nostats",
@@ -404,7 +368,7 @@ public sealed class CaptureSession(
             "-stats_period",
             "1",
             "-init_hw_device",
-            string.Create(CultureInfo.InvariantCulture, $"d3d11va=capture:{monitor.AdapterIndex}"),
+            $"d3d11va=capture:{monitor.AdapterIndex}",
             .. spareDevice,
             "-filter_hw_device",
             "capture",
@@ -424,29 +388,11 @@ public sealed class CaptureSession(
         ];
     }
 
-    private static string LimiterFor(double volume)
-    {
-        return volume > 1 ? Limiter : "";
-    }
-
     private static List<string> AudioArguments(CaptureOptions options)
     {
         var channels = 2 + (options.SeparatesMicrophone ? 3 : 0) + (options.SeparatesVoice ? 3 : 0);
-        IReadOnlyList<string> layout =
-        [
-            "-ac",
-            channels.ToString(CultureInfo.InvariantCulture),
-            "-ch_layout",
-            channels switch
-            {
-                5 => "5.0",
-                8 => "7.1",
-                _ => "stereo",
-            },
-        ];
         return
         [
-            "-hide_banner",
             "-loglevel",
             "level+error",
             "-nostats",
@@ -456,7 +402,15 @@ public sealed class CaptureSession(
             "f32le",
             "-ar",
             AudioMixer.SampleRate.ToString(CultureInfo.InvariantCulture),
-            .. layout,
+            "-ac",
+            channels.ToString(CultureInfo.InvariantCulture),
+            "-ch_layout",
+            channels switch
+            {
+                5 => "5.0",
+                8 => "7.1",
+                _ => "stereo",
+            },
             "-i",
             "pipe:0",
             .. options.Stems.Length > 0 ? TrackFilters(options) : [],
@@ -478,7 +432,7 @@ public sealed class CaptureSession(
         {
             inputs.AddRange(["[microphone]", "[level]"]);
             parts.Add(
-                $"[microphone]{StereoOf(2, options.CleanMicrophone ? MicrophoneCleaning : null)}[clean];[level]pan=stereo|c0=2*c4|c1=2*c4[volume];[clean][volume]amultiply{LimiterFor(options.MicrophoneVolume)},asplit[microphoneMix][microphoneTrack]"
+                $"[microphone]{StereoOf(2, options.CleanMicrophone ? MicrophoneCleaning : null)}[clean];[level]pan=stereo|c0=2*c4|c1=2*c4[volume];[clean][volume]amultiply{(options.MicrophoneVolume > 1 ? Limiter : "")},asplit[microphoneMix][microphoneTrack]"
             );
         }
 
@@ -487,10 +441,7 @@ public sealed class CaptureSession(
             var first = options.SeparatesMicrophone ? 5 : 2;
             inputs.AddRange(["[voice]", "[voiceLevel]"]);
             parts.Add(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"[voice]{StereoOf(first, options.CleanVoice ? VoiceCleaning : null)}[voiceClean];[voiceLevel]pan=stereo|c0=2*c{first + 2}|c1=2*c{first + 2}[voiceVolume];[voiceClean][voiceVolume]amultiply{Limiter},asplit[voiceMix][voiceTrack]"
-                )
+                $"[voice]{StereoOf(first, options.CleanVoice ? VoiceCleaning : null)}[voiceClean];[voiceLevel]pan=stereo|c0=2*c{first + 2}|c1=2*c{first + 2}[voiceVolume];[voiceClean][voiceVolume]amultiply{Limiter},asplit[voiceMix][voiceTrack]"
             );
         }
 
@@ -498,22 +449,14 @@ public sealed class CaptureSession(
             .Where(input => input is not "[level]" and not "[voiceLevel]")
             .Select(input => input[1..^1]);
         var mixed = string.Concat(names.Select(name => $"[{name}Mix]"));
-        List<string> filters =
+        return
         [
             "-filter_complex",
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"[0:a]asplit={inputs.Count}{string.Concat(inputs)};{string.Join(";", parts)};{mixed}amix=inputs={names.Count()}:normalize=0{Limiter}[mix]"
-            ),
+            $"[0:a]asplit={inputs.Count}{string.Concat(inputs)};{string.Join(";", parts)};{mixed}amix=inputs={names.Count()}:normalize=0{Limiter}[mix]",
             "-map",
             "[mix]",
+            .. names.SelectMany(name => new[] { "-map", $"[{name}Track]" }),
         ];
-        foreach (var name in names)
-        {
-            filters.AddRange(["-map", $"[{name}Track]"]);
-        }
-
-        return filters;
     }
 
     private static string StereoOf(int first, string? cleaning)

@@ -4,6 +4,7 @@ import { setTimeout as pause } from "node:timers/promises";
 
 const port = Number(process.argv[2] ?? 9400);
 const blobs = new Map();
+const blocks = new Map();
 const guilds = new Map();
 const channels = [["2001", "general", 0], ["2002", "clips", 0], ["2003", "Lounge", 2], ["2004", "news", 5]].map(([id, name, type]) => ({ id, name, type }));
 let messages = [];
@@ -75,7 +76,7 @@ function list(response) {
     response.end(`<?xml version="1.0" encoding="utf-8"?><EnumerationResults><Blobs>${entries.join("")}</Blobs><NextMarker /></EnumerationResults>`);
 }
 
-async function put(request, response, name, rule) {
+async function put(request, response, name, rule, query) {
     const parts = [];
     let received = 0;
     for await (const part of request) {
@@ -85,12 +86,23 @@ async function put(request, response, name, rule) {
     }
 
     const { headers } = request;
-    if (headers["x-ms-blob-type"] !== "BlockBlob") return end(response, 400);
+    let data = Buffer.concat(parts);
+    if (query.get("comp") === "block") {
+        const source = headers["x-ms-copy-source"];
+        const [from, to] = (headers["x-ms-source-range"] ?? "").slice(6).split("-").map(Number);
+        if (source) data = blobs.get(decodeURIComponent(new URL(source).pathname.replace(/^\/clips\//, ""))).data.subarray(from, to + 1);
+        blocks.set(`${name} ${query.get("blockid")}`, data);
+        return end(response, 201);
+    }
+
+    const isList = query.get("comp") === "blocklist";
+    if (isList) data = Buffer.concat([...data.toString().matchAll(/<Latest>(.*?)<\/Latest>/g)].map(([, id]) => blocks.get(`${name} ${id}`)));
+    else if (headers["x-ms-blob-type"] !== "BlockBlob") return end(response, 400);
     blobs.set(name, {
-        data: Buffer.concat(parts),
+        data,
         written: new Date().toUTCString(),
         tag: `"${++issued}"`,
-        type: headers["content-type"],
+        type: headers[isList ? "x-ms-blob-content-type" : "content-type"],
         encoding: headers["content-encoding"],
         cache: headers["x-ms-blob-cache-control"],
         metadata: Object.fromEntries(Object.entries(headers).filter(([key]) => key.startsWith("x-ms-meta-")).map(([key, value]) => [key.slice(10), value])),
@@ -202,7 +214,7 @@ async function answer(request, response) {
     if (isListing) return list(response);
 
     const name = decodeURIComponent(pathname.replace(/^\/clips\//, ""));
-    if (request.method === "PUT") return put(request, response, name, rule);
+    if (request.method === "PUT") return put(request, response, name, rule, searchParams);
     if (request.method === "DELETE") return end(response, blobs.delete(name) ? 202 : 404);
     return get(request, response, name, rule);
 }

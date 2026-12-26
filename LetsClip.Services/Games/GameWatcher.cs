@@ -75,7 +75,7 @@ public sealed partial class GameWatcher : IDisposable
     private volatile bool _enabled;
     private int _checking;
     private bool _failing;
-    private Process? _game;
+    private volatile GameEntry? _game;
 
     private nint _window;
     private readonly HashSet<nint> _refused = [];
@@ -83,15 +83,13 @@ public sealed partial class GameWatcher : IDisposable
     private static readonly TimeSpan s_refusalLife = TimeSpan.FromSeconds(30);
     private long _refusedAt;
 
-    private bool _isGame;
-
     private readonly HashSet<string> _passedOver = [];
     private volatile IReadOnlyDictionary<string, GameEntry> _games =
         new Dictionary<string, GameEntry>();
 
     public GameWatcher()
     {
-        _timer = new Timer(_ => Check(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _timer = new Timer(_ => Check());
     }
 
     public event Action? GameChanged;
@@ -106,20 +104,11 @@ public sealed partial class GameWatcher : IDisposable
 
     private int _lastFront;
 
-    public string? GameName { get; private set; }
+    public string? GameName => _game?.Name;
 
-    public string? GameKey { get; private set; }
+    public string? GameKey => _game?.Key;
 
-    public int GameProcessId
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _game?.Id ?? 0;
-            }
-        }
-    }
+    public int GameProcessId { get; private set; }
 
     public static IReadOnlyList<int> VoiceApps(ProcessTree tree)
     {
@@ -141,28 +130,23 @@ public sealed partial class GameWatcher : IDisposable
     public void SetGames(IReadOnlyDictionary<string, GameEntry> games)
     {
         _games = games;
-
-        bool removed;
-        lock (_gate)
-        {
-            removed = _game is { } game && !games.ContainsKey(KeyOf(game));
-        }
-
-        if (removed)
+        if (GameKey is { } key && !games.ContainsKey(key))
         {
             ForgetGame();
         }
     }
 
-    private static string KeyOf(Process process)
+    private GameEntry? EntryOf(int processId)
     {
         try
         {
-            return GameScanner.NormalizeProcessKey(process.ProcessName);
+            return processId > 0 && Process.TryGetProcessById(processId, out var process)
+                ? _games.GetValueOrDefault(GameScanner.NormalizeProcessKey(process.ProcessName))
+                : null;
         }
         catch (InvalidOperationException)
         {
-            return "";
+            return null;
         }
     }
 
@@ -208,30 +192,20 @@ public sealed partial class GameWatcher : IDisposable
 
     private static List<AddedGame> RunningApps()
     {
-        var processes = Process.GetProcesses();
-        try
-        {
-            return
-            [
-                .. processes
-                    .Where(process =>
-                        process.Id != Environment.ProcessId
-                        && process.MainWindowHandle != 0
-                        && process.MainWindowTitle.Length > 0
-                        && !s_shellHosts.Contains(process.ProcessName)
-                    )
-                    .Select(AppOf)
-                    .Where(app => !GameScanner.IsWindowsOwn(app.Path))
-                    .DistinctBy(app => app.Key),
-            ];
-        }
-        finally
-        {
-            foreach (var process in processes)
-            {
-                process.Dispose();
-            }
-        }
+        return
+        [
+            .. Process
+                .GetProcesses()
+                .Where(process =>
+                    process.Id != Environment.ProcessId
+                    && process.MainWindowHandle != 0
+                    && process.MainWindowTitle.Length > 0
+                    && !s_shellHosts.Contains(process.ProcessName)
+                )
+                .Select(AppOf)
+                .Where(app => !GameScanner.IsWindowsOwn(app.Path))
+                .DistinctBy(app => app.Key),
+        ];
     }
 
     public static bool MayBeGame(AddedGame app)
@@ -268,7 +242,7 @@ public sealed partial class GameWatcher : IDisposable
 
     private static AddedGame AppOf(Process process)
     {
-        return PathOf(process) is { } path
+        return PathOf(process.Id) is { } path
             ? GameOf(path)
             : new AddedGame(
                 GameScanner.NormalizeProcessKey(process.ProcessName),
@@ -276,9 +250,9 @@ public sealed partial class GameWatcher : IDisposable
             );
     }
 
-    private static string? PathOf(Process process)
+    private static string? PathOf(int processId)
     {
-        using var opened = OpenProcess(QueryLimitedInformation, false, process.Id);
+        using var opened = OpenProcess(QueryLimitedInformation, false, processId);
         Span<char> path = stackalloc char[1024];
         var length = path.Length;
         return
@@ -297,7 +271,7 @@ public sealed partial class GameWatcher : IDisposable
             ForgiveRefusals();
             if (!HasOpenWindow || (!IsIconic(_window) && MayTakeOver()))
             {
-                _window = _game is { } game ? BestWindowOf(game.Id, _refused) : 0;
+                _window = _game is null ? 0 : BestWindowOf(GameProcessId, _refused);
             }
 
             return _window;
@@ -360,12 +334,12 @@ public sealed partial class GameWatcher : IDisposable
         lock (_gate)
         {
             ForgiveRefusals();
-            if (_game is not { } game || HasOpenWindow)
+            if (_game is null || HasOpenWindow)
             {
                 return false;
             }
 
-            var best = BestWindowOf(game.Id, _refused);
+            var best = BestWindowOf(GameProcessId, _refused);
             return best != 0 && best != _window && !IsIconic(best);
         }
     }
@@ -373,23 +347,15 @@ public sealed partial class GameWatcher : IDisposable
     private static unsafe List<nint> TopLevelWindows()
     {
         List<nint> windows = [];
-        var handle = GCHandle.Alloc(windows);
-        try
-        {
-            _ = EnumWindows(&CollectWindow, GCHandle.ToIntPtr(handle));
-        }
-        finally
-        {
-            handle.Free();
-        }
-
+        using var handle = new GCHandle<List<nint>>(windows);
+        _ = EnumWindows(&CollectWindow, GCHandle<List<nint>>.ToIntPtr(handle));
         return windows;
     }
 
     [UnmanagedCallersOnly]
     private static int CollectWindow(nint window, nint state)
     {
-        ((List<nint>)GCHandle.FromIntPtr(state).Target!).Add(window);
+        GCHandle<List<nint>>.FromIntPtr(state).Target.Add(window);
         return 1;
     }
 
@@ -406,7 +372,6 @@ public sealed partial class GameWatcher : IDisposable
             return;
         }
 
-        List<Process> processes = [];
         var failed = false;
         try
         {
@@ -415,10 +380,14 @@ public sealed partial class GameWatcher : IDisposable
                 return;
             }
 
-            var running = GameName;
-            if (running is not null && GameClosed())
+            var running = _game;
+            if (
+                running is not null
+                && GameProcessId is > 0 and var played
+                && !Process.TryGetProcessById(played, out _)
+            )
             {
-                s_logger.Info($"Found A Game Closed: Game={running}");
+                s_logger.Info($"Found A Game Closed: Game={running.Name}");
                 ForgetGame();
                 GameChanged?.Invoke();
                 running = null;
@@ -426,7 +395,7 @@ public sealed partial class GameWatcher : IDisposable
 
             if (running is not null && WindowMoved())
             {
-                s_logger.Info($"Found A New Game Window: Game={running}");
+                s_logger.Info($"Found A New Game Window: Game={running.Name}");
                 WindowChanged?.Invoke();
             }
 
@@ -440,45 +409,38 @@ public sealed partial class GameWatcher : IDisposable
                 && front != GameProcessId;
             _lastFront = front;
             var takesOver =
-                mayPass && _isGame && MonitorCatalog.FilledBy(Monitors, window) is not null;
-            if (running is not null && (_isGame || !MayTakeOver()) && !takesOver)
+                mayPass
+                && running is { IsGame: true }
+                && MonitorCatalog.FilledBy(Monitors, window) is not null;
+            if (running is not null && (running.IsGame || !MayTakeOver()) && !takesOver)
             {
                 if (mayPass)
                 {
-                    SayPassedOver(front, running);
+                    SayPassedOver(front, running.Name);
                 }
 
                 return;
             }
 
-            var isHidden = mayPass && !_isGame && BestWindowOf(GameProcessId, []) == 0;
+            var isHidden =
+                mayPass && running is { IsGame: false } && BestWindowOf(GameProcessId, []) == 0;
             var owners = takesOver
                 ? [front]
                 : TopLevelWindows().Where(IsWindowVisible).Select(OwnerOf).Distinct();
-            foreach (var owner in owners.Where(owner => owner > 0))
-            {
-                if (Process.TryGetProcessById(owner, out var process))
-                {
-                    processes.Add(process);
-                }
-            }
-
-            var found = processes
-                .Select(process =>
-                    (Process: process, Game: _games.GetValueOrDefault(KeyOf(process)))
-                )
+            var (processId, next) = owners
+                .Select(owner => (Id: owner, Game: EntryOf(owner)))
                 .Where(candidate =>
                     candidate.Game is { } game
                     && (running is null || game.IsGame || isHidden)
-                    && candidate.Process.Id != Environment.ProcessId
-                    && BestWindowOf(candidate.Process.Id, []) is not 0 and var best
+                    && candidate.Id != Environment.ProcessId
+                    && BestWindowOf(candidate.Id, []) is not 0 and var best
                     && !IsIconic(best)
-                    && IsSameProgram(candidate.Process, game)
+                    && IsSameProgram(candidate.Id, game)
                 )
                 .OrderByDescending(candidate => candidate.Game!.IsGame)
-                .ThenByDescending(candidate => candidate.Process.Id == front)
+                .ThenByDescending(candidate => candidate.Id == front)
                 .FirstOrDefault();
-            if (found.Game is { } next)
+            if (next is not null)
             {
                 lock (_gate)
                 {
@@ -487,21 +449,18 @@ public sealed partial class GameWatcher : IDisposable
                         return;
                     }
 
-                    _game?.Dispose();
-                    _game = found.Process;
+                    GameProcessId = processId;
+                    _game = next;
                     _window = 0;
                     _refused.Clear();
                     _passedOver.Clear();
-                    _isGame = next.IsGame;
-                    GameName = next.Name;
-                    GameKey = next.Key;
                 }
 
                 s_logger.Info(
                     running is null ? $"Found A Game Running: Game={next.Name}"
                     : takesOver
-                        ? $"Found A Game Filling A Monitor: Game={next.Name}, Before={running}"
-                    : $"Found A Game Running: Game={next.Name}, Reason=Goes Before {running}"
+                        ? $"Found A Game Filling A Monitor: Game={next.Name}, Before={running.Name}"
+                    : $"Found A Game Running: Game={next.Name}, Reason=Goes Before {running.Name}"
                 );
                 GameChanged?.Invoke();
                 return;
@@ -509,7 +468,7 @@ public sealed partial class GameWatcher : IDisposable
 
             if (mayPass)
             {
-                SayPassedOver(front, running!);
+                SayPassedOver(front, running!.Name);
             }
         }
         catch (Exception exception)
@@ -523,11 +482,6 @@ public sealed partial class GameWatcher : IDisposable
         finally
         {
             _failing = failed;
-            foreach (var process in processes.Where(process => process != _game))
-            {
-                process.Dispose();
-            }
-
             Volatile.Write(ref _checking, 0);
             if (_enabled)
             {
@@ -538,11 +492,10 @@ public sealed partial class GameWatcher : IDisposable
 
     private void SayPassedOver(int front, string running)
     {
-        using var process = Process.GetProcessById(front);
         if (
-            _games.GetValueOrDefault(KeyOf(process)) is not { } waiting
+            EntryOf(front) is not { } waiting
             || waiting.Key == GameKey
-            || !IsSameProgram(process, waiting)
+            || !IsSameProgram(front, waiting)
         )
         {
             return;
@@ -560,9 +513,9 @@ public sealed partial class GameWatcher : IDisposable
         PassedOver?.Invoke(running, waiting.Name);
     }
 
-    private static bool IsSameProgram(Process process, GameEntry game)
+    private static bool IsSameProgram(int processId, GameEntry game)
     {
-        if (game.IsInstalledGame || !File.Exists(game.Path) || PathOf(process) is not { } running)
+        if (game.IsInstalledGame || !File.Exists(game.Path) || PathOf(processId) is not { } running)
         {
             return true;
         }
@@ -574,36 +527,15 @@ public sealed partial class GameWatcher : IDisposable
             || string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase);
     }
 
-    private bool GameClosed()
-    {
-        lock (_gate)
-        {
-            if (_game is not { } game)
-            {
-                return false;
-            }
-
-            if (!Process.TryGetProcessById(game.Id, out var running))
-            {
-                return true;
-            }
-
-            running.Dispose();
-            return false;
-        }
-    }
-
     private void ForgetGame()
     {
         lock (_gate)
         {
-            _game?.Dispose();
             _game = null;
+            GameProcessId = 0;
             _window = 0;
             _refused.Clear();
             _passedOver.Clear();
-            GameName = null;
-            GameKey = null;
         }
     }
 
@@ -622,7 +554,10 @@ public sealed partial class GameWatcher : IDisposable
     [LibraryImport("user32.dll")]
     private static partial nint GetForegroundWindow();
 
-    public static nint ForegroundWindow() => GetForegroundWindow();
+    public static nint ForegroundWindow()
+    {
+        return GetForegroundWindow();
+    }
 
     public static int OwnerOf(nint window)
     {

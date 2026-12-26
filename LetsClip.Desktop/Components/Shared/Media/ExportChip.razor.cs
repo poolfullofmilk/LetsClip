@@ -1,6 +1,5 @@
 using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Interop;
-using LetsClip.Services.Capture;
 using LetsClip.Services.Media;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
@@ -8,11 +7,8 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class ExportChip : IDisposable
+public partial class ExportChip
 {
-    [Inject]
-    public required CaptureController Controller { get; set; }
-
     [Inject]
     public required DesktopShell Shell { get; set; }
 
@@ -31,8 +27,9 @@ public partial class ExportChip : IDisposable
 
     protected override void OnInitialized()
     {
-        Exports.Changed += OnChanged;
-        Exports.Progressed += OnChanged;
+        base.OnInitialized();
+        Exports.Changed += Redraw;
+        Exports.Progressed += Redraw;
         Exports.Finished += OnFinished;
         NavigationManager.LocationChanged += OnLocationChanged;
     }
@@ -43,19 +40,17 @@ public partial class ExportChip : IDisposable
             == $"{Clips.Route}/{Path.GetFileName(path)}";
     }
 
-    private void OnChanged()
-    {
-        _ = InvokeAsync(StateHasChanged);
-    }
-
     private void OnLocationChanged(object? sender, LocationChangedEventArgs location)
     {
-        OnChanged();
+        Redraw();
     }
 
     private void OnFinished(ExportOutcome outcome)
     {
-        _ = InvokeAsync(() => Announce(outcome));
+        if (outcome.Request.Cloud is not { ByItself: true })
+        {
+            _ = InvokeAsync(() => Announce(outcome));
+        }
     }
 
     private void Announce(ExportOutcome outcome)
@@ -123,12 +118,11 @@ public partial class ExportChip : IDisposable
         }
     }
 
-    public void Dispose()
+    protected override void OnDispose()
     {
-        Exports.Changed -= OnChanged;
-        Exports.Progressed -= OnChanged;
+        Exports.Changed -= Redraw;
+        Exports.Progressed -= Redraw;
         Exports.Finished -= OnFinished;
         NavigationManager.LocationChanged -= OnLocationChanged;
-        GC.SuppressFinalize(this);
     }
 }

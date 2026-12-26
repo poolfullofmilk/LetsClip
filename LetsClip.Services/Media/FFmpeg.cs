@@ -23,14 +23,7 @@ public static partial class FFmpeg
     public static readonly string FFmpegPath = Path.Combine(s_folder, "ffmpeg.exe");
     public static readonly string FFprobePath = Path.Combine(s_folder, "ffprobe.exe");
 
-    public static readonly string[] Quiet =
-    [
-        "-hide_banner",
-        "-nostdin",
-        "-loglevel",
-        "error",
-        "-y",
-    ];
+    public static readonly string[] Quiet = ["-nostdin", "-loglevel", "error", "-y"];
 
     public const string TrustHeader = "-nofind_stream_info";
 
@@ -58,11 +51,10 @@ public static partial class FFmpeg
         string executable,
         string purpose,
         IEnumerable<string> arguments,
-        bool redirectInput = false,
-        string? workingDirectory = null
+        bool redirectInput = false
     )
     {
-        var startInfo = new ProcessStartInfo(executable)
+        var startInfo = new ProcessStartInfo(executable, arguments)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -71,13 +63,9 @@ public static partial class FFmpeg
             RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
-            WorkingDirectory = workingDirectory ?? s_folder,
+            WorkingDirectory = s_folder,
             KillOnParentExit = true,
         };
-        foreach (var argument in arguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
 
         var starting = Stopwatch.GetTimestamp();
         var process = Process.Start(startInfo.WithoutWebView())
@@ -142,9 +130,11 @@ public static partial class FFmpeg
 
         var errorTask = ReadLinesAsync(process.StandardError, line =>
         {
-            if (!string.IsNullOrWhiteSpace(line) && !IsProgress(line))
+            var said = line.Trim();
+            var isProgress = said.Contains('=') && !said.Contains(' ');
+            if (said.Length > 0 && !isProgress)
             {
-                lastError = line.Trim();
+                lastError = said;
             }
 
             errorLine?.Invoke(line);
@@ -204,23 +194,15 @@ public static partial class FFmpeg
 
     public static void Release(Process process)
     {
-        var start = process.StartInfo;
         try
         {
-            if (start.RedirectStandardInput)
+            if (process.StartInfo.RedirectStandardInput)
             {
                 process.StandardInput.Dispose();
             }
 
-            if (start.RedirectStandardOutput)
-            {
-                process.StandardOutput.Dispose();
-            }
-
-            if (start.RedirectStandardError)
-            {
-                process.StandardError.Dispose();
-            }
+            process.StandardOutput.Dispose();
+            process.StandardError.Dispose();
         }
         catch (IOException) { }
 
@@ -235,7 +217,7 @@ public static partial class FFmpeg
         }
     }
 
-    public static async Task DeleteOutputAsync(string path)
+    public static async Task DeleteOutputAsync(string? path)
     {
         for (var attempt = 1; File.Exists(path); attempt++)
         {
@@ -305,12 +287,6 @@ public static partial class FFmpeg
             CultureInfo.InvariantCulture,
             $"ts=if(lt(TS\\,0)\\,st(0\\,TS+ceil(-TS*TB*{frameRate})/{frameRate}/TB);if(eq(NEXT_PTS\\,NOPTS)+gt(NEXT_PTS\\,ld(0)+0.5/{frameRate}/TB)\\,ld(0)\\,{hidden})\\,TS)"
         );
-    }
-
-    private static bool IsProgress(string line)
-    {
-        var trimmed = line.Trim();
-        return trimmed.Contains('=') && !trimmed.Contains(' ');
     }
 
     [StructLayout(LayoutKind.Sequential)]

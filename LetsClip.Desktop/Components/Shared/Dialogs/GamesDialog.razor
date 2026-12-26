@@ -40,14 +40,14 @@
                           Outlined
                           Elevation="0"
                           RowClassFunc="@((row, _) => IsAdded(row) ? "added-row" : "")"
-                          Class="fit games-table fade-in">
+                          Class="fit fade-in">
 
                     <RowTemplate>
-                        <MudTd Class="game-icon">
+                        <MudTd Class="pe-0">
                             <GameIcon Path="@context.Path"
                                       Name="@(_showApps ? null : context.Name)"
                                       Fallback="@(_showApps ? Icons.Material.Rounded.Apps : Icons.Material.Rounded.SportsEsports)"
-                                      Class="mud-text-secondary" />
+                                      Class="mud-text-secondary d-block" />
                         </MudTd>
                         <MudTd Class="title-cell pe-0">
                             <MudStack Row
@@ -63,7 +63,7 @@
                                 }
                             </MudStack>
                         </MudTd>
-                        <MudTd Class="game-remove">
+                        <MudTd Class="px-0">
                             @if (IsAddedByHand(context))
                             {
                                 <IconButton Icon="@Icons.Material.Rounded.Delete"
@@ -72,7 +72,7 @@
                                             OnClick="() => Remove(context)" />
                             }
                         </MudTd>
-                        <MudTd Class="game-switch">
+                        <MudTd Class="game-switch ps-3">
                             <MudSwitch T="bool"
                                        Value="IsRecorded(context)"
                                        ValueChanged="on => Controller.SetRecorded([context], on)"

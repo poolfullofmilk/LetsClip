@@ -28,8 +28,6 @@ Object.assign(
         };
 
         const loop = () => {
-            if (!state) return;
-            state.rest = null;
             const { video, playhead, clock, dotnet } = state;
             const range = readRange();
             if (state.stops && !video.paused && video.currentTime >= range.end) {
@@ -89,7 +87,6 @@ Object.assign(
             follow();
         };
 
-        const wakers = ["play", "pause", "seeking", "seeked", "waiting"];
         const kick = () => {
             if (!state) return;
             follow();
@@ -108,7 +105,7 @@ Object.assign(
             const bounds = boundsOf(frames, length);
             const listening = new AbortController();
             const { signal } = listening;
-            state = { video, playhead, clock: document.querySelector(".player-now"), timeline, dotnet, separator, bounds, listening, duration: length, paused: true, stops: false, rest: null, plays: opening || (!waits && kept?.playing), drag: null, timelineBox: null, live: { busy: false, next: null }, parts: [], levels: [1], shown: null };
+            state = { video, playhead, clock: document.querySelector(".player-now"), timeline, dotnet, separator, bounds, listening, duration: length, paused: true, stops: false, rest: null, plays: opening || (!waits && kept?.playing), drag: null, live: { busy: false, next: null }, parts: [], levels: [1], shown: null };
             const saved = { start, end, gapStart, gapEnd };
             const range = snapped(saved);
             paint(range);
@@ -136,29 +133,21 @@ Object.assign(
             timeline.addEventListener("pointermove", move, { signal });
             timeline.addEventListener("pointerup", up, { signal });
             timeline.addEventListener("pointercancel", up, { signal });
-            for (const name of wakers) video.addEventListener(name, kick, { signal });
+            for (const name of ["play", "pause", "seeking", "seeked", "waiting"]) video.addEventListener(name, kick, { signal });
             video.addEventListener("seeking", () => (state.stops = video.currentTime <= readRange().end), { signal });
             video.addEventListener("volumechange", () => video.volume && !state.shown[0] && window.letsClip.applySound(video), { signal });
             video.addEventListener("play", () => (state.plays = true), { signal });
             video.addEventListener("pause", () => (state.plays &&= !!video.error), { signal });
             video.addEventListener("play", () => document.fullscreenElement && play(), { signal });
-            const player = video.parentElement;
             let stalled = 0;
             const stall = () => dotnet.invokeMethodAsync("OnPlayerStalled").catch(() => {});
-            video.addEventListener(
-                "waiting",
-                () => {
-                    player.dataset.waiting = "";
-                    clearTimeout(stalled);
-                    stalled = setTimeout(stall, 2000);
-                },
-                { signal },
-            );
-            const ready = () => {
-                delete player.dataset.waiting;
+            const wait = (on) => {
+                video.parentElement.toggleAttribute("data-waiting", on);
                 clearTimeout(stalled);
+                if (on) stalled = setTimeout(stall, 2000);
             };
-            for (const name of ["playing", "canplay", "pause", "emptied"]) video.addEventListener(name, ready, { signal });
+            video.addEventListener("waiting", () => wait(true), { signal });
+            for (const name of ["playing", "canplay", "pause", "emptied"]) video.addEventListener(name, () => wait(false), { signal });
             signal.addEventListener("abort", () => clearTimeout(stalled));
             kick();
         };
@@ -204,17 +193,7 @@ Object.assign(
         const shownEdges = (range) => (hasGap(range) ? edges : ["start", "end"]);
         const inGap = (range, time) => hasGap(range) && time >= range.gapStart && time < range.gapEnd;
 
-        const floorIndex = (time) => {
-            const { bounds } = state;
-            let low = 0;
-            let high = bounds.length - 1;
-            while (low < high) {
-                const middle = (low + high + 1) >> 1;
-                if (bounds[middle] <= time + 1e-6) low = middle;
-                else high = middle - 1;
-            }
-            return low;
-        };
+        const floorIndex = (time) => Math.max(0, state.bounds.findLastIndex((bound) => bound <= time + 1e-6));
 
         const fit = (time, low, high) => {
             const clamped = clamp(time, low, high);
@@ -246,6 +225,7 @@ Object.assign(
         };
 
         const paint = (range) => {
+            if (!state) return;
             const { start, end } = range;
             const selection = state.timeline.querySelector(".timeline-selection");
             selection.style.left = percent(start);
@@ -257,10 +237,6 @@ Object.assign(
                 gap.style.left = percent(range.gapStart);
                 gap.style.width = `calc(${percent(range.gapEnd)} - ${percent(range.gapStart)})`;
             }
-            showTimes({ start, end });
-        };
-
-        const showTimes = ({ start, end }) => {
             for (const [edge, time] of [["Start", start], ["End", end]]) {
                 const field = document.querySelector(`.trim-field[data-edge="${edge}"]`);
                 const input = field?.querySelector("input");
@@ -271,8 +247,7 @@ Object.assign(
         };
 
         const tell = (method, ...values) => {
-            const live = state?.live;
-            if (!live) return;
+            const { live } = state;
             if (live.busy) {
                 live.next = [method, values];
                 return;
@@ -297,10 +272,7 @@ Object.assign(
         const valuesOf = (range) => edges.map((edge) => range[edge]);
         const commit = (range) => settle("OnRange", ...valuesOf(range));
 
-        const timeAt = (event) => {
-            const box = state.timelineBox ?? state.timeline.getBoundingClientRect();
-            return ((event.clientX - box.left) / box.width) * duration();
-        };
+        const timeAt = ({ clientX }) => ((clientX - state.timelineBox.left) / state.timelineBox.width) * duration();
 
         const seek = (time) => {
             state.stops = time <= readRange().end;
@@ -346,7 +318,6 @@ Object.assign(
                 }
             }
             state.drag = null;
-            state.timelineBox = null;
         };
 
         const play = () => {
@@ -446,7 +417,7 @@ Object.assign(
             if (canvas.wanted !== source || !image.naturalWidth) return;
             canvas.under = canvas.strip && { ...canvas.strip, shown: 1 };
             fadeLayer(canvas, "strip", { image, cells, shown: 0 });
-            stripSizes.observe(canvas, { box: "device-pixel-content-box" });
+            stripSizes.observe(canvas, { box: "devicePixelContentBoxSize" in ResizeObserverEntry.prototype ? "device-pixel-content-box" : "content-box" });
         };
 
         const showWave = (canvas, levels) => {
@@ -511,19 +482,20 @@ Object.assign(
         };
 
         const fullScreen = () => {
-            if (!state) return;
+            const video = document.querySelector(".player video");
             if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-            else state.video.requestFullscreen().catch(() => {});
+            else if (video?.requestFullscreen) video.requestFullscreen().catch(() => {});
+            else video?.webkitEnterFullscreen?.();
         };
 
         const click = () => {
-            if (!state) return;
             if (state.cropMoved) state.cropMoved = false;
             else if (!document.fullscreenElement) state.video.paused ? play() : pause();
         };
 
         document.addEventListener("fullscreenchange", () => {
-            if (state) state.video.controls = document.fullscreenElement === state.video;
+            const video = document.querySelector(".player video");
+            if (video) video.controls = document.fullscreenElement === video;
         });
 
         document.addEventListener("visibilitychange", () => document.hidden && pause());
@@ -531,6 +503,11 @@ Object.assign(
         window.addEventListener("keydown", (event) => {
             if (event.key === "Escape" && document.fullscreenElement) document.exitFullscreen().catch(() => {});
         });
+
+        const showCrop = (frame, crop) => {
+            for (const side of ["left", "top", "width", "height"]) frame.style.setProperty(`--crop-${side}`, crop[side]);
+            frame.toggleAttribute("data-whole", crop.width === 1 && crop.height === 1);
+        };
 
         const cropDown = (event) => {
             if (state) state.cropMoved = false;
@@ -566,10 +543,6 @@ Object.assign(
                 const bottom = moves("s") ? clamp(start.bottom + down, start.top + smallestHeight, box.bottom) : start.bottom;
                 return placed(left, top, right, bottom);
             };
-            const show = (crop) => {
-                for (const side of ["left", "top", "width", "height"]) frame.style.setProperty(`--crop-${side}`, crop[side]);
-                frame.toggleAttribute("data-whole", crop.width === 1 && crop.height === 1);
-            };
             frame.setPointerCapture(event.pointerId);
             event.preventDefault();
             const dragged = new AbortController();
@@ -580,7 +553,7 @@ Object.assign(
                 (move) => {
                     if (!moved(move)) return;
                     last = at(move.clientX, move.clientY);
-                    show(last);
+                    showCrop(frame, last);
                     tell("OnCropping", last.left, last.top, last.width, last.height);
                 },
                 { signal: dragged.signal }
@@ -589,13 +562,13 @@ Object.assign(
                 dragged.abort();
                 const crop = pointer.type === "pointerup" && moved(pointer) ? at(pointer.clientX, pointer.clientY) : last;
                 if (!crop || !state) return;
-                show(crop);
+                showCrop(frame, crop);
                 settle("OnCrop", crop.left, crop.top, crop.width, crop.height);
             };
             frame.addEventListener("pointerup", done, { signal: dragged.signal, once: true });
             frame.addEventListener("pointercancel", done, { signal: dragged.signal, once: true });
         };
 
-        return { attach, detach, balance, play, pause, place, cutOut, stepEdge, mark, setFrames, showStrip, showWave, fullScreen };
+        return { attach, detach, balance, paint, play, pause, place, cutOut, stepEdge, mark, setFrames, showCrop, showStrip, showWave, fullScreen };
     })()
 );

@@ -16,13 +16,12 @@ public static unsafe partial class MonitorCatalog
         ForEachHardwareAdapter(
             (adapter, adapterIndex, adapterDescription) =>
             {
-                for (uint outputIndex = 0; ; outputIndex++)
+                for (
+                    uint outputIndex = 0;
+                    Call(adapter, 7, outputIndex, out var output) >= 0;
+                    outputIndex++
+                )
                 {
-                    if (Call(adapter, 7, outputIndex, out var output) < 0)
-                    {
-                        break;
-                    }
-
                     try
                     {
                         OutputDescription description;
@@ -32,23 +31,21 @@ public static unsafe partial class MonitorCatalog
                                 7
                             )
                         )(output, &description);
-                        var gdiName = new string(description.DeviceName).TrimEnd('\0');
+                        var gdiName = new string(description.DeviceName);
                         if (description.AttachedToDesktop == 0)
                         {
                             continue;
                         }
 
                         details.TryGetValue(gdiName, out var detail);
-                        var width = description.Right - description.Left;
-                        var height = description.Bottom - description.Top;
                         monitors.Add(
                             new MonitorInfo(
                                 detail?.DevicePath ?? gdiName,
                                 detail?.Name ?? "",
                                 description.Left,
                                 description.Top,
-                                width,
-                                height,
+                                description.Right - description.Left,
+                                description.Bottom - description.Top,
                                 RotationOf(description.Rotation),
                                 detail?.RefreshRate ?? 60,
                                 description.Left == 0 && description.Top == 0,
@@ -60,7 +57,7 @@ public static unsafe partial class MonitorCatalog
                     }
                     finally
                     {
-                        Release(output);
+                        _ = Marshal.Release(output);
                     }
                 }
             }
@@ -90,16 +87,13 @@ public static unsafe partial class MonitorCatalog
 
     public static MonitorInfo? MonitorOf(IEnumerable<MonitorInfo> monitors, nint window)
     {
-        if (!GetWindowRect(window, out var bounds))
-        {
-            return null;
-        }
-
-        return MonitorAt(
-            monitors,
-            (bounds.Left + bounds.Right) / 2,
-            (bounds.Top + bounds.Bottom) / 2
-        );
+        return GetWindowRect(window, out var bounds)
+            ? MonitorAt(
+                monitors,
+                (bounds.Left + bounds.Right) / 2,
+                (bounds.Top + bounds.Bottom) / 2
+            )
+            : null;
     }
 
     public static MonitorInfo? PartHolding(IEnumerable<MonitorInfo> monitors, nint window)
@@ -157,11 +151,8 @@ public static unsafe partial class MonitorCatalog
 
     public static (int Width, int Height)? ClientSizeOf(nint window)
     {
-        return
-            GetClientRect(window, out var bounds)
-            && bounds.Right - bounds.Left > 1
-            && bounds.Bottom - bounds.Top > 1
-            ? (bounds.Right - bounds.Left, bounds.Bottom - bounds.Top)
+        return GetClientRect(window, out var bounds) && bounds is { Right: > 1, Bottom: > 1 }
+            ? (bounds.Right, bounds.Bottom)
             : null;
     }
 
@@ -201,13 +192,13 @@ public static unsafe partial class MonitorCatalog
                 }
                 finally
                 {
-                    Release(adapter);
+                    _ = Marshal.Release(adapter);
                 }
             }
         }
         finally
         {
-            Release(factory);
+            _ = Marshal.Release(factory);
         }
     }
 
@@ -237,14 +228,6 @@ public static unsafe partial class MonitorCatalog
         );
         result = value;
         return status;
-    }
-
-    private static void Release(nint instance)
-    {
-        if (instance != 0)
-        {
-            _ = ((delegate* unmanaged[Stdcall]<nint, uint>)Method(instance, 2))(instance);
-        }
     }
 
     [StructLayout(LayoutKind.Explicit, Size = 312)]

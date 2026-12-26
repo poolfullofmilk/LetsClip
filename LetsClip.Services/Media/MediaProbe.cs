@@ -120,11 +120,7 @@ public static class MediaProbe
     )
     {
         var packets = await ListPacketsAsync(path, probed, token);
-        if (packets is not null)
-        {
-            Remember(key, probed.Media with { Packets = packets });
-        }
-
+        Remember(key, probed.Media with { Packets = packets });
         return packets;
     }
 
@@ -161,14 +157,9 @@ public static class MediaProbe
             result = await ProbeOnceAsync();
         }
 
-        if (!result.Succeeded)
-        {
-            return null;
-        }
-
         try
         {
-            return Parse(result.Output);
+            return result.Succeeded ? Parse(result.Output) : null;
         }
         catch (JsonException)
         {
@@ -270,12 +261,6 @@ public static class MediaProbe
             : null;
     }
 
-    public static async Task<bool> HasSilentGameAsync(string path, CancellationToken token)
-    {
-        return await ProbeAsync(path, token, withPackets: true)
-            is { HasAudio: true, IsGameSilent: true };
-    }
-
     public static async Task<bool> IsBlackAsync(string path, CancellationToken token)
     {
         const string Share = "lavfi.blackframe.pblack=";
@@ -375,22 +360,18 @@ public static class MediaProbe
             .Where(packet => packet.Stream == probed.VideoIndex && double.IsFinite(packet.Time))
             .OrderBy(frame => frame.Time)
             .ToArray();
-        long BytesOf(int? stream)
-        {
-            return packets
-                .Where(packet => packet.Stream == stream && packet.Time >= 0)
-                .Sum(packet => packet.Size);
-        }
+        var heard = packets
+            .Where(packet => packet.Time >= 0)
+            .ToLookup(packet => (int?)packet.Stream, packet => packet.Size);
 
         var seconds = Math.Max(probed.Seconds, 0.001);
         return new PacketMap(
             [.. frames.Select(frame => frame.Time)],
             [.. frames.Select(frame => frame.Size)],
             [.. Enumerable.Range(0, frames.Length).Where(index => frames[index].Key)],
-            BytesOf(probed.AudioIndex) / seconds,
-            packets.Count(packet => packet.Stream == probed.AudioIndex && packet.Time >= 0)
-                / seconds,
-            [.. probed.PartIndexes.Select(part => BytesOf(part) / seconds)]
+            heard[probed.AudioIndex].Sum() / seconds,
+            heard[probed.AudioIndex].Count() / seconds,
+            [.. probed.PartIndexes.Select(part => heard[part].Sum() / seconds)]
         );
     }
 

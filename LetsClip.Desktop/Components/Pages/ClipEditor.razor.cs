@@ -75,7 +75,6 @@ public partial class ClipEditor : IAsyncDisposable
     private bool _swapping;
     private bool _naming;
     private bool _closed;
-    private bool _cutting;
     private bool _downloading;
 
     private static Snackbar? s_undo;
@@ -83,6 +82,8 @@ public partial class ClipEditor : IAsyncDisposable
     private static int s_replacing;
 
     public static bool IsReplacing => s_replacing > 0;
+
+    public static string? OpenPath { get; private set; }
 
     private CancellationTokenSource? _saveCancel;
 
@@ -94,7 +95,6 @@ public partial class ClipEditor : IAsyncDisposable
 
     private ExportProgress? _saving;
     private LoadedClip? _loaded;
-    private DotNetObjectReference<ClipEditor>? _page;
     private bool _playError;
 
     private double _failedAt = double.NaN;
@@ -139,7 +139,7 @@ public partial class ClipEditor : IAsyncDisposable
         _clip is not null
         && !Exporting
         && !_swapping
-        && !_cutting
+        && _saveCancel is null
         && !Fetching
         && !Renaming
         && !SavedElsewhere
@@ -175,17 +175,12 @@ public partial class ClipEditor : IAsyncDisposable
 
     private bool Audible => Editable && _media?.HasAudio == true;
 
-    private string PlayTip => _paused ? "Play" : "Pause";
-
-    private string TimelineClass => _ready ? "timeline" : "timeline loading";
-
     private bool IsStreamed => _clip is { IsCloudOnly: true };
 
     private bool Fetching => IsStreamed && _bringing is not null;
 
-    private bool CanCut => (Changeable || _naming) && !Fetching;
-
-    private bool Cutting => _cutting || Fetching || Renaming;
+    private bool CanSave =>
+        (Changeable || _naming) && _saveCancel is null && !Fetching && !Renaming;
 
     private bool Busy => (_swapping && !_naming) || Fetching || SavedElsewhere;
 
@@ -307,7 +302,7 @@ public partial class ClipEditor : IAsyncDisposable
         if (FileName != _loadedName)
         {
             (_loadedName, _panelKey) = (FileName, FileName);
-            (_cutting, _saving, _saveCancel) = (false, null, null);
+            (_saving, _saveCancel) = (null, null);
             await LoadAsync(opening: true);
         }
     }
@@ -319,9 +314,8 @@ public partial class ClipEditor : IAsyncDisposable
         (_opening, _waits) = (_opening || opening, waits);
         ForgetUndo();
         EndClip();
-        var lifetime = new CancellationTokenSource();
-        _lifetime = lifetime;
-        var token = lifetime.Token;
+        _lifetime = new CancellationTokenSource();
+        var token = _lifetime.Token;
         if (!seamless)
         {
             (_missing, _ready, _playError, _paused) = (false, false, false, true);
@@ -350,6 +344,7 @@ public partial class ClipEditor : IAsyncDisposable
             return;
         }
 
+        OpenPath = path;
         if (opening)
         {
             await Task.Run(() => ClipLibrary.StartPicks(path), CancellationToken.None);
@@ -529,8 +524,8 @@ public partial class ClipEditor : IAsyncDisposable
         if (seamless)
         {
             _loaded = loaded;
-            _page ??= DotNetObjectReference.Create(this);
-            await JavaScript.CallAsync("letsClip.transition", _page, nameof(ShowLoaded));
+            _reference ??= DotNetObjectReference.Create(this);
+            await JavaScript.CallAsync("letsClip.transition", _reference, nameof(ShowLoaded));
             return;
         }
 
@@ -558,7 +553,7 @@ public partial class ClipEditor : IAsyncDisposable
     {
         if (loaded.Opening)
         {
-            _stripUrl = null;
+            (_stripUrl, _failedAt) = (null, double.NaN);
         }
 
         if (loaded.Clip.WrittenUtc != _clip?.WrittenUtc)
@@ -582,11 +577,6 @@ public partial class ClipEditor : IAsyncDisposable
         }
 
         (_swapping, _naming, _playError, _paused) = (false, false, false, true);
-        if (loaded.Opening)
-        {
-            _failedAt = double.NaN;
-        }
-
         s_logger.Info(
             $"Opened A Clip: Clip={_loadedName}, Length={Formatter.FormatDuration(Duration)}, Picture={loaded.Media.Width} x {loaded.Media.Height}, Fps={loaded.Media.FrameRate:0}, From={Formatter.FormatDuration(_range.Start)}, To={Formatter.FormatDuration(_range.End)}"
         );
@@ -645,7 +635,7 @@ public partial class ClipEditor : IAsyncDisposable
         }
 
         _attached = true;
-        _reference = DotNetObjectReference.Create(this);
+        _reference ??= DotNetObjectReference.Create(this);
         var opening = _opening;
         _opening = false;
         await JavaScript.CallAsync(
@@ -682,16 +672,7 @@ public partial class ClipEditor : IAsyncDisposable
             _panel?.ShowLive(null, null);
         }
 
-        var reference = _reference;
-        _reference = null;
-        try
-        {
-            await JavaScript.CallAsync("letsClip.detach", holdFrame);
-        }
-        finally
-        {
-            reference?.Dispose();
-        }
+        await JavaScript.CallAsync("letsClip.detach", holdFrame);
     }
 
     private void EndClip()
@@ -806,6 +787,7 @@ public partial class ClipEditor : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _closed = true;
+        OpenPath = null;
         _leaving?.Dispose();
         _ = JavaScript.CallAsync("letsClip.tint", [null]);
         Controller.Changed -= OnChanged;
@@ -818,7 +800,7 @@ public partial class ClipEditor : IAsyncDisposable
         _saveTimer?.Dispose();
         EndClip();
         await DetachAsync();
-        _page?.Dispose();
+        _reference?.Dispose();
         GC.SuppressFinalize(this);
     }
 

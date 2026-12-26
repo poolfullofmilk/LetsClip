@@ -188,11 +188,6 @@ public partial class Clips : IDisposable
 
     private async Task LoadAsync()
     {
-        if (_closing.IsCancellationRequested)
-        {
-            return;
-        }
-
         var load = ++_loads;
         await Task.Yield();
         if (load != _loads || _closing.IsCancellationRequested)
@@ -373,11 +368,6 @@ public partial class Clips : IDisposable
         return shown.Take(s_cards).GroupBy(clip => IsGrouped ? GroupOf(clip) : "");
     }
 
-    private Dictionary<string, int> GroupCounts(IReadOnlyList<ClipInfo> shown)
-    {
-        return IsGrouped ? shown.CountBy(GroupOf).ToDictionary() : [];
-    }
-
     public static async Task<ExportChoice?> ChoiceOfAsync(ClipInfo clip, ISnackbar snackbar)
     {
         MediaInfo? media;
@@ -443,9 +433,7 @@ public partial class Clips : IDisposable
             !await ExportPanel.MayUploadAsync(
                 DialogService,
                 target is null ? "Upload to Cloud" : "Upload and Send",
-                clip,
-                clip.Duration,
-                Controller.Settings
+                clip
             )
         )
         {
@@ -531,11 +519,6 @@ public partial class Clips : IDisposable
             () => (s_hiddenGames, s_uneditedOnly) = (hidden, unedited),
             fromTop: true
         );
-    }
-
-    private async Task ShowAllAsync()
-    {
-        await ChangeAsync(ForgetFilter, fromTop: true);
     }
 
     public static void ShowOnly(string source)
@@ -729,7 +712,7 @@ public partial class Clips : IDisposable
             : "Deleted the changes but the cloud keeps the clip before them";
     }
 
-    private static bool StartDeleting(string path, ISnackbar snackbar)
+    private static bool StartDeleting(string path, ISnackbar? snackbar)
     {
         if (!s_deleting.Add(path))
         {
@@ -738,11 +721,11 @@ public partial class Clips : IDisposable
 
         s_logger.Info($"Deleted A Clip: Clip={Path.GetFileName(path)}");
         ClipsChanged?.Invoke();
-        snackbar.RemoveByKey(path);
+        snackbar?.RemoveByKey(path);
         return true;
     }
 
-    public static void DeleteNow(string path, ISnackbar snackbar)
+    public static void DeleteNow(string path, ISnackbar? snackbar)
     {
         if (StartDeleting(path, snackbar))
         {

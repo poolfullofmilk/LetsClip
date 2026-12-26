@@ -15,11 +15,12 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.JSInterop;
 using MudBlazor;
+using NAudio.CoreAudioApi;
 using NLog;
 
 namespace LetsClip.Desktop.Components.Pages;
 
-public partial class Settings : IDisposable
+public partial class Settings
 {
     private const string GameAndVoiceText = "Game and Voice Chat";
     private const string AllAudioText = "All Audio";
@@ -40,9 +41,6 @@ public partial class Settings : IDisposable
     public const string SharingRoute = $"{Route}/2";
 
     private int _tab;
-
-    [Inject]
-    public required CaptureController Controller { get; set; }
 
     [Inject]
     public required DesktopShell Shell { get; set; }
@@ -83,8 +81,6 @@ public partial class Settings : IDisposable
             Controller.ReplayBytes(Controller.Settings.ReplaySeconds)
         );
 
-    private string ClipsFolderText => Paths.Shown(Controller.Settings.ClipsDirectory);
-
     private string HotkeyButtonText =>
         !_capturingKey ? Shell.HotkeyText : _pendingKey?.ToString() ?? "Waiting for Keys";
 
@@ -105,7 +101,10 @@ public partial class Settings : IDisposable
 
     private bool SaveByVoiceDisabled => !Controller.Settings.SaveByVoice && _microphones is [];
 
-    private bool NothingDeleted() => !_hasDeleted && Clips.PendingDeletes is [];
+    private bool NothingDeleted()
+    {
+        return !_hasDeleted && Clips.PendingDeletes is [];
+    }
 
     private bool SystemAudioDisabled => !Controller.Settings.SystemAudio && _playback is [];
 
@@ -160,9 +159,7 @@ public partial class Settings : IDisposable
     protected override async Task OnInitializedAsync()
     {
         _tab = Tab;
-        Controller.Changed += OnChanged;
-        Shell.HotkeyChanged += OnChanged;
-
+        Shell.HotkeyChanged += Redraw;
         NavigationManager.LocationChanged += OnLocationChanged;
         Controller.Library.Changed += OnSpaceChanged;
         Clips.ClipsChanged += OnSpaceChanged;
@@ -186,7 +183,7 @@ public partial class Settings : IDisposable
     private async Task RefreshDevicesAsync()
     {
         (_playback, _microphones) = await Task.Run(() =>
-            (AudioDevices.Playback(), AudioDevices.Microphones())
+            (AudioDevices.List(DataFlow.Render), AudioDevices.List(DataFlow.Capture))
         );
     }
 
@@ -337,7 +334,10 @@ public partial class Settings : IDisposable
         await RestartMicrophoneTestAsync();
     }
 
-    private bool Testing() => _meter is not null || _testStarting;
+    private bool Testing()
+    {
+        return _meter is not null || _testStarting;
+    }
 
     private async Task RestartMicrophoneTestAsync()
     {
@@ -597,12 +597,10 @@ public partial class Settings : IDisposable
             return;
         }
 
-        var busy = Controller.Exports.Running
-            ?? (Controller.Exports.Waiting is [var first, ..] ? first : null);
-        var work = busy is not null
-            ? busy.Cloud is not null || busy.Send is not null
-                ? "upload"
-                : "copy"
+        var work = Controller.Exports.Pressed is { } pressed
+            ? pressed is { Cloud: null, Send: null }
+                ? "copy"
+                : "upload"
             : CloudUpload.IsDownloading
                 ? "download"
                 : Clips.IsSavingAny
@@ -712,6 +710,7 @@ public partial class Settings : IDisposable
             return;
         }
 
+        Clips.ForgetList();
         if (moved > 0 || failed > 0)
         {
             Snackbar.Add(
@@ -733,18 +732,12 @@ public partial class Settings : IDisposable
     }
     #endregion
 
-    private void OnChanged()
-    {
-        _ = InvokeAsync(StateHasChanged);
-    }
-
-    public void Dispose()
+    protected override void OnDispose()
     {
         _closed = true;
         _deviceWatch?.Dispose();
         _deviceTimer?.Dispose();
-        Controller.Changed -= OnChanged;
-        Shell.HotkeyChanged -= OnChanged;
+        Shell.HotkeyChanged -= Redraw;
         NavigationManager.LocationChanged -= OnLocationChanged;
         Controller.Library.Changed -= OnSpaceChanged;
         Clips.ClipsChanged -= OnSpaceChanged;
@@ -764,6 +757,5 @@ public partial class Settings : IDisposable
 
         _reference?.Dispose();
         _chimeTimer?.Dispose();
-        GC.SuppressFinalize(this);
     }
 }

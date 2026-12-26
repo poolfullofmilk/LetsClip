@@ -81,11 +81,10 @@ public sealed partial class ClipLibrary
                 .Select(suffix =>
                     (
                         Suffix: suffix,
-                        File: suffix == IconSuffix ? icon : PicturePathOf(path, suffix)
+                        File: (suffix == IconSuffix ? icon : PicturePathOf(path, suffix)) ?? ""
                     )
                 )
-                .Where(picture => File.Exists(picture.File))
-                .Select(picture => (picture.Suffix, picture.File!)),
+                .Where(picture => File.Exists(picture.File)),
         ];
     }
 
@@ -133,6 +132,30 @@ public sealed partial class ClipLibrary
         );
     }
 
+    public static Task<string?> PartsAsync(string path)
+    {
+        return RenderAsync(
+            "Parts",
+            Path.Combine(AppInfo.ThumbnailsDirectory, $"parts-{Guid.NewGuid():N}.tmp.mp4"),
+            [
+                FFmpeg.TrustHeader,
+                "-i",
+                path,
+                "-map",
+                "0:a",
+                "-map",
+                "-0:a:0",
+                "-c",
+                "copy",
+                "-movflags",
+                "+faststart",
+                "-f",
+                "mp4",
+            ],
+            FFmpeg.CopyLimit(new FileInfo(path).Length)
+        );
+    }
+
     private static string[] StillOf(string path, double duration)
     {
         return
@@ -162,7 +185,6 @@ public sealed partial class ClipLibrary
         }
 
         var target = PicturePathOf(path, s_stripSuffix);
-        var step = Math.Max(duration - 1, 0.5) / StripCells;
         return ShareAsync(target, async () =>
                 (duration < StripWholeSeconds ? null : await MakeAsync(keyframes: true))
                 ?? await MakeAsync(keyframes: false)
@@ -174,19 +196,15 @@ public sealed partial class ClipLibrary
             return RenderOnceAsync(
                 "Strip",
                 target,
-                [.. StripOfOneRead(path, duration, step, keyframes), "-frames:v", "1", "-q:v", "5"],
+                [.. StripOfOneRead(path, duration, keyframes), "-frames:v", "1", "-q:v", "5"],
                 TimeSpan.FromSeconds(60)
             );
         }
     }
 
-    private static string[] StripOfOneRead(
-        string path,
-        double duration,
-        double step,
-        bool keyframes
-    )
+    private static string[] StripOfOneRead(string path, double duration, bool keyframes)
     {
+        var step = Math.Max(duration - 1, 0.5) / StripCells;
         var size = $"scale=-2:{StripHeight}:out_range=full";
         string[] skipped = keyframes
             ?
@@ -232,17 +250,19 @@ public sealed partial class ClipLibrary
         string purpose,
         string target,
         IReadOnlyList<string> arguments,
-        TimeSpan timeout
+        TimeSpan timeout,
+        Func<string, Task>? then = null
     )
     {
-        return ShareAsync(target, () => RenderOnceAsync(purpose, target, arguments, timeout));
+        return ShareAsync(target, () => RenderOnceAsync(purpose, target, arguments, timeout, then));
     }
 
     private static async Task<string?> RenderOnceAsync(
         string purpose,
         string target,
         IReadOnlyList<string> arguments,
-        TimeSpan timeout
+        TimeSpan timeout,
+        Func<string, Task>? then = null
     )
     {
         if (File.Exists(target))
@@ -264,6 +284,11 @@ public sealed partial class ClipLibrary
             if (!result.Succeeded || !File.Exists(temporary))
             {
                 return null;
+            }
+
+            if (then is not null)
+            {
+                await then(temporary);
             }
 
             File.Move(temporary, target, overwrite: true);
@@ -289,38 +314,21 @@ public sealed partial class ClipLibrary
         }
     }
 
-    public static async Task<string?> EnsureWaveAsync(
+    public static Task<string?> EnsureWaveAsync(
         string path,
         double duration,
         CancellationToken token
     )
     {
-        var target = PicturePathOf(path, WaveSuffix);
-        if (File.Exists(target))
-        {
-            return target;
-        }
-
         if (!File.Exists(path))
         {
-            return await FetchSharedAsync(path, WaveSuffix, token);
+            return FetchSharedAsync(path, WaveSuffix, token);
         }
 
-        return await ShareAsync(target, () => OutlineAsync(path, duration, target))
-            .WaitAsync(token);
-    }
-
-    private static async Task<string?> OutlineAsync(string path, double duration, string target)
-    {
-        var energy = $"{target}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            Directory.CreateDirectory(AppInfo.ThumbnailsDirectory);
-            var result = await FFmpeg.RunAsync(
-                FFmpeg.FFmpegPath,
+        return RenderAsync(
                 "Wave",
+                PicturePathOf(path, WaveSuffix),
                 [
-                    .. FFmpeg.Quiet,
                     FFmpeg.TrustHeader,
                     "-i",
                     path,
@@ -332,46 +340,24 @@ public sealed partial class ClipLibrary
                     $"aformat=channel_layouts=mono,asplit[sound][same];[sound][same]amultiply,aresample={EnergyRate}",
                     "-f",
                     "f32le",
-                    energy,
                 ],
                 TimeSpan.FromSeconds(60),
-                CancellationToken.None
-            );
-            if (!result.Succeeded || !File.Exists(energy))
-            {
-                return null;
-            }
-
-            var samples = MemoryMarshal.Cast<byte, float>(await File.ReadAllBytesAsync(energy));
-            var columns = WaveColumnsOf(samples.ToArray(), WaveColumns);
-            var written = $"{energy}.txt";
-            await File.WriteAllTextAsync(
-                written,
-                string.Join(
-                    ' ',
-                    columns.Select(level => level.ToString("0.###", CultureInfo.InvariantCulture))
-                )
-            );
-            File.Move(written, target, overwrite: true);
-            DeleteOlderPictures(target);
-            return target;
-        }
-        catch (Exception exception)
-            when (exception
-                    is IOException
-                        or UnauthorizedAccessException
-                        or TimeoutException
-                        or Win32Exception
+                WriteColumnsAsync
             )
-        {
-            s_logger.Warn($"Failed To Draw A Sound Outline: Error={exception.GetType().Name}");
-            return null;
-        }
-        finally
-        {
-            TryDelete(energy);
-            TryDelete($"{energy}.txt");
-        }
+            .WaitAsync(token);
+    }
+
+    private static async Task WriteColumnsAsync(string energy)
+    {
+        var samples = MemoryMarshal.Cast<byte, float>(await File.ReadAllBytesAsync(energy));
+        var columns = WaveColumnsOf(samples.ToArray(), WaveColumns);
+        await File.WriteAllTextAsync(
+            energy,
+            string.Join(
+                ' ',
+                columns.Select(level => level.ToString("0.###", CultureInfo.InvariantCulture))
+            )
+        );
     }
 
     public static double[] ReadWave(string file)
@@ -403,31 +389,19 @@ public sealed partial class ClipLibrary
         {
             var from = column * energy.Length / count;
             var to = Math.Max(from + 1, (column + 1) * energy.Length / count);
-            var sum = 0.0;
-            for (var index = from; index < to && index < energy.Length; index++)
-            {
-                sum += Math.Max(energy[index], 0);
-            }
-
-            columns[column] = 10 * Math.Log10(Math.Max(sum / (to - from), 1e-12));
+            var level = energy[from..to].Average(value => (double)Math.Max(value, 0));
+            columns[column] = 10 * Math.Log10(Math.Max(level, 1e-12));
         }
 
         var top = columns.Max();
-        if (top < SilentDecibels)
-        {
-            return new double[count];
-        }
-
-        for (var column = 0; column < count; column++)
-        {
-            columns[column] = Math.Clamp(
-                (columns[column] - top + WaveRangeDecibels) / WaveRangeDecibels,
-                0,
-                1
-            );
-        }
-
-        return columns;
+        return top < SilentDecibels
+            ? new double[count]
+            :
+            [
+                .. columns.Select(level =>
+                    Math.Clamp((level - top + WaveRangeDecibels) / WaveRangeDecibels, 0, 1)
+                ),
+            ];
     }
 
     private static bool WaveSelfTestPasses()
@@ -445,19 +419,13 @@ public sealed partial class ClipLibrary
             && WaveColumnsOf([], 5).Length == 5;
     }
 
-    private static string KindOf(string picture)
-    {
-        var name = Path.GetFileName(picture);
-        return name[name.IndexOf('.')..];
-    }
-
     private static void DeleteOlderPictures(string target)
     {
-        var kind = KindOf(target);
         var name = Path.GetFileName(target);
-        foreach (var older in PicturesOf(name[..FilePaths.KeyLength]))
+        var alike = $"{name[..FilePaths.KeyLength]}*{name[name.IndexOf('.')..]}";
+        foreach (var older in FilesIn(AppInfo.ThumbnailsDirectory, alike))
         {
-            if (older != target && KindOf(older) == kind)
+            if (older != target)
             {
                 TryDelete(older);
             }
@@ -466,18 +434,13 @@ public sealed partial class ClipLibrary
 
     private static IEnumerable<string> PicturesOf(string key)
     {
-        return Directory
-            .EnumerateFiles(AppInfo.ThumbnailsDirectory, $"{key}*")
+        return FilesIn(AppInfo.ThumbnailsDirectory, $"{key}*")
             .Where(file => !Path.GetFileName(file).Contains(".tmp", StringComparison.Ordinal));
     }
 
     private static string PicturePathOf(string path, string suffix)
     {
-        return PicturePathOf(new FileInfo(path), suffix);
-    }
-
-    private static string PicturePathOf(FileInfo file, string suffix)
-    {
+        var file = new FileInfo(path);
         return file.Exists
                 ? PicturePathOf(file.FullName, file.Length, file.LastWriteTimeUtc, suffix)
             : ReadStored(file.FullName) is { CloudLink: not null } stored
@@ -491,14 +454,5 @@ public sealed partial class ClipLibrary
             AppInfo.ThumbnailsDirectory,
             $"{FilePaths.KeyOf(path)}-{size:x}-{written.Ticks:x}{suffix}"
         );
-    }
-
-    private static HashSet<string> NamesIn(string folder)
-    {
-        return
-        [
-            with(StringComparer.OrdinalIgnoreCase),
-            .. FilesIn(folder, "*").Select(Path.GetFileName).OfType<string>(),
-        ];
     }
 }

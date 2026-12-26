@@ -27,6 +27,7 @@
 </div>
 
 <div id="filter-menu" class="mud-popover mud-popover-open mud-paper mud-elevation-8 form-popover" popover>
+<div class="filter-option px-3 py-1 border-b mud-border-lines-default"></div>
 <div class="filter-list"></div>
 <div class="d-flex flex-row justify-space-between align-center gap-4 popover-footer px-3 py-2"><button id="filter-reset" class="mud-button-root mud-button mud-button-text mud-button-text-error mud-button-text-size-small" type="button"><span class="mud-button-label">Reset</span></button></div>
 </div>
@@ -36,6 +37,8 @@
 <button class="share mud-menu-item mud-list-item-clickable mud-menu-item-dense" role="menuitem" type="button"><svg class="mud-icon-root mud-svg-icon mud-icon-size-medium mud-menu-item-icon" aria-hidden="true"><use href="#Link"></use></svg><p class="mud-typography mud-typography-body2 mud-menu-item-text">Copy Link</p></button>
 <a class="download mud-menu-item mud-list-item-clickable mud-menu-item-dense" role="menuitem"><svg class="mud-icon-root mud-svg-icon mud-icon-size-medium mud-menu-item-icon" aria-hidden="true"><use href="#Download"></use></svg><p class="mud-typography mud-typography-body2 mud-menu-item-text">Download</p></a>
 <hr class="mud-divider mud-divider-fullwidth">
+<button class="remove mud-menu-item mud-list-item-clickable mud-menu-item-dense" role="menuitem" type="button"><svg class="mud-icon-root mud-svg-icon mud-error-text mud-icon-size-medium mud-menu-item-icon" aria-hidden="true"><use href="#CloudOff"></use></svg><p class="mud-typography mud-typography-body2 mud-menu-item-text">Remove From Cloud</p></button>
+<hr class="facts-line mud-divider mud-divider-fullwidth">
 <div class="info-facts mud-typography mud-typography-body2"></div>
 </div>
 </div>
@@ -45,7 +48,7 @@
 </template>
 
 <template id="source-template">
-<label class="mud-checkbox mud-input-content-placement-end">
+<label class="mud-checkbox mud-input-content-placement-end d-flex">
 <span class="mud-button-root mud-icon-button mud-checkbox-dense mud-info-text"><input type="checkbox" class="mud-checkbox-input"><svg class="mud-icon-root mud-svg-icon mud-icon-size-medium" aria-hidden="true"><use></use></svg></span>
 <span class="mud-typography d-flex flex-row justify-space-between align-center gap-4"><span class="d-flex flex-row align-center gap-2"><span class="place"></span><span class="name mud-typography mud-typography-body2"></span></span><span class="count mud-typography mud-typography-body2 mud-text-secondary flex-shrink-0"></span></span>
 </label>
@@ -81,7 +84,7 @@
 <template id="title-template">
 <div class="d-flex flex-row align-center gap-3 clip-title">
 <h5 class="mud-typography mud-typography-h5"></h5>
-<p class="mud-typography mud-typography-subtitle1 mud-text-secondary"></p>
+<p class="mud-typography mud-typography-subtitle1 mud-text-secondary d-none d-sm-block"></p>
 </div>
 </template>
 
@@ -96,6 +99,10 @@
 
 <template id="chip-template"><div class="mud-chip mud-chip-filled mud-chip-size-small mud-chip-color-dark source-chip"><span class="mud-chip-content"><span class="place"></span><span class="mud-typography-nowrap"></span></span></div></template>
 
+<template id="marks-template"><div class="mud-chip mud-chip-filled mud-chip-size-small mud-chip-color-dark clip-marks"><span class="mud-chip-content"></span></div></template>
+
+<template id="mark-template"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small mud-info-text" role="img"><use></use></svg></template>
+
 <template id="volume-template">
 <div class="volume"><button class="mud-button-root mud-icon-button mud-icon-button-size-small" type="button" data-side="left"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use></use></svg></span></button><div class="volume-pop"><div class="mud-paper mud-elevation-4 volume-paper"><span class="mud-typography mud-typography-caption volume-level"></span><div class="mud-slider mud-slider-medium mud-slider-info mud-slider-vertical"><div class="mud-slider-container"><div class="mud-slider-inner-container"><div class="mud-slider-filled"></div></div><input type="range" class="mud-slider-input" min="0" max="1" step="0.1" aria-label="Volume"></div></div></div></div></div>
 </template>
@@ -104,19 +111,19 @@
 <article class="mud-paper mud-elevation-4 rounded-panel clip-card hover-card">
 <a class="clip-link"></a>
 <div class="clip-thumb rounded-inner">
-<img class="mud-image object-center fade-in" alt="" loading="lazy" decoding="async" draggable="false">
+<img class="mud-image object-center d-block mud-width-full mud-height-full fade-in" alt="" loading="lazy" decoding="async" draggable="false">
 <div class="clip-preview"></div>
 <div role="progressbar" class="mud-progress-circular mud-info-text mud-progress-small mud-progress-indeterminate centred-spinner waiting-spinner"><svg class="mud-progress-circular-svg" viewBox="22.5 22.5 43 43"><circle class="mud-progress-circular-circle mud-progress-indeterminate" cx="44" cy="44" r="20" fill="none" stroke-width="3"></circle></svg></div>
 <div class="clip-top-chips picture-chips"></div>
 <div class="clip-chips picture-chips"><div class="mud-chip mud-chip-filled mud-chip-size-small mud-chip-color-dark"><span class="length mud-chip-content"></span></div></div>
 <div class="clip-volume"></div>
 </div>
-<div class="d-flex flex-row align-center gap-1 clip-title-row">
+<div class="d-flex flex-row align-center gap-1 pt-2 ps-2">
 <div class="clip-text">
 <p class="name mud-typography mud-typography-subtitle2 mud-typography-nowrap"></p>
 <span class="mud-typography mud-typography-caption mud-typography-nowrap clip-time mud-text-secondary"></span>
 </div>
-<span class="menu-place d-flex"><button class="mud-button-root mud-icon-button mud-icon-button-size-small" type="button" popovertarget="clip-menu" aria-label="More" data-tip="More"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use href="#MoreVert"></use></svg></span></button></span>
+<span class="menu-place relative d-flex"><button class="mud-button-root mud-icon-button mud-icon-button-size-small" type="button" popovertarget="clip-menu" aria-label="More" data-tip="More"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use href="#MoreVert"></use></svg></span></button><div role="progressbar" class="mud-progress-circular mud-info-text mud-progress-small mud-progress-indeterminate centred-spinner waiting-spinner"><svg class="mud-progress-circular-svg" viewBox="22.5 22.5 43 43"><circle class="mud-progress-circular-circle mud-progress-indeterminate" cx="44" cy="44" r="20" fill="none" stroke-width="3"></circle></svg></div></span>
 </div>
 </article>
 </template>
@@ -125,25 +132,75 @@
 <div class="theatre">
 <div class="player">
 <div role="progressbar" class="mud-progress-circular mud-info-text mud-progress-large mud-progress-indeterminate centred-spinner waiting-spinner"><svg class="mud-progress-circular-svg" viewBox="22.5 22.5 43 43"><circle class="mud-progress-circular-circle mud-progress-indeterminate" cx="44" cy="44" r="20" fill="none" stroke-width="3"></circle></svg></div>
-<div class="start centred-spinner"><svg class="mud-icon-root mud-svg-icon mud-icon-size-large" aria-hidden="true"><use href="#PlayArrow"></use></svg></div>
+<div class="start centred-spinner d-flex align-center justify-center rounded-pill mud-elevation-4 pointer-events-none"><svg class="mud-icon-root mud-svg-icon mud-icon-size-large" aria-hidden="true"><use href="#PlayArrow"></use></svg></div>
 </div>
-<div class="under">
-<div class="control-line">
-<button class="toggle mud-button-root mud-icon-button mud-icon-button-size-small" type="button"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use></use></svg></span></button>
-<p class="mud-typography mud-typography-body2 player-time"><span class="now"></span> <span class="mud-text-secondary">/ <span class="length"></span></span></p>
-<div class="seek mud-slider mud-slider-medium mud-slider-info"><div class="mud-slider-container"><div class="mud-slider-inner-container"><div class="mud-slider-filled"></div></div><input type="range" class="mud-slider-input" min="0" max="1" step="any" value="0" aria-label="Seek"></div></div>
-<button class="full mud-button-root mud-icon-button mud-icon-button-size-small" type="button" aria-label="Full Screen" data-tip="Full Screen"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use href="#Fullscreen"></use></svg></span></button>
-</div>
-<div class="about">
+<div class="under gap-2 pointer-events-none">
+<div class="d-flex align-center gap-2 pointer-events-auto">
 <button class="back owner mud-button-root mud-icon-button mud-icon-button-size-small" type="button" aria-label="Back to Clips" data-tip="Back to Clips"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use href="#ArrowBack"></use></svg></span></button>
-<div class="clip-icon"></div>
-<div class="words">
+<div class="clip-icon d-flex flex-none align-center justify-center me-1"></div>
+<div class="words flex-1 overflow-hidden">
 <h5 class="name mud-typography mud-typography-h5 mud-typography-nowrap"></h5>
-<div class="facts mud-typography mud-typography-body2 mud-text-secondary"><div class="where"><span class="game mud-typography-nowrap"></span><span class="when"></span></div><span class="format"></span></div>
+<div class="facts d-flex flex-wrap mud-typography mud-typography-body2 mud-typography-nowrap mud-text-secondary"><div class="d-flex overflow-hidden"><span class="game mud-typography-nowrap"></span><span class="when"></span></div><span class="format"></span></div>
 </div>
-<div class="actions">
+</div>
+<div class="control-line d-flex align-center gap-2 pointer-events-auto">
+<button class="toggle mud-button-root mud-icon-button mud-icon-button-size-small" type="button"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use></use></svg></span></button>
+<p class="mud-typography mud-typography-body2 player-time ms-1"><span class="now"></span> <span class="mud-text-secondary">/ <span class="length"></span></span></p>
+<div class="seek mud-slider mud-slider-medium mud-slider-info"><div class="mud-slider-container"><div class="mud-slider-inner-container"><div class="mud-slider-filled"></div></div><input type="range" class="mud-slider-input" min="0" max="1" step="any" value="0" aria-label="Seek"></div></div>
+<button class="full mud-button-root mud-icon-button mud-icon-button-size-small ms-auto" type="button" aria-label="Full Screen" data-tip="Full Screen"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use href="#Fullscreen"></use></svg></span></button>
+</div>
+<div class="actions d-flex align-center gap-2 pointer-events-auto">
 <button class="share owner mud-button-root mud-button mud-button-text mud-button-text-info mud-button-text-size-medium" type="button"><span class="mud-button-label"><span class="mud-button-icon-start mud-button-icon-size-medium"><svg class="mud-icon-root mud-svg-icon mud-icon-size-medium" aria-hidden="true"><use href="#Link"></use></svg></span><span class="label">Copy Link</span></span></button>
+<button class="edit owner mud-button-root mud-button mud-button-text mud-button-text-info mud-button-text-size-medium" type="button"><span class="mud-button-label"><span class="mud-button-icon-start mud-button-icon-size-medium"><svg class="mud-icon-root mud-svg-icon mud-icon-size-medium" aria-hidden="true"><use href="#Edit"></use></svg></span><span class="label">Edit</span></span></button>
 <a class="download mud-button-root mud-button mud-button-filled mud-button-filled-info mud-button-filled-size-medium"><span class="mud-button-label"><span class="mud-button-icon-start mud-button-icon-size-medium"><svg class="mud-icon-root mud-svg-icon mud-icon-size-medium" aria-hidden="true"><use href="#Download"></use></svg></span>Download<span class="weight"></span></span></a>
+</div>
+</div>
+</div>
+</template>
+
+<template id="tool-template"><button class="mud-button-root mud-icon-button mud-icon-button-size-small" type="button"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use></use></svg></span></button></template>
+
+<template id="trim-template"><div class="trim-field"><div class="mud-input-control mud-input-control-margin-dense mud-input-input-control mud-input-outlined-with-label"><div class="mud-input-control-input-container"><div class="mud-input mud-input-outlined mud-input-margin-dense mud-shrink mud-typography-subtitle1 mud-input-outlined-with-label"><input class="mud-input-slot mud-input-root mud-input-root-outlined mud-input-root-margin-dense" type="text" autocomplete="off" enterkeyhint="done" inputmode="text"><fieldset class="mud-input-outlined-border"><legend></legend></fieldset></div><label class="mud-input-label mud-input-label-animated mud-input-label-outlined mud-input-label-margin-dense mud-input-label-inputcontrol"></label></div></div><div class="d-flex trim-set"></div><div class="trim-spin"></div></div></template>
+
+<template id="edit-template">
+<div class="split page-fill editor">
+<div class="main-panel"><div class="mud-paper mud-elevation-4 rounded-panel pa-3 pa-sm-6"><div class="d-flex flex-column gap-4 stage">
+<div class="player">
+<div role="progressbar" class="mud-progress-circular mud-info-text mud-progress-large mud-progress-indeterminate centred-spinner waiting-spinner"><svg class="mud-progress-circular-svg" viewBox="22.5 22.5 43 43"><circle class="mud-progress-circular-circle mud-progress-indeterminate" cx="44" cy="44" r="20" fill="none" stroke-width="3"></circle></svg></div>
+<canvas aria-hidden="true" class="player-frozen"></canvas>
+<div class="crop-box" data-hidden><div data-smallest="0.1" aria-label="Crop" class="crop-frame"><div data-grip="nw" class="crop-grip"></div><div data-grip="ne" class="crop-grip"></div><div data-grip="sw" class="crop-grip"></div><div data-grip="se" class="crop-grip"></div><div data-grip="n" class="crop-grip"></div><div data-grip="e" class="crop-grip"></div><div data-grip="s" class="crop-grip"></div><div data-grip="w" class="crop-grip"></div></div></div>
+</div>
+<div class="player-controls">
+<div class="control-line tools"><div class="trim-fields d-flex gap-2"></div></div>
+<div class="control-line watch"><p class="mud-typography mud-typography-body2 player-time"><span class="player-now"></span> <span class="mud-text-secondary">/ <span class="whole"></span></span></p></div>
+</div>
+<div class="timeline-lift"><div class="timeline loading"><canvas class="timeline-strip"></canvas>
+<div aria-label="Trim Timeline" class="timeline-track"><div class="timeline-selection"></div>
+<div class="timeline-playhead"></div>
+<div data-handle="start" aria-label="Cut Start" class="timeline-handle"></div>
+<div data-handle="end" aria-label="Cut End" class="timeline-handle"></div>
+<div class="timeline-gap" data-hidden></div>
+<div data-handle="gapStart" aria-label="Part Start" class="timeline-handle" data-hidden></div>
+<div data-handle="gapEnd" aria-label="Part End" class="timeline-handle" data-hidden></div></div></div></div>
+</div></div></div>
+<div class="side-panel">
+<div class="d-flex flex-row align-center gap-2 header-row mb-4"><button class="back mud-button-root mud-icon-button mud-icon-button-size-small" type="button" aria-label="Back to Clips" data-tip="Back to Clips"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use href="#ArrowBack"></use></svg></span></button>
+<div aria-hidden="true" class="flex-grow-1 d-none d-sm-block"></div><div class="clip-name-field title-field"><div class="mud-input-control mud-input-control-margin-dense mud-input-input-control"><div class="mud-input-control-input-container"><div class="mud-input mud-input-outlined mud-input-margin-dense mud-shrink mud-typography-subtitle1"><input class="mud-input-slot mud-input-root mud-input-root-outlined mud-input-root-margin-dense" type="text" autocomplete="off" enterkeyhint="done" aria-label="Clip Name" maxlength="120"><fieldset class="mud-input-outlined-border"></fieldset></div></div></div></div></div>
+<div class="mud-paper mud-elevation-4 rounded-panel px-4 px-sm-6 py-2 compact details">
+<div class="d-flex flex-row align-center gap-2 pt-2"><h2 class="mud-typography mud-typography-h6">Details</h2></div>
+<div class="d-flex flex-row align-center gap-4 setting-row"><div class="d-flex flex-column gap-0 flex-shrink-0"><p class="mud-typography mud-typography-subtitle2"><span class="origin"></span></p></div><button class="mud-chip mud-chip-text mud-chip-size-small mud-chip-color-default mud-clickable source-chip action-chip" type="button"></button></div>
+<div class="d-flex flex-row align-center gap-4 setting-row"><div class="d-flex flex-column gap-0 flex-shrink-0"><p class="mud-typography mud-typography-subtitle2">Recorded</p></div><p class="recorded mud-typography mud-typography-body2 mud-typography-align-right mud-text-secondary"></p></div>
+<div class="d-flex flex-row align-center gap-4 setting-row audio" hidden><div class="d-flex flex-column gap-0 flex-shrink-0"><p class="mud-typography mud-typography-subtitle2">Audio</p></div><div class="d-flex levels"></div></div>
+<div class="d-flex flex-row align-center gap-4 setting-row"><div class="d-flex flex-column gap-0 flex-shrink-0"><p class="mud-typography mud-typography-subtitle2">Length</p></div><p class="length-value mud-typography mud-typography-body2 changed-value"><s class="mud-error-text"></s><span></span></p></div>
+<div class="d-flex flex-row align-center gap-4 setting-row"><div class="d-flex flex-column gap-0 flex-shrink-0"><p class="mud-typography mud-typography-subtitle2">Size</p></div><p class="size-value mud-typography mud-typography-body2 changed-value"><s class="mud-error-text"></s><span>About</span><span></span></p></div>
+<div class="d-flex flex-row align-center gap-4 setting-row"><div class="d-flex flex-column gap-0 flex-shrink-0"><p class="mud-typography mud-typography-subtitle2">Resolution</p></div><p class="resolution-value mud-typography mud-typography-body2 changed-value"><s class="mud-error-text"></s><span></span></p></div>
+<div class="d-flex flex-column gap-3 pt-3 pb-4">
+<div class="d-flex flex-column gap-2 appear saving" hidden><div class="d-flex flex-row justify-space-between"><p class="mud-typography mud-typography-body2 mud-typography-nowrap">Saving</p><p class="detail mud-typography mud-typography-body2 mud-text-secondary flex-shrink-0 tabular"></p></div><div role="progressbar" class="mud-progress-linear mud-progress-linear-background mud-progress-linear-rounded mud-progress-linear-medium mud-progress-linear-color-info horizontal"><div class="mud-progress-linear-bars"><div class="mud-progress-linear-bar"></div></div></div></div>
+<div class="d-flex flex-row align-center gap-1">
+<button class="cancel mud-button-root mud-button mud-button-text mud-button-text-error mud-button-text-size-medium mud-width-full fade-in" type="button" hidden><span class="mud-button-label">Cancel</span></button>
+<button class="save mud-button-root mud-button mud-button-filled mud-button-filled-info mud-button-filled-size-medium mud-width-full fade-in" type="button"><span class="mud-button-label"><span class="mud-button-icon-start mud-button-icon-size-medium"><svg class="mud-icon-root mud-svg-icon mud-icon-size-medium" aria-hidden="true"><use></use></svg></span><span class="label"></span></span></button>
+<span class="menu-place d-flex"><button class="mud-button-root mud-icon-button mud-icon-button-size-small" type="button" popovertarget="clip-menu" aria-label="More" data-tip="More"><span class="mud-icon-button-label"><svg class="mud-icon-root mud-svg-icon mud-icon-size-small" aria-hidden="true"><use href="#MoreVert"></use></svg></span></button></span>
+</div>
 </div>
 </div>
 </div>
@@ -154,5 +211,6 @@
 <div class="mud-snackbar fade-in">
 <div class="mud-snackbar-icon"><svg class="mud-icon-root mud-svg-icon mud-icon-size-medium" aria-hidden="true"><use></use></svg></div>
 <div class="mud-snackbar-content-message"></div>
+<div class="mud-snackbar-content-action"><button class="mud-button-root mud-button mud-button-text mud-button-text-inherit mud-button-text-size-small" type="button"><span class="mud-button-label">Undo</span></button></div>
 </div>
 </template>

@@ -237,8 +237,9 @@ public sealed partial class Tray
                 && _controller.Settings.SystemAudio
                 && !_saidSilent.Contains(game)
                 && await Task.Run(() =>
-                    MediaProbe.HasSilentGameAsync(clip.Path, CancellationToken.None)
+                    MediaProbe.ProbeAsync(clip.Path, CancellationToken.None, withPackets: true)
                 )
+                    is { HasAudio: true, IsGameSilent: true }
                 && _saidSilent.Add(game)
             )
             {

@@ -1,16 +1,3 @@
-.games-table td.mud-table-cell.game-icon {
-    padding-inline-end: 0;
-    line-height: 0;
-}
-
-.games-table td.mud-table-cell.game-remove {
-    padding-inline: 0;
-}
-
-.games-table td.mud-table-cell.game-switch {
-    padding-inline-start: 12px;
-}
-
 .title-cell {
     width: 100%;
     max-width: 0;
@@ -29,10 +16,6 @@
         flex: 1;
         min-width: 0;
     }
-
-.clip-name {
-    cursor: text;
-}
 
 .clip-name-field {
     flex: 1 1 0;
@@ -228,10 +211,6 @@
     }
 }
 
-.clip-title-row {
-    padding: 8px 0 0 8px;
-}
-
 .clip-text {
     display: flex;
     flex: 1 1 0;
@@ -249,27 +228,21 @@
         flex: none;
     }
 
+.working-spinner {
+    width: var(--icon-size);
+    height: var(--icon-size);
+    margin: 3px;
+}
+
 .clip-thumb {
     --picture-chip-shadow: var(--edge-shadow);
     aspect-ratio: 16 / 9;
     background-color: var(--inset-fill);
 }
 
-    .clip-thumb > img {
-        width: 100%;
-        height: 100%;
-        display: block;
-    }
-
-        .clip-thumb:has(> .clip-preview[data-playing]) > img {
-            visibility: hidden;
-            transition: visibility 0s var(--fade-time);
-        }
-
-    .working-spinner {
-        width: var(--icon-size);
-        height: var(--icon-size);
-        margin: 3px;
+    .clip-thumb:has(> .clip-preview[data-playing]) > img {
+        visibility: hidden;
+        transition: visibility 0s var(--fade-time);
     }
 
     .clip-thumb .clip-chips {
@@ -382,7 +355,6 @@
 
 .clip-preview-bar {
     --played: 0;
-    --bar-height: 6px;
     position: absolute;
     inset: auto 0 0;
     height: 24px;
@@ -397,7 +369,7 @@
     .clip-preview-bar > div {
         position: absolute;
         inset: auto 0 0;
-        height: var(--bar-height);
+        height: 6px;
         background-color: var(--shade);
         box-shadow: var(--picture-chip-shadow);
     }
@@ -445,16 +417,4 @@
 
     .clip-preview-bar:is(:hover, :active) > span {
         opacity: 1;
-    }
-
-.player video {
-    border-radius: var(--radius-inner);
-    box-shadow: var(--mud-elevation-4);
-    object-fit: cover;
-}
-
-    .player video:fullscreen {
-        border-radius: 0;
-        box-shadow: none;
-        object-fit: contain;
     }

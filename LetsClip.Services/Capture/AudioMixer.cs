@@ -59,8 +59,7 @@ public sealed partial class AudioMixer : IDisposable
         _voiceApart = options.SeparatesVoice;
         _voiceOffset = Channels + (_microphoneApart ? Channels + 1 : 0);
         _outputChannels = _voiceOffset + (_voiceApart ? Channels + 1 : 0);
-        SetMicrophoneVolume(options.MicrophoneVolume);
-        SetVoiceVolume(options.VoiceVolume);
+        SetVolumes(options);
         if (_voiceApart)
         {
             _game = options.GameProcess;
@@ -137,14 +136,10 @@ public sealed partial class AudioMixer : IDisposable
         }
         finally
         {
-            try
+            if (!_stopping)
             {
-                if (!_stopping)
-                {
-                    _processWatch?.Change(s_lookPeriod, Timeout.InfiniteTimeSpan);
-                }
+                _processWatch?.Change(s_lookPeriod, Timeout.InfiniteTimeSpan);
             }
-            catch (ObjectDisposedException) { }
         }
     }
 
@@ -213,14 +208,10 @@ public sealed partial class AudioMixer : IDisposable
         _writer.Start();
     }
 
-    public void SetMicrophoneVolume(double volume)
+    public void SetVolumes(CaptureOptions options)
     {
-        _halfMicrophoneVolume = (float)(volume / 2);
-    }
-
-    public void SetVoiceVolume(double volume)
-    {
-        _halfVoiceVolume = (float)(volume / 2);
+        _halfMicrophoneVolume = (float)(options.MicrophoneVolume / 2);
+        _halfVoiceVolume = (float)(options.VoiceVolume / 2);
     }
 
     private long CurrentFrame()
@@ -238,19 +229,10 @@ public sealed partial class AudioMixer : IDisposable
 
     private void Reconnect(Func<AudioSource, bool> matches)
     {
-        var targets = _sources.Where(matches).ToList();
-        if (targets.Count == 0 || _stopping)
+        foreach (var source in _sources.Where(source => !_stopping && matches(source)))
         {
-            return;
+            _ = Task.Run(source.Connect);
         }
-
-        _ = Task.Run(() =>
-        {
-            foreach (var source in targets)
-            {
-                source.Connect();
-            }
-        });
     }
 
     private void WriteLoop(Stream output)

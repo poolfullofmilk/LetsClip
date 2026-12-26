@@ -22,33 +22,16 @@ public partial class ClipEditor
             : null;
     }
 
-    private Task<ClipMetadata?> SaveCutAsync(string path, TrimRange range, CropBox? crop)
+    private async Task<ClipMetadata?> SaveAsync(ExportRequest request, bool asRecorded)
     {
-        return SaveAsync(path, crop, (progress, token) =>
-            ClipLibrary.CutAsync(path, range, crop, progress, token)
-        );
-    }
-
-    private Task<ClipMetadata?> SaveSelectionAsync(ExportRequest request)
-    {
-        return SaveAsync(request.SourcePath, request.Crop, (progress, token) =>
-            ClipLibrary.SaveSelectionAsync(request, progress, token)
-        );
-    }
-
-    private async Task<ClipMetadata?> SaveAsync(
-        string path,
-        CropBox? crop,
-        Func<IProgress<double>, CancellationToken, Task> save
-    )
-    {
+        var (path, crop) = (request.SourcePath, request.Crop);
         if (path != _path)
         {
             return null;
         }
 
         using var cancel = new CancellationTokenSource();
-        (_cutting, _saveCancel) = (true, cancel);
+        _saveCancel = cancel;
         var phase = crop is null ? ExportRunner.SelectionPhase : ExportRunner.CropPhase;
         var started = Stopwatch.GetTimestamp();
         var progress = new Progress<double>(fraction =>
@@ -66,13 +49,17 @@ public partial class ClipEditor
         StateHasChanged();
         try
         {
-            return await ReplaceFileAsync(path, () => save(progress, cancel.Token));
+            return await ReplaceFileAsync(path, () =>
+                asRecorded
+                    ? ClipLibrary.CutAsync(path, request.Range, crop, progress, cancel.Token)
+                    : ClipLibrary.SaveSelectionAsync(request, progress, cancel.Token)
+            );
         }
         finally
         {
             if (_saveCancel == cancel)
             {
-                (_cutting, _saving, _saveCancel) = (false, null, null);
+                (_saving, _saveCancel) = (null, null);
                 StateHasChanged();
             }
         }
@@ -89,7 +76,7 @@ public partial class ClipEditor
     private async Task<bool> ShowUndoAsync(ExportPanel.SavedChange saved)
     {
         ForgetUndo();
-        if (!await Task.Run(() => ClipLibrary.CanUndoSave(saved.Path, saved.Before)))
+        if (await Task.Run(() => ClipLibrary.ReplacedFileOf(saved.Path, saved.Before)) is null)
         {
             return false;
         }

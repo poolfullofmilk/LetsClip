@@ -1,3 +1,5 @@
+@inherits LiveComponent
+
 @if (Exports.Running is { } running && !IsOpen(running.SourcePath))
 {
     <Tooltip Text="Show Clip"

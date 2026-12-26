@@ -33,17 +33,13 @@ public static class BrowserSignIn
         private set;
     }
 
-    private static string? s_opened;
+    private static string s_opened = "";
 
     public static Task<(string Token, string Name)?> StartAsync()
     {
         if (Running is { } running)
         {
-            if (s_opened is { } opened)
-            {
-                Explorer.Open(opened);
-            }
-
+            Explorer.Open(s_opened);
             return running;
         }
 

@@ -7,7 +7,33 @@ namespace LetsClip.Services.Media;
 
 public sealed partial class ClipLibrary
 {
+    private static readonly TimeSpan s_uploadsItselfAfter = TimeSpan.FromHours(2);
+
     private sealed record CloudCard(string Name, ClipMetadata Details);
+
+    public static List<string> DueIn(string folder)
+    {
+        return
+        [
+            .. UnlinkedIn(folder)
+                .Where(clip => IsDue(clip.Stored))
+                .OrderBy(clip => clip.Stored.RecordedAt)
+                .Select(clip => clip.Path),
+        ];
+    }
+
+    public static bool IsDue(ClipMetadata stored)
+    {
+        return stored
+                is {
+                    UploadsItself: true,
+                    CloudLink: null,
+                    Title: null,
+                    Cut: false,
+                    FileSize: <= CloudUpload.LargestFile
+                }
+            && DateTimeOffset.Now - stored.RecordedAt >= s_uploadsItselfAfter;
+    }
 
     public async Task SyncCloudAsync(string token, CancellationToken cancel)
     {
@@ -57,7 +83,10 @@ public sealed partial class ClipLibrary
 
         foreach (var link in strays)
         {
-            if (await CloudUpload.RemoveAsync(token, link) is not null)
+            if (
+                await CloudUpload.RemoveAsync(token, link, keepsPage: cloud.ContainsKey(link))
+                is not null
+            )
             {
                 break;
             }
@@ -70,9 +99,9 @@ public sealed partial class ClipLibrary
                 continue;
             }
 
-            if (!cloud.TryGetValue(link, out var blob))
+            if (!cloud.TryGetValue(link, out var blob) || blob.IsLeft)
             {
-                if (await CloudUpload.IsGoneAsync(link, cancel))
+                if (blob is not null || await CloudUpload.IsGoneAsync(link, cancel))
                 {
                     LeaveCloud(path, link);
                     changed = true;
@@ -183,7 +212,15 @@ public sealed partial class ClipLibrary
         List<(string Path, ClipMetadata Stored)> clips
     )
     {
-        var twins = clips.Where(clip => clip.Stored.RecordedAt == card.Details.RecordedAt).ToList();
+        var twins = clips
+            .Where(clip =>
+                clip.Stored.RecordedAt == card.Details.RecordedAt
+                && (
+                    clip.Stored.FileSize == card.Details.FileSize
+                    || clip.Stored.FileWriteTimeUtc >= card.Details.FileWriteTimeUtc
+                )
+            )
+            .ToList();
         var named = twins.FindIndex(clip =>
             Path.GetFileName(clip.Path).Equals(card.Name, StringComparison.OrdinalIgnoreCase)
         );
@@ -196,15 +233,11 @@ public sealed partial class ClipLibrary
 
     public void DropCloud()
     {
-        var dropped = 0;
-        foreach (var (file, path) in DetailsIn(Folder).ToList())
+        var dropped = StoredIn(Folder, _ => true)
+            .Where(clip => clip.Stored.CloudLink is not null)
+            .ToList();
+        foreach (var (path, _) in dropped)
         {
-            if (ReadJson(file) is not { CloudLink: not null })
-            {
-                continue;
-            }
-
-            dropped++;
             if (File.Exists(path))
             {
                 UpdateMetadata(path, metadata =>
@@ -219,13 +252,13 @@ public sealed partial class ClipLibrary
             else
             {
                 DeletePictures(path);
-                TryDelete(file);
+                TryDelete(MetadataPathOf(path));
             }
         }
 
-        if (dropped > 0)
+        if (dropped.Count > 0)
         {
-            s_logger.Info($"Dropped The Cloud's Clips: Count={dropped}, Reason=Disconnected");
+            s_logger.Info($"Dropped The Cloud's Clips: Count={dropped.Count}, Reason=Disconnected");
             Changed?.Invoke();
         }
     }
@@ -289,7 +322,13 @@ public sealed partial class ClipLibrary
     {
         var here = File.Exists(path);
         UpdateMetadata(path, metadata =>
-            metadata.CloudLink == link ? metadata with { CloudLink = null } : metadata
+            metadata.CloudLink == link
+                ? metadata with
+                {
+                    CloudLink = null,
+                    UploadsItself = false,
+                }
+                : metadata
         );
 
         if (!here && ReadStored(path) is { CloudLink: null })
@@ -318,6 +357,7 @@ public sealed partial class ClipLibrary
             Export = null,
             CloudBehind = false,
             CloudRenamed = false,
+            UploadsItself = false,
         };
     }
 
@@ -350,6 +390,7 @@ public sealed partial class ClipLibrary
             Game = "Overwatch",
             Export = "Kept.mp4",
             Width = 1920,
+            UploadsItself = true,
         };
         var behind = stored with { Title = "Ace", Duration = 3, Width = 640, CloudBehind = true };
         static string Named(string name, object? details = null) =>
@@ -368,14 +409,22 @@ public sealed partial class ClipLibrary
                     RecordedAt = stored.RecordedAt.AddSeconds(recorded),
                 }
             );
-        return TwinOf(card, [Here("Kept (2).mp4", 5), Here("kept.mp4", 4)])
+        var edited = stored with { FileSize = 2, FileWriteTimeUtc = DateTime.UnixEpoch };
+        return IsDue(stored)
+            && !IsDue(stored with { RecordedAt = DateTimeOffset.Now.AddHours(-1.9) })
+            && !IsDue(stored with { UploadsItself = false })
+            && !IsDue(stored with { Title = "Ace" })
+            && !IsDue(stored with { Cut = true })
+            && !IsDue(stored with { CloudLink = "link" })
+            && TwinOf(new CloudCard("Kept.mp4", edited), [Here("Kept.mp4", 5)]) is null
+            && TwinOf(card, [Here("Kept (2).mp4", 5), Here("kept.mp4", 4)])
                 is (@"C:\Clips\kept.mp4", _)
             && TwinOf(card, [Here("Cut.mp4", 4), Here("Renamed.mp4", 5)])
                 is (@"C:\Clips\Renamed.mp4", _)
             && TwinOf(card, [Here("Cut.mp4", 4), Here("Kept.mp4", 5, recorded: 1)]) is null
             && CardOf(EncodedCardOf(@"C:\Clips\Overwatch 2026-12-03 21-05-33.mp4", stored))
                 is { Name: "Overwatch 2026-12-03 21-05-33.mp4", Details: var read }
-            && read == stored with { Export = null }
+            && read == stored with { Export = null, UploadsItself = false }
             && CardOf(CloudPageOf(@"C:\Clips\Kept.mp4", behind, Named("Kept.mp4", stored)).Details)
                 is { Details: { Title: "Ace", Duration: 12 } }
             && CloudPageOf(@"C:\Clips\Kept.mp4", behind, Named("Kept.mp4", stored)).Width == 1920

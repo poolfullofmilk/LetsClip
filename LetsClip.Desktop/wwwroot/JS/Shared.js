@@ -22,7 +22,7 @@ window.letsClip = (() => {
         );
 
     const sound = { volume: 0.5, muted: true };
-    const applySound = (media) => Object.assign(media, { volume: sound.volume * (media.dataset.level ?? 1), muted: sound.muted });
+    const applySound = (media) => Object.assign(media, { volume: sound.volume * (media.dataset.level ?? 1), muted: sound.muted || media.dataset.level === "0" });
     const setVolume = (volume, muted) => {
         Object.assign(sound, { volume, muted });
         document.querySelectorAll(".player :is(video, audio), .clip-preview video:not([data-hushed])").forEach(applySound);
@@ -223,5 +223,5 @@ window.letsClip = (() => {
     document.addEventListener("visibilitychange", stopPreview);
     document.documentElement.addEventListener("pointerleave", stopPreview);
 
-    return { applySound, setVolume, leave, tint, tenthsOf, lengthText };
+    return { sound, applySound, setVolume, leave, tint, tenthsOf, lengthText };
 })();

@@ -24,8 +24,7 @@ public static class AudioTracks
     {
         var stems = names.Skip(1).OfType<string>().ToArray();
         return
-            names.Count > 1
-            && stems.Length == names.Count - 1
+            stems.Length == names.Count - 1
             && stems.All(stem => stem is Game or Microphone or Voice)
             && stems.Distinct().Count() == stems.Length
             && names[0] == MixOf(stems)

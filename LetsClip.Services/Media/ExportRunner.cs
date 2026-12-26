@@ -77,6 +77,11 @@ public sealed class ExportRunner
 
     public bool IsBusy => Running is not null || _waiting.Count > 0;
 
+    public ExportRequest? Pressed =>
+        _waiting
+            .Prepend(Running)
+            .FirstOrDefault(request => request is { Cloud: not { ByItself: true } });
+
     public Func<DiscordTarget, bool> IsConnected { get; set; } = _ => true;
 
     public bool IsExporting(string? path)
@@ -142,21 +147,13 @@ public sealed class ExportRunner
                 throw new ExportException(ClipExporter.InUseMessage);
             }
 
-            if (request.Send is not null)
-            {
-                outcome = await SendAsync(request, progress, token);
-            }
-            else if (request.Cloud is { } cloud)
-            {
-                outcome = await CloudAsync(request, cloud, progress, token);
-            }
-            else
-            {
-                outcome = outcome with
+            outcome =
+                request.Send is not null ? await SendAsync(request, progress, token)
+                : request.Cloud is { } cloud ? await CloudAsync(request, cloud, progress, token)
+                : outcome with
                 {
                     File = await MakeAsync(request, new Phased(progress, MakePhase), token),
                 };
-            }
         }
         catch (OperationCanceledException) { }
         catch (ExportException exception)
@@ -235,17 +232,15 @@ public sealed class ExportRunner
             return CloudUpload.AlreadyThere;
         }
 
-        _ = RunAsync(
-            new ExportRequest(
-                path,
-                TrimRange.Whole(seconds),
-                null,
-                0,
-                "",
-                Cloud: new CloudSend(token, target)
-            )
-        );
+        _ = UploadAsync(path, seconds, new CloudSend(token, target));
         return null;
+    }
+
+    public Task UploadAsync(string path, double seconds, CloudSend cloud)
+    {
+        return RunAsync(
+            new ExportRequest(path, TrimRange.Whole(seconds), null, 0, "", Cloud: cloud)
+        );
     }
 
     public string? Discord(ExportChoice choice, UserSettings settings)
@@ -429,10 +424,7 @@ public sealed class ExportRunner
             s_logger.Info(
                 $"Began A Smaller Upload: Refused={Formatter.FormatSize((long)(send.Limit * 1_000_000))}"
             );
-            if (made is not null)
-            {
-                await FFmpeg.DeleteOutputAsync(made);
-            }
+            await FFmpeg.DeleteOutputAsync(made);
 
             attempt = smaller;
         }
@@ -454,7 +446,6 @@ public sealed class ExportRunner
         var total = new FileInfo(path).Length + light;
         var (sent, made) = (0.0, 0.0);
         void Report() => uploading.Report(Math.Min(sent, made));
-        Report();
 
         using var ending = CancellationTokenSource.CreateLinkedTokenSource(token);
         var previewing = PreviewAsync(
@@ -468,6 +459,7 @@ public sealed class ExportRunner
             ending.Token
         );
         var making = Task.Run(() => ClipLibrary.PosterAsync(path, request.Range.Length));
+        var separating = Task.Run(() => ClipLibrary.PartsAsync(path));
         try
         {
             var (link, problem) = await Task.Run(
@@ -482,6 +474,7 @@ public sealed class ExportRunner
                         path,
                         previewing,
                         making,
+                        separating,
                         ClipLibrary.CloudPageOf(path, metadata),
                         bytes =>
                         {
@@ -505,15 +498,11 @@ public sealed class ExportRunner
             try
             {
                 var answer = await SendLinkAsync(target, link, Path.GetFileName(path), token);
-                return answer == PostAnswer.Sent
-                    ? uploaded with
-                    {
-                        LinkSent = true,
-                    }
-                    : uploaded with
-                    {
-                        Problem = ProblemOf(answer),
-                    };
+                return uploaded with
+                {
+                    LinkSent = answer == PostAnswer.Sent,
+                    Problem = answer == PostAnswer.Sent ? problem : ProblemOf(answer),
+                };
             }
             catch (OperationCanceledException)
             {
@@ -522,17 +511,14 @@ public sealed class ExportRunner
         }
         finally
         {
-            if (await making is { } poster)
+            foreach (var temporary in await Task.WhenAll(making, separating))
             {
-                ClipLibrary.TryDelete(poster);
+                ClipLibrary.TryDelete(temporary);
             }
 
             await ending.CancelAsync();
             await ((Task)previewing).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            if (previewing is { IsCompletedSuccessfully: true, Result: { } preview })
-            {
-                ClipLibrary.TryDelete(preview);
-            }
+            ClipLibrary.TryDelete(previewing.IsCompletedSuccessfully ? previewing.Result : null);
         }
     }
 
@@ -572,8 +558,7 @@ public sealed class ExportRunner
                     () => MediaProbe.ProbeAsync(path, token, withPackets: true),
                     token
                 )
-                    is not { } media
-                || !media.HasVideo
+                    is not { HasVideo: true } media
             )
             {
                 return null;
@@ -587,14 +572,7 @@ public sealed class ExportRunner
                 AppInfo.ThumbnailsDirectory,
                 PlaysAnywhere: true
             );
-            var made = await Task.Run(() => ClipExporter.ExportAsync(fit, progress, token), token);
-
-            var preview = Path.Combine(
-                AppInfo.ThumbnailsDirectory,
-                $"preview-{Guid.NewGuid():N}.tmp.mp4"
-            );
-            File.Move(made, preview);
-            return preview;
+            return await Task.Run(() => ClipExporter.ExportAsync(fit, progress, token), token);
         }
         catch (Exception exception)
             when (exception is ExportException or IOException or TimeoutException or Win32Exception)
@@ -665,10 +643,7 @@ public sealed class ExportRunner
         }
         finally
         {
-            if (file is not null)
-            {
-                await FFmpeg.DeleteOutputAsync(file);
-            }
+            await FFmpeg.DeleteOutputAsync(file);
         }
     }
 

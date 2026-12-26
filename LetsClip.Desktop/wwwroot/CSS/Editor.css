@@ -1,4 +1,8 @@
 .split.editor {
+    --split-gap: 24px;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--split-gap);
     container-type: size;
     --timeline-height: 72px;
     --trim-field-width: 150px;
@@ -51,8 +55,17 @@
     height: 100%;
     aspect-ratio: var(--clip-aspect);
     anchor-name: --picture;
+    border-radius: var(--radius-inner);
+    box-shadow: var(--mud-elevation-4);
+    object-fit: cover;
     cursor: pointer;
 }
+
+    .player video:fullscreen {
+        border-radius: 0;
+        box-shadow: none;
+        object-fit: contain;
+    }
 
     .player video::-webkit-media-controls-mute-button,
     .player video::-webkit-media-controls-volume-slider {
@@ -401,11 +414,6 @@
         gap: 8px;
         height: var(--field-height);
     }
-
-.trim-fields {
-    display: flex;
-    gap: 8px;
-}
 
 .player-time {
     margin-inline-end: 8px;

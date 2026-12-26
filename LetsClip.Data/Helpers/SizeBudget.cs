@@ -53,17 +53,14 @@ public static class SizeBudget
         return 8 * IndexBytesPerPacket * (frameRate + (hasAudio ? AudioPacketsPerSecond : 0));
     }
 
-    private static double TrackBytesPerSecond(PacketMap packets, int track)
-    {
-        return track > 0 && packets.PartBytesPerSecond is { } parts && track <= parts.Length
-            ? parts[track - 1]
-            : packets.AudioBytesPerSecond;
-    }
-
     public static double SoundBytesPerSecond(PacketMap packets, int track, bool video = true)
     {
         var index = video ? IndexBytesPerPacket : SoundOnlyIndexBytesPerPacket;
-        return TrackBytesPerSecond(packets, track) + (index * packets.AudioPacketsPerSecond);
+        var bytes =
+            track > 0 && packets.PartBytesPerSecond is { } parts && track <= parts.Length
+                ? parts[track - 1]
+                : packets.AudioBytesPerSecond;
+        return bytes + (index * packets.AudioPacketsPerSecond);
     }
 
     public static long CopyBytes(
@@ -76,20 +73,9 @@ public static class SizeBudget
         var times = packets.Times;
         var seek = range.SeekStart;
         var stop = seek + range.Length;
-        var first = 0;
-        foreach (var key in packets.Keys.TakeWhile(key => times[key] <= seek))
-        {
-            first = key;
-        }
-
-        long bytes = 0;
-        var count = 0;
-        for (var index = first; index < times.Length && times[index] < stop; index++)
-        {
-            bytes += packets.Sizes[index];
-            count++;
-        }
-
+        var first = packets.Keys.TakeWhile(key => times[key] <= seek).LastOrDefault();
+        var count = times.Skip(first).TakeWhile(time => time < stop).Count();
+        var bytes = packets.Sizes.Skip(first).Take(count).Sum();
         var lead = times.Length > 0 ? Math.Max(0, seek - times[first]) : 0;
 
         var sound =
@@ -105,38 +91,25 @@ public static class SizeBudget
         double mostPerKey = double.MaxValue
     )
     {
-        long keys = 0;
-        long others = 0;
-        var keyCount = 0;
-        var otherCount = 0;
-        foreach (var index in ShownFrames(packets, range))
-        {
-            if (Array.BinarySearch(packets.Keys, index) >= 0)
-            {
-                keys += packets.Sizes[index];
-                keyCount++;
-            }
-            else
-            {
-                others += packets.Sizes[index];
-                otherCount++;
-            }
-        }
-
-        if (keyCount == 0)
+        var frames = ShownFrames(packets, range).ToList();
+        var keys = frames.Intersect(packets.Keys).ToList();
+        var keyBytes = keys.Sum(index => packets.Sizes[index]);
+        var others = frames.Sum(index => packets.Sizes[index]) - keyBytes;
+        if (keys.Count == 0)
         {
             return others;
         }
 
-        var key = (double)keys / keyCount;
+        var key = (double)keyBytes / keys.Count;
+        var otherCount = frames.Count - keys.Count;
         var other = otherCount == 0 ? key : Math.Min(key, (double)others / otherCount);
-        var kept = Math.Min(keyCount, Math.Ceiling((keyCount + otherCount) / frameRate));
-        return others + (kept * Math.Min(key, mostPerKey)) + ((keyCount - kept) * other);
+        var kept = Math.Min(keys.Count, Math.Ceiling(frames.Count / frameRate));
+        return others + (kept * Math.Min(key, mostPerKey)) + ((keys.Count - kept) * other);
     }
 
     private static IEnumerable<int> ShownFrames(PacketMap packets, TrimRange range)
     {
-        var (times, stop) = (packets.Times, range.SeekEnd);
+        var (times, stop) = (packets.Times, range.SeekStart + (range.End - range.Start));
         for (var index = 0; index < times.Length && times[index] < stop; index++)
         {
             if (

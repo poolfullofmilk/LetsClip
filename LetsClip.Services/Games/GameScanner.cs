@@ -169,9 +169,19 @@ public static partial class GameScanner
             }
         }
 
-        foreach (var game in GamesOfPrograms(played))
+        var installs = InstalledPrograms()
+            .OrderByDescending(install => install.Folder.Length)
+            .ToList();
+        foreach (var path in played)
         {
-            installedGames.TryAdd(game.Key, game);
+            var name = installs
+                .FirstOrDefault(install => Paths.IsInside(path, install.Folder))
+                .Name;
+            if (name is not null)
+            {
+                var key = NormalizeProcessKey(Path.GetFileNameWithoutExtension(path));
+                installedGames.TryAdd(key, new AddedGame(key, name, path));
+            }
         }
 
         return installedGames;
@@ -228,10 +238,12 @@ public static partial class GameScanner
             .MaxBy(path => ScoreExecutable(Path.GetFileNameWithoutExtension(path), folderName));
     }
 
-    private static bool IsRejectedExecutable(string executableName) =>
-        s_executableRejectTokens.Any(token =>
+    private static bool IsRejectedExecutable(string executableName)
+    {
+        return s_executableRejectTokens.Any(token =>
             executableName.Contains(token, StringComparison.OrdinalIgnoreCase)
         );
+    }
 
     private static int ScoreExecutable(string executableName, string folderName)
     {
@@ -370,21 +382,21 @@ public static partial class GameScanner
     #endregion
 
     #region Libraries
-    private static List<TRoot> RootsFrom<TRoot>(Action<List<TRoot>> discover)
+    private static List<TFound> FoundBy<TFound>(Action<List<TFound>> discover)
     {
-        List<TRoot> roots = [];
+        List<TFound> found = [];
         try
         {
-            discover(roots);
+            discover(found);
         }
         catch { }
 
-        return roots;
+        return found;
     }
 
     private static List<GameRoot> DiscoverSteamGameRoots()
     {
-        return RootsFrom<GameRoot>(roots =>
+        return FoundBy<GameRoot>(roots =>
         {
             string?[] steamRoots =
             [
@@ -416,7 +428,7 @@ public static partial class GameScanner
                 )
                 {
                     roots.AddRange(
-                        RootsFrom<GameRoot>(game =>
+                        FoundBy<GameRoot>(game =>
                         {
                             var manifest = File.ReadAllText(manifestPath);
                             var installMatch = InstallDirectoryRegex().Match(manifest);
@@ -440,7 +452,7 @@ public static partial class GameScanner
 
     private static List<GameRoot> DiscoverEpicGameRoots()
     {
-        return RootsFrom<GameRoot>(roots =>
+        return FoundBy<GameRoot>(roots =>
         {
             foreach (
                 var itemFilePath in EnumerateFilesSafely(
@@ -450,7 +462,7 @@ public static partial class GameScanner
             )
             {
                 roots.AddRange(
-                    RootsFrom<GameRoot>(game =>
+                    FoundBy<GameRoot>(game =>
                     {
                         var manifest = JsonNode.Parse(File.ReadAllText(itemFilePath))!;
                         var installLocation = (string?)manifest["InstallLocation"];
@@ -472,7 +484,7 @@ public static partial class GameScanner
 
     private static List<string> DiscoverRiotGameRoots()
     {
-        return RootsFrom<string>(roots =>
+        return FoundBy<string>(roots =>
         {
             using var jsonDocument = JsonDocument.Parse(
                 File.ReadAllText(Path.Combine(s_programData, @"Riot Games\RiotClientInstalls.json"))
@@ -496,7 +508,7 @@ public static partial class GameScanner
 
     private static List<string> DiscoverRockstarGameRoots()
     {
-        var found = RootsFrom<string>(roots =>
+        var found = FoundBy<string>(roots =>
         {
             using var machine = RegistryKey.OpenBaseKey(
                 RegistryHive.LocalMachine,
@@ -522,8 +534,9 @@ public static partial class GameScanner
         return found;
     }
 
-    private static IEnumerable<string> DiscoverRobloxGameRoots() =>
-        EnumerateDirectoriesSafely(
+    private static IEnumerable<string> DiscoverRobloxGameRoots()
+    {
+        return EnumerateDirectoriesSafely(
                 Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "Roblox",
@@ -532,6 +545,7 @@ public static partial class GameScanner
             )
             .Where(directory => File.Exists(Path.Combine(directory, "RobloxPlayerBeta.exe")))
             .Take(1);
+    }
 
     private static IEnumerable<string> DiscoverXboxGameRoots()
     {
@@ -548,8 +562,7 @@ public static partial class GameScanner
     #region Windows Games
     private static List<string> PlayedGames()
     {
-        List<string> played = [];
-        try
+        return FoundBy<string>(played =>
         {
             using var children = Registry.CurrentUser.OpenSubKey(
                 @"System\GameConfigStore\Children"
@@ -568,58 +581,23 @@ public static partial class GameScanner
                     played.Add(path);
                 }
             }
-        }
-        catch (Exception exception)
-            when (exception
-                    is IOException
-                        or UnauthorizedAccessException
-                        or System.Security.SecurityException
-            ) { }
-
-        return played;
-    }
-
-    private static List<AddedGame> GamesOfPrograms(List<string> played)
-    {
-        var installs = InstalledPrograms();
-        List<AddedGame> games = [];
-        foreach (var path in played)
-        {
-            var owner = installs
-                .Where(install => Paths.IsInside(path, install.Folder))
-                .OrderByDescending(install => install.Folder.Length)
-                .Select(install => install.Name)
-                .FirstOrDefault();
-            if (owner is { Length: > 0 } name)
-            {
-                games.Add(
-                    new AddedGame(
-                        NormalizeProcessKey(Path.GetFileNameWithoutExtension(path)),
-                        name,
-                        path
-                    )
-                );
-            }
-        }
-
-        return games;
+        });
     }
 
     private static List<(string Name, string Folder)> InstalledPrograms()
     {
-        List<(string Name, string Folder)> programs = [];
-        var hives = new[]
-        {
-            RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64),
-            RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32),
-            RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Default),
-        };
-        foreach (var hive in hives)
-        {
-            using (hive)
-            {
-                try
+        (RegistryHive Hive, RegistryView View)[] places =
+        [
+            (RegistryHive.LocalMachine, RegistryView.Registry64),
+            (RegistryHive.LocalMachine, RegistryView.Registry32),
+            (RegistryHive.CurrentUser, RegistryView.Default),
+        ];
+        return
+        [
+            .. places.SelectMany(place =>
+                FoundBy<(string, string)>(programs =>
                 {
+                    using var hive = RegistryKey.OpenBaseKey(place.Hive, place.View);
                     using var uninstall = hive.OpenSubKey(
                         @"Software\Microsoft\Windows\CurrentVersion\Uninstall"
                     );
@@ -636,17 +614,9 @@ public static partial class GameScanner
                             programs.Add((name, folder));
                         }
                     }
-                }
-                catch (Exception exception)
-                    when (exception
-                            is IOException
-                                or UnauthorizedAccessException
-                                or System.Security.SecurityException
-                    ) { }
-            }
-        }
-
-        return programs;
+                })
+            ),
+        ];
     }
 
     private static string? ProgramFolderOf(string? folder)
@@ -665,19 +635,23 @@ public static partial class GameScanner
         string directoryPath,
         string pattern,
         bool recurse = false
-    ) =>
-        Directory.Exists(directoryPath)
+    )
+    {
+        return Directory.Exists(directoryPath)
             ? Directory.EnumerateFiles(
                 directoryPath,
                 pattern,
                 new EnumerationOptions { RecurseSubdirectories = recurse }
             )
             : [];
+    }
 
-    private static IEnumerable<string> EnumerateDirectoriesSafely(string? directoryPath) =>
-        Directory.Exists(directoryPath)
+    private static IEnumerable<string> EnumerateDirectoriesSafely(string? directoryPath)
+    {
+        return Directory.Exists(directoryPath)
             ? Directory.EnumerateDirectories(directoryPath, "*", new EnumerationOptions())
             : [];
+    }
     #endregion
 
     #region Self Test

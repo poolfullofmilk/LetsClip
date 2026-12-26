@@ -1,5 +1,6 @@
-:root {
-    --clip-page-room: calc(100dvh - var(--page-top) - var(--page-bottom) - var(--field-height) - 77px);
+:root:has(.theatre) {
+    --tint-amount: 1;
+    --tint-grey: rgb(0 0 0 / 35%);
 }
 
 body:not(.owner) .owner,
@@ -48,18 +49,6 @@ body.owner .guest {
         position-try-fallbacks: flip-block, flip-inline;
     }
 
-@supports not (anchor-name: --menu) {
-    .mud-popover[popover].mud-paper {
-        inset: 0;
-        margin: auto;
-    }
-
-    #tip,
-    .volume-pop {
-        display: none;
-    }
-}
-
 .more-place {
     anchor-name: --more;
 }
@@ -97,10 +86,6 @@ body.owner .guest {
     visibility: hidden;
 }
 
-.filter-list > .mud-checkbox {
-    display: flex;
-}
-
 #tip {
     position-anchor: --tip;
     position-area: top;
@@ -112,10 +97,8 @@ body.owner .guest {
     #tip::after {
         position: fixed;
         position-anchor: --tip;
-        top: auto;
         bottom: calc(anchor(top) - 2px);
         left: calc(anchor(center) - 6px);
-        translate: none;
     }
 
     #tip[data-side="bottom"] {
@@ -141,18 +124,15 @@ body.owner .guest {
         }
 
 .clip-link {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
     border-radius: inherit;
 }
 
-    .clip-card > .clip-link {
-        position: absolute;
-        z-index: 1;
-        inset: 0;
+    .clip-card > .clip-link:focus-visible {
+        outline-offset: 2px;
     }
-
-        .clip-card > .clip-link:focus-visible {
-            outline-offset: 2px;
-        }
 
 .clip-card :is(.menu-place, .clip-volume, .clip-preview-bar) {
     z-index: 2;
@@ -164,73 +144,68 @@ body.owner .guest {
     margin: auto;
 }
 
-.theatre {
-    --fitted: min(100%, max(240px, var(--clip-page-room)) * var(--clip-aspect));
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
+.menu-place[data-waiting] > button {
+    visibility: hidden;
 }
 
-.player {
-    position: relative;
-    width: var(--fitted);
-    aspect-ratio: var(--clip-aspect);
-    cursor: pointer;
+body:has(.editor) #clip-menu :is(.facts-line, .info-facts) {
+    display: none;
 }
 
-    .player video {
-        width: 100%;
-        height: 100%;
-        view-transition-name: clip;
-    }
+.mud-appbar:has(~ main .theatre) {
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    transition: opacity var(--fade);
+}
 
-    .player > .start {
-        display: grid;
-        place-items: center;
-        width: 72px;
-        height: 72px;
-        border-radius: var(--radius-pill);
-        background-color: var(--picture-chip-fill);
-        backdrop-filter: var(--glass-blur);
-        box-shadow: var(--mud-elevation-4);
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity var(--fade);
-    }
+.theatre,
+.theatre .player {
+    position: fixed;
+    inset: 0;
+}
 
-    .player[data-idle] > .start {
-        opacity: 1;
-    }
+        .theatre .player > video {
+            width: 100%;
+            border-radius: 0;
+            box-shadow: none;
+            object-fit: contain;
+        }
+
+        .theatre .player > .start {
+            width: 72px;
+            height: 72px;
+            background-color: var(--picture-chip-fill);
+            backdrop-filter: var(--glass-blur);
+            opacity: 0;
+            transition: opacity var(--fade);
+        }
+
+        .theatre .player[data-idle] > .start {
+            opacity: 1;
+        }
 
 .under {
-    width: max(var(--fitted), min(100%, 800px));
+    position: absolute;
+    inset: auto 0 0;
+    display: grid;
+    grid: auto var(--field-height) / minmax(0, 1fr) auto;
+    padding: 160px 32px 16px;
+    background: linear-gradient(transparent, rgb(0 0 0 / 80%));
+    transition: opacity var(--fade);
 }
 
-.under :is(.control-line, .about, .actions) {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
+    .under > .control-line {
+        grid-area: 2 / 1 / auto / -1;
+    }
 
-.control-line {
-    height: var(--field-height);
-    margin-bottom: 8px;
-}
-
-    .control-line .seek {
+    .theatre .seek {
         flex: 1 1 0;
         min-width: 0;
         margin-inline-end: 8px;
     }
 
-.player-time {
-    margin-inline: 4px 8px;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-}
-
-    .player-time::after {
+    .player-time[data-widest]::after {
         content: attr(data-widest);
         display: block;
         height: 0;
@@ -238,12 +213,8 @@ body.owner .guest {
     }
 
 .clip-icon {
-    display: grid;
-    flex: none;
-    place-items: center;
     width: 44px;
     height: 44px;
-    margin-inline-end: 4px;
     border-radius: 25%;
     background-color: var(--inset-fill);
 }
@@ -253,37 +224,38 @@ body.owner .guest {
         height: 24px;
     }
 
-.words {
-    flex: 1 1 0;
-    min-width: 0;
-}
-
 .facts {
-    display: flex;
-    flex-wrap: wrap;
     height: 1lh;
-    overflow: hidden;
-    white-space: nowrap;
 }
-
-    .facts > .where {
-        display: flex;
-        min-width: 0;
-    }
 
     .facts :is(.game:not(:empty) + .when, .format:not(:empty))::before {
         content: " · ";
         white-space: pre;
     }
 
-.actions {
-    flex: none;
-}
-
 .weight:not(:empty) {
     margin-inline-start: 8px;
     font-weight: 400;
     opacity: 0.7;
+}
+
+@media (min-width: 600px) {
+    .mud-appbar:has(~ main .theatre) {
+        background: linear-gradient(rgb(0 0 0 / 50%), transparent);
+    }
+
+    .theatre[data-quiet] > .under:not(:has(:focus-visible)),
+    .mud-appbar:has(~ main .theatre[data-quiet]) {
+        opacity: 0;
+    }
+
+    .theatre[data-quiet] video {
+        cursor: none;
+    }
+}
+
+.volume[data-part=""] .volume-pop {
+    display: none;
 }
 
 ::view-transition-group(clip) {
@@ -311,33 +283,84 @@ body.owner .guest {
         margin-inline: 12px;
     }
 
-    .control-line .toggle {
+    .theatre .toggle {
         margin-inline-end: 8px;
+    }
+
+    .editor .control-line > .mud-icon-button,
+    .editor .volume > .mud-icon-button {
+        width: 40px;
+        height: 40px;
+    }
+
+    .editor .timeline-handle::before {
+        content: "";
+        position: absolute;
+        inset: 0 -12px;
+    }
+
+    .editor .crop-grip {
+        --grip-gap: 12px;
+        --arm: 20px;
+    }
+
+    .editor .trim-spin .mud-icon-button {
+        width: 32px;
+        height: 20px;
+    }
+
+    .editor .trim-set {
+        right: 44px;
+    }
+
+    .editor .trim-field .mud-input {
+        padding-right: 80px;
     }
 }
 
-@media (max-height: 560px) and (hover: none) {
-    :root:has(.theatre) {
-        --page-top: 8px;
-        --clip-page-room: calc(100dvh - var(--page-top) - var(--field-height) - 12px);
+@media (max-width: 1099.98px) {
+    .split.editor {
+        --clip-room: 60dvh;
+        container-type: inline-size;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 16px;
+        height: auto;
+        min-height: 100%;
     }
 
+        .split.editor > .main-panel {
+            flex: none;
+        }
+
+        .split.editor > .side-panel {
+            display: contents;
+        }
+
+            .split.editor > .side-panel > .header-row {
+                order: -1;
+                margin: 0 !important;
+            }
+}
+
+@media (max-height: 560px) and (hover: none) and (orientation: landscape) {
     .mud-appbar:has(~ main .theatre) {
         display: none;
+    }
+
+    .under {
+        padding: 64px 16px 8px;
     }
 }
 
 @media (max-width: 599.98px) {
-    :root {
-        --clip-page-room: calc(100dvh - var(--page-top) - var(--page-bottom) - 202px);
+    :root:has(.theatre) {
+        --page-top: calc(var(--mud-appbar-height) * 7 / 8 + 12px);
+        --page-bottom: max(16px, env(safe-area-inset-bottom));
     }
 
     .clips-page > .header-row {
         padding-inline-start: 148px;
-    }
-
-    .clip-title > .mud-text-secondary {
-        display: none;
     }
 
     #filter-menu {
@@ -348,24 +371,45 @@ body.owner .guest {
 
     .clip-search {
         flex: 1 1 0 !important;
-        width: auto;
         min-width: 0;
     }
 
-    .control-line {
-        flex-wrap: wrap;
-        height: auto;
-        row-gap: 0;
+    .theatre {
+        position: static;
+        display: flex;
+        flex-direction: column;
+        height: calc(100dvh - var(--page-top) - var(--page-bottom));
     }
 
-        .control-line .seek {
-            flex: 1 0 100%;
-            order: -1;
-            margin: 0;
+        .theatre .player {
+            position: relative;
+            flex: 1 1 0;
+            width: auto;
+            min-height: 0;
+            margin-inline: calc(-1 * var(--page-gutter));
         }
 
-        .control-line .full {
-            margin-inline-start: auto;
+    .under {
+        position: static;
+        grid: auto-flow / minmax(0, 1fr);
+        padding: 12px 0 0;
+        background: none;
+    }
+
+        .under > .control-line {
+            flex-wrap: wrap;
+            row-gap: 0;
+        }
+
+            .under > .control-line > .seek {
+                flex: 1 0 100%;
+                order: -1;
+                margin: 0;
+            }
+
+        .under > .actions > .download {
+            flex: 1;
+            height: 48px;
         }
 
     .words > .name {
@@ -382,15 +426,48 @@ body.owner .guest {
             content: none !important;
         }
 
-    .about {
-        flex-wrap: wrap;
+    .editor .clip-name-field.title-field {
+        flex: 1 1 0;
+        max-width: none;
     }
 
-        .about > .actions {
-            flex: 1 0 100%;
+        .editor .clip-name-field.title-field input {
+            field-sizing: fixed;
         }
 
-            .about > .actions > .download {
-                flex: 1;
+    .editor .stage {
+        flex-flow: row wrap !important;
+        align-items: center;
+        gap: 12px 4px !important;
+    }
+
+        .editor .stage :is(.player-controls, .control-line) {
+            display: contents;
+        }
+
+        .editor .stage :is(.player, .timeline-lift, .trim-fields) {
+            flex: 0 0 100%;
+        }
+
+        .editor .stage .play {
+            order: 1;
+        }
+
+        .editor .stage .player-time {
+            order: 2;
+            margin-inline: 4px auto;
+        }
+
+        .editor .stage :is(.gap-tool, .crop-tool, .volume, .full, .timeline-lift) {
+            order: 3;
+        }
+
+        .editor .stage .trim-fields {
+            order: 4;
+        }
+
+            .editor .stage .trim-field {
+                flex: 1 1 0;
+                width: auto;
             }
 }

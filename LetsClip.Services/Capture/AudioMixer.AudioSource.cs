@@ -38,7 +38,6 @@ public sealed partial class AudioMixer
         private readonly Lock _connection = new();
         private readonly ManualResetEventSlim _tookOver = new();
         private WasapiRecorder? _recorder;
-        private MMDevice? _endpoint;
         private WasapiRecorder? _pending;
         private bool _pendingStopped;
         private string? _deviceId;
@@ -91,10 +90,9 @@ public sealed partial class AudioMixer
 
                 var starting = Stopwatch.GetTimestamp();
                 WasapiRecorder? recorder = null;
-                MMDevice? endpoint = null;
                 try
                 {
-                    endpoint = Target();
+                    using var endpoint = Target();
                     if (
                         endpoint is not null
                         && Problem is null
@@ -146,7 +144,6 @@ public sealed partial class AudioMixer
 
                     Release(previous);
                     (_deviceId, _from, _offDefault) = (endpoint?.ID, from, false);
-                    (_endpoint, endpoint) = (endpoint, _endpoint);
                     s_logger.Info(
                         $"Started Recording Sound: Kind={kind}, From={from}{(took >= 100 ? $", Took={took:0} ms" : "")}"
                     );
@@ -197,10 +194,6 @@ public sealed partial class AudioMixer
                         KeepConnecting();
                     }
                 }
-                finally
-                {
-                    endpoint?.Dispose();
-                }
             }
         }
 
@@ -219,40 +212,36 @@ public sealed partial class AudioMixer
 
         private (WasapiRecorder Recorder, string From) Build(MMDevice? endpoint)
         {
-            var format = WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, Channels);
-            if (processId != 0)
+            var builder = new WasapiRecorderBuilder()
+                .WithFormat(WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, Channels))
+                .WithBufferLength(BufferMilliseconds)
+                .WithMmcssThreadPriority(ThreadClass);
+            if (endpoint is not null)
             {
-                using var process = Process.GetProcessById(processId);
-                var isOwn = processId == Environment.ProcessId;
-                var from = isOwn
-                    ? $"Everything But {AppInfo.DisplayName}"
-                    : $"{process.ProcessName} ({processId}) And Its Children";
-
-                var recorder = new WasapiRecorderBuilder()
-                    .WithProcessLoopback(
-                        (uint)processId,
-                        isOwn
-                            ? ProcessLoopbackMode.ExcludeTargetProcessTree
-                            : ProcessLoopbackMode.IncludeTargetProcessTree
-                    )
-                    .WithFormat(format)
-                    .WithBufferLength(BufferMilliseconds)
-                    .WithMmcssThreadPriority(ThreadClass)
-                    .BuildAsync()
-                    .GetAwaiter()
-                    .GetResult();
-                return (recorder, from);
+                return (
+                    builder.WithDevice(endpoint).WithRawWhereOffered(endpoint).Build(),
+                    endpoint.FriendlyName
+                );
             }
 
+            using var process = Process.GetProcessById(processId);
+            var (mode, from) =
+                processId == Environment.ProcessId
+                    ? (
+                        ProcessLoopbackMode.ExcludeTargetProcessTree,
+                        $"Everything But {AppInfo.DisplayName}"
+                    )
+                    : (
+                        ProcessLoopbackMode.IncludeTargetProcessTree,
+                        $"{process.ProcessName} ({processId}) And Its Children"
+                    );
             return (
-                new WasapiRecorderBuilder()
-                    .WithDevice(endpoint!)
-                    .WithFormat(format)
-                    .WithBufferLength(BufferMilliseconds)
-                    .WithMmcssThreadPriority(ThreadClass)
-                    .WithRawWhereOffered(endpoint!)
-                    .Build(),
-                endpoint!.FriendlyName
+                builder
+                    .WithProcessLoopback((uint)processId, mode)
+                    .BuildAsync()
+                    .GetAwaiter()
+                    .GetResult(),
+                from
             );
         }
 
@@ -295,8 +284,7 @@ public sealed partial class AudioMixer
             }
 
             Release(recorder);
-            _endpoint?.Dispose();
-            (_endpoint, _deviceId) = (null, null);
+            _deviceId = null;
         }
 
         private static void Release(WasapiRecorder? recorder)

@@ -1,5 +1,6 @@
 @page "/Settings"
 @page "/Settings/{Tab:int}"
+@inherits LiveComponent
 
 <MudElement HtmlTag="div"
             Class="page-fill fill-column settings-page">
@@ -129,7 +130,7 @@
                                            Disabled="Controller.Library.IsUnavailable"
                                            OnClick="@(() => Explorer.OpenFolder(Controller.Settings.ClipsDirectory))">
                                     <MudElement Class="mud-typography-nowrap">
-                                        @ClipsFolderText
+                                        @Paths.Shown(Controller.Settings.ClipsDirectory)
                                     </MudElement>
                                 </MudButton>
                             </Tooltip>

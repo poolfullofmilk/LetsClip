@@ -42,7 +42,7 @@ public sealed class CaptureController : IDisposable
 
     private readonly Lock _writing = new();
     private UserSettings? _unwritten;
-    private int _writes;
+    private readonly Timer _write;
 
     private readonly SemaphoreSlim _steps = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
@@ -75,6 +75,7 @@ public sealed class CaptureController : IDisposable
 
     public CaptureController()
     {
+        _write = new Timer(_ => _ = Task.Run(FlushSettings));
         Settings = UserSettings.Load();
         Library = new ClipLibrary(Settings.ClipsDirectory);
         if (Settings.CloudUser is null && UserSettings.IsRead)
@@ -255,9 +256,7 @@ public sealed class CaptureController : IDisposable
     private void KeepCloudKey(string used, string? renewed)
     {
         UpdateSettings(settings =>
-            settings.CloudToken != used ? settings
-            : renewed is null ? settings with { CloudToken = null }
-            : settings with { CloudToken = renewed }
+            settings.CloudToken == used ? settings with { CloudToken = renewed } : settings
         );
     }
 
@@ -418,7 +417,7 @@ public sealed class CaptureController : IDisposable
             _unwritten = updated;
         }
 
-        _ = WriteWhenSettledAsync();
+        _write.Change(s_writeSettle, Timeout.InfiniteTimeSpan);
         foreach (var changed in updated.ChangesFrom(before))
         {
             s_logger.Info($"Changed A Setting: {changed}");
@@ -459,16 +458,6 @@ public sealed class CaptureController : IDisposable
         );
     }
 
-    private async Task WriteWhenSettledAsync()
-    {
-        var write = Interlocked.Increment(ref _writes);
-        await Task.Delay(s_writeSettle).ConfigureAwait(false);
-        if (write == Volatile.Read(ref _writes))
-        {
-            FlushSettings();
-        }
-    }
-
     public void FlushSettings()
     {
         lock (_writing)
@@ -492,15 +481,7 @@ public sealed class CaptureController : IDisposable
     private async Task StepWhenSettledAsync()
     {
         var settings = Interlocked.Increment(ref _settings);
-        try
-        {
-            await Task.Delay(s_settle, _closing.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
+        await Task.Delay(s_settle);
         if (settings == Volatile.Read(ref _settings))
         {
             try
@@ -908,15 +889,7 @@ public sealed class CaptureController : IDisposable
                     $"Scheduled A Retry: Wait={wait.TotalSeconds:0.#} s, Failures={failures}, Kind={failure}, Quiet={_quietRetry}",
             }
         );
-        try
-        {
-            await Task.Delay(wait, _closing.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
+        await Task.Delay(wait);
         if (retry != Volatile.Read(ref _retry))
         {
             return;

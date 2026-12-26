@@ -19,9 +19,6 @@ public sealed class SegmentProcess
     private static readonly TimeSpan s_killLimit = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan s_drainLimit = TimeSpan.FromSeconds(2);
 
-    private readonly TaskCompletionSource _firstSegment = new(
-        TaskCreationOptions.RunContinuationsAsynchronously
-    );
     private readonly TaskCompletionSource _exited = new(
         TaskCreationOptions.RunContinuationsAsynchronously
     );
@@ -66,8 +63,7 @@ public sealed class SegmentProcess
                 FFmpeg.FFmpegPath,
                 name,
                 [.. arguments, $"//./pipe/{PipeName("%06d")}"],
-                redirectInput: true,
-                folder
+                redirectInput: true
             );
         }
         catch
@@ -99,7 +95,7 @@ public sealed class SegmentProcess
 
     public SegmentCache Segments { get; } = new();
 
-    public Task FirstSegment => _firstSegment.Task;
+    public bool HasStarted => Segments.NewestEnd > 0;
 
     public Task Exited => _exited.Task;
 
@@ -372,13 +368,9 @@ public sealed class SegmentProcess
                 start = Math.Max(start, end - CaptureSession.SegmentSeconds);
             }
 
-            var path = Path.Combine(
-                _folder,
-                $"{_prefix}_{number.ToString("000000", CultureInfo.InvariantCulture)}.ts"
-            );
+            var path = Path.Combine(_folder, $"{_prefix}_{number:000000}.ts");
             _added(this, new Segment(path, start, end, received));
             MarkAlive();
-            _firstSegment.TrySetResult();
         }
     }
 
@@ -411,7 +403,7 @@ public sealed class SegmentProcess
             var isError = !line.Contains("[warning]", StringComparison.Ordinal);
             if (isError)
             {
-                LastError = CleanError(line);
+                LastError = line.Split("] ")[^1].Trim();
                 WindowRefused |= line.Contains(
                     "Failed to setup graphics capture",
                     StringComparison.Ordinal
@@ -469,11 +461,5 @@ public sealed class SegmentProcess
         {
             _exited.TrySetResult();
         }
-    }
-
-    private static string CleanError(string line)
-    {
-        var cut = line.LastIndexOf("] ", StringComparison.Ordinal);
-        return cut >= 0 ? line[(cut + 2)..].Trim() : line.Trim();
     }
 }

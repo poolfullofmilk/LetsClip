@@ -19,24 +19,16 @@ internal static class Mp4Index
         double? pictureSeconds
     )
     {
-        using var file = new FileStream(
-            path,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.ReadWrite | FileShare.Delete,
-            bufferSize: 0
-        );
+        using var file = File.OpenHandle(path, share: FileShare.ReadWrite | FileShare.Delete);
         var header = new byte[16];
-        for (long at = 0, size; at < file.Length; at += size)
+        for (long at = 0, size; at < RandomAccess.GetLength(file); at += size)
         {
-            file.Position = at;
-            file.ReadAtLeast(header, 8, throwOnEndOfStream: false);
-            (size, var start) = SizeOf(header, file.Length - at);
+            RandomAccess.Read(file, header, at);
+            (size, var start) = SizeOf(header, RandomAccess.GetLength(file) - at);
             if (TypeAt(header, 4) == "moov" && size - start <= LargestIndex)
             {
                 var index = new byte[size - start];
-                file.Position = at + start;
-                file.ReadExactly(index);
+                Require(RandomAccess.Read(file, index, at + start) == index.Length, "Cut Short");
                 return PacketsOf(index, pictureSeconds);
             }
         }
@@ -122,24 +114,16 @@ internal static class Mp4Index
         var length = starts[samples] + shift;
         var (first, last) = (0, samples);
         var times = starts;
-        if (edit is var (empty, start, shown))
+        if (edit is { } cut)
         {
             first = FirstOf(
                 starts,
                 offsets,
                 keys,
-                (isSound ? Math.Max(start - scale, starts[0]) : start) - shift
+                (isSound ? Math.Max(cut.Start - scale, starts[0]) : cut.Start) - shift
             );
-            (times, last) = EditedOf(
-                starts,
-                offsets,
-                keys,
-                first,
-                shift,
-                (empty, start, shown),
-                isSound
-            );
-            length = Math.Min(length, empty + shown);
+            (times, last) = EditedOf(starts, offsets, keys, first, shift, cut, isSound);
+            length = Math.Min(length, cut.Empty + cut.Length);
         }
 
         var tick = 1.0 / scale;
@@ -276,14 +260,8 @@ internal static class Mp4Index
     private static bool[] KeysOf(ReadOnlyMemory<byte> list, int samples, bool isSound)
     {
         Require(list.IsEmpty == isSound, "Unusual Keyframes");
-        var keys = new bool[samples];
-        if (isSound)
-        {
-            Array.Fill(keys, true);
-            return keys;
-        }
-
-        for (var key = 0; key < IntAt(list, 4); key++)
+        var keys = Enumerable.Repeat(isSound, samples).ToArray();
+        for (var key = 0; !isSound && key < IntAt(list, 4); key++)
         {
             keys[IntAt(list, 8 + (key * 4)) - 1] = true;
         }

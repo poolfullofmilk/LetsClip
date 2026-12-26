@@ -90,13 +90,13 @@ public sealed partial class ReplayRecorder : IDisposable
     private readonly SemaphoreSlim _transition = new(1, 1);
     private readonly Lock _gate = new();
     private readonly Timer _health;
-    private CaptureSession? _session;
+    private volatile CaptureSession? _session;
 
-    private ManualRecording? _manual;
+    private volatile ManualRecording? _manual;
 
-    private Interruption? _interrupted;
+    private volatile Interruption? _interrupted;
 
-    private KeptReplay? _kept;
+    private volatile KeptReplay? _kept;
     private int _saves;
     private int _healthTicks;
     private int _checking;
@@ -113,13 +113,7 @@ public sealed partial class ReplayRecorder : IDisposable
     public ReplayRecorder(ClipLibrary library)
     {
         _library = library;
-        Status = CaptureStatus.Idle;
-        _health = new Timer(
-            _ => CheckHealthOnce(),
-            null,
-            Timeout.InfiniteTimeSpan,
-            Timeout.InfiniteTimeSpan
-        );
+        _health = new Timer(_ => CheckHealthOnce());
     }
 
     public event Action? StatusChanged;
@@ -138,79 +132,29 @@ public sealed partial class ReplayRecorder : IDisposable
 
     public event Action? Outgrown;
 
-    public CaptureStatus Status { get; private set; }
+    public CaptureStatus Status { get; private set; } = CaptureStatus.Idle;
 
-    public DateTimeOffset? RecordingSince
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _manual is { Session: { HasEnded: true } ended } manual
-                    ? DateTimeOffset.Now - TimeSpan.FromSeconds(ended.NewestEnd - manual.From)
-                    : _manual?.StartedAt;
-            }
-        }
-    }
+    public DateTimeOffset? RecordingSince =>
+        _manual is not { } manual ? null
+        : manual.Session is { HasEnded: true } ended
+            ? DateTimeOffset.Now - TimeSpan.FromSeconds(ended.NewestEnd - manual.From)
+        : manual.StartedAt;
 
-    public bool IsRecordingUntilStopped
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _manual is not null && _manual.Session == _session;
-            }
-        }
-    }
+    public bool IsRecordingUntilStopped => _manual is { } manual && manual.Session == _session;
 
-    public bool MayGoOn
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _interrupted is { IsFresh: true };
-            }
-        }
-    }
+    public bool MayGoOn => _interrupted is { IsFresh: true };
 
-    public bool HasOutgrown
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return Status.State == CaptureState.Recording
-                    && _session is { Options: { GameWindow: not 0 } options } session
-                    && MonitorCatalog.ClientSizeOf(options.GameWindow) is not null
-                    && PictureSizeOf(options, options.Monitor) is var (width, height)
-                    && width * height > session.Size.Width * session.Size.Height * GrowthToRestart;
-            }
-        }
-    }
+    public bool HasOutgrown =>
+        Status.State == CaptureState.Recording
+        && _session is { Options: { GameWindow: not 0 } options } session
+        && MonitorCatalog.ClientSizeOf(options.GameWindow) is not null
+        && PictureSizeOf(options, options.Monitor) is var (width, height)
+        && width * height > session.Size.Width * session.Size.Height * GrowthToRestart;
 
-    public double HeldSeconds
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _session is { } session ? session.HeldAt(session.MediaNow()) : 0;
-            }
-        }
-    }
+    public double HeldSeconds => _session is { } session ? session.HeldAt(session.MediaNow()) : 0;
 
-    public (int Width, int Height)? FrameSize
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return Status.State == CaptureState.Recording ? _session?.Size : null;
-            }
-        }
-    }
+    public (int Width, int Height)? FrameSize =>
+        Status.State == CaptureState.Recording ? _session?.Size : null;
 
     public async Task<bool> StillAsync(string target)
     {
@@ -244,32 +188,14 @@ public sealed partial class ReplayRecorder : IDisposable
         }
     }
 
-    public double KeptSeconds
-    {
-        get
-        {
-            lock (_gate)
-            {
-                var running = Status.State == CaptureState.Recording ? _session : null;
-                return KeptToSave(running) is { } kept
-                    ? kept.Session.HeldAt(kept.Session.NewestEnd)
-                    : 0;
-            }
-        }
-    }
+    public double KeptSeconds =>
+        KeptToSave(Status.State == CaptureState.Recording ? _session : null) is { } kept
+            ? kept.Session.HeldAt(kept.Session.NewestEnd)
+            : 0;
 
     public VideoEncoder? Encoder { get; private set; }
 
-    public CaptureOptions? Options
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _session?.Options;
-            }
-        }
-    }
+    public CaptureOptions? Options => _session?.Options;
 
     #region Start And Stop
     public async Task StartAsync(CaptureOptions options, bool quietly)
@@ -325,9 +251,7 @@ public sealed partial class ReplayRecorder : IDisposable
                 {
                     State = CaptureState.Error,
                     Message = message,
-                    Fix = exception is CaptureBlockedException blocked
-                        ? blocked.Fix
-                        : CaptureFix.None,
+                    Fix = (exception as CaptureBlockedException)?.Fix ?? CaptureFix.None,
                 }
             );
             s_logger.Warn(
@@ -350,12 +274,7 @@ public sealed partial class ReplayRecorder : IDisposable
                 Forget(null);
             }
 
-            CaptureSession? session;
-            lock (_gate)
-            {
-                session = _session;
-            }
-
+            var session = _session;
             if (session is null)
             {
                 if (!restarts)
@@ -648,12 +567,7 @@ public sealed partial class ReplayRecorder : IDisposable
 
     private void CheckHealth()
     {
-        CaptureSession? session;
-        lock (_gate)
-        {
-            session = _session;
-        }
-
+        var session = _session;
         if (
             session?.Video is not { } video
             || session.Stopping
@@ -780,7 +694,7 @@ public sealed partial class ReplayRecorder : IDisposable
     {
         var own = Math.Min(monitor.Width, monitor.Height);
         return resolution >= own && source.Width <= monitor.Width && source.Height <= monitor.Height
-            ? (Even(source.Width), Even(source.Height))
+            ? (CropBox.EvenDown(source.Width), CropBox.EvenDown(source.Height))
             : ClipExporter.OutputSize(source.Width, source.Height, Math.Min(resolution, own));
     }
 
@@ -794,11 +708,6 @@ public sealed partial class ReplayRecorder : IDisposable
             monitor,
             options.Resolution
         );
-    }
-
-    private static int Even(int value)
-    {
-        return Math.Max(2, value / 2 * 2);
     }
 
     private static bool SelfTestPasses()

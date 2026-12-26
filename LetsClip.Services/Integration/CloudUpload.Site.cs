@@ -64,7 +64,6 @@ public static partial class CloudUpload
     {
         static string Tag(string property, string value) =>
             $"<meta property=\"{property}\" content=\"{WebUtility.HtmlEncode(value)}\">";
-        static string Number(int number) => number.ToString(CultureInfo.InvariantCulture);
 
         var video = previewed ? link + PreviewSuffix : $"{link}.mp4";
         var sized = page.Width > 0 && page.Height > 0;
@@ -86,8 +85,8 @@ public static partial class CloudUpload
             Tag("og:video", video),
             Tag("og:video:secure_url", video),
             Tag("og:video:type", "video/mp4"),
-            sized ? Tag("og:video:width", Number(page.Width)) : null,
-            sized ? Tag("og:video:height", Number(page.Height)) : null,
+            sized ? Tag("og:video:width", $"{page.Width}") : null,
+            sized ? Tag("og:video:height", $"{page.Height}") : null,
             "<meta name=\"theme-color\" content=\"#3d8bfd\">",
             $"<meta name=\"clip\" content=\"{WebUtility.HtmlEncode(page.Details)}\">",
         ];
@@ -125,7 +124,14 @@ public static partial class CloudUpload
             name == RareLetters
                 ? name
                 : $"data:font/woff2;base64,{Convert.ToBase64String(Embedded(name))}";
-        string[] styles = ["MudBlazor.min.css", "Look.css", "LetsClip.css", "Clips.css"];
+        string[] styles =
+        [
+            "MudBlazor.min.css",
+            "Look.css",
+            "LetsClip.css",
+            "Clips.css",
+            "Editor.css",
+        ];
         return FontFile()
             .Replace(
                 string.Concat(styles.Select(TextOf))
@@ -138,7 +144,8 @@ public static partial class CloudUpload
     private static string Script()
     {
         var page = TextOf("Site.html");
-        var script = TextOf("Site.js");
+        string[] scripts = ["Mp4.js", "Save.js", "Edit.js", "Site.js"];
+        var script = string.Concat(scripts.Select(TextOf));
         var icons = IconName()
             .Matches(page + script)
             .Select(icon => icon.Groups["name"].Value)
@@ -164,6 +171,7 @@ public static partial class CloudUpload
         ];
         return TextOf("Look.js")
             + TextOf("Shared.js")
+            + TextOf("Editor.js")
             + parts.Aggregate(script, (text, part) =>
                 text.Replace(part.Place, part.Text, StringComparison.Ordinal)
             );
@@ -184,13 +192,10 @@ public static partial class CloudUpload
 
     private static byte[] Packed(string text)
     {
-        using var packed = new MemoryStream();
-        using (var brotli = new BrotliStream(packed, CompressionLevel.SmallestSize))
-        {
-            brotli.Write(Encoding.UTF8.GetBytes(text));
-        }
-
-        return packed.ToArray();
+        var bytes = Encoding.UTF8.GetBytes(text);
+        var packed = new byte[BrotliEncoder.GetMaxCompressedLength(bytes.Length)];
+        _ = BrotliEncoder.TryCompress(bytes, packed, out var length, quality: 11, window: 22);
+        return packed[..length];
     }
 
     private static async Task<string> ThemeAsync()

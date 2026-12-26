@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Text.Json;
 using LetsClip.Data.Helpers;
@@ -53,12 +52,9 @@ public sealed partial class ClipLibrary
 
     private static void DeletePictures(string path)
     {
-        if (Directory.Exists(AppInfo.ThumbnailsDirectory))
+        foreach (var picture in PicturesOf(FilePaths.KeyOf(path)))
         {
-            foreach (var picture in PicturesOf(FilePaths.KeyOf(path)))
-            {
-                TryDelete(picture);
-            }
+            TryDelete(picture);
         }
     }
 
@@ -73,14 +69,11 @@ public sealed partial class ClipLibrary
         var details = LeftDetails(folder, kept);
         var pictures = FilesIn(AppInfo.ThumbnailsDirectory, "*.jpg")
             .Concat(FilesIn(AppInfo.ThumbnailsDirectory, "*.txt"))
-            .Select(Path.GetFileName)
-            .OfType<string>()
-            .Where(name =>
-                name.Length > FilePaths.KeyLength
+            .Where(file =>
+                Path.GetFileName(file) is { Length: > FilePaths.KeyLength } name
                 && !name.Contains(".tmp", StringComparison.Ordinal)
                 && !kept.Contains(name[..FilePaths.KeyLength])
             )
-            .Select(name => Path.Combine(AppInfo.ThumbnailsDirectory, name))
             .ToList();
         pictures.AddRange(
             FilesIn(AppInfo.ThumbnailsDirectory, "*.tmp*")
@@ -164,23 +157,6 @@ public sealed partial class ClipLibrary
         }
     }
 
-    private static ConcurrentDictionary<(long Size, DateTime Written), string> OrphanDetails(
-        string folder,
-        string[] paths
-    )
-    {
-        var orphans = new ConcurrentDictionary<(long Size, DateTime Written), string>();
-        foreach (var file in LeftDetails(folder, KeysOf(paths)))
-        {
-            if (ReadJson(file) is { } stored)
-            {
-                orphans.TryAdd((stored.FileSize, stored.FileWriteTimeUtc), file);
-            }
-        }
-
-        return orphans;
-    }
-
     private static IEnumerable<(string File, string Path)> DetailsIn(string folder)
     {
         return FilesIn(Path.Combine(folder, DetailsFolder), "*.json")
@@ -234,20 +210,17 @@ public sealed partial class ClipLibrary
 
     private static ClipMetadata? Adopt(
         FileInfo file,
-        Lazy<ConcurrentDictionary<(long Size, DateTime Written), string>>? orphans
+        Lazy<List<(string File, ClipMetadata Stored)>>? orphans
     )
     {
-        if (
-            orphans?.Value.Keys.FirstOrDefault(left =>
-                left.Size == file.Length && IsSameTime(left.Written, file.LastWriteTimeUtc)
-            )
-                is not { Size: > 0 } key
-            || !orphans.Value.TryRemove(key, out var source)
-            || ReadJson(source) is not { } stored
-        )
+        var index = orphans?.Value.FindIndex(left => Describes(left.Stored, file)) ?? -1;
+        if (index < 0)
         {
             return null;
         }
+
+        var (source, stored) = orphans!.Value[index];
+        orphans.Value.RemoveAt(index);
 
         var stem = Path.GetFileNameWithoutExtension(file.Name);
         var title = ClipNames.DateOf(stem) is null ? stem : stored.Title;
@@ -391,11 +364,6 @@ public sealed partial class ClipLibrary
         return metadata;
     }
 
-    private static bool IsSameTime(DateTime stored, DateTime written)
-    {
-        return (stored - written).Duration() <= s_timeTolerance;
-    }
-
     private static ClipMetadata? ReadStored(string path)
     {
         return ReadJson(MetadataPathOf(path));
@@ -458,10 +426,7 @@ public sealed partial class ClipLibrary
         try
         {
             var folder = Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            if (folder.Name == DetailsFolder)
-            {
-                folder.Attributes |= FileAttributes.Hidden;
-            }
+            folder.Attributes |= FileAttributes.Hidden;
 
             using (var stream = File.Create(temporary))
             {
@@ -502,7 +467,7 @@ public sealed partial class ClipLibrary
         return stored is not null
             && file.Exists
             && stored.FileSize == file.Length
-            && IsSameTime(stored.FileWriteTimeUtc, file.LastWriteTimeUtc);
+            && (stored.FileWriteTimeUtc - file.LastWriteTimeUtc).Duration() <= s_timeTolerance;
     }
 
     public static string ExportsOf(string clip)

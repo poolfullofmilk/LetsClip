@@ -29,29 +29,21 @@ public static partial class ClipNames
 
     public static DateTimeOffset? DateOf(string name)
     {
-        var match = GeneratedName().Match(name);
-        return
-            match.Success
-            && DateTime.TryParseExact(
-                match.Groups["stamp"].Value,
-                DateFormat,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeLocal,
-                out var stamp
-            )
+        return DateTime.TryParseExact(
+            GeneratedName().Match(name).Groups["stamp"].Value,
+            DateFormat,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeLocal,
+            out var stamp
+        )
             ? new DateTimeOffset(stamp)
             : null;
     }
 
     public static (string? Game, int? Monitor) SourceFrom(string name)
     {
-        if (DateOf(name) is null)
-        {
-            return (null, null);
-        }
-
         var source = GeneratedName().Match(name).Groups["source"].Value;
-        if (source is AppInfo.DisplayName or "Monitor")
+        if (DateOf(name) is null || source is AppInfo.DisplayName or "Monitor")
         {
             return (null, null);
         }
@@ -63,11 +55,7 @@ public static partial class ClipNames
 
     public static string? FileSafe(string? title)
     {
-        var cleaned = string.Concat(
-                (title ?? "").Where(character => !s_refused.Contains(character))
-            )
-            .Trim()
-            .TrimEnd('.');
+        var cleaned = string.Concat((title ?? "").Split(s_refused)).Trim().TrimEnd('.');
         if (cleaned.Length > MaximumNameLength)
         {
             var cut = char.IsHighSurrogate(cleaned[MaximumNameLength - 1]) ? 1 : 0;

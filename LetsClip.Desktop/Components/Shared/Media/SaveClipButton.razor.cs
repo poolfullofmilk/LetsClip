@@ -27,8 +27,10 @@ public partial class SaveClipButton
     private string ArrowText =>
         Controller.RecordingSince is null ? "Record Until Stopped" : "Stop and Save";
 
-    private bool MenuOpens() =>
-        Controller.RecordingSince is not null || (Controller.IsRecording && !_starting);
+    private bool MenuOpens()
+    {
+        return Controller.RecordingSince is not null || (Controller.IsRecording && !_starting);
+    }
 
     private async Task TryAgainAsync()
     {

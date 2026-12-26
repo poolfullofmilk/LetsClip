@@ -365,10 +365,7 @@ public static class ClipSaver
         var path = Path.Combine(folder, baseName + extension);
         for (var copy = 2; ClipLibrary.IsTaken(path); copy++)
         {
-            path = Path.Combine(
-                folder,
-                string.Create(CultureInfo.InvariantCulture, $"{baseName} ({copy}){extension}")
-            );
+            path = Path.Combine(folder, $"{baseName} ({copy}){extension}");
         }
 
         return path;

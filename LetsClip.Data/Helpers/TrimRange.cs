@@ -25,8 +25,6 @@ public readonly record struct TrimRange(
 
     public double Length => End - Start - Gap;
 
-    public double SeekEnd => SeekStart + (End - Start);
-
     public double SeekStart => Math.Max(0, Start - EdgeMargin);
 
     public bool IsValidFor(double duration)

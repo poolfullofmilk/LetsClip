@@ -7,7 +7,7 @@
                       Value="Controller.SelectedMonitor"
                       ValueChanged="SelectMonitor"
                       OpenChanged="OutlineMonitors"
-                      ToStringFunc="MonitorLabel"
+                      ToStringFunc="@(monitor => monitor?.FriendlyName ?? "")"
                       Disabled="@MonitorDisabled"
                       aria-label="Monitor">
             @foreach (var monitor in Controller.Monitors)

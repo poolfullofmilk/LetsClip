@@ -1,6 +1,5 @@
 using System.Buffers.Text;
 using System.Diagnostics;
-using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -18,7 +17,10 @@ public sealed record CloudBlob(
     int Version,
     long Size = 0,
     DateTime WrittenUtc = default
-);
+)
+{
+    public bool IsLeft => Details is null && Version >= CloudUpload.PageVersion;
+}
 
 public static partial class CloudUpload
 {
@@ -26,9 +28,10 @@ public static partial class CloudUpload
 
     public const string AlreadyThere = "This clip is already in the cloud";
 
-    private const double UsualSeconds = 30;
     private const double LongestSeconds = 300;
     private const double LimitMargin = 0.05;
+
+    public const long LargestFile = 5000L << 20;
 
     public static bool Fits(double seconds, UserSettings settings)
     {
@@ -37,22 +40,9 @@ public static partial class CloudUpload
 
     public static string? LimitUnder(double seconds, UserSettings settings)
     {
-        var limit = Fits(seconds, settings) ? UsualSeconds : LongestSeconds;
-        return settings.CloudToken is null || seconds <= limit + LimitMargin
+        return settings.CloudToken is null || Fits(seconds, settings)
             ? null
-            : Formatter.FormatDuration(limit);
-    }
-
-    public static string? QuestionBefore(double seconds, bool replaces, UserSettings settings)
-    {
-        return (LimitUnder(seconds, settings), replaces) switch
-        {
-            ({ } limit, false) => $"This clip is over the {limit} limit",
-            ({ } limit, true) =>
-                $"This clip is over the {limit} limit and replaces the cloud copy, which stops the links already shared",
-            (null, true) => "Replacing the cloud copy stops the links already shared",
-            _ => null,
-        };
+            : Formatter.FormatDuration(LongestSeconds);
     }
 
     public static bool Takes(ClipInfo clip, UserSettings settings)
@@ -71,12 +61,15 @@ public static partial class CloudUpload
     }
 
     private static readonly TimeSpan s_strayAge = TimeSpan.FromDays(1);
+    private static readonly TimeSpan s_leftAge = TimeSpan.FromDays(30);
 
     private const string Unsaved = "The clip's details could not be saved this time";
 
     private const string PreviewSuffix = ".small.mp4";
 
     private const string PosterSuffix = ".jpg";
+
+    private const string PartsSuffix = ".parts.mp4";
 
     private const string SignInAgain = "Connect to the cloud again in Settings";
 
@@ -306,6 +299,7 @@ public static partial class CloudUpload
             $"{link}.mp4",
             link + PreviewSuffix,
             link + PosterSuffix,
+            link + PartsSuffix,
             .. ClipLibrary.SharedSuffixes.Select(suffix => link + suffix),
             link,
         ];
@@ -313,7 +307,13 @@ public static partial class CloudUpload
 
     public static IReadOnlyList<string> StraysIn(Dictionary<string, CloudBlob> listed)
     {
-        var fresh = DateTime.UtcNow - s_strayAge;
+        TimeSpan? AgeOf(string link) =>
+            listed.GetValueOrDefault(link) switch
+            {
+                null => s_strayAge,
+                { IsLeft: true } => s_leftAge,
+                _ => null,
+            };
         return
         [
             .. listed
@@ -321,11 +321,12 @@ public static partial class CloudUpload
                 .Select(name => name[..name.IndexOf('.', $"{Storage}/clips/".Length)])
                 .Distinct()
                 .Where(link =>
-                    !listed.ContainsKey(link)
+                    AgeOf(link) is { } age
                     && PartsOf(link)
                         .Select(part => listed.GetValueOrDefault(part)?.WrittenUtc)
                         .All(written =>
-                            written is null || (written > default(DateTime) && written < fresh)
+                            written is null
+                            || (written > default(DateTime) && DateTime.UtcNow - written > age)
                         )
                 ),
         ];
@@ -390,12 +391,9 @@ public static partial class CloudUpload
                 put.Content = body;
                 put.Headers.Add("x-ms-blob-type", "BlockBlob");
                 put.Headers.Add("x-ms-blob-cache-control", cache);
-                if (version is { } number)
+                if (version is not null)
                 {
-                    put.Headers.Add(
-                        $"x-ms-meta-{VersionName}",
-                        number.ToString(CultureInfo.InvariantCulture)
-                    );
+                    put.Headers.Add($"x-ms-meta-{VersionName}", $"{version}");
                 }
 
                 if (details is not null)
@@ -421,16 +419,34 @@ public static partial class CloudUpload
 
     private static bool SelfTestPasses()
     {
+        var clip = $"{Storage}/clips/Q";
+        CloudBlob Sent(double days, string? details = null, int version = 0) =>
+            new(details, version, 1, DateTime.UtcNow.AddDays(-days));
+        bool IsStray(double days, CloudBlob? page)
+        {
+            var sent = new Dictionary<string, CloudBlob> { [$"{clip}.mp4"] = Sent(days) };
+            if (page is not null)
+            {
+                sent[clip] = page;
+            }
+
+            return StraysIn(sent) is [_];
+        }
+
         Dictionary<string, CloudBlob> listed = [];
         var connected = new UserSettings { CloudToken = "token" };
-        return NameOf("e30.eyJuYW1lIjoiUG9vbCJ9.c2ln") == "Pool"
+        return IsStray(1.1, null)
+            && !IsStray(0.9, null)
+            && !IsStray(40, Sent(40, "e30=", PageVersion))
+            && !IsStray(40, Sent(40, null, PageVersion - 1))
+            && !IsStray(40, Sent(29, null, PageVersion))
+            && IsStray(40, Sent(31, null, PageVersion))
+            && NameOf("e30.eyJuYW1lIjoiUG9vbCJ9.c2ln") == "Pool"
             && Fits(300, connected)
             && !Fits(301, connected)
             && !Fits(20, new UserSettings())
-            && LimitUnder(30, connected) is null
-            && LimitUnder(45, connected) == "30s"
+            && LimitUnder(300, connected) is null
             && LimitUnder(301, connected) == "5m"
-            && QuestionBefore(30, replaces: false, connected) is null
             && NameOf("broken") == "Signed In"
             && NameOf(null) == "Signed In"
             && ListedIn(

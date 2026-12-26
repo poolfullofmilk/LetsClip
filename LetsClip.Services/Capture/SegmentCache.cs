@@ -7,7 +7,7 @@ namespace LetsClip.Services.Capture;
 public sealed class Segment
 {
     private readonly Lock _gate = new();
-    private SegmentBuffer? _buffer;
+    private volatile SegmentBuffer? _buffer;
     private bool _spilled;
 
     public Segment(string path, double start, double end, SegmentBuffer data)
@@ -26,16 +26,7 @@ public sealed class Segment
 
     public long Arrived { get; } = Stopwatch.GetTimestamp();
 
-    public bool InMemory
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _buffer is not null;
-            }
-        }
-    }
+    public bool InMemory => _buffer is not null;
 
     public void Spill()
     {
@@ -132,7 +123,6 @@ public sealed class SegmentCache
     private readonly Lock _gate = new();
     private readonly List<Segment> _segments = [];
     private readonly List<double> _pins = [];
-    private long _bytes;
 
     static SegmentCache()
     {
@@ -177,20 +167,20 @@ public sealed class SegmentCache
         lock (_gate)
         {
             _segments.Add(segment);
-            _bytes += segment.Bytes;
+            var bytes = _segments.Sum(held => held.Bytes);
             var floor = _pins.Count == 0 ? double.MaxValue : _pins.Min();
             var evicted = new List<Segment>();
             while (_segments.Count > 1 && _segments[1].Start <= floor)
             {
                 var oldest = _segments[0];
                 var tooOld = _segments[1].Start < segment.End - keepSeconds;
-                if (!tooOld && _bytes <= byteLimit)
+                if (!tooOld && bytes <= byteLimit)
                 {
                     break;
                 }
 
                 _segments.RemoveAt(0);
-                _bytes -= oldest.Bytes;
+                bytes -= oldest.Bytes;
                 evicted.Add(oldest);
             }
 
@@ -244,7 +234,6 @@ public sealed class SegmentCache
         {
             released = [.. _segments];
             _segments.Clear();
-            _bytes = 0;
         }
 
         SegmentMemory.Unregister(this);

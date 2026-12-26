@@ -3,10 +3,9 @@ Object.assign(
     (() => {
         let blending = null;
         const blend = (scope, change) => {
-            const { ready, finished } = (blending = scope.startViewTransition(change));
-            const own = blending;
-            finished.catch(() => {}).then(() => blending === own && (blending = null));
-            return ready.catch(() => {});
+            const own = (blending = scope.startViewTransition(change));
+            own.finished.catch(() => {}).then(() => blending === own && (blending = null));
+            return own.ready.catch(() => {});
         };
 
         let pressed = null;
@@ -238,12 +237,10 @@ Object.assign(
             listEnd.observe(last);
         };
 
-        const stopEnd = () => {
-            listEnd?.disconnect();
-            listEnd = null;
-        };
+        const stopEnd = () => listEnd?.disconnect();
 
-        let stopKeys = () => {};
+        let listening = null;
+        const stopKeys = () => listening?.abort();
         const watchKeys = (dotnet) => {
             stopKeys();
             const done = (keep) => dotnet.invokeMethodAsync("OnKeysDone", keep).catch(() => {});
@@ -256,15 +253,11 @@ Object.assign(
                 else if (plain && event.key === "Enter") done(true);
                 else dotnet.invokeMethodAsync("OnKeys", event.code, event.key, event.ctrlKey, event.altKey, event.shiftKey, event.metaKey).catch(() => {});
             };
-            const listening = new AbortController();
+            listening = new AbortController();
             const { signal } = listening;
             window.addEventListener("keydown", listener, { signal, capture: true });
             document.addEventListener("visibilitychange", () => document.hidden && done(false), { signal });
             window.addEventListener("blur", () => done(false), { signal });
-            stopKeys = () => {
-                listening.abort();
-                stopKeys = () => {};
-            };
         };
 
         const released = () =>
@@ -273,6 +266,6 @@ Object.assign(
                 for (const over of ["pointerup", "pointercancel"]) window.addEventListener(over, () => setTimeout(done, 100), { once: true, capture: true });
             });
 
-        return { released, scrollToRow, transition, dragClips, copyCloud, prepare, watchEnd, stopEnd, restoreScroll, turn, lift, land, watchKeys, stopKeys: () => stopKeys() };
+        return { released, scrollToRow, transition, dragClips, copyCloud, prepare, watchEnd, stopEnd, restoreScroll, turn, lift, land, watchKeys, stopKeys };
     })()
 );

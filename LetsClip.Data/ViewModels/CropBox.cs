@@ -35,7 +35,7 @@ public sealed record CropBox(double Left, double Top, double Width, double Heigh
         return (cropWidth, cropHeight, right - cropWidth, bottom - cropHeight);
     }
 
-    private static int EvenDown(double value)
+    public static int EvenDown(double value)
     {
         return Math.Max(2, (int)Math.Round(value, 1) / 2 * 2);
     }

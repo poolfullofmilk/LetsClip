@@ -82,10 +82,7 @@ public sealed record UserSettings(
         WriteIndented = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
-    private static readonly JsonSerializerOptions s_logged = new()
-    {
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
+    private static readonly JsonSerializerOptions s_logged = new(s_json) { WriteIndented = false };
 
     private static volatile bool s_unreadable;
 
@@ -257,39 +254,18 @@ public sealed record UserSettings(
 
     public IEnumerable<string> ChangesFrom(UserSettings before)
     {
-        var masked = ForLog();
-        var maskedBefore = before.ForLog();
-        foreach (var property in typeof(UserSettings).GetProperties())
+        const string Masked = $"\"{MaskedSecret}\"";
+        var earlier = JsonSerializer.SerializeToElement(before.ForLog(), s_logged);
+        var current = JsonSerializer.SerializeToElement(ForLog(), s_logged);
+        foreach (var setting in current.EnumerateObject())
         {
-            if (property.IsDefined(typeof(JsonIgnoreAttribute), true))
+            var old = earlier.GetProperty(setting.Name).GetRawText();
+            var now = setting.Value.GetRawText();
+            if (old != now)
             {
-                continue;
-            }
-
-            var old = JsonSerializer.Serialize(
-                property.GetValue(before),
-                property.PropertyType,
-                s_logged
-            );
-            var now = JsonSerializer.Serialize(
-                property.GetValue(this),
-                property.PropertyType,
-                s_logged
-            );
-            if (old == now)
-            {
-                continue;
-            }
-
-            var wasSet = property.GetValue(maskedBefore) is MaskedSecret;
-            var isSet = property.GetValue(masked) is MaskedSecret;
-            if (!wasSet && !isSet)
-            {
-                yield return $"Setting={property.Name}, From={old}, To={now}";
-            }
-            else if (wasSet != isSet)
-            {
-                yield return $"Setting={property.Name}, Change={(isSet ? "Set" : "Removed")}";
+                yield return old == Masked ? $"Setting={setting.Name}, Change=Removed"
+                : now == Masked ? $"Setting={setting.Name}, Change=Set"
+                : $"Setting={setting.Name}, From={old}, To={now}";
             }
         }
     }

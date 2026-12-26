@@ -20,11 +20,6 @@ public partial class CaptureSettings
     private (int Seconds, int Lines, int Rate) Current =>
         (Controller.Settings.ReplaySeconds, Controller.Resolution, Controller.FrameRate);
 
-    private static string MonitorLabel(MonitorInfo? monitor)
-    {
-        return monitor?.FriendlyName ?? "";
-    }
-
     private string? MonitorDetail(MonitorInfo? monitor)
     {
         return Controller.Settings.GamesOnly ? "Not Used"

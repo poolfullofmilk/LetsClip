@@ -157,9 +157,9 @@ public sealed partial class ReplayRecorder
                 return new SaveOutcome(null, null);
             }
 
-            _manual = null;
-            _interrupted = null;
             _saves++;
+            _interrupted = null;
+            _manual = null;
             var session = manual.Session;
             end = session.HasEnded ? session.NewestEnd : session.MediaNow();
         }
@@ -274,13 +274,13 @@ public sealed partial class ReplayRecorder
         }
 
         var held = session.HeldAt(session.NewestEnd);
-        var kept = new KeptReplay(session);
+        var kept = new KeptReplay(session, DateTimeOffset.Now);
         KeptReplay? replaced;
         lock (_gate)
         {
             if (
                 held < ShortReplaySeconds
-                && _kept is { IsFresh: true } longer
+                && _kept is { } longer
                 && longer.Session.HeldAt(longer.Session.NewestEnd) > held
             )
             {
@@ -308,13 +308,7 @@ public sealed partial class ReplayRecorder
     private void Cover(CaptureSession session, double end)
     {
         session.CoveredUntil = end;
-        KeptReplay? kept;
-        lock (_gate)
-        {
-            kept = _kept;
-        }
-
-        if (kept?.Session == session && session.IsCovered)
+        if (_kept is { } kept && kept.Session == session && session.IsCovered)
         {
             Forget(kept);
         }
@@ -322,10 +316,8 @@ public sealed partial class ReplayRecorder
 
     private KeptReplay? KeptToSave(CaptureSession? session)
     {
-        return
-            _kept is { IsFresh: true } fresh
-            && (session is null || session.HeldAt(session.MediaNow()) < session.Options.Seconds)
-            ? fresh
+        return session is null || session.HeldAt(session.MediaNow()) < session.Options.Seconds
+            ? _kept
             : null;
     }
 
@@ -353,28 +345,11 @@ public sealed partial class ReplayRecorder
         StatusChanged?.Invoke();
     }
 
-    private sealed class KeptReplay(CaptureSession session)
-    {
-        private readonly long _ended = Stopwatch.GetTimestamp();
-
-        public CaptureSession Session { get; } = session;
-
-        public DateTimeOffset EndedAt { get; } = DateTimeOffset.Now;
-
-        public bool IsFresh =>
-            Stopwatch.GetElapsedTime(_ended).TotalSeconds
-            < Session.Options.Seconds + PressWaitSeconds;
-    }
+    private sealed record KeptReplay(CaptureSession Session, DateTimeOffset EndedAt);
 
     private void FinishRecordingOf(CaptureSession session)
     {
-        ManualRecording? manual;
-        lock (_gate)
-        {
-            manual = _manual;
-        }
-
-        if (manual?.Session != session)
+        if (_manual is not { } manual || manual.Session != session)
         {
             return;
         }
@@ -391,12 +366,7 @@ public sealed partial class ReplayRecorder
 
     private async Task GoOnAsync(CaptureSession session)
     {
-        Interruption? interrupted;
-        lock (_gate)
-        {
-            interrupted = _interrupted;
-        }
-
+        var interrupted = _interrupted;
         if (interrupted is not { IsFresh: true } || interrupted.Source != session.Source)
         {
             return;
@@ -411,13 +381,13 @@ public sealed partial class ReplayRecorder
             goesOn = _manual is null && _interrupted == interrupted && _session == session;
             if (goesOn)
             {
-                _interrupted = null;
                 _manual = new ManualRecording(
                     session,
                     CaptureSession.LeadSeconds,
                     began,
                     interrupted.Monitor
                 );
+                _interrupted = null;
             }
         }
 
@@ -447,15 +417,9 @@ public sealed partial class ReplayRecorder
 
     private bool RecordingNeedsStop(CaptureSession session)
     {
-        ManualRecording? manual;
-        lock (_gate)
-        {
-            manual = _manual;
-        }
-
         if (
-            manual?.Session != session
-            || manual.HasFailed
+            _manual is not { HasFailed: false } manual
+            || manual.Session != session
             || (
                 ClipSaver.FreeBytes(_library.Folder)
                 ?? ClipSaver.FreeBytes(AppInfo.DefaultClipsDirectory)
@@ -467,12 +431,10 @@ public sealed partial class ReplayRecorder
         }
 
         var now = session.MediaNow();
-        var recorded =
-            (session.Video?.Segments.Covering(manual.From, now).Sum(segment => segment.Bytes) ?? 0)
-            + (
-                session.Audio?.Segments.Covering(manual.From, now).Sum(segment => segment.Bytes)
-                ?? 0
-            );
+        var recorded = new[] { session.Video, session.Audio }
+            .OfType<SegmentProcess>()
+            .SelectMany(process => process.Segments.Covering(manual.From, now))
+            .Sum(segment => segment.Bytes);
         if (free >= recorded + StopFreeBytes)
         {
             return false;
@@ -594,7 +556,8 @@ public sealed partial class ReplayRecorder
                 session.Size.Width,
                 session.Size.Height,
                 Monitor: monitor,
-                SavedByVoice: byVoice
+                SavedByVoice: byVoice,
+                UploadsItself: since is null
             ),
             _library
         );

@@ -27,6 +27,12 @@ const made = (name, words = {}) => {
     return part;
 };
 const draw = (part, icon) => part.querySelector("use").setAttribute("href", icon);
+const drawTool = (tool, icon, text, active = false) => {
+    draw(tool, icon);
+    tool.ariaLabel = tool.dataset.tip = text;
+    if (tool === tipped) tip.textContent = text;
+    tool.classList.toggle("mud-info-text", active);
+};
 
 const stateElement = (icon, text, label, press) => {
     const state = made("state", { p: text, "button span": label ?? "" });
@@ -37,12 +43,18 @@ const stateElement = (icon, text, label, press) => {
     return state;
 };
 
-const tell = (text, worked) => {
+const tell = (text, worked, undo) => {
     const snackbar = made("snackbar", { ".mud-snackbar-content-message": text });
+    const action = snackbar.querySelector(".mud-snackbar-content-action");
+    action.hidden = !undo;
+    action.firstElementChild.onclick = () => {
+        letsFade(snackbar);
+        undo().catch(() => tell("This could not be undone this time", false));
+    };
     snackbar.classList.add(worked ? "mud-alert-filled-success" : "mud-alert-filled-warning");
     draw(snackbar, worked ? "#CheckCircle" : "#Warning");
     snackbars.replaceChildren(snackbar);
-    setTimeout(() => snackbar.isConnected && letsFade(snackbar), 5000);
+    setTimeout(() => snackbar.isConnected && letsFade(snackbar), undo ? 10000 : 5000);
 };
 
 let tipped = null;
@@ -191,15 +203,18 @@ const lengthText = (seconds) => letsClip.lengthText(seconds, shown(0.5, 1)[1]);
 
 const sizeText = (bytes) => (bytes >= 999_950_000 ? `${shown(bytes / 1e9, 2)} GB` : bytes >= 999_500 ? `${shown(bytes / 1e6, 1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`);
 
+const decoded = (details) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(details), (letter) => letter.charCodeAt(0))));
+
 const cardOf = (name, details) => {
     try {
-        const { Name: file, Details: facts } = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(details), (letter) => letter.charCodeAt(0))));
+        const { Name: file, Details: facts } = decoded(details);
         const recorded = new Date(facts.RecordedAt);
         if (typeof file !== "string" || Number.isNaN(recorded.getTime()) || typeof facts.Duration !== "number") return null;
         const stem = file.replace(/\.mp4$/i, "");
         const game = facts.Game;
         const source = String(game ?? (facts.Monitor == null ? "Monitor" : `Monitor ${facts.Monitor}`));
         const given = typeof facts.Title === "string" ? facts.Title : null;
+        const usual = game || generated.test(stem) ? source : stem;
         const link = `${container}/${encodeURIComponent(name)}`;
         return {
             name,
@@ -208,10 +223,14 @@ const cardOf = (name, details) => {
             recorded,
             source,
             stem,
-            title: given ?? (game || generated.test(stem) ? source : stem),
+            given,
+            usual,
+            title: given ?? usual,
             file: given ? `${given}.mp4` : file,
             length: facts.Duration,
             start: facts.Cut ? 0 : Math.max(0, facts.Duration - 10),
+            unedited: !facts.Cut && given === null,
+            byVoice: facts.SavedByVoice === true,
             bytes: Number(facts.FileSize) || 0,
             width: Number(facts.Width) || 16,
             height: Number(facts.Height) || 9,
@@ -231,7 +250,7 @@ const cardOf = (name, details) => {
     }
 };
 
-const share = async ({ title, link }) => {
+const shareCard = async ({ title, link }) => {
     if (shares) return navigator.share({ title, url: link }).catch(() => {});
     try {
         await navigator.clipboard.writeText(link);
@@ -243,7 +262,7 @@ const share = async ({ title, link }) => {
 
 const prepareSteps = (part, card) => {
     const button = part.querySelector(".share");
-    button.onclick = () => share(card);
+    button.onclick = () => shareCard(card);
     if (shares) {
         draw(button, "#Share");
         button.querySelector(".label, p").textContent = "Share";
@@ -276,35 +295,32 @@ const chipElement = (card) => {
     return chip;
 };
 
-const sound = { volume: 0.5, muted: false };
-const isSilent = (part) => sound.muted || !!part.closest(".clip-thumb, .theatre")?.querySelector("video:not([data-hushed])")?.muted;
+const { sound } = letsClip;
+const isSilent = (part) => sound.muted || !!part.closest(".clip-thumb, .theatre, .editor")?.querySelector('video:not([data-hushed], [data-level="0"])')?.muted;
+const drawVolume = (part, level, [on, off], name = "") => {
+    const button = part.querySelector("button");
+    drawTool(button, !level ? off : on === "#VolumeUp" && level < 0.5 ? "#VolumeDown" : on, `${level ? "Mute" : "Unmute"}${name}`);
+    button.classList.toggle("mud-error-text", !level);
+    part.querySelector(".volume-level").textContent = level ? `${Math.round(level * 100)}%` : "Muted";
+    part.querySelector(".mud-slider-filled").style.width = `${level * 100}%`;
+    part.querySelector("input").value = level;
+};
 const showSound = () => {
-    for (const part of document.querySelectorAll(".volume")) {
-        const level = isSilent(part) ? 0 : sound.volume;
-        const button = part.querySelector("button");
-        button.classList.toggle("mud-error-text", !level);
-        button.ariaLabel = button.dataset.tip = level ? "Mute" : "Unmute";
-        if (button === tipped) tip.textContent = button.dataset.tip;
-        draw(button, level ? (level < 0.5 ? "#VolumeDown" : "#VolumeUp") : "#VolumeOff");
-        part.querySelector(".volume-level").textContent = level ? `${Math.round(level * 100)}%` : "Muted";
-        part.querySelector(".mud-slider-filled").style.width = `${level * 100}%`;
-        part.querySelector("input").value = level;
-    }
+    for (const part of document.querySelectorAll(".volume:not([data-part])")) drawVolume(part, isSilent(part) ? 0 : sound.volume, ["#VolumeUp", "#VolumeOff"]);
 };
 const setSound = (volume, muted) => {
-    Object.assign(sound, { volume, muted });
     letsClip.setVolume(volume, muted);
     keepView();
     showSound();
 };
-const volumeElement = () => {
+const volumeElement = ({ silent = isSilent, level = () => sound.volume, set = setSound } = {}) => {
     const part = made("volume");
     const slider = part.querySelector("input");
     let from = 0;
-    part.querySelector("button").onclick = () => setSound(sound.volume, !isSilent(part));
-    slider.onpointerdown = () => (from = sound.volume);
+    part.querySelector("button").onclick = () => set(level(), !silent(part));
+    slider.onpointerdown = () => (from = level());
     slider.onchange = () => (from = 0);
-    slider.oninput = ({ target }) => setSound(Number(target.value) || from || sound.volume, !Number(target.value));
+    slider.oninput = ({ target }) => set(Number(target.value) || from || level(), !Number(target.value));
     return part;
 };
 document.addEventListener(
@@ -323,7 +339,7 @@ const orders = {
     Largest: (first, second) => second.bytes - first.bytes,
     Longest: (first, second) => second.length - first.length,
 };
-const view = { sort: "Newest", query: "", left: new Set(), scrolled: 0 };
+const view = { sort: "Newest", query: "", left: new Set(), unedited: false, only: null, scrolled: 0 };
 const keepView = () => store?.setItem(keptView, JSON.stringify({ sort: view.sort, ...sound }));
 
 let cards = null;
@@ -345,6 +361,10 @@ const openMenu = (card, place) => {
     document.querySelector(".menu-place.open")?.classList.remove("open");
     place.classList.add("open");
     prepareSteps(menu, card);
+    const remove = menu.querySelector(".remove");
+    remove.disabled = !!card.saving;
+    remove.classList.toggle("mud-disabled", remove.disabled);
+    remove.onclick = () => removeCard(card);
     menu.querySelector(".info-facts").replaceChildren(
         ...card.facts.flat().map((text, index) => {
             const fact = document.createElement("span");
@@ -367,6 +387,17 @@ const cardElement = (card) => {
     image.onerror = () => image.remove();
     image.src = card.picture;
     Object.assign(part.querySelector(".clip-preview").dataset, { clip: card.preview, start: card.start });
+    const marks = [card.unedited && ["#EditOff", "Unedited"], card.byVoice && ["#Mic", "Saved by Voice"]].filter(Boolean).map(([icon, text]) => {
+        const mark = made("mark");
+        mark.ariaLabel = mark.dataset.tip = text;
+        draw(mark, icon);
+        return mark;
+    });
+    if (marks.length) {
+        const chip = made("marks");
+        chip.firstElementChild.append(...marks);
+        part.querySelector(".clip-top-chips").append(chip);
+    }
     part.querySelector(".clip-top-chips").append(chipElement(card));
     part.addEventListener(
         "pointerenter",
@@ -378,41 +409,47 @@ const cardElement = (card) => {
     );
     const place = part.querySelector(".menu-place");
     place.querySelector("button").onclick = () => openMenu(card, place);
+    place.toggleAttribute("data-waiting", !!card.saving);
     const open = part.querySelector(".clip-link");
-    open.href = card.link;
+    open.href = `${card.link}#edit`;
     open.ariaLabel = `Open ${card.title}`;
     open.ariaDescription = `${card.date}, ${lengthText(card.length)}`;
     open.onclick = (event) => {
         if (event.ctrlKey || event.shiftKey || event.metaKey) return;
         event.preventDefault();
         letsClip.leave();
-        history.pushState({ fromList: true }, "", card.link);
-        const video = playerOf(card);
-        travel(() => showClip(card, video), card);
+        history.pushState({ fromList: true }, "", open.href);
+        const video = playerOf(card, { source: touched ? card.preview : card.video });
+        travel(() => editor.open(card, { video }), card);
     };
     return part;
 };
+
+const isFiltered = () => view.unedited || view.left.size > 0;
+const splitsUnedited = () => cards.some((card) => card.unedited) && cards.some((card) => !card.unedited);
 
 const drawList = (fromTop) => {
     const query = view.query.trim();
     const wanted = plain(query);
     const sources = new Set(cards.map((card) => card.source));
-    view.left = view.left.intersection(sources);
+    view.left = view.only ? sources.difference(new Set([view.only])) : view.left.intersection(sources);
+    view.unedited &&= !view.only;
+    view.only = null;
     const found = cards
-        .filter((card) => !view.left.has(card.source) && [card.title, card.stem, card.source, card.group, card.date].some((text) => plain(text).includes(wanted)))
+        .filter((card) => !view.left.has(card.source) && (card.unedited || !view.unedited) && [card.title, card.stem, card.source, card.group, card.date].some((text) => plain(text).includes(wanted)))
         .sort(orders[view.sort]);
     const grouped = view.sort === "Newest" || view.sort === "Oldest";
     listed.querySelector(".sort").disabled = found.length < 2 && view.sort === "Newest";
     listed.querySelector(".sort-badge").hidden = view.sort === "Newest";
-    listed.querySelector(".filter").disabled = sources.size < 2;
-    listed.querySelector(".filter-badge").hidden = !view.left.size;
-    listed.querySelector(".filter-badge").textContent = Math.max(1, sources.size - view.left.size);
+    listed.querySelector(".filter").disabled = !isFiltered() && sources.size < 2 && !splitsUnedited();
+    listed.querySelector(".filter-badge").hidden = !isFiltered();
+    listed.querySelector(".filter-badge").textContent = (view.left.size && Math.max(1, sources.size - view.left.size)) + view.unedited;
     listed.querySelector(".clear").hidden = !view.query;
 
     const scroller = listed.querySelector(".page-scroll");
     const change = () => {
         const focused = document.activeElement;
-        const top = made("title", { h5: "Clips", p: query || view.left.size ? `${found.length} of ${cards.length}` : String(cards.length) });
+        const top = made("title", { h5: "Clips", p: query || isFiltered() ? `${found.length} of ${cards.length}` : String(cards.length) });
         top.classList.toggle("sticky", !grouped);
         const groups = [...Map.groupBy(found, (card) => (grouped ? card.group : ""))].map(([group, members]) => {
             const section = made("group");
@@ -461,30 +498,40 @@ sortMenu.addEventListener("beforetoggle", () => {
 });
 
 const filterMenu = document.querySelector("#filter-menu");
+const filterRow = (text, count, icon, isOn, disabled, set) => {
+    const row = made("source", { ".name": text, ".count": String(count) });
+    row.querySelector(".place").replaceWith(...icon);
+    row.classList.toggle("mud-disabled", disabled);
+    const box = row.querySelector("input");
+    box.checked = isOn;
+    box.disabled = disabled;
+    const show = () => {
+        draw(row, box.checked ? "#CheckBox" : "#CheckBoxOutlineBlank");
+        document.querySelector("#filter-reset").disabled = !isFiltered();
+    };
+    box.onchange = () => {
+        set(box.checked);
+        show();
+        drawList(true);
+    };
+    show();
+    return row;
+};
 const drawFilter = () => {
     const sources = [...Map.groupBy(cards, (card) => card.source)].sort(([first], [second]) => first.localeCompare(second, undefined, { sensitivity: "base" }));
-    document.querySelector("#filter-reset").disabled = !view.left.size;
+    filterMenu.querySelector(".filter-option").replaceChildren(
+        filterRow("Only Unedited Clips", cards.filter((card) => card.unedited).length, [], view.unedited, !view.unedited && !splitsUnedited(), (isOn) => (view.unedited = isOn))
+    );
     filterMenu.querySelector(".filter-list").replaceChildren(
-        ...sources.map(([source, members]) => {
-            const row = made("source", { ".name": source, ".count": String(members.length) });
-            row.querySelector(".place").replaceWith(iconElement(members[0], 20));
-            const box = row.querySelector("input");
-            box.checked = !view.left.has(source);
-            draw(row, box.checked ? "#CheckBox" : "#CheckBoxOutlineBlank");
-            box.onchange = () => {
-                if (box.checked) view.left.delete(source);
-                else view.left.add(source);
-                draw(row, box.checked ? "#CheckBox" : "#CheckBoxOutlineBlank");
-                document.querySelector("#filter-reset").disabled = !view.left.size;
-                drawList(true);
-            };
-            return row;
-        })
+        ...sources.map(([source, members]) =>
+            filterRow(source, members.length, [iconElement(members[0], 20)], !view.left.has(source), sources.length < 2, (isOn) => (isOn ? view.left.delete(source) : view.left.add(source)))
+        )
     );
 };
 filterMenu.addEventListener("beforetoggle", ({ newState }) => newState === "open" && drawFilter());
 document.querySelector("#filter-reset").onclick = () => {
     view.left.clear();
+    view.unedited = false;
     drawFilter();
     drawList(true);
 };
@@ -524,6 +571,7 @@ const travel = async (change, card) => {
 
 const showPage = (part, card) => {
     opened = card;
+    letsClip.detach();
     const left = page.querySelector(".player video");
     page.replaceChildren(part);
     left?.removeAttribute("src");
@@ -536,10 +584,10 @@ const showPage = (part, card) => {
 
 const say = (...words) => showPage(stateElement(...words));
 
-const playerOf = (card) => {
-    const video = Object.assign(document.createElement("video"), { poster: card.picture, src: card.video, playsInline: true });
+const playerOf = (card, { source = card.video, plays = true } = {}) => {
+    const video = Object.assign(document.createElement("video"), { poster: card.picture, src: source, playsInline: true });
     letsClip.applySound(video);
-    video.play().catch(() => {});
+    if (plays) video.play().catch(() => {});
     return video;
 };
 
@@ -554,9 +602,16 @@ const showClip = (card, video = playerOf(card)) => {
         ".length": lengthText(card.length),
     });
     part.querySelector(".player-time").dataset.widest = `${lengthText(card.length - 0.1)} / ${lengthText(card.length)}`;
-    part.style.setProperty("--clip-aspect", card.width / card.height);
     const player = part.querySelector(".player");
     player.prepend(video);
+
+    let quiet = 0;
+    const stir = () => {
+        delete part.dataset.quiet;
+        clearTimeout(quiet);
+        quiet = setTimeout(() => part.toggleAttribute("data-quiet", !video.paused && !part.querySelector(".under:hover")), 2500);
+    };
+    part.onpointermove = stir;
 
     const toggle = part.querySelector(".toggle");
     const seek = part.querySelector(".seek input");
@@ -574,11 +629,10 @@ const showClip = (card, video = playerOf(card)) => {
         if (!video.paused && video.isConnected) rest = setTimeout(follow, Math.max(16, Math.min(100, (1000 * (video.duration || card.length)) / seek.offsetWidth)));
     };
     const turned = () => {
-        draw(toggle, video.paused ? "#PlayArrow" : "#Pause");
-        toggle.ariaLabel = toggle.dataset.tip = video.paused ? "Play" : "Pause";
-        if (toggle === tipped) tip.textContent = toggle.dataset.tip;
+        drawTool(toggle, video.paused ? "#PlayArrow" : "#Pause", video.paused ? "Play" : "Pause");
         player.toggleAttribute("data-idle", video.paused && !video.currentTime);
         follow();
+        stir();
     };
     let stalled = 0;
     const lighten = () => {
@@ -599,7 +653,6 @@ const showClip = (card, video = playerOf(card)) => {
         if (waits) stalled = setTimeout(lighten, 2000);
     };
     for (const name of ["play", "pause", "seeking", "loadedmetadata"]) video.addEventListener(name, turned);
-    video.addEventListener("loadedmetadata", () => part.style.setProperty("--clip-aspect", video.videoWidth / video.videoHeight || card.width / card.height));
     video.addEventListener("waiting", () => wait(true));
     for (const name of ["playing", "canplay", "pause", "error"]) video.addEventListener(name, () => wait(false));
     video.addEventListener("error", () => {
@@ -611,13 +664,15 @@ const showClip = (card, video = playerOf(card)) => {
     player.onclick = () => document.fullscreenElement || play();
     player.ondblclick = part.querySelector(".full").onclick = () => {
         document.activeElement.blur();
-        if (document.fullscreenElement) document.exitFullscreen();
-        else if (video.requestFullscreen) video.requestFullscreen().catch(() => {});
-        else video.webkitEnterFullscreen?.();
+        letsClip.fullScreen();
     };
     toggle.after(volumeElement());
     part.querySelector(".clip-icon").append(iconElement(card, 44));
     part.querySelector(".back").onclick = () => (history.state?.fromList ? history.back() : goHome());
+    part.querySelector(".edit").onclick = () => {
+        history.pushState(null, "", "#edit");
+        editor.open(card);
+    };
     prepareSteps(part, card);
 
     showPage(part, card);
@@ -626,10 +681,6 @@ const showClip = (card, video = playerOf(card)) => {
     if (video.error) video.dispatchEvent(new Event("error"));
 };
 
-document.addEventListener("fullscreenchange", () => {
-    const video = document.querySelector(".player video");
-    if (video) video.controls = document.fullscreenElement === video;
-});
 document.addEventListener("keydown", (event) => {
     const toggle = document.querySelector(".toggle");
     if (event.key !== " " || !toggle || event.target.closest("a, button")) return;
@@ -699,6 +750,39 @@ const goHome = () => {
     route();
 };
 
+const markSaving = (card) => card.element?.querySelector(".menu-place").toggleAttribute("data-waiting", !!card.saving);
+const setCards = (changed) => {
+    if (!cards) return;
+    cards = changed;
+    if (cards.length) drawList();
+    else if (here() === gallery) load();
+};
+const swapCard = (old, next) => {
+    old.next = next;
+    delete next.next;
+    setCards(cards?.map((card) => (card === old ? next : card)));
+    if (opened !== old) return;
+    history.replaceState(history.state, "", next.link + location.hash);
+    showCard(next, { plays: false });
+};
+const removeCard = async (card) => {
+    try {
+        const undo = await saver.remove(card);
+        setCards(cards?.filter((each) => each !== card));
+        if (opened === card) goHome();
+        tell("The clip was removed from the cloud", true, async () => {
+            await undo();
+            setCards([...(cards ?? []), card]);
+        });
+    } catch {
+        tell("The clip could not be removed this time", false);
+    }
+};
+const showCard = (card, { plays = true, video = null } = {}) => {
+    if (location.hash === "#edit" && store?.getItem(kept)) editor.open(card, { plays, video });
+    else showClip(card, video ?? playerOf(card, { plays }));
+};
+
 document.querySelector("#sign-out").onclick = () => {
     store?.removeItem(kept);
     location.assign(gallery);
@@ -706,12 +790,16 @@ document.querySelector("#sign-out").onclick = () => {
 
 const own = document.querySelector("meta[name=clip]");
 const ownCard = own && cardOf(decodeURIComponent(location.pathname.slice(location.pathname.lastIndexOf("/") + 1)), own.content);
-const cardAt = (link) => [...(cards ?? []), ownCard].find((card) => card?.link === link);
+const cardAt = (link) => {
+    let card = [...(cards ?? []), ownCard].find((each) => each?.link === link);
+    while (card?.next) card = card.next;
+    return card;
+};
 
 const route = (event) => {
     const card = cardAt(here());
     const flies = !event?.hasUAVisualTransition;
-    if (card) travel(() => showClip(card), flies && card);
+    if (card) travel(() => showCard(card), flies && card);
     else if (here() !== gallery) location.reload();
     else if (cards) travel(showList, flies && cardAt(opened?.link)).then(refresh);
     else load();
@@ -720,14 +808,15 @@ window.addEventListener("popstate", route);
 
 const stored = JSON.parse(store?.getItem(keptView) || "{}");
 if (stored.sort in orders) view.sort = stored.sort;
-Object.assign(sound, { volume: stored.volume || sound.volume, muted: !!stored.muted });
-letsClip.setVolume(sound.volume, sound.muted);
+letsClip.setVolume(stored.volume || sound.volume, !!stored.muted);
 
-if (ownCard) {
+const moved = document.querySelector("meta[property='og:url']")?.content;
+if (moved?.startsWith(`${container}/`) && moved !== here()) location.replace(moved + location.hash);
+else if (ownCard) {
     ownCard.preview = document.querySelector("meta[property='og:video']")?.content;
     const video = document.querySelector("body > video");
     video.controls = false;
     letsClip.applySound(video);
     video.play().catch(() => {});
-    showClip(ownCard, video);
-} else load();
+    showCard(ownCard, { video });
+} else if (here() === gallery) load();

@@ -92,10 +92,7 @@ public static class VideoEncoders
 
     private static string Megabits(long bytesPerSecond)
     {
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"{Math.Round(bytesPerSecond * 8 / 1e6):0}M"
-        );
+        return $"{Math.Round(bytesPerSecond * 8 / 1e6):0}M";
     }
 
     public static IReadOnlyList<string> CaptureArguments(
@@ -108,7 +105,6 @@ public static class VideoEncoders
         const string Level = "22";
         var peak = Megabits(PeakBytesPerSecond(width, height, frameRate));
         var group = frameRate.ToString(CultureInfo.InvariantCulture);
-        IReadOnlyList<string> shared = ["-g", group, "-bf", "0", "-profile:v", "high"];
         IReadOnlyList<string> specific = encoder.Codec switch
         {
             "h264_amf" =>
@@ -174,7 +170,7 @@ public static class VideoEncoders
                 "4",
             ],
         };
-        return ["-c:v", encoder.Codec, .. specific, .. shared];
+        return ["-c:v", encoder.Codec, .. specific, "-g", group, "-bf", "0", "-profile:v", "high"];
     }
 
     public static async Task<bool> WorksAsync(
@@ -191,8 +187,6 @@ public static class VideoEncoders
             return true;
         }
 
-        var size = string.Create(CultureInfo.InvariantCulture, $"{width}x{height}");
-
         var encoding = encoder.IsHevc
             ? ["-c:v", encoder.Codec, "-profile:v", "main"]
             : CaptureArguments(encoder, frameRate, width, height);
@@ -207,7 +201,7 @@ public static class VideoEncoders
                     "-f",
                     "lavfi",
                     "-i",
-                    $"testsrc2=size={size}:rate={frameRate}",
+                    $"testsrc2=size={width}x{height}:rate={frameRate}",
                     "-frames:v",
                     "12",
                     "-vf",

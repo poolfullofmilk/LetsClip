@@ -4,17 +4,18 @@ paths:
   - "LetsClip.Desktop/Components/Shared/Media/ExportPanel*"
   - "LetsClip.Desktop/Components/Shared/Media/TrimField*"
   - "LetsClip.Desktop/wwwroot/JS/Editor.js"
+  - "LetsClip.Services/Integration/Site/Edit.js"
   - "LetsClip.Desktop/wwwroot/CSS/Editor.css"
 ---
 
 # Editor
 
-How a cut, a crop and the filmstrip are made: `library.md`.
+How a cut, a crop and the filmstrip are made: `library.md`. The website's editor (`website.md`) runs the same `Editor.js` and `Editor.css` with its own markup, so a change here is made and looked at there too.
 
 - Every visit starts anew (`StartPicks`): whole clip, nothing picked, only the preview's volume remembered. Each clip gets its own `_lifetime` and keyed `ExportPanel`.
 - No header: Back and the name stand over Details, which takes the width the clip leaves, up to half the page. Values on the right follow a drag live. Drags call Blazor one at a time, the newest waiting (`OnRanging`, `OnCropping`).
 - One filled button does everything left (`ExportPanel.NextText`): Save, Upload, Send, less what is done or not possible; when nothing is left it copies the link or file. Shorter steps sit in the More menu beside it (`SharingSteps`, `FileSteps`). With anything changed every step saves first, and leaving the editor never drops what follows (`PassOnSavedAsync`), not even while the clip is still fetched from the cloud for it (`FetchAsync`). A save ends a Remove From PC that still waits for its Undo (`Clips.KeepHere`), or the new file would go to the bin. Only Add to Soundboard saves nothing, takes the selection as it stands and never brings a cloud clip to the PC (`SoundboardAsync`, `export-discord.md`). The panel shows a copy's or upload's progress, so the app bar's chip stays away while that clip's editor is open (`ExportChip`).
-- A clip over 30 s (`CloudUpload.UsualSeconds`) shows `Over 30s Limit`, a chip that only tells, and uploads after one question (`CloudUpload.QuestionBefore`), from a card's menu too. Over 5 minutes (`LongestSeconds`) the chip names that limit and nothing uploads (`CloudUpload.Fits`). Neither is a setting. The only other question is for a cloud copy about to be replaced, asked as one with it.
+- An upload the owner presses asks nothing but whether a cloud copy may be replaced (`CloudUpload.MayUploadAsync`). Over 5 minutes (`LongestSeconds`, no setting) a chip names that limit and nothing uploads (`CloudUpload.Fits`); an upload by itself knows no such limit (`cloud.md`).
 - The Undo of a save comes when the upload or send behind it has ended, unless the cloud then holds the clip, and never to a hidden window (`ExportPanel.OfferUndoAsync`). It stays on Clips after Back, its snackbar keyed by the clip's path, and goes once that clip is renamed, deleted or uploaded or any clip is opened.
 - The name is locked while the clip downloads, saves, exports, uploads or renames its link (`CanRename`), and an exporting clip cannot change (`Changeable`). A press that leaves the name field ends first (`letsClip.released`), then the clip is renamed, or the new page would swallow it. The rename waits for an Undo pressed from that field and, before the address changes, for an open question, since a new address closes every dialog. Leaving or opening another clip meanwhile wins over the rename (`LiftPicture`, `_panelKey`), and every step waits for the new path (`SettledPathAsync`).
 - Set Cut End Here takes the next frame's start, and the player seeks half a millisecond inside each edge. Escape in Cut Start or Cut End gives the old time back in the page itself (`putTimeBack`), since the field's blur reaches Blazor before the key does.

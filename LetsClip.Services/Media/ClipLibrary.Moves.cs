@@ -1,4 +1,3 @@
-using System.Buffers;
 using LetsClip.Data.Helpers;
 using LetsClip.Data.ViewModels;
 using LetsClip.Services.Capture;
@@ -10,8 +9,7 @@ public sealed partial class ClipLibrary
 {
     public static async Task<string> RenameAsync(string path, string? title)
     {
-        var metadata = MetadataOf(path)
-            ?? ReadStored(path)
+        var metadata = ReadStored(path)
             ?? throw new InvalidDataException("The clip could not be read");
         var folder = Path.GetDirectoryName(path)!;
         var stem = ClipNames.FileSafe(title)
@@ -256,40 +254,15 @@ public sealed partial class ClipLibrary
         var temporary = PartialPathIn(folder.FullName);
         try
         {
-            await using (
-                var input = new FileStream(
-                    source,
-                    FileMode.Open,
-                    FileAccess.Read,
-                    FileShare.Read,
-                    CopyBuffer,
-                    FileOptions.Asynchronous | FileOptions.SequentialScan
-                )
-            )
-            await using (
-                var output = new FileStream(
-                    temporary,
-                    FileMode.CreateNew,
-                    FileAccess.Write,
-                    FileShare.None,
-                    CopyBuffer,
-                    FileOptions.Asynchronous
-                )
-            )
+            await using (var input = File.OpenRead(source))
+            await using (var output = File.Create(temporary))
             {
-                var buffer = ArrayPool<byte>.Shared.Rent(CopyBuffer);
-                try
+                var buffer = new byte[CopyBuffer];
+                int read;
+                while ((read = await input.ReadAsync(buffer)) > 0)
                 {
-                    int read;
-                    while ((read = await input.ReadAsync(buffer)) > 0)
-                    {
-                        await output.WriteAsync(buffer.AsMemory(0, read));
-                        moved(read);
-                    }
-                }
-                finally
-                {
-                    ArrayPool<byte>.Shared.Return(buffer);
+                    await output.WriteAsync(buffer.AsMemory(0, read));
+                    moved(read);
                 }
 
                 output.Flush(flushToDisk: true);
@@ -340,13 +313,8 @@ public sealed partial class ClipLibrary
             }
         }
 
-        if (!Directory.Exists(AppInfo.ThumbnailsDirectory))
-        {
-            return;
-        }
-
         var key = FilePaths.KeyOf(to);
-        foreach (var picture in PicturesOf(FilePaths.KeyOf(from)).ToList())
+        foreach (var picture in PicturesOf(FilePaths.KeyOf(from)))
         {
             try
             {

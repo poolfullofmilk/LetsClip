@@ -14,7 +14,6 @@ public sealed partial class WindowMessages : Forms.NativeWindow, IDisposable
     private static readonly Guid s_displayState = new("6FE69556-704A-47A0-8F24-C28D936FDA47");
 
     private readonly nint _powerRegistration;
-    private bool _hotkeyRegistered;
 
     public WindowMessages()
     {
@@ -29,13 +28,12 @@ public sealed partial class WindowMessages : Forms.NativeWindow, IDisposable
     public bool RegisterHotkey(Hotkey hotkey)
     {
         UnregisterHotkey();
-        _hotkeyRegistered = RegisterHotKey(
+        return RegisterHotKey(
             Handle,
             HotkeyId,
             (uint)hotkey.Modifiers | NoRepeat,
             (uint)hotkey.VirtualKey
         );
-        return _hotkeyRegistered;
     }
 
     public bool BlockShutdown(string reason)
@@ -45,11 +43,7 @@ public sealed partial class WindowMessages : Forms.NativeWindow, IDisposable
 
     public void UnregisterHotkey()
     {
-        if (_hotkeyRegistered)
-        {
-            _ = UnregisterHotKey(Handle, HotkeyId);
-            _hotkeyRegistered = false;
-        }
+        _ = UnregisterHotKey(Handle, HotkeyId);
     }
 
     protected override void WndProc(ref Forms.Message message)

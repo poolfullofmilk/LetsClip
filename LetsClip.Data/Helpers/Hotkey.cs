@@ -44,13 +44,8 @@ public readonly record struct Hotkey(HotkeyModifiers Modifiers, int VirtualKey)
 
     public static Hotkey Parse(string? text)
     {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return Default;
-        }
-
         var modifiers = HotkeyModifiers.None;
-        var parts = text.Split('+', StringSplitOptions.TrimEntries);
+        var parts = (text ?? "").Split('+', StringSplitOptions.TrimEntries);
         foreach (var part in parts[..^1])
         {
             modifiers |= part.ToUpperInvariant() switch

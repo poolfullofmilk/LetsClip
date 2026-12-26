@@ -68,7 +68,6 @@ public sealed partial class OverlayNotice : Window
         UseLayoutRounding = true;
         FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
         FontSize = 14;
-        Opacity = 0;
         Content = Pill(title, detail, isProblem);
         SourceInitialized += (_, _) => Prepare();
         SizeChanged += (_, _) => Centre();

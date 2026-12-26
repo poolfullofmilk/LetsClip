@@ -15,6 +15,7 @@ public static partial class CloudUpload
         string file,
         Task<string?> previewing,
         Task<string?> drawing,
+        Task<string?> separating,
         CloudPage page,
         Action<double> sent,
         Func<string, bool> keep,
@@ -23,38 +24,29 @@ public static partial class CloudUpload
     {
         var bytes = new FileInfo(file).Length;
         var size = Formatter.FormatSize(bytes);
-        string? stranded = null;
+        var link =
+            $"{Storage}/clips/{Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(12))}";
+        var isKept = false;
+        CloudLeftovers.Begin(link);
         try
         {
-            var link =
-                $"{Storage}/clips/{Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(12))}";
+            Task<HttpStatusCode?> SendAsync(string suffix, string video, Action<double> told) =>
+                PutAsync(
+                    token,
+                    link + suffix,
+                    () => new DiscordPost.Upload(video, told),
+                    "video/mp4",
+                    Lasting,
+                    cancel
+                );
 
-            stranded = link;
-            CloudLeftovers.Begin(link);
-
-            var status = await PutAsync(
-                token,
-                $"{link}.mp4",
-                () => new DiscordPost.Upload(file, fraction => sent(fraction * bytes)),
-                "video/mp4",
-                Lasting,
-                cancel
-            );
-
+            var status = await SendAsync(".mp4", file, fraction => sent(fraction * bytes));
             var preview = status is null ? await previewing : null;
             if (preview is not null)
             {
                 var light = new FileInfo(preview).Length;
-                status = await PutAsync(
-                    token,
-                    link + PreviewSuffix,
-                    () =>
-                        new DiscordPost.Upload(preview, fraction =>
-                            sent(bytes + (fraction * light))
-                        ),
-                    "video/mp4",
-                    Lasting,
-                    cancel
+                status = await SendAsync(PreviewSuffix, preview, fraction =>
+                    sent(bytes + (fraction * light))
                 );
             }
 
@@ -62,6 +54,11 @@ public static partial class CloudUpload
             if (poster is not null)
             {
                 status = await PutPictureAsync(token, link, PosterSuffix, poster, cancel);
+            }
+
+            if (status is null && await separating is { } parts)
+            {
+                status = await SendAsync(PartsSuffix, parts, _ => { });
             }
 
             status ??= await PutPageAsync(
@@ -90,7 +87,7 @@ public static partial class CloudUpload
             }
 
             CloudLeftovers.Clear(link);
-            stranded = null;
+            isKept = true;
             return (link, null);
         }
         catch (Exception exception) when (NetworkTrouble.IsPassing(exception, cancel))
@@ -102,14 +99,14 @@ public static partial class CloudUpload
         }
         finally
         {
-            if (stranded is not null)
+            if (!isKept)
             {
-                CloudLeftovers.Leave(stranded);
+                CloudLeftovers.Leave(link);
             }
         }
     }
 
-    public static async Task<string?> RemoveAsync(string token, string link)
+    public static async Task<string?> RemoveAsync(string token, string link, bool keepsPage = false)
     {
         if (!IsOurs(link))
         {
@@ -122,7 +119,7 @@ public static partial class CloudUpload
         try
         {
             HttpStatusCode? refused = null;
-            foreach (var part in PartsOf(link))
+            foreach (var part in PartsOf(link).Where(part => !keepsPage || part != link))
             {
                 refused = await SteadyAsync(() => DeleteAsync(token, part), CancellationToken.None);
                 if (refused is not null)
@@ -130,7 +127,7 @@ public static partial class CloudUpload
                     break;
                 }
 
-                if (!begun)
+                if (!begun && !keepsPage)
                 {
                     begun = true;
                     CloudLeftovers.Leave(link);
@@ -223,36 +220,25 @@ public static partial class CloudUpload
                     total
                 )
             )
-            using (var failed = CancellationTokenSource.CreateLinkedTokenSource(cancel))
-            using (var gate = new SemaphoreSlim(DownloadParts))
             {
-                await Task.WhenAll(
-                    Enumerable
-                        .Range(0, (int)((total + part - 1) / part))
-                        .Select(async index =>
-                        {
-                            await gate.WaitAsync(failed.Token);
-                            try
-                            {
-                                var from = index * part;
-                                await FetchPartAsync(
-                                    url,
-                                    file,
-                                    from,
-                                    Math.Min(total, from + part) - 1,
-                                    failed.Token
-                                );
-                            }
-                            catch
-                            {
-                                await failed.CancelAsync();
-                                throw;
-                            }
-                            finally
-                            {
-                                gate.Release();
-                            }
-                        })
+                await Parallel.ForEachAsync(
+                    Enumerable.Range(0, (int)((total + part - 1) / part)),
+                    new ParallelOptions
+                    {
+                        MaxDegreeOfParallelism = DownloadParts,
+                        CancellationToken = cancel,
+                    },
+                    async (index, stop) =>
+                    {
+                        var from = index * part;
+                        await FetchPartAsync(
+                            url,
+                            file,
+                            from,
+                            Math.Min(total, from + part) - 1,
+                            stop
+                        );
+                    }
                 );
             }
 

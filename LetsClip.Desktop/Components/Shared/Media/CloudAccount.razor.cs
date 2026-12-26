@@ -30,11 +30,6 @@ public partial class CloudAccount
         with(StringComparer.OrdinalIgnoreCase),
     ];
 
-    private static readonly HashSet<string> s_downloading =
-    [
-        with(StringComparer.OrdinalIgnoreCase),
-    ];
-
     private static readonly HashSet<string> s_removing = [with(StringComparer.OrdinalIgnoreCase)];
 
     public static event Action? DownloadsChanged;
@@ -76,7 +71,7 @@ public partial class CloudAccount
 
     public static bool IsDownloading(string path)
     {
-        return s_downloading.Contains(path);
+        return s_downloads.ContainsKey(path);
     }
 
     public static bool IsRemoving(string path)
@@ -97,6 +92,7 @@ public partial class CloudAccount
             if (!running.IsCompleted)
             {
                 s_downloads[clip.Path] = running;
+                DownloadsChanged?.Invoke();
             }
         }
 
@@ -111,7 +107,6 @@ public partial class CloudAccount
         }
 
         var path = clip.Path;
-        Mark(s_downloading, path);
         try
         {
             var problem = await Task.Run(() =>
@@ -133,15 +128,8 @@ public partial class CloudAccount
         finally
         {
             s_downloads.Remove(path);
-            s_downloading.Remove(path);
             DownloadsChanged?.Invoke();
         }
-    }
-
-    private static void Mark(HashSet<string> marks, string path)
-    {
-        marks.Add(path);
-        DownloadsChanged?.Invoke();
     }
 
     public static async Task<bool> RemoveClipAsync(
@@ -180,7 +168,8 @@ public partial class CloudAccount
         }
 
         string? problem;
-        Mark(s_removing, clip.Path);
+        s_removing.Add(clip.Path);
+        DownloadsChanged?.Invoke();
         try
         {
             problem = await CloudUpload.RemoveAsync(token, link);

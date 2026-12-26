@@ -45,10 +45,8 @@ document.addEventListener("focusout", (event) => {
 document.addEventListener(
     "mousedown",
     (event) => {
-        const target = event.target instanceof Element ? event.target : null;
-        const input = target?.closest(".trim-set") ? target.closest(".trim-field")?.querySelector("input") : null;
-        if (!input || input !== document.activeElement) return;
-        putTimeBack(input);
+        const input = event.target.closest?.(".trim-set")?.closest(".trim-field")?.querySelector("input");
+        if (input && input === document.activeElement) putTimeBack(input);
     },
     true
 );

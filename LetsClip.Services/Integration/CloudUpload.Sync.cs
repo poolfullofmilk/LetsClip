@@ -204,12 +204,19 @@ public static partial class CloudUpload
                 return false;
             }
 
+            string? Stored(string name) =>
+                old.Headers.TryGetValues($"x-ms-meta-{name}", out var values)
+                    ? values.First()
+                    : null;
+            var details = Stored(DetailsName);
+            _ = int.TryParse(Stored(VersionName), out var version);
+            if (new CloudBlob(details, version).IsLeft)
+            {
+                return false;
+            }
+
             var html = await old.Content.ReadAsStringAsync(cancel);
-            var page = write(
-                old.Headers.TryGetValues($"x-ms-meta-{DetailsName}", out var details)
-                    ? details.First()
-                    : null
-            );
+            var page = write(details);
             var refused = await PutPageAsync(
                 token,
                 link,

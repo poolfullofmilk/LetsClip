@@ -92,24 +92,18 @@ public static partial class ClipExporter
         }
 
         var duration = request.Range.Length;
-        int? track =
-            source.HasAudio && request.AudioTrack is { } picked
-                ? picked < source.AudioTrackCount
-                    ? picked
-                    : 0
-                : null;
+        var track = source.HasAudio ? request.AudioTrack : null;
         var withAudio = track is not null;
         Directory.CreateDirectory(request.ExportsFolder);
         var started = Stopwatch.StartNew();
 
         var video = request.Video || !withAudio;
-        var balanced = request.IsBalanced && source.HasSeparateTracks;
 
         if (request.Limit is not { } limit)
         {
-            var copied = await CopyAsync(request, track, video, balanced, progress, token);
+            var copied = await CopyAsync(request, track, video, progress, token);
             s_logger.Info(
-                $"Exported A Copy: Clip={Path.GetFileName(copied)}, Kind={(balanced ? $"Picture Copied, Mixed {MixedParts(request, source)}" : "Lossless")}{(video ? "" : ", SoundOnly=True")}, Size={Formatter.FormatSize(new FileInfo(copied).Length)}, Took={started.Elapsed.TotalSeconds:0.0} s"
+                $"Exported A Copy: Clip={Path.GetFileName(copied)}, Kind={(request.Balance is not null ? $"Picture Copied, Mixed {MixedParts(request, source)}" : "Lossless")}{(video ? "" : ", SoundOnly=True")}, Size={Formatter.FormatSize(new FileInfo(copied).Length)}, Took={started.Elapsed.TotalSeconds:0.0} s"
             );
             return copied;
         }
@@ -124,12 +118,9 @@ public static partial class ClipExporter
             ? $"Picture={width} x {height}, Fps={frameRate}, Sound={(withAudio ? $"{budget.AudioBitsPerSecond / 1000:0} kbps" : "None")}"
             : $"SoundOnly={budget.AudioBitsPerSecond / 1000:0} kbps";
         s_logger.Info(
-            $"Began An Export: Clip={Path.GetFileName(request.SourcePath)}, From={Formatter.FormatDuration(request.Range.Start)}, To={Formatter.FormatDuration(request.Range.End)}, {shown}{(balanced ? $", Mixed={MixedParts(request, source)}" : "")}, Aim={Formatter.FormatSize(budget.TargetBytes)}, Verdict={budget.Verdict}"
+            $"Began An Export: Clip={Path.GetFileName(request.SourcePath)}, From={Formatter.FormatDuration(request.Range.Start)}, To={Formatter.FormatDuration(request.Range.End)}, {shown}{(request.Balance is not null ? $", Mixed={MixedParts(request, source)}" : "")}, Aim={Formatter.FormatSize(budget.TargetBytes)}, Verdict={budget.Verdict}"
         );
-        var hardware = VideoEncoders
-            .Candidates()
-            .Where(candidate => video && candidate.IsHardware)
-            .ToList();
+        var hardware = VideoEncoders.Candidates().Where(encoder => video && encoder.IsHardware);
         IEnumerable<VideoEncoder> encoders =
         [
             .. request.PlaysAnywhere ? [] : hardware.Select(VideoEncoders.HevcOf),
@@ -138,7 +129,7 @@ public static partial class ClipExporter
         ];
         var gain =
             track is { } measured && !request.PlaysAnywhere
-                ? await MeasureGainAsync(request, measured, balanced, token)
+                ? await MeasureGainAsync(request, measured, token)
                 : 0;
         var workFolder = CacheFolders.NewFolder();
         var temporary = ClipLibrary.PartialPathIn(request.ExportsFolder);
@@ -258,10 +249,8 @@ public static partial class ClipExporter
                     ? $"fps={rate}:round=up,"
                     : "";
             var (shown, _) = ClipLibrary.KeptFilters(source.Packets, range);
-            var filter = string.Create(
-                CultureInfo.InvariantCulture,
-                $"{shown},{thinned}scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos,pad={width}:{height}:-1:-1:color=black,setsar=1,format=yuv420p"
-            );
+            var filter =
+                $"{shown},{thinned}scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos,pad={width}:{height}:-1:-1:color=black,setsar=1,format=yuv420p";
 
             List<string> input =
             [
@@ -291,7 +280,7 @@ public static partial class ClipExporter
                     : ["-c:a", "libopus", "-vbr", "constrained", "-application", "audio"];
                 output.AddRange([
                     "-filter_complex",
-                    SoundGraph(request, index, balanced, gain),
+                    SoundGraph(request, index, gain),
                     "-map",
                     "[sound]",
                     .. codec,
@@ -305,9 +294,7 @@ public static partial class ClipExporter
             }
 
             output.AddRange(
-                video
-                    ? ["-movflags", "+faststart", "-f", "mp4", temporary]
-                    : ["-f", "ogg", temporary]
+                video ? ["-movflags", "+faststart", temporary] : ["-f", "ogg", temporary]
             );
             if (!video || encoder.IsHardware)
             {
@@ -315,8 +302,6 @@ public static partial class ClipExporter
                     [.. input, .. video ? picture : [], .. output],
                     range.Length,
                     "Export",
-                    0,
-                    1,
                     progress,
                     token,
                     encoder.IsHardware ? s_hardwareStart : null
@@ -326,52 +311,34 @@ public static partial class ClipExporter
 
             var passLog = Path.Combine(workFolder, "export-pass");
             await RunPassAsync(
-                [
-                    .. input,
-                    .. picture,
-                    "-passlogfile",
-                    passLog,
-                    "-pass",
-                    "1",
-                    "-an",
-                    "-f",
-                    "null",
-                    "NUL",
-                ],
+                [.. input, .. picture, "-passlogfile", passLog, "-pass", "1", "-f", "null", "NUL"],
                 range.Length,
                 "Export",
-                0,
-                0.5,
                 progress,
-                token
+                token,
+                share: 0.5
             );
             await RunPassAsync(
                 [.. input, .. picture, "-passlogfile", passLog, "-pass", "2", .. output],
                 range.Length,
                 "Export",
-                0.5,
-                0.5,
                 progress,
-                token
+                token,
+                offset: 0.5,
+                share: 0.5
             );
         }
     }
 
     private static string MixedParts(ExportRequest request, MediaInfo source)
     {
-        return string.Join(
-            " + ",
-            (request.Balance ?? []).Select(pick =>
-                source.Parts.ElementAtOrDefault(pick.Track - 1) ?? $"Track {pick.Track}"
-            )
-        );
+        return string.Join(" + ", request.Balance!.Select(pick => source.Parts[pick.Track - 1]));
     }
 
     private static async Task<string> CopyAsync(
         ExportRequest request,
         int? track,
         bool video,
-        bool balanced,
         IProgress<double> progress,
         CancellationToken token
     )
@@ -381,22 +348,19 @@ public static partial class ClipExporter
         try
         {
             List<string> streams = video ? ["-map", "0:v:0"] : [];
-            var mixes = balanced || range.HasGap;
+            var mixes = request.Balance is not null || range.HasGap;
             if (mixes)
             {
                 streams.AddRange([
                     "-filter_complex",
-                    $"{SoundSource(request, track ?? 0, balanced)}{(balanced ? $",{RecordedLimit}" : "")}[sound]",
+                    $"{SoundSource(request, track ?? 0)}{(request.Balance is not null ? $",{RecordedLimit}" : "")}[sound]",
                     "-map",
                     "[sound]",
                 ]);
             }
             else if (track is { } index)
             {
-                streams.AddRange([
-                    "-map",
-                    string.Create(CultureInfo.InvariantCulture, $"0:a:{index}"),
-                ]);
+                streams.AddRange(["-map", $"0:a:{index}"]);
             }
 
             var output = await ClipLibrary.CopyRangeAsync(

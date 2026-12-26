@@ -6,12 +6,12 @@ namespace LetsClip.Services.Media;
 
 public static partial class ClipExporter
 {
-    private static string SoundSource(ExportRequest request, int track, bool balanced)
+    private static string SoundSource(ExportRequest request, int track)
     {
         var kept = request.Range.HasGap
             ? $",{ClipLibrary.KeptFilters(null, request.Range).Sounds}"
             : "";
-        if (!balanced || request.Balance is not { } picks)
+        if (request.Balance is not { } picks)
         {
             return string.Create(CultureInfo.InvariantCulture, $"[0:a:{track}]atrim=start=0{kept}");
         }
@@ -27,23 +27,21 @@ public static partial class ClipExporter
         return $"{string.Concat(parts)}{inputs}amix=inputs={picks.Count}:normalize=0{kept}";
     }
 
-    private static string SoundGraph(ExportRequest request, int track, bool balanced, double gain)
+    private static string SoundGraph(ExportRequest request, int track, double gain)
     {
         var level = string.Create(CultureInfo.InvariantCulture, $"volume={gain}dB");
-        var limit = gain > 0 || balanced ? $",{PeakLimit}" : "";
-        return $"{SoundSource(request, track, balanced)},{level}{limit}[sound]";
+        var limit = gain > 0 || request.Balance is not null ? $",{PeakLimit}" : "";
+        return $"{SoundSource(request, track)},{level}{limit}[sound]";
     }
 
     private static async Task<double> MeasureGainAsync(
         ExportRequest request,
         int track,
-        bool balanced,
         CancellationToken token
     )
     {
         double? loudness = null;
         double? peak = null;
-        var section = "";
         try
         {
             await FFmpeg.RunAsync(
@@ -56,7 +54,7 @@ public static partial class ClipExporter
                     FFmpeg.TrustHeader,
                     .. FFmpeg.PartOf(request.SourcePath, request.Range),
                     "-filter_complex",
-                    $"{SoundSource(request, track, balanced)},ebur128=peak=sample:framelog=quiet[sound]",
+                    $"{SoundSource(request, track)},ebur128=peak=sample:framelog=quiet[sound]",
                     "-map",
                     "[sound]",
                     "-f",
@@ -67,42 +65,14 @@ public static partial class ClipExporter
                 token,
                 errorLine: line =>
                 {
-                    var trimmed = line.Trim();
-                    if (trimmed.EndsWith(':'))
-                    {
-                        section = trimmed;
-                        return;
-                    }
-
-                    var colon = trimmed.IndexOf(':');
                     if (
-                        colon <= 0
-                        || !double.TryParse(
-                            trimmed[(colon + 1)..]
-                                .Replace("LUFS", "", StringComparison.Ordinal)
-                                .Replace("dBFS", "", StringComparison.Ordinal),
-                            NumberStyles.Float,
-                            CultureInfo.InvariantCulture,
-                            out var value
-                        )
+                        line.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                            is [var name, var text, _]
+                        && double.TryParse(text, CultureInfo.InvariantCulture, out var value)
                     )
                     {
-                        return;
-                    }
-
-                    if (
-                        section == "Integrated loudness:"
-                        && trimmed.StartsWith("I:", StringComparison.Ordinal)
-                    )
-                    {
-                        loudness = value;
-                    }
-                    else if (
-                        section == "Sample peak:"
-                        && trimmed.StartsWith("Peak:", StringComparison.Ordinal)
-                    )
-                    {
-                        peak = value;
+                        loudness = name == "I:" ? value : loudness;
+                        peak = name == "Peak:" ? value : peak;
                     }
                 }
             );
@@ -202,11 +172,11 @@ public static partial class ClipExporter
         IReadOnlyList<string> arguments,
         double duration,
         string purpose,
-        double offset,
-        double share,
         IProgress<double>? progress,
         CancellationToken token,
-        TimeSpan? firstProgress = null
+        TimeSpan? firstProgress = null,
+        double offset = 0,
+        double share = 1
     )
     {
         var lastPercent = -1;
@@ -224,13 +194,8 @@ public static partial class ClipExporter
                 line =>
                 {
                     if (
-                        !line.StartsWith("out_time_us=", StringComparison.Ordinal)
-                        || !long.TryParse(
-                            line[12..],
-                            NumberStyles.Integer,
-                            CultureInfo.InvariantCulture,
-                            out var microseconds
-                        )
+                        line.Split('=') is not ["out_time_us", var text]
+                        || !long.TryParse(text, CultureInfo.InvariantCulture, out var microseconds)
                         || microseconds <= lastMicroseconds
                     )
                     {

@@ -137,7 +137,7 @@ public sealed partial class ClipLibrary
             && Paths.AreSame(Path.GetDirectoryName(file), folder);
     }
 
-    public static string Restore(DeletedClip clip)
+    public static void Restore(DeletedClip clip)
     {
         var target = Unrecycle(clip.InfoPath, clip.OriginalPath);
         if (clip.DetailsInfoPath is { } details && File.Exists(RecycledPathOf(details)))
@@ -146,7 +146,6 @@ public sealed partial class ClipLibrary
         }
 
         s_logger.Info($"Restored A Clip: Clip={Path.GetFileName(target)}, From=Recycle Bin");
-        return target;
     }
 
     public static bool ClearDeleted(string folder, IReadOnlyList<DeletedClip> clips)
@@ -156,35 +155,25 @@ public sealed partial class ClipLibrary
             [.. s_exportPatterns.Select(pattern => "$I" + pattern)]
         );
         var exports = Path.Combine(folder, ExportsFolder);
-        var infos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var clip in clips)
-        {
-            infos.Add(clip.InfoPath);
-            if (clip.DetailsInfoPath is { } details)
-            {
-                infos.Add(details);
-            }
-
-            infos.UnionWith(
-                recycled
-                    .Where(file => IsOriginalOf(clip, file.Original, file.DeletedAt))
-                    .Select(file => file.Info)
-            );
-        }
-
         var stems = StemsOf([.. ClipsIn(folder), .. clips.Select(clip => clip.OriginalPath)]);
-        infos.UnionWith(
-            recycled
+        bool IsCopy(string file) =>
+            Paths.AreSame(Path.GetDirectoryName(file), exports)
+            && (
+                ClipNames.DateOf(Path.GetFileNameWithoutExtension(file)) is not null
+                || IsCopyOf(file, stems)
+            );
+        HashSet<string> infos =
+        [
+            with(StringComparer.OrdinalIgnoreCase),
+            .. clips.Select(clip => clip.InfoPath),
+            .. clips.Select(clip => clip.DetailsInfoPath).OfType<string>(),
+            .. recycled
                 .Where(file =>
-                    Paths.AreSame(Path.GetDirectoryName(file.Original), exports)
-                    && (
-                        ClipNames.DateOf(Path.GetFileNameWithoutExtension(file.Original))
-                            is not null
-                        || IsCopyOf(file.Original, stems)
-                    )
+                    IsCopy(file.Original)
+                    || clips.Any(clip => IsOriginalOf(clip, file.Original, file.DeletedAt))
                 )
-                .Select(file => file.Info)
-        );
+                .Select(file => file.Info),
+        ];
 
         var cleared = infos.Count(DeleteForGood);
         _ = SHUpdateRecycleBinIcon();
@@ -261,23 +250,12 @@ public sealed partial class ClipLibrary
     )
     {
         var found = new List<(string Info, string Original, DateTimeOffset DeletedAt)>();
-        DirectoryInfo bin;
         try
         {
             using var identity = WindowsIdentity.GetCurrent();
-            var user = identity.User?.Value;
-            if (user is null || Path.GetPathRoot(Path.GetFullPath(folder)) is not { } root)
-            {
-                return found;
-            }
-
-            bin = new DirectoryInfo(Path.Combine(root, "$Recycle.Bin", user));
-            if (!bin.Exists)
-            {
-                return found;
-            }
-
-            foreach (var info in records.SelectMany(bin.EnumerateFiles))
+            var root = Path.GetPathRoot(Path.GetFullPath(folder))!;
+            var bin = new DirectoryInfo(Path.Combine(root, "$Recycle.Bin", identity.User!.Value));
+            foreach (var info in bin.Exists ? records.SelectMany(bin.EnumerateFiles) : [])
             {
                 if (
                     ReadInfo(info.FullName) is { } file

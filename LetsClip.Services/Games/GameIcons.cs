@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using LetsClip.Data.Helpers;
 using LetsClip.Services.Integration;
@@ -70,19 +71,11 @@ public static class GameIcons
         try
         {
             using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(1));
-            using var answer = await s_client.GetAsync(
-                $"{Applications}/detectable",
-                HttpCompletionOption.ResponseHeadersRead,
-                limit.Token
-            );
-            answer.EnsureSuccessStatusCode();
-            await using var body = await answer.Content.ReadAsStreamAsync(limit.Token);
-
             List<string> lines = [];
             List<string> aliases = [];
             await foreach (
-                var game in JsonSerializer.DeserializeAsyncEnumerable<ListedGame>(
-                    body,
+                var game in s_client.GetFromJsonAsAsyncEnumerable<ListedGame>(
+                    $"{Applications}/detectable",
                     s_naming,
                     limit.Token
                 )

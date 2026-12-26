@@ -71,7 +71,6 @@ public static partial class CacheFolders
 
     private static void DeleteOwnedFiles(DirectoryInfo directory)
     {
-        directory.Refresh();
         if (!directory.Exists || directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
         {
             return;

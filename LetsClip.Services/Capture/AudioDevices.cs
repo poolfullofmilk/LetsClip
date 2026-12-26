@@ -24,16 +24,6 @@ public static partial class AudioDevices
         Debug.Assert(SelfTestPasses());
     }
 
-    public static IReadOnlyList<AudioDeviceInfo> Playback()
-    {
-        return List(DataFlow.Render);
-    }
-
-    public static IReadOnlyList<AudioDeviceInfo> Microphones()
-    {
-        return List(DataFlow.Capture);
-    }
-
     public static IDisposable WatchChanges(Action changed)
     {
         var enumerator = new MMDeviceEnumerator();
@@ -50,21 +40,8 @@ public static partial class AudioDevices
         try
         {
             using var enumerator = new MMDeviceEnumerator();
-            if (
-                !enumerator.TryGetDefaultAudioEndpoint(
-                    DataFlow.Render,
-                    Role.Console,
-                    out var output
-                )
-            )
-            {
-                return false;
-            }
-
-            using (output)
-            {
-                return output.AudioMeterInformation.MasterPeakValue > 0;
-            }
+            using var output = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Console);
+            return output.AudioMeterInformation.MasterPeakValue > 0;
         }
         catch (Exception)
         {
@@ -137,7 +114,7 @@ public static partial class AudioDevices
         }
     }
 
-    private static List<AudioDeviceInfo> List(DataFlow flow)
+    public static IReadOnlyList<AudioDeviceInfo> List(DataFlow flow)
     {
         try
         {

@@ -23,10 +23,7 @@ public sealed record ExportRequest(
     string? Done = null,
     CloudSend? Cloud = null,
     bool PlaysAnywhere = false
-)
-{
-    public bool IsBalanced => Balance is not null;
-}
+);
 
 public sealed record DiscordSend(
     DiscordTarget Target,
@@ -37,7 +34,7 @@ public sealed record DiscordSend(
     bool Trial
 );
 
-public sealed record CloudSend(string Token, DiscordTarget? Target);
+public sealed record CloudSend(string Token, DiscordTarget? Target, bool ByItself = false);
 
 public sealed record ExportChoice(
     ClipInfo Clip,
@@ -123,11 +120,7 @@ public static partial class ClipExporter
             : Math.Round(seconds / 10) * 10;
     }
 
-    public static (int Width, int Height) OutputSize(
-        int width,
-        int height,
-        int lines = SizeBudget.FullLines
-    )
+    public static (int Width, int Height) OutputSize(int width, int height, int lines)
     {
         var portrait = height > width;
         var across = lines * 16 / 9.0;
@@ -211,17 +204,15 @@ public static partial class ClipExporter
             return (mix.Game ? 0 : null, null);
         }
 
-        var kept = media.HeardParts.Where(mix.Keeps).ToList();
-        var picks = kept.Select(stem => new SoundPick(
-                media.TrackOf(stem)!.Value,
-                mix.LevelOf(stem)
-            ))
+        var picks = media
+            .HeardParts.Where(mix.Keeps)
+            .Select(stem => new SoundPick(media.TrackOf(stem)!.Value, mix.LevelOf(stem)))
             .ToList();
         var untouched = picks.TrueForAll(pick => pick.Volume == 1);
-        return kept.Count switch
+        return picks.Count switch
         {
             0 => (null, null),
-            _ when untouched && kept.Count == media.HeardParts.Count => (0, null),
+            _ when untouched && picks.Count == media.HeardParts.Count => (0, null),
             1 when untouched => (picks[0].Track, null),
             _ => (0, picks),
         };
@@ -307,14 +298,10 @@ public static partial class ClipExporter
         );
 
         var planned = !keepsVideo || weighed > limit * 1e6;
-        var everyTrack = media.HasSeparateTracks
-            ? track == 0 && balance is null
-            : track is not null == media.HasAudio;
-
         var itself =
-            !planned
-            && keepsVideo
-            && everyTrack
+            keepsVideo
+            && balance is null
+            && (track == 0 || !media.HasAudio)
             && !range.CutsShort(media.Duration)
             && clip.SizeBytes <= limit * 1e6;
 
@@ -518,7 +505,7 @@ public static partial class ClipExporter
             && FrameRateOf(new MediaInfo(5, "h264", null, 0, 0, 239.9, null, null), true) == 60
             && FrameRateOf(new MediaInfo(5, "h264", null, 0, 0, 0, null, null), false) == 60
             && FrameRateOf(new MediaInfo(5, "h264", null, 0, 0, 143.9, null, null), false) == 144
-            && OutputSize(2550, 1434) == (1920, 1080)
+            && OutputSize(2550, 1434, 1080) == (1920, 1080)
             && Rounded(0.2) == 1
             && Rounded(7.4) == 7
             && Rounded(23) == 25

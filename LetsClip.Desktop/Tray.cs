@@ -132,7 +132,7 @@ public sealed partial class Tray
             );
         controller.Library.Returned += () =>
             _window.Dispatcher.InvokeAsync(() =>
-                Clips.IsSavingAny || controller.Exports.IsBusy
+                Clips.IsSavingAny || controller.Exports.Pressed is not null
                     ? Task.CompletedTask
                     : controller.BringHomeAsync()
             );
@@ -181,6 +181,7 @@ public sealed partial class Tray
             }
         };
         _ = KeepUpdatedAsync();
+        _ = KeepUploadedAsync();
         _ = FindChangesAsync();
         _ = FindUnknownAppsAsync();
 
@@ -243,7 +244,7 @@ public sealed partial class Tray
         if (_controller.Exports.Running is { } cut)
         {
             s_logger.Info(
-                $"Stopped On Exit: Work={(IsUploading ? "Upload" : "Copy")}, Clip={Path.GetFileName(cut.SourcePath)}"
+                $"Stopped On Exit: Work={(cut is { Cloud: null, Send: null } ? "Copy" : "Upload")}, Clip={Path.GetFileName(cut.SourcePath)}"
             );
         }
 
@@ -264,7 +265,7 @@ public sealed partial class Tray
     }
 
     private bool IsUploading =>
-        _controller.Exports.Running is { Cloud: not null } or { Send: not null };
+        _controller.Exports.Running is { Cloud.ByItself: false } or { Send: not null };
 
     private async Task StopForExitAsync()
     {
@@ -328,7 +329,6 @@ public sealed partial class Tray
         _window.IsExiting = true;
         _shell.Messages.Dispose();
         _voice.Dispose();
-        _icon.Visible = false;
         _icon.Dispose();
         _controller.Dispose();
         System.Windows.Application.Current.Shutdown();

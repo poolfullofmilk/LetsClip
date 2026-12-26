@@ -64,10 +64,7 @@ public sealed partial class ClipLibrary : IDisposable
         StringComparer.OrdinalIgnoreCase
     );
 
-    private readonly ConcurrentDictionary<
-        (string Path, long Size, DateTime Written),
-        byte
-    > _unreadable = new();
+    private readonly ConcurrentDictionary<(string, long, DateTime), byte> _unreadable = new();
 
     private int _sweptLeftovers;
 
@@ -77,18 +74,8 @@ public sealed partial class ClipLibrary : IDisposable
     {
         Folder = folder;
         ShownFolder = folder;
-        _changeTimer = new Timer(
-            _ => Guard(Settle),
-            null,
-            Timeout.InfiniteTimeSpan,
-            Timeout.InfiniteTimeSpan
-        );
-        _rewatchTimer = new Timer(
-            _ => Guard(Rewatch),
-            null,
-            Timeout.InfiniteTimeSpan,
-            Timeout.InfiniteTimeSpan
-        );
+        _changeTimer = new Timer(_ => Guard(Settle));
+        _rewatchTimer = new Timer(_ => Guard(Rewatch));
         Watch();
     }
 
@@ -165,11 +152,13 @@ public sealed partial class ClipLibrary : IDisposable
         }
 
         var paths = files.Select(file => file.FullName).ToArray();
-        var orphans = new Lazy<ConcurrentDictionary<(long Size, DateTime Written), string>>(() =>
-            OrphanDetails(folder, paths)
+        var orphans = new Lazy<List<(string File, ClipMetadata Stored)>>(() =>
+            [.. LeftDetails(folder, KeysOf(paths)).Select(file => (file, ReadJson(file)!))]
         );
 
-        var present = NamesIn(AppInfo.ThumbnailsDirectory);
+        var present = FilesIn(AppInfo.ThumbnailsDirectory, "*")
+            .Select(file => Path.GetFileName(file))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var clips = await Task.WhenAll(
             files.Select(file => GetAsync(file, token, orphans, present))
         );
@@ -210,7 +199,7 @@ public sealed partial class ClipLibrary : IDisposable
     private async Task<ClipInfo?> GetAsync(
         FileInfo file,
         CancellationToken token,
-        Lazy<ConcurrentDictionary<(long Size, DateTime Written), string>>? orphans = null,
+        Lazy<List<(string File, ClipMetadata Stored)>>? orphans = null,
         HashSet<string>? present = null
     )
     {
@@ -304,7 +293,11 @@ public sealed partial class ClipLibrary : IDisposable
             };
             watcher.Renamed += (_, change) => Debounce(change.Name);
             watcher.Changed += (_, change) => Debounce(change.Name);
-            watcher.Error += (_, _) => OnWatcherLost();
+            watcher.Error += (_, _) =>
+            {
+                Debounce(null);
+                WatchAgain();
+            };
             watcher.EnableRaisingEvents = true;
             _watcher = watcher;
             _watchFailed = false;
@@ -320,12 +313,6 @@ public sealed partial class ClipLibrary : IDisposable
             _watchFailed = true;
             WatchAgain();
         }
-    }
-
-    private void OnWatcherLost()
-    {
-        Debounce(null);
-        WatchAgain();
     }
 
     public void WatchAgain()
@@ -383,11 +370,7 @@ public sealed partial class ClipLibrary : IDisposable
             return;
         }
 
-        try
-        {
-            _changeTimer.Change(s_debounce, Timeout.InfiniteTimeSpan);
-        }
-        catch (ObjectDisposedException) { }
+        _changeTimer.Change(s_debounce, Timeout.InfiniteTimeSpan);
     }
 
     public void Dispose()

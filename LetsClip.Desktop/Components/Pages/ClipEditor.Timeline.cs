@@ -196,12 +196,7 @@ public partial class ClipEditor
         Volatile.Write(ref _pendingTrim, () =>
             ClipLibrary.UpdateMetadata(path, metadata => metadata.WithRange(range))
         );
-        _saveTimer ??= new Timer(
-            _ => SaveNow(),
-            null,
-            Timeout.InfiniteTimeSpan,
-            Timeout.InfiniteTimeSpan
-        );
+        _saveTimer ??= new Timer(_ => SaveNow());
         _saveTimer.Change(s_saveDelay, Timeout.InfiniteTimeSpan);
     }
 

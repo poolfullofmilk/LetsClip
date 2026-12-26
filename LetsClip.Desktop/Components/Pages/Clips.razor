@@ -3,7 +3,7 @@
 
 @{
     var shown = _shown = ShownClips;
-    var counts = GroupCounts(shown);
+    var counts = shown.CountBy(GroupOf).ToDictionary();
 }
 
 <MudElement HtmlTag="div"
@@ -43,7 +43,7 @@
                       Opening="OpenFilter"
                       Reset="ResetFilterAsync">
             <MudElement HtmlTag="div"
-                        Class="filter-option">
+                        Class="px-3 py-1 border-b mud-border-lines-default">
                 <FilterRow Text="Only Unedited Clips"
                            Count="UneditedCount"
                            Value="_draftUnedited"
@@ -109,7 +109,7 @@
                         Text="@(IsFiltered ? "No Clips Match This Filter" : "No Clips Found")">
                 <MudButton Color="Color.Info"
                            Size="Size.Small"
-                           OnClick="ShowAllAsync">
+                           OnClick="@(() => ChangeAsync(ForgetFilter, fromTop: true))">
                     Show All Clips
                 </MudButton>
             </EmptyState>

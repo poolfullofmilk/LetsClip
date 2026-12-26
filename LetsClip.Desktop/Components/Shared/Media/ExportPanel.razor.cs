@@ -5,7 +5,6 @@ using LetsClip.Data.ViewModels;
 using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Components.Shared.Dialogs;
 using LetsClip.Desktop.Interop;
-using LetsClip.Services.Capture;
 using LetsClip.Services.Integration;
 using LetsClip.Services.Media;
 using LetsClip.Services.Storage;
@@ -15,7 +14,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class ExportPanel : IDisposable
+public partial class ExportPanel
 {
     [Parameter]
     public required ClipInfo Clip { get; set; }
@@ -30,10 +29,7 @@ public partial class ExportPanel : IDisposable
     public RenderFragment? ChildContent { get; set; }
 
     [Parameter]
-    public required Func<string, TrimRange, CropBox?, Task<ClipMetadata?>> SaveCut { get; set; }
-
-    [Parameter]
-    public required Func<ExportRequest, Task<ClipMetadata?>> SaveSelection { get; set; }
+    public required Func<ExportRequest, bool, Task<ClipMetadata?>> Save { get; set; }
 
     [Parameter]
     public required Func<Task<string?>> SettledPath { get; set; }
@@ -42,10 +38,7 @@ public partial class ExportPanel : IDisposable
     public bool Busy { get; set; }
 
     [Parameter]
-    public bool CanCut { get; set; }
-
-    [Parameter]
-    public bool Cutting { get; set; }
+    public bool CanSave { get; set; }
 
     [Parameter]
     public EventCallback<SavedChange> Saved { get; set; }
@@ -67,9 +60,6 @@ public partial class ExportPanel : IDisposable
 
     [Parameter]
     public bool FileWorking { get; set; }
-
-    [Inject]
-    public required CaptureController Controller { get; set; }
 
     [Inject]
     public required ISnackbar Snackbar { get; set; }
@@ -137,11 +127,9 @@ public partial class ExportPanel : IDisposable
 
     private bool WithAudio => Track is not null;
 
-    private IReadOnlyList<int> AllTracks => [.. Enumerable.Range(0, Media.AudioTrackCount)];
-
     private IReadOnlyList<int> CopiedTracks =>
         IsBalanced ? []
-        : IsAsRecorded ? AllTracks
+        : IsAsRecorded ? [.. Enumerable.Range(0, Media.AudioTrackCount)]
         : Track is { } track ? [track]
         : [];
 
@@ -166,8 +154,6 @@ public partial class ExportPanel : IDisposable
         && !IsBalanced
         && (Media.HasSeparateTracks ? Track == 0 : WithAudio == Media.HasAudio);
 
-    private bool OnlyCopies => !IsCropped && IsAsRecorded;
-
     private string CopyText =>
         NeedsSave ? "Save and Copy"
         : KeepsVideo ? "Copy File"
@@ -175,10 +161,8 @@ public partial class ExportPanel : IDisposable
 
     private bool CanCopy =>
         NeedsSave ? CanSave
-        : OnlyCopies ? !Busy
+        : KeepsVideo ? !Busy
         : CanSend;
-
-    private bool CanSave => CanCut && !Cutting;
 
     private bool CanSend => !IsExporting && !Busy && Range.IsValidFor(Media.Duration);
 
@@ -418,12 +402,23 @@ public partial class ExportPanel : IDisposable
         };
     }
 
-    private Task ToggleVideo() => SetPicksAsync(Sound, !KeepsVideo);
+    private Task ToggleVideo()
+    {
+        return SetPicksAsync(Sound, !KeepsVideo);
+    }
 
-    private Task TogglePartAsync(string part) => SetPicksAsync(Toggled(part), VideoPicked);
+    private Task TogglePartAsync(string part)
+    {
+        return SetPicksAsync(Toggled(part), VideoPicked);
+    }
 
-    private Task SetLevelAsync(string part, double level) =>
-        SetPicksAsync(WithPart(Sound, part, level > 0, level > 0 ? level : null), VideoPicked);
+    private Task SetLevelAsync(string part, double level)
+    {
+        return SetPicksAsync(
+            WithPart(Sound, part, level > 0, level > 0 ? level : null),
+            VideoPicked
+        );
+    }
 
     private SoundMix WithPart(SoundMix sound, string part, bool kept, double? level)
     {
@@ -457,7 +452,10 @@ public partial class ExportPanel : IDisposable
             : SaveCutAsync();
     }
 
-    private Task SaveCutAsync() => SaveAsync(_ => Task.CompletedTask);
+    private Task SaveCutAsync()
+    {
+        return SaveAsync(_ => Task.CompletedTask);
+    }
 
     private async Task SaveAsync(Func<string, Task> then)
     {
@@ -471,10 +469,7 @@ public partial class ExportPanel : IDisposable
 
             var text = $"Saved the {SaveCutText["Save ".Length..].ToLowerInvariant()}";
             _savingSince = Stopwatch.GetTimestamp();
-            var before = IsAsRecorded
-                ? await SaveCut(path, Range, IsCropped ? Crop : null)
-                : await SaveSelection(RequestOf(path));
-            if (before is null)
+            if (await Save(RequestOf(path), IsAsRecorded) is not { } before)
             {
                 return;
             }
@@ -504,15 +499,10 @@ public partial class ExportPanel : IDisposable
 
     protected override void OnInitialized()
     {
-        ReadMarks();
-        Exports.Changed += OnExportsChanged;
-        Exports.Progressed += OnExportsChanged;
+        base.OnInitialized();
+        Exports.Changed += Redraw;
+        Exports.Progressed += Redraw;
         Exports.Finished += OnExportFinished;
-    }
-
-    private void OnExportsChanged()
-    {
-        _ = InvokeAsync(StateHasChanged);
     }
 
     private void OnExportFinished(ExportOutcome outcome)
@@ -606,7 +596,6 @@ public partial class ExportPanel : IDisposable
             {
                 _working = null;
                 ReadMarks();
-                StateHasChanged();
             }
 
             return;
@@ -725,28 +714,21 @@ public partial class ExportPanel : IDisposable
     public static async Task<bool> MayUploadAsync(
         IDialogService dialogService,
         string title,
-        ClipInfo clip,
-        double seconds,
-        UserSettings settings
+        ClipInfo clip
     )
     {
-        var replaces = clip.CloudLink is not null;
-        return CloudUpload.QuestionBefore(seconds, replaces, settings) is not { } question
+        return clip.CloudLink is null
             || await ConfirmDialog.AskAsync(
                 dialogService,
                 title,
-                question,
-                removes: replaces,
-                enterIsYes: !replaces
+                "Replacing the cloud copy stops the links already shared",
+                removes: true
             );
     }
 
     private async Task ShareAsync(string title, bool upload, bool send)
     {
-        if (
-            upload
-            && !await MayUploadAsync(DialogService, title, Clip, Range.Length, Controller.Settings)
-        )
+        if (upload && !await MayUploadAsync(DialogService, title, Clip))
         {
             return;
         }
@@ -816,12 +798,11 @@ public partial class ExportPanel : IDisposable
         Exports.Cancel(Clip.Path);
     }
 
-    public void Dispose()
+    protected override void OnDispose()
     {
-        Exports.Changed -= OnExportsChanged;
-        Exports.Progressed -= OnExportsChanged;
+        Exports.Changed -= Redraw;
+        Exports.Progressed -= Redraw;
         Exports.Finished -= OnExportFinished;
-        GC.SuppressFinalize(this);
     }
 
     public sealed record SavedChange(string Path, string Text, ClipMetadata Before);

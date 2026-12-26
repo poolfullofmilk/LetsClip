@@ -82,7 +82,17 @@ public sealed partial class ClipLibrary
         var temporary = PartialPathIn(Path.GetDirectoryName(path) ?? "");
         try
         {
-            var media = HeldTo(path, await make(temporary), length);
+            var made = await make(temporary);
+            if (
+                made is not { HasVideo: true, Duration: > 0 } media
+                || !ClipExporter.LengthHolds(media.Duration, length, video: true)
+            )
+            {
+                s_logger.Warn(
+                    $"Rejected A Saved Clip: Clip={Path.GetFileName(path)}, Length={Formatter.FormatDuration(made?.Duration ?? 0)}, Asked={Formatter.FormatDuration(length)}"
+                );
+                throw new ExportException(ClipExporter.RejectedMessage);
+            }
 
             token.ThrowIfCancellationRequested();
             await ReplaceClipAsync(path, temporary, stored =>
@@ -105,22 +115,6 @@ public sealed partial class ClipLibrary
         {
             await FFmpeg.DeleteOutputAsync(temporary);
         }
-    }
-
-    private static MediaInfo HeldTo(string path, MediaInfo? made, double asked)
-    {
-        if (
-            made is { HasVideo: true, Duration: > 0 } media
-            && ClipExporter.LengthHolds(media.Duration, asked, video: true)
-        )
-        {
-            return media;
-        }
-
-        s_logger.Warn(
-            $"Rejected A Saved Clip: Clip={Path.GetFileName(path)}, Length={Formatter.FormatDuration(made?.Duration ?? 0)}, Asked={Formatter.FormatDuration(asked)}"
-        );
-        throw new ExportException(ClipExporter.RejectedMessage);
     }
 
     private static bool Recycle(string file, string reason, int attempts = ReplaceAttempts)
@@ -239,14 +233,10 @@ public sealed partial class ClipLibrary
                         media?.AudioTrackCount ?? 0,
                         expected
                     ),
-                    "-f",
-                    "mp4",
                     output,
                 ],
                 range.Length,
                 "Cut",
-                0,
-                1,
                 progress,
                 token
             );
@@ -339,10 +329,6 @@ public sealed partial class ClipLibrary
         {
             var aim = encoder.IsHardware ? bitrate * ClipExporter.HardwareAim : bitrate;
             var (pictures, sounds) = KeptFilters(media.Packets, range);
-            var cropping = string.Create(
-                CultureInfo.InvariantCulture,
-                $",crop={width}:{height}:{left}:{top}"
-            );
             string[] sound = sounds is ""
                 ? ["-c:a", "copy"]
                 :
@@ -365,7 +351,7 @@ public sealed partial class ClipLibrary
                     "-map_metadata",
                     "0",
                     "-vf",
-                    pictures + (crop is null ? "" : cropping),
+                    crop is null ? pictures : $"{pictures},crop={width}:{height}:{left}:{top}",
                     "-fps_mode",
                     "passthrough",
                     "-c:v",
@@ -381,14 +367,10 @@ public sealed partial class ClipLibrary
                     $"setts=duration={LeftAfter(range.Length)}",
                     "-movflags",
                     "+faststart",
-                    "-f",
-                    "mp4",
                     output,
                 ],
                 range.Length,
                 crop is null ? "Cut" : "Crop",
-                0,
-                1,
                 progress,
                 token
             );
@@ -450,12 +432,7 @@ public sealed partial class ClipLibrary
         RemoveEmptyFolder(Path.GetDirectoryName(aside)!);
     }
 
-    public static bool CanUndoSave(string path, ClipMetadata before)
-    {
-        return ReplacedFileOf(path, before) is not null;
-    }
-
-    private static string? ReplacedFileOf(string path, ClipMetadata before)
+    public static string? ReplacedFileOf(string path, ClipMetadata before)
     {
         return RecycledFrom(Path.GetDirectoryName(AsideOf(path))!, "$I*.mp4")
             .Select(file => file.Info)

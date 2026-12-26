@@ -82,13 +82,7 @@ public sealed partial class App : Application
         }
 
         var previousVersion = Updater.WaitForPreviousVersion(eventArgs.Args);
-        if (Updater.MoveToInstallFolder(eventArgs.Args))
-        {
-            Shutdown();
-            return;
-        }
-
-        if (!Updater.IsFirstInstance())
+        if (Updater.MoveToInstallFolder(eventArgs.Args) || !Updater.IsFirstInstance())
         {
             Shutdown();
             return;
