@@ -22,7 +22,7 @@ else
         <MudElement Class="@(Disabled ? null : "cursor-text")"
                     ClickPropagation="@Disabled"
                     @onclick="Start">
-            <MudHighlighter Text="@Clip.Title"
+            <MudHighlighter Text="@(_saved ?? Clip.Title)"
                             HighlightedText="@Query?.Trim()" />
         </MudElement>
     </MudText>

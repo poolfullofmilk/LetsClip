@@ -149,8 +149,10 @@ const expire = () => {
     if (stored) store.setItem(kept, JSON.stringify({ ...stored, until: 0 }));
 };
 
+let naming = Promise.resolve();
 let listedAt = 0;
 const list = async (key) => {
+    await naming;
     const names = new Map();
     const clips = [];
     let marker = "";
@@ -375,6 +377,29 @@ const openMenu = (card, place) => {
     );
 };
 
+const dressCard = (part, card) => {
+    const marks = [card.unedited && ["#EditOff", "Unedited"], card.byVoice && ["#Mic", "Saved by Voice"]].filter(Boolean).map(([icon, text]) => {
+        const mark = made("mark");
+        mark.ariaLabel = mark.dataset.tip = text;
+        draw(mark, icon);
+        return mark;
+    });
+    const chips = [chipElement(card)];
+    if (marks.length) {
+        const chip = made("marks");
+        chip.firstElementChild.append(...marks);
+        chips.unshift(chip);
+    }
+    part.querySelector(".clip-top-chips").replaceChildren(...chips);
+    part.querySelector(".clip-preview").dataset.clip = card.preview;
+    part.querySelector(".clip-link").ariaLabel = `Open ${card.title}`;
+};
+const updateCard = (card, facts) => {
+    Object.assign(card, facts);
+    if (card.element) dressCard(card.element, card);
+    return card;
+};
+
 const cardElement = (card) => {
     const fills = Math.abs((card.width * 9) / (card.height * 16) - 1) < 0.12;
     const part = made("card", { ".length": lengthText(card.length) });
@@ -386,19 +411,8 @@ const cardElement = (card) => {
     image.onanimationend = () => image.classList.remove("fade-in");
     image.onerror = () => image.remove();
     image.src = card.picture;
-    Object.assign(part.querySelector(".clip-preview").dataset, { clip: card.preview, start: card.start });
-    const marks = [card.unedited && ["#EditOff", "Unedited"], card.byVoice && ["#Mic", "Saved by Voice"]].filter(Boolean).map(([icon, text]) => {
-        const mark = made("mark");
-        mark.ariaLabel = mark.dataset.tip = text;
-        draw(mark, icon);
-        return mark;
-    });
-    if (marks.length) {
-        const chip = made("marks");
-        chip.firstElementChild.append(...marks);
-        part.querySelector(".clip-top-chips").append(chip);
-    }
-    part.querySelector(".clip-top-chips").append(chipElement(card));
+    part.querySelector(".clip-preview").dataset.start = card.start;
+    dressCard(part, card);
     part.addEventListener(
         "pointerenter",
         () => {
@@ -412,7 +426,6 @@ const cardElement = (card) => {
     place.toggleAttribute("data-waiting", !!card.saving);
     const open = part.querySelector(".clip-link");
     open.href = `${card.link}#edit`;
-    open.ariaLabel = `Open ${card.title}`;
     open.ariaDescription = `${card.date}, ${lengthText(card.length)}`;
     open.onclick = (event) => {
         if (event.ctrlKey || event.shiftKey || event.metaKey) return;
@@ -730,14 +743,19 @@ const refresh = async () => {
     try {
         const key = await access();
         if (!key) return;
+        const named = naming;
+        const found = await list(key);
+        if (named !== naming) return;
+        if (!found.length) return load();
         const known = new Map(cards.map((card) => [card.name, card]));
-        cards = (await list(key)).map((card) => {
+        let changed = found.length !== cards.length;
+        cards = found.map((card) => {
             const old = known.get(card.name);
-            const same = old && ["details", "icon", "preview"].every((part) => old[part] === card[part]);
-            return same ? Object.assign(old, { group: card.group, at: card.at, date: card.date }) : card;
+            if (old && ["details", "icon", "preview", "group"].every((part) => old[part] === card[part])) return old;
+            changed = true;
+            return old ? updateCard(old, card) : card;
         });
-        if (!cards.length) return load();
-        drawList();
+        if (changed) drawList();
     } catch (error) {
         if (error.expired) expire();
     }
@@ -767,6 +785,7 @@ const swapCard = (old, next) => {
 };
 const removeCard = async (card) => {
     try {
+        await naming;
         const undo = await saver.remove(card);
         setCards(cards?.filter((each) => each !== card));
         if (opened === card) goHome();
@@ -797,6 +816,7 @@ const cardAt = (link) => {
 };
 
 const route = (event) => {
+    document.activeElement?.blur();
     const card = cardAt(here());
     const flies = !event?.hasUAVisualTransition;
     if (card) travel(() => showCard(card), flies && card);

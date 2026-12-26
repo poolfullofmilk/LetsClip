@@ -19,6 +19,10 @@ body.owner .guest {
     view-transition-scope: none;
 }
 
+.mud-snackbar:has(.mud-snackbar-content-action[hidden]) {
+    pointer-events: none;
+}
+
 @supports not (container-type: scroll-state) {
     .clip-title.sticky::before {
         opacity: 1;

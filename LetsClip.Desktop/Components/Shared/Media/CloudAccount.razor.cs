@@ -167,6 +167,7 @@ public partial class CloudAccount
             return false;
         }
 
+        await Clips.RenamedAsync(clip.Path);
         string? problem;
         s_removing.Add(clip.Path);
         DownloadsChanged?.Invoke();

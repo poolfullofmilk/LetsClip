@@ -44,6 +44,8 @@ public partial class ClipEditor : IAsyncDisposable
     [Inject]
     public required IDialogService DialogService { get; set; }
 
+    public const string OnlyRenamed = "Renamed";
+
     private CancellationTokenSource? _lifetime;
     private DotNetObjectReference<ClipEditor>? _reference;
     private Action? _pendingTrim;
@@ -138,10 +140,9 @@ public partial class ClipEditor : IAsyncDisposable
     private bool CanRename =>
         _clip is not null
         && !Exporting
-        && !_swapping
+        && !Swapping
         && _saveCancel is null
         && !Fetching
-        && !Renaming
         && !SavedElsewhere
         && (
             _path is null || !(CloudAccount.IsDownloading(_path) || CloudAccount.IsRemoving(_path))
@@ -163,7 +164,9 @@ public partial class ClipEditor : IAsyncDisposable
 
     private bool Exporting => Controller.Exports.IsExporting(_path);
 
-    private bool Editable => _ready && !_swapping && !SavedElsewhere;
+    private bool Swapping => _swapping && !_naming;
+
+    private bool Editable => _ready && !Swapping && !SavedElsewhere;
 
     private bool Changeable => Editable && !Exporting;
 
@@ -179,10 +182,9 @@ public partial class ClipEditor : IAsyncDisposable
 
     private bool Fetching => IsStreamed && _bringing is not null;
 
-    private bool CanSave =>
-        (Changeable || _naming) && _saveCancel is null && !Fetching && !Renaming;
+    private bool CanSave => (Changeable || _naming) && _saveCancel is null && !Fetching;
 
-    private bool Busy => (_swapping && !_naming) || Fetching || SavedElsewhere;
+    private bool Busy => Swapping || Fetching || SavedElsewhere;
 
     protected override void OnInitialized()
     {
@@ -750,7 +752,7 @@ public partial class ClipEditor : IAsyncDisposable
                 ClipMenu.Place.RemoveCloud,
                 "Remove From Cloud",
                 EventCallback.Factory.Create(this, RemoveCloudAsync),
-                !CanRename
+                locked || !CanRename
             );
         }
 

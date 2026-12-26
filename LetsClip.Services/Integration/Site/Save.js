@@ -585,13 +585,12 @@ const saver = (() => {
         };
     };
 
-    const rename = async (card, title) => {
+    const titled = (card, title) => {
         const facts = decoded(card.details);
         const details = encoded({ ...facts, Details: { ...facts.Details, Title: title } });
-        const next = Object.assign(cardOf(card.name, details), { icon: card.icon, preview: card.preview });
-        await writePage(card.link, changedPage(await pageAt(card.link), next), details);
-        return next;
+        return Object.assign(cardOf(card.name, details), { icon: card.icon });
     };
+    const rename = async (next) => writePage(next.link, changedPage(await pageAt(next.link), next), next.details);
 
     const remove = async (card) => {
         const old = await pageAt(card.link);
@@ -599,5 +598,5 @@ const saver = (() => {
         return () => writePage(card.link, old, card.details);
     };
 
-    return { read, weigh, save, rename, remove, boxOf, playable, heardIn, secondsOf, everything };
+    return { read, weigh, save, titled, rename, remove, boxOf, playable, heardIn, secondsOf, everything };
 })();

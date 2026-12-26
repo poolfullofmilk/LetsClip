@@ -45,9 +45,11 @@ const editor = (() => {
             redraw(card);
         };
         try {
+            await naming;
             const { card: next, undo } = await saver.save(card, editOf(changeOf(card)), told, stop.signal);
             swapCard(card, next);
             tell(`Saved the ${kind.toLowerCase()}`, true, async () => {
+                await naming;
                 await undo();
                 swapCard(next, card);
             });
@@ -61,6 +63,28 @@ const editor = (() => {
         }
     };
     window.addEventListener("beforeunload", (event) => running && event.preventDefault());
+
+    const rename = (card, title) => {
+        const { given } = card;
+        const next = saver.titled(card, title);
+        const show = (facts) => {
+            updateCard(card, facts);
+            if (opened === card) document.title = card.title;
+            if (cards) drawList();
+        };
+        show(next);
+        naming = naming
+            .then(() => saver.rename(next))
+            .then(
+                () => tell("Updated the name", true),
+                () => {
+                    tell("The name could not be saved this time", false);
+                    if (card.given !== title) return;
+                    show(saver.titled(card, given));
+                    if (drawn.card === card) drawn.part.querySelector(".clip-name-field input").value = given ?? "";
+                }
+            );
+    };
 
     const open = (card, { video = null, plays = true } = {}) => {
         const change = changeOf(card);
@@ -176,7 +200,7 @@ const editor = (() => {
             drawTool(cropTool, "#Crop", change.cropping ? "Remove Crop" : "Crop", change.cropping);
             gapTool.disabled = !!saving || (!gapped && (!canRecode || change.end - change.start < 10 * step));
             cropTool.disabled = !!saving || (!change.cropping && !canRecode);
-            for (const control of part.querySelectorAll(":is(.trim-fields, .audio) :is(button, input)")) control.disabled = !!saving;
+            for (const control of part.querySelectorAll(":is(.trim-fields, .audio) :is(button, input), .clip-name-field input")) control.disabled = !!saving;
             const room = step + tolerance;
             start.later.disabled ||= (gapped ? change.gapStart : change.end) - change.start <= room;
             start.earlier.disabled ||= change.start <= 0;
@@ -232,18 +256,10 @@ const editor = (() => {
             if (key === "Escape") name.value = card.given ?? "";
             if (key === "Enter" || key === "Escape") name.blur();
         };
-        name.onblur = async () => {
-            const [before, title] = [card.given, name.value.trim() || null];
-            if (title === before) return void (name.value = title ?? "");
-            try {
-                Object.assign(card, await saver.rename(card, title), { element: null });
-                name.value = title ?? "";
-                document.title = card.title;
-                if (cards) drawList();
-            } catch {
-                name.value = before ?? "";
-                tell("The name could not be saved this time", false);
-            }
+        name.onblur = () => {
+            const title = name.value.trim() || null;
+            name.value = title ?? "";
+            if (title !== card.given) rename(card, title);
         };
 
         const origin = find(".source-chip");

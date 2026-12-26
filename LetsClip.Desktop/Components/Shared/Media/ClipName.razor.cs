@@ -26,6 +26,7 @@ public partial class ClipName
     private bool _editing;
     private bool _focus;
     private string _name = "";
+    private string? _saved;
 
     protected override void OnParametersSet()
     {
@@ -91,7 +92,13 @@ public partial class ClipName
         var title = Clip.CustomTitleFrom(_name);
         if (title != Clip.CustomTitle)
         {
+            var saved = _saved = title ?? Clip.DefaultTitle;
             await Renamed.InvokeAsync(title);
+            if (_saved == saved)
+            {
+                _saved = null;
+            }
+
             return;
         }
 

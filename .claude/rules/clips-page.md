@@ -32,9 +32,9 @@ paths:
 - No render touches the disk. A card redraws only when `Shown` changes (`ShouldRender`), so anything it shows belongs in that tuple; its menu is built on the first press.
 - `@key` and `view-transition-name` are a number that outlives the path (`KeyOf`), so a rename never draws a card anew, and one pressed while its rename still runs opens under the new name (`NowAtAsync`).
 - A card's and the editor's menu is one `ClipMenu` ordered by `ClipMenu.Place`; a new item gets its place there. It closes before its step runs.
-- A name is typed where it stands (`ClipName`): Enter or leaving saves, Escape keeps the old one, empty gives the default back.
+- A name is typed where it stands (`ClipName`): Enter or leaving saves, Escape keeps the old one, empty gives the default back. The new name stands at once and a snackbar tells it was saved, with no spinner while the cloud page follows: those rewrites run one after another (`s_retitling`), and an upload or removal waits for them (`RenamedAsync`).
 - Dragging a card out is Windows' own drag of the file (`DesktopShell.DragClip`), a cloud card's its link as text. It starts after 12 px and never on a button, link, field, the volume or the preview's bar, so a press that slips still opens the clip.
-- While a clip uploads, waits its turn, downloads, is renamed or removed, a spinner stands in its menu's place (`IsWorking`).
+- While a clip uploads, waits its turn, downloads or is removed, a spinner stands in its menu's place (`IsWorking`).
 - An unreadable video shows as an amber chip, never a card. A deleted clip waits for its Undo snackbar (`RequireInteraction = false`, or it never closes); Exit, Recently Deleted, a folder change and a rename of that clip finish pending deletes first.
 
 **Page**

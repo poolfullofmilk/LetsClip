@@ -77,6 +77,8 @@ public partial class Clips : IDisposable
 
     private static readonly HashSet<string> s_renaming = [with(StringComparer.OrdinalIgnoreCase)];
 
+    private static Task s_retitling = Task.CompletedTask;
+
     private static readonly HashSet<string> s_saving = [with(StringComparer.OrdinalIgnoreCase)];
 
     private static readonly Dictionary<string, Task<string>> s_moves =
@@ -440,6 +442,7 @@ public partial class Clips : IDisposable
             return;
         }
 
+        await RenamedAsync(clip.Path);
         Snackbar.RemoveByKey(clip.Path);
         if (
             Controller.Exports.Cloud(clip.Path, clip.Duration, Controller.Settings, target) is
@@ -581,6 +584,7 @@ public partial class Clips : IDisposable
         ISnackbar snackbar
     )
     {
+        clip = clip with { Path = await NowAtAsync(clip.Path) };
         snackbar.RemoveByKey(clip.Path);
         if (s_deleting.Contains(clip.Path))
         {
@@ -605,7 +609,7 @@ public partial class Clips : IDisposable
         if (clip.CloudLink is not null && controller.Settings.CloudToken is { } token)
         {
             s_renaming.Add(renamed);
-            _ = RetitleAsync(token, renamed);
+            s_retitling = RetitleAsync(s_retitling, token, renamed);
         }
 
         if (
@@ -625,6 +629,8 @@ public partial class Clips : IDisposable
         }
 
         ClipsChanged?.Invoke();
+        snackbar.RemoveByKey(nameof(RenameClipAsync));
+        snackbar.Add("Updated the name", Severity.Success, key: nameof(RenameClipAsync));
         return renamed;
     }
 
@@ -647,10 +653,11 @@ public partial class Clips : IDisposable
         }
     }
 
-    private static async Task RetitleAsync(string token, string path)
+    private static async Task RetitleAsync(Task before, string token, string path)
     {
         try
         {
+            await before;
             await Task.Run(() => ClipLibrary.RewriteCloudPageAsync(token, path));
         }
         catch (Exception exception)
@@ -687,11 +694,15 @@ public partial class Clips : IDisposable
         return s_renaming.Contains(path);
     }
 
+    public static Task RenamedAsync(string path)
+    {
+        return Waiting.WhileAsync(() => IsRenaming(path), TimeSpan.FromSeconds(30));
+    }
+
     private bool IsWorking(string path)
     {
         return CloudAccount.IsDownloading(path)
             || CloudAccount.IsRemoving(path)
-            || IsRenaming(path)
             || IsSaving(path)
             || Controller.Exports.IsExporting(path)
             || _preparing.Contains(path);

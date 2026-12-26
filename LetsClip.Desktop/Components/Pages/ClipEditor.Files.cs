@@ -6,6 +6,7 @@ using LetsClip.Desktop.Components.Shared.Media;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Media;
 using LetsShared.Look.Components;
+using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
 
@@ -273,6 +274,7 @@ public partial class ClipEditor
 
     private async Task RenameAsync(string? title)
     {
+        await Waiting.WhileAsync(() => _naming, TimeSpan.FromSeconds(30));
         if (_clip is not { } clip || _closed || !CanRename)
         {
             return;
@@ -284,10 +286,13 @@ public partial class ClipEditor
         await Waiting.WhileAsync(() => _swapping, TimeSpan.FromSeconds(30));
         if (opened == _panelKey)
         {
-            (_naming, _swapping, _paused) = (true, true, true);
+            (_naming, _swapping) = (true, true);
             SaveNow();
             _lifetime?.Cancel();
-            await DetachAsync(holdFrame: true);
+            if (!IsStreamed)
+            {
+                await DetachAsync(holdFrame: true);
+            }
         }
 
         var renamed = await Clips.RenameClipAsync(clip, title, Controller, Snackbar);
@@ -306,10 +311,70 @@ public partial class ClipEditor
         if (renamed is not null)
         {
             _loadedName = Path.GetFileName(renamed);
-            NavigationManager.NavigateTo(Clips.EditorOf(renamed), replace: true);
+            NavigationManager.NavigateTo(
+                Clips.EditorOf(renamed),
+                new NavigationOptions
+                {
+                    ReplaceHistoryEntry = true,
+                    HistoryEntryState = OnlyRenamed,
+                }
+            );
         }
 
-        await LoadAsync(opening: false);
+        await GoOnAsync(renamed ?? clip.Path);
+    }
+
+    private async Task GoOnAsync(string path)
+    {
+        var opened = _panelKey;
+        var clip = await Task.Run(() => Controller.Library.GetAsync(path, CancellationToken.None))
+            ?? ClipLibrary.CloudCardAt(path);
+        if (_closed && opened == _panelKey)
+        {
+            (_path, _swapping, _naming) = (path, false, false);
+        }
+
+        if (_closed || opened != _panelKey)
+        {
+            return;
+        }
+
+        if (
+            clip is null
+            || _media is not { } media
+            || clip.IsCloudOnly != IsStreamed
+            || (!IsStreamed && media.Packets is null)
+        )
+        {
+            await LoadAsync(opening: false);
+            return;
+        }
+
+        if (_streamCopy is { } copy && copy.Path == _path)
+        {
+            _streamCopy = (path, copy.Url);
+        }
+
+        if (!IsStreamed)
+        {
+            VideoUrl = DesktopShell.ClipUrl(clip);
+        }
+
+        (OpenPath, _path, _clip, _tint) = (path, path, clip, clip.ThumbnailPath);
+        _lifetime?.Dispose();
+        _lifetime = new CancellationTokenSource();
+        if (_stripUrl is null)
+        {
+            _ = LoadStripAsync(path, media.Duration, _lifetime.Token);
+        }
+
+        if (_waveFile is null && media.HasAudio)
+        {
+            _ = LoadWaveAsync(path, media.Duration, _lifetime.Token);
+        }
+
+        (_swapping, _naming) = (false, false);
+        StateHasChanged();
     }
 
     private async Task<ClipMetadata?> ReplaceFileAsync(string path, Func<Task> replace)

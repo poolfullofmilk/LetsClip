@@ -251,14 +251,13 @@
 
 .player-frozen {
     position: absolute;
-    top: 50%;
-    left: 50%;
+    inset: 0;
+    place-self: unsafe center;
     border-radius: var(--radius-inner);
     box-shadow: var(--mud-elevation-4);
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--fade);
-    translate: -50% -50%;
 }
 
     .player-frozen[data-held] {

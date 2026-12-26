@@ -205,13 +205,6 @@ else
                             Text="Back to Clips"
                             OnClick="Back" />
                 <MudSpacer />
-                @if (Renaming)
-                {
-                    <MudProgressCircular Indeterminate
-                                         Color="Color.Info"
-                                         Size="Size.Small"
-                                         aria-label="Renaming" />
-                }
                 @if ((_clip ?? Listed) is { } named)
                 {
                     <ClipName Clip="named"

@@ -1,4 +1,5 @@
 using System.Windows;
+using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
 using LetsShared.Desktop.Components;
@@ -40,8 +41,9 @@ public partial class MainLayout : IDisposable
     private async ValueTask TurnPageAsync(LocationChangingContext context)
     {
         if (
-            NavigationManager.ToAbsoluteUri(context.TargetLocation).ToString()
-            == NavigationManager.Uri
+            context.HistoryEntryState == ClipEditor.OnlyRenamed
+            || NavigationManager.ToAbsoluteUri(context.TargetLocation).ToString()
+                == NavigationManager.Uri
         )
         {
             return;
