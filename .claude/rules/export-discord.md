@@ -17,7 +17,7 @@ paths:
 - Upload tries the selection as it is (up to 100 MB as a trial, never where the mix alone fits), then the size the channel took (`DiscordLimit`), then 20 MB. Once Discord itself refused a size (`DiscordRefused`), a trial goes only up to the server step below it, counted in MiB; a dropped line refuses nothing. Discord asking for more than 30 s of patience ends the send instead of holding what waits. With a current cloud copy Discord gets the link alone.
 
 **The bot**
-- One bot of the owner's own sends the clips, the links and the sounds, since a webhook adds no sound. Its token is pasted once (`DiscordDialog`), never shown or logged, and asked for again only after Discord refused it.
+- One bot of the owner's own sends the clips, the links and the sounds, since a webhook adds no sound. Its token is pasted once (`DiscordDialog`), never shown or logged, and asked for again only after Discord refused it or a disconnect.
 - `DiscordBot` with `DiscordServer` is connected (`UserSettings.HasDiscord`), with `DiscordChannel` too a clip can be sent (`DiscordTarget`). The token alone connects on the next press without a question.
 - `DiscordPost.ConnectAsync` takes the first server whose entry in the bot's own list holds all `Rights` or Administrator. Otherwise it hands out the bot's invite once and reads that list every 2 s for 3 minutes. The invite names the server the bot is in already, where authorizing again widens its role, and is `/api/oauth2/authorize`, so a stand-in gets it too.
 - That list knows nothing of a channel's own permissions and the list of channels names only what the bot may view, so a private channel shows up only once its role was added to that channel in Discord.

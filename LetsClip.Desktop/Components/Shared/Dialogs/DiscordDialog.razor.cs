@@ -4,7 +4,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Dialogs;
 
-public partial class DiscordDialog
+public sealed partial class DiscordDialog
 {
     [CascadingParameter]
     public required IMudDialogInstance MudDialog { get; set; }

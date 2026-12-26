@@ -159,7 +159,9 @@ public sealed partial class Tray
             _window.Dispatcher.InvokeAsync(() =>
             {
                 controller.UpdateSettings(change);
-                controller.Exports.CancelSends(running: false);
+                controller.Exports.CancelAll(request =>
+                    request?.Send is not null && request != controller.Exports.Running
+                );
             });
         controller.Exports.IsConnected = target => controller.Settings.DiscordBot == target.Bot;
 

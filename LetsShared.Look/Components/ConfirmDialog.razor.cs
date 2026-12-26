@@ -23,6 +23,9 @@ public sealed partial class ConfirmDialog
     [Parameter]
     public required string NoText { get; set; }
 
+    [Parameter]
+    public bool NeedsPermission { get; set; }
+
     private string[] Parts => Question.Split("{0}");
 
     public static async Task<bool> AskAsync(
@@ -33,7 +36,8 @@ public sealed partial class ConfirmDialog
         string yesText = "Yes",
         string noText = "No",
         string? name = null,
-        bool enterIsYes = false
+        bool enterIsYes = false,
+        bool needsPermission = false
     )
     {
         return await ChooseAsync(
@@ -44,7 +48,8 @@ public sealed partial class ConfirmDialog
             yesText,
             noText,
             name,
-            enterIsYes
+            enterIsYes,
+            needsPermission
         )
             is true;
     }
@@ -57,7 +62,8 @@ public sealed partial class ConfirmDialog
         string yesText = "Yes",
         string noText = "No",
         string? name = null,
-        bool enterIsYes = false
+        bool enterIsYes = false,
+        bool needsPermission = false
     )
     {
         var parameters = new DialogParameters<ConfirmDialog>
@@ -67,6 +73,7 @@ public sealed partial class ConfirmDialog
             { dialog => dialog.YesText, yesText },
             { dialog => dialog.NoText, noText },
             { dialog => dialog.Name, name },
+            { dialog => dialog.NeedsPermission, needsPermission },
         };
         var options = new DialogOptions
         {

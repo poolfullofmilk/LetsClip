@@ -10,7 +10,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class CaptureChip
+public sealed partial class CaptureChip
 {
     [Inject]
     public required IDialogService DialogService { get; set; }
@@ -30,7 +30,7 @@ public partial class CaptureChip
     private bool ShowsStill => Fix is null && IsRecordingFine && Controller.SaveSeconds >= 1;
 
     private string StillStyle =>
-        Controller.Recorder.FrameSize is var (width, height) && width > 0 && height > 0
+        Controller.Recorder.FrameSize is var (width, height)
             ? $"--still-aspect:{width} / {height}"
             : "--still-aspect:16 / 9";
 
@@ -53,7 +53,6 @@ public partial class CaptureChip
                 CaptureFix.Storage => ("Open Storage Settings", () =>
                     Explorer.Open("ms-settings:storagesense")
                 ),
-
                 CaptureFix.Monitor => ("Pick Another Monitor", () =>
                     NavigationManager.NavigateTo(Settings.Route)
                 ),
@@ -71,22 +70,13 @@ public partial class CaptureChip
         : IsRecordingFine ? "recording"
         : null;
 
-    private async Task ShowTipAsync(bool open)
+    private void ShowTip(bool open)
     {
         _stillTimer?.Dispose();
-        _stillTimer = null;
-        if (!open || !ShowsStill)
-        {
-            return;
-        }
-
-        _stillTimer = new Timer(
-            _ => _ = InvokeAsync(MakeStillAsync),
-            null,
-            s_stillPeriod,
-            s_stillPeriod
-        );
-        await MakeStillAsync();
+        _stillTimer =
+            open && ShowsStill
+                ? new(_ => _ = InvokeAsync(MakeStillAsync), null, TimeSpan.Zero, s_stillPeriod)
+                : null;
     }
 
     private async Task MakeStillAsync()

@@ -1,11 +1,6 @@
 # Testing LetsClip
 
-Each test runs once per round, on the final code, and only where the change reaches; publishing reruns nothing that passed.
-
-| Always | |
-|---|---|
-| `powershell -File ~/.claude/scripts/Check.ps1` | Shared copy (`Sync.ps1 -Check`), build, analyzers, style, CSharpier, Razor, line endings (`git ls-files --eol`: no text file at `w/lf`, `w/mixed` or `w/-text`), comments. Without the script run each by hand |
-| Changed words on screen | Title Case for names, sentence case for sentences, a capital after a colon |
+Without `Check.ps1` (the work laptop) run by hand what it checks: Shared copy (`Sync.ps1 -Check`), build, analyzers, style, CSharpier, Razor, line endings (`git ls-files --eol`: no text file at `w/lf`, `w/mixed` or `w/-text`), comments.
 
 | The change touches | Run |
 |---|---|
@@ -27,7 +22,7 @@ powershell -File Tests/Sandbox.ps1 Clean <root>
 ```
 
 - `Start` runs the Debug build on its own folder, beside the owner's copy, and prints its process id; the page is there about 7 s later. A new root gets the five `TestClips`, one dated today and one yesterday, and settings without sound, voice or microphone, signed in to the stand-in only. `-Settings '{"CloudToken":null,"CloudUser":null}'` changes the seed, `-Tray` starts hidden, `-Executable` takes another build, a Release exe too (`LetsClip_v*`, whose folders and signals say `LetsClip`, so `Show` and `Exit` need it again). The cloud's address is a stand-in's by default, running or not, so nothing reaches the real one.
-- `Show` brings a hidden one back: a page hidden to the tray suspends and drivers hang, so run each under `timeout`. `Exit` ends it cleanly, never `Stop-Process`: a killed LetsClip can leave AMF stuck. `Clean` empties the Recycle Bin of what was deleted under that root, nothing else. Logs: `<root>\LocalAppData\LetsClip Debug\Logs`.
+- `Show` brings a hidden one back: a page hidden to the tray suspends and drivers hang, so run each under `timeout`. `Exit` ends it cleanly. `Clean` empties the Recycle Bin of what was deleted under that root, nothing else. Logs: `<root>\LocalAppData\LetsClip Debug\Logs`.
 - Its window sits on the owner's portrait second monitor and takes no focus; with that one off it opens centred on the main one. It shows the hotkey's warning chip, since the owner's copy keeps F10, and hears no sound devices when started from the Claude app, only through `explorer.exe` with its root outside `AppData`: both are expected. To test the hotkey or measure capture, close the owner's copy through `LetsClip.Exit` and start it again after.
 - A stand-in app is recorded once the seed names it: `-Settings '{"AddedGames":[{"Key":"standin","Name":"Stand In","IsGame":true}]}'` for `StandIn.exe`, the key being the process name in small letters. Frames count only from a window on a monitor that is on, drawn anew after each `DwmFlush`: one off screen draws 9 times a second and one on a timer reads 48 FPS.
 - For a fit or a light copy add a heavy clip before the start: `testsrc2` with `noise=alls=40:allf=t` at 16 to 28 Mbps, `-g 60 -bf 0`.
@@ -69,7 +64,7 @@ Also `hover`, `click`, `drag`, `key`, `type`, `text`, `byLabel`, `boxOf`, `move`
 
 - `Tests/cloud.mjs` answers sign in (PKCE, `refresh-N` keys renewed), listing, `PUT` whole or in blocks, blocks copied from another blob, `GET` with ranges, `HEAD` and `DELETE`, all in memory. A second sandbox on the same stand-in finds the first one's clips and gives its own copies their links, so start it anew for one. `/_state` lists its blobs, `/_seen` the requests since the last look, `/_drop?match=` deletes, `/_set?denied=1&expired=1` refuses sign ins and keys. `POST /_rules` takes `[{ method, match, times, ... }]`, each doing one of `status`, `drop`, `hang`, `wait` (ms), `rate` (bytes a second), `after` (bytes, then the line drops) or `storedThenDrop`. It serves the website too, `http://127.0.0.1:9400/clips/gallery`, once a sandbox synced.
 - What only real storage can show needs the owner's yes first: a test blob with an Azure CLI token (`az account get-access-token --resource https://storage.azure.com/`), never a clip of theirs.
-- Its Discord knows `Authorization: Bot bot-…`, anything else answers 401. `GET /oauth2/authorize?scope=bot&permissions=<rights>` lets the bot into the server `guild_id`, 1001 without one, and only with View Channels (1024) does `/v10/guilds/<id>/channels` name the channels 2001, 2002 and 2004. `POST /v10/channels/<id>/messages` answers 403 without that right and 404 for another channel, and `/_messages` lists what came since the last look, with each file's name and size. `/_sounds` lists the soundboard with its bytes, and what is no Ogg gets 400. A 413, 429 or 500 is a `status` rule, which may carry Discord's `code` (30045 for a full soundboard).
+- Its Discord knows `Authorization: Bot bot-…`, anything else answers 401. `GET /oauth2/authorize?scope=bot&permissions=<rights>` lets the bot into the server `guild_id`, 1001 without one, and only with View Channels (1024) does `/v10/guilds/<id>/channels` name the channels 2001, 2002, 2004 and the voice channel 2003, which the app leaves out. `POST /v10/channels/<id>/messages` answers 403 without that right and 404 for another channel, and `/_messages` lists what came since the last look, with each file's name and size. `/_sounds` lists the soundboard with its bytes, and what is no Ogg gets 400. A 413, 429 or 500 is a `status` rule, which may carry Discord's `code` (30045 for a full soundboard).
 - .NET asks a dropped `GET` or `DELETE` again three times by itself, so drop those with `times: 4`.
 - Connecting Discord opens the stand-in's invite in the owner's real browser, a page that closes itself, unless the bot was let in before; the dialog's link opens Discord's own site. Start the sandbox with `HTTPS_PROXY=http://127.0.0.1:9` in the shell so no real host is reached, and type a made up token, `bot-abc.def.ghi` for one the stand-in knows.
 

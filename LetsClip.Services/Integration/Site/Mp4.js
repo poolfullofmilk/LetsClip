@@ -34,7 +34,7 @@ const mp4 = (() => {
     };
     const boxOf = (type, ...parts) => {
         const body = joined(parts);
-        return joined([numbers(body.length + 8), Uint8Array.from(type, (letter) => letter.charCodeAt(0)), body]);
+        return joined([numbers(body.length + 8), new TextEncoder().encode(type), body]);
     };
 
     const wide = (bytes) => bytes[0] === 1;
@@ -233,7 +233,7 @@ const mp4 = (() => {
         const build = (shift) => {
             const tracks = picks.map((picked) => trackBox(index, picked, seconds, shift));
             const others = rebuilt(index.movie, { mvhd: (box) => lasting(box, 16, Math.round(seconds * index.scale)), trak: () => [], udta: (box) => [...tracks.splice(0), box.whole] });
-            return joined([index.opening, boxOf("moov", ...others, ...tracks), numbers(bytes + 8), Uint8Array.from("mdat", (letter) => letter.charCodeAt(0))]);
+            return joined([index.opening, boxOf("moov", ...others, ...tracks), numbers(bytes + 8), new TextEncoder().encode("mdat")]);
         };
         return build(build(0).length);
     };

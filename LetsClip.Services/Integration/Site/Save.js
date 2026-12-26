@@ -379,7 +379,7 @@ const saver = (() => {
                 const until = Math.min(end, at + 30);
                 const context = new OfflineAudioContext(2, Math.max(1, Math.round(until * rate) - Math.round(at * rate)), rate);
                 for (const [name, gain] of sound) {
-                    const part = index.sounds.find((each) => each.name === name);
+                    const part = index.sounds.find((each) => each.name === name) ?? track;
                     const { samples } = mp4.pick(part, Math.max(0, at - 0.07), until + 0.1);
                     const source = new AudioBufferSourceNode(context, { buffer: await heardOf(index, part, samples, bytesOf) });
                     source.connect(new GainNode(context, { gain })).connect(context.destination);
@@ -511,7 +511,7 @@ const saver = (() => {
         return pixels[0].reduce((sum, value, index) => sum + Math.abs(value - pixels[1][index]), 0) / pixels[0].length < 8;
     };
 
-    const encoded = (details) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(details))));
+    const encoded = (details) => new TextEncoder().encode(JSON.stringify(details)).toBase64();
 
     const pageAt = async (link) => {
         const answer = await again(() => fetch(link, { cache: "no-store" }));
@@ -533,8 +533,9 @@ const saver = (() => {
         const link = `${container}/${random(12)}`;
         const seconds = secondsOf(parts);
         const pictured = Math.max(seconds / 2, seconds - 2);
-        const [whole, light, single] = await Promise.all([read(card.video, signal), card.preview === card.video ? null : read(card.preview, signal), card.sounds]);
-        const mix = sound?.length ? await mixOf(single, parts, sound, signal) : null;
+        const [whole, light, known] = await Promise.all([read(card.video, signal), card.preview === card.video ? null : read(card.preview, signal), card.sounds]);
+        const single = known ?? (await read(`${card.link}.parts.mp4`, signal).catch((error) => (error.status === 404 ? null : Promise.reject(error))));
+        const mix = sound?.length ? await mixOf(sound[0][0] ? single : (light ?? whole), parts, sound, signal) : null;
         const uncropped = { ...change, crop: null };
         const total = [whole, light && weigh(whole, change) > lightOver ? light : null].reduce((sum, index) => sum + (index ? weigh(index, change) : 0), single && !sound ? weigh(single, uncropped) : 0);
         let sent = 0;
@@ -594,7 +595,9 @@ const saver = (() => {
 
     const remove = async (card) => {
         const old = await pageAt(card.link);
-        await put(card.link, {}, null, undefined, "DELETE");
+        await put(card.link, {}, null, undefined, "DELETE").catch((error) => {
+            if (error.status !== 404) throw error;
+        });
         return () => writePage(card.link, old, card.details);
     };
 

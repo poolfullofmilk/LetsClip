@@ -4,9 +4,9 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using LetsClip.Data.ViewModels;
+using LetsShared.Desktop.Interop;
 using LetsShared.Look;
 using Drawing = System.Drawing;
 
@@ -18,7 +18,7 @@ public sealed partial class OverlayNotice : Window
     private const uint StayInPlace = 0x13;
 
     private const double Shown = 0.8;
-    private const double ShadowRoom = 40;
+    private const double ShadowRoom = 24;
     private const double EdgeGap = 12;
     private const double IconSize = 18;
     private static readonly TimeSpan s_plainTime = TimeSpan.FromSeconds(2.5);
@@ -151,14 +151,7 @@ public sealed partial class OverlayNotice : Window
             Padding = new Thickness(12),
             Background = MonitorOverlay.BrushOf(palette.Surface),
             CornerRadius = new CornerRadius(20),
-            Effect = new DropShadowEffect
-            {
-                BlurRadius = 40,
-                ShadowDepth = 12,
-                Direction = 270,
-                Opacity = 0.5,
-                Color = Colors.Black,
-            },
+            Effect = WindowShadow.Panel,
             Child = new StackPanel
             {
                 Orientation = Orientation.Horizontal,

@@ -101,7 +101,7 @@ public sealed partial class PhraseListener : IDisposable
         while (_writer.IsReady(_written))
         {
             _writer.Decode(_written);
-            heard |= PhraseInWords.IsMatch(_writer.GetResult(_written).Text);
+            heard |= PhraseInWords().IsMatch(_writer.GetResult(_written).Text);
         }
 
         if (heard)
@@ -139,5 +139,5 @@ public sealed partial class PhraseListener : IDisposable
     }
 
     [GeneratedRegex(@"\bCLIP(PED)? (TH|D|A|IT\b)")]
-    private static partial Regex PhraseInWords { get; }
+    private static partial Regex PhraseInWords();
 }

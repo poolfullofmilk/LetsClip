@@ -2,6 +2,6 @@
 
 <VolumeButton Text="@(Controller.Settings.PlayerMuted ? "Unmute Preview" : "Mute Preview")"
               Disabled="Disabled"
-              OnClick="Toggle"
+              OnClick="ToggleAsync"
               Value="@(Controller.Settings.PlayerMuted ? 0 : Controller.Settings.PlayerVolume)"
-              ValueChanged="Set" />
+              ValueChanged="SetAsync" />

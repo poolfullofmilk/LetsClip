@@ -43,9 +43,7 @@ public static class BrowserSignIn
             return running;
         }
 
-        var signIn = SignInAsync();
-        Running = signIn;
-        return signIn;
+        return Running = SignInAsync();
     }
 
     private static async Task<(string Token, string Name)?> SignInAsync()
@@ -53,7 +51,7 @@ public static class BrowserSignIn
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var redirect = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}";
-        var state = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        var state = RandomNumberGenerator.GetHexString(32);
         var verifier = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
         var challenge = Base64Url.EncodeToString(
             SHA256.HashData(Encoding.ASCII.GetBytes(verifier))

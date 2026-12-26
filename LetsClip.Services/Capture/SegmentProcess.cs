@@ -189,7 +189,7 @@ public sealed class SegmentProcess
         {
             using var visitor = new NamedPipeClientStream(
                 ".",
-                PipeName(connecting.ToString("000000", CultureInfo.InvariantCulture)),
+                PipeName($"{connecting:000000}"),
                 PipeDirection.Out
             );
             visitor.Connect(1000);
@@ -211,7 +211,7 @@ public sealed class SegmentProcess
             {
                 _waiting.Enqueue(
                     new NamedPipeServerStream(
-                        PipeName(_nextPipe.ToString("000000", CultureInfo.InvariantCulture)),
+                        PipeName($"{_nextPipe:000000}"),
                         PipeDirection.In,
                         1,
                         PipeTransmissionMode.Byte,
@@ -328,22 +328,11 @@ public sealed class SegmentProcess
                 || !parts[0].EndsWith(".ts", StringComparison.Ordinal)
                 || !int.TryParse(
                     parts[0].AsSpan(digits, parts[0].Length - digits - 3),
-                    NumberStyles.None,
                     CultureInfo.InvariantCulture,
                     out var number
                 )
-                || !double.TryParse(
-                    parts[1],
-                    NumberStyles.Float,
-                    CultureInfo.InvariantCulture,
-                    out var start
-                )
-                || !double.TryParse(
-                    parts[2],
-                    NumberStyles.Float,
-                    CultureInfo.InvariantCulture,
-                    out var end
-                )
+                || !double.TryParse(parts[1], CultureInfo.InvariantCulture, out var start)
+                || !double.TryParse(parts[2], CultureInfo.InvariantCulture, out var end)
             )
             {
                 continue;
@@ -380,14 +369,7 @@ public sealed class SegmentProcess
         {
             if (line.StartsWith("frame=", StringComparison.Ordinal))
             {
-                if (
-                    long.TryParse(
-                        line[6..],
-                        NumberStyles.None,
-                        CultureInfo.InvariantCulture,
-                        out var frames
-                    )
-                )
+                if (long.TryParse(line[6..], CultureInfo.InvariantCulture, out var frames))
                 {
                     CountFrames(frames);
                 }
@@ -410,20 +392,18 @@ public sealed class SegmentProcess
                 );
             }
 
-            if (line == _lastLine && ++_lineRepeats % 100 != 0)
-            {
-                return;
-            }
-
-            var repeats = line == _lastLine ? $", Times={_lineRepeats}" : "";
             if (line != _lastLine)
             {
                 (_lastLine, _lineRepeats) = (line, 0);
             }
+            else if (++_lineRepeats % 100 != 0)
+            {
+                return;
+            }
 
             s_logger.Log(
                 isError ? LogLevel.Warn : LogLevel.Debug,
-                $"Got An FFmpeg {(isError ? "Error" : "Warning")}: Purpose={_name}, Line={line}{repeats}"
+                $"Got An FFmpeg {(isError ? "Error" : "Warning")}: Purpose={_name}, Line={line}{(_lineRepeats > 0 ? $", Times={_lineRepeats}" : "")}"
             );
         });
     }

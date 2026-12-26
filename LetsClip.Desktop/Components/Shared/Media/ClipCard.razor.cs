@@ -11,7 +11,7 @@ using NLog;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class ClipCard
+public sealed partial class ClipCard
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 

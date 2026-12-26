@@ -9,7 +9,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class DeletedClips
+public sealed partial class DeletedClips
 {
     [Inject]
     public required CaptureController Controller { get; set; }
@@ -27,26 +27,24 @@ public partial class DeletedClips
     public EventCallback OnChange { get; set; }
 
     private bool _open;
-    private bool _listing;
 
     private IReadOnlyList<DeletedClip>? _deleted;
     private DeletedClip? _restoring;
 
-    private bool AllDisabled => _deleted is not { Count: > 0 } || IsBusy();
+    private bool IsListing { get; set; }
 
-    private bool IsBusy()
-    {
-        return _listing || _restoring is not null;
-    }
+    private bool IsBusy => IsListing || _restoring is not null;
+
+    private bool AllDisabled => _deleted is not { Count: > 0 } || IsBusy;
 
     private async Task OpenAsync()
     {
-        _listing = true;
+        IsListing = true;
         await Clips.FinishDeletesAsync(Snackbar);
 
         var folder = Controller.Library.ShownFolder;
         _deleted = await Task.Run(() => ClipLibrary.DeletedFrom(folder));
-        (_listing, _open) = (false, true);
+        (IsListing, _open) = (false, true);
     }
 
     private async Task RestoreAllAsync()
@@ -114,12 +112,12 @@ public partial class DeletedClips
             return;
         }
 
-        _listing = true;
+        IsListing = true;
         var folder = Controller.Library.ShownFolder;
         (var cleared, _deleted) = await Task.Run(() =>
             (ClipLibrary.ClearDeleted(folder, clips), ClipLibrary.DeletedFrom(folder))
         );
-        _listing = false;
+        IsListing = false;
         if (!cleared)
         {
             Snackbar.Add("Some clips could not be cleared and may be in use", Severity.Warning);

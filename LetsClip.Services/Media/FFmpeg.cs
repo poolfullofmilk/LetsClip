@@ -10,11 +10,9 @@ using NLog;
 
 namespace LetsClip.Services.Media;
 
-public sealed record ProcessResult(int ExitCode, string Output, string? LastErrorLine)
+public sealed record ProcessResult(int ExitCode, string Output, string LastError)
 {
     public bool Succeeded => ExitCode == 0;
-
-    public string LastError => LastErrorLine ?? $"Exit Code {ExitCode}";
 }
 
 public static partial class FFmpeg
@@ -26,8 +24,6 @@ public static partial class FFmpeg
     public static readonly string[] Quiet = ["-nostdin", "-loglevel", "error", "-y"];
 
     public const string TrustHeader = "-nofind_stream_info";
-
-    public static readonly string[] OwnTimes = ["-seek_timestamp", "1"];
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
@@ -167,6 +163,7 @@ public static partial class FFmpeg
 
             var output = await outputTask;
             await errorTask;
+            lastError ??= $"Exit Code {process.ExitCode}";
 
             var ran = (process.ExitTime - process.StartTime).TotalMilliseconds;
             s_logger.Debug(
@@ -278,7 +275,7 @@ public static partial class FFmpeg
     internal static IReadOnlyList<string> PartOf(string path, TrimRange range)
     {
         IReadOnlyList<string> seek = range.SeekStart > 0 ? ["-ss", Seconds(range.SeekStart)] : [];
-        return [.. OwnTimes, .. seek, "-i", path, "-t", Seconds(range.Length)];
+        return ["-seek_timestamp", "1", .. seek, "-i", path, "-t", Seconds(range.Length)];
     }
 
     internal static string HeldPicture(double frameRate, string hidden)

@@ -12,7 +12,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class CloudAccount
+public sealed partial class CloudAccount
 {
     [Inject]
     public required DesktopShell Shell { get; set; }
@@ -241,16 +241,7 @@ public partial class CloudAccount
 
     private async Task LeaveAsync()
     {
-        foreach (
-            var upload in Controller
-                .Exports.Waiting.Append(Controller.Exports.Running)
-                .Where(request => request?.Cloud is not null)
-                .ToList()
-        )
-        {
-            Controller.Exports.Cancel(upload!.SourcePath);
-        }
-
+        Controller.Exports.CancelAll(request => request?.Cloud is not null);
         await Waiting.WhileAsync(
             () => CloudUpload.IsDownloading || Controller.Exports.Running?.Cloud is not null,
             TimeSpan.MaxValue
@@ -259,10 +250,10 @@ public partial class CloudAccount
         StreamCopies.Clear();
         Shell.ReportCloudLeft();
         Clips.ForgetList();
-        Snackbar.AddUndo("Disconnected from the cloud", () => Reconnect(before));
+        Snackbar.AddUndo("Disconnected from the cloud", () => ReconnectAsync(before));
     }
 
-    private Task Reconnect(UserSettings before)
+    private Task ReconnectAsync(UserSettings before)
     {
         Controller.UpdateSettings(settings =>
             settings.CloudToken is not null

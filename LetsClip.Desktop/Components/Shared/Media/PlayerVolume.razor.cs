@@ -4,7 +4,7 @@ using Microsoft.JSInterop;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class PlayerVolume
+public sealed partial class PlayerVolume
 {
     [Parameter]
     public bool Disabled { get; set; }
@@ -26,7 +26,7 @@ public partial class PlayerVolume
         );
     }
 
-    private Task Toggle()
+    private Task ToggleAsync()
     {
         Controller.UpdateSettings(settings =>
             settings with
@@ -37,7 +37,7 @@ public partial class PlayerVolume
         return ApplyAsync();
     }
 
-    private Task Set(double level)
+    private Task SetAsync(double level)
     {
         Controller.UpdateSettings(settings =>
             settings with

@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class GameIcon : IDisposable
+public sealed partial class GameIcon : IDisposable
 {
     private static readonly ConcurrentDictionary<
         (string? Path, string? Name),

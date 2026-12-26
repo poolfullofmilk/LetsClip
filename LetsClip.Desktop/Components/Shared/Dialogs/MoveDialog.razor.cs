@@ -6,7 +6,7 @@ using NLog;
 
 namespace LetsClip.Desktop.Components.Shared.Dialogs;
 
-public partial class MoveDialog
+public sealed partial class MoveDialog
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
@@ -21,7 +21,8 @@ public partial class MoveDialog
 
     private long _done;
     private long _total;
-    private int _percent;
+
+    private int Percent => _total > 0 ? (int)Math.Min(100, _done * 100 / _total) : 0;
 
     private string MovedText =>
         _total > 0 ? $"{Formatter.FormatSize(_done)} of {Formatter.FormatSize(_total)}" : "";
@@ -72,17 +73,11 @@ public partial class MoveDialog
 
     private void Report((long Done, long Total) progress)
     {
-        var (done, total) = progress;
-        var percent = total > 0 ? (int)Math.Min(100, done * 100 / total) : 0;
-        if (
-            (total, percent) == (_total, _percent)
-            && Formatter.FormatSize(done) == Formatter.FormatSize(_done)
-        )
+        var shown = (MovedText, Percent);
+        (_done, _total) = progress;
+        if (shown != (MovedText, Percent))
         {
-            return;
+            StateHasChanged();
         }
-
-        (_done, _total, _percent) = (done, total, percent);
-        StateHasChanged();
     }
 }

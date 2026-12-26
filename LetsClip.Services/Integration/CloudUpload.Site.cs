@@ -48,12 +48,12 @@ public static partial class CloudUpload
     {
         return Shell(
             $"""
-            <title>LetsClip</title>
+            <title>{AppInfo.DisplayName}</title>
             <meta name="theme-color" content="{AppTheme.BarOnPage}">
             <meta name="format-detection" content="telephone=no">
             <meta name="mobile-web-app-capable" content="yes">
             <meta name="apple-mobile-web-app-capable" content="yes">
-            <meta name="apple-mobile-web-app-title" content="LetsClip">
+            <meta name="apple-mobile-web-app-title" content="{AppInfo.DisplayName}">
             <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="start.png">
             """,
             ""
@@ -74,7 +74,7 @@ public static partial class CloudUpload
         string?[] tags =
         [
             $"<title>{WebUtility.HtmlEncode(page.Title)}</title>",
-            Tag("og:site_name", "LetsClip"),
+            Tag("og:site_name", AppInfo.DisplayName),
             $"<link rel=\"alternate\" type=\"application/json+oembed\" href=\"{Storage}/clips/card.json\">",
             Tag("og:title", page.Title),
             Tag("og:type", "video.other"),

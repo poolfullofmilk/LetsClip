@@ -38,7 +38,6 @@
                           Dense
                           Hover
                           Outlined
-                          Elevation="0"
                           RowClassFunc="@((row, _) => IsAdded(row) ? "added-row" : "")"
                           Class="fit fade-in">
 
@@ -77,8 +76,8 @@
                                        Value="IsRecorded(context)"
                                        ValueChanged="on => Controller.SetRecorded([context], on)"
                                        Color="Color.Info"
-                                       aria-label="@($"Record {context.Name}")"
-                                       Class="ma-0" />
+                                       Class="ma-0"
+                                       aria-label="@($"Record {context.Name}")" />
                         </MudTd>
                     </RowTemplate>
 
@@ -94,7 +93,6 @@
                      IconColor="@(shown.Any(IsRecorded) ? Color.Info : Color.Default)"
                      Variant="Variant.Text"
                      Size="Size.Small"
-                     Class="fade-in"
                      Disabled="@(IsLoading || shown.Count == 0)"
                      OnClick="ToggleAll">
                 All

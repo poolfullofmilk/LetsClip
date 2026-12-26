@@ -1,10 +1,9 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class ClipMenu
+public sealed partial class ClipMenu
 {
     public enum Place
     {
@@ -41,7 +40,7 @@ public partial class ClipMenu
 
     private MudMenu? _menu;
     private bool _built;
-    private MouseEventArgs? _opening;
+    private bool _opening;
 
     private IEnumerable<IGrouping<Place, Step>> Parts =>
         Steps
@@ -91,22 +90,22 @@ public partial class ClipMenu
             return _menu.OpenMenuAsync(EventArgs.Empty);
         }
 
-        Build(new MouseEventArgs());
+        Build();
         StateHasChanged();
         return Task.CompletedTask;
     }
 
-    private void Build(MouseEventArgs click)
+    private void Build()
     {
-        (_built, _opening) = (true, click);
+        (_built, _opening) = (true, true);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_opening is { } click && _menu is not null)
+        if (_opening && _menu is not null)
         {
-            _opening = null;
-            await _menu.OpenMenuAsync(click);
+            _opening = false;
+            await _menu.OpenMenuAsync(EventArgs.Empty);
         }
     }
 }

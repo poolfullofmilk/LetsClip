@@ -4,11 +4,10 @@ LetsClip ships its own slim FFmpeg beside itself and never looks on `PATH` or do
 
 | | |
 |---|---|
-| Source | The release tarball `ffmpeg-9.0.2.tar.xz` (SHA-256 `8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e`) plus the five patches here, MSYS2 MINGW64 GCC 16.2.0, x264 0.165.r3222.b35605a, dav1d 1.5.5, libvpl 2.17.0, opus 1.6.1, zlib 1.4, AMF headers 1.5.3, NVENC headers 13.0.19.0 |
+| Source | The release tarball `ffmpeg-9.0.2.tar.xz` plus the five patches here, MSYS2 MINGW64 GCC 16.2.0, x264 0.165.r3222.b35605a, dav1d 1.5.5, libvpl 2.17.0, opus 1.6.1, zlib 1.4, AMF headers 1.5.3, NVENC headers 13.0.19.0 |
 | Licence | GPL v2 or later (`--enable-gpl`, includes libx264), text in `LICENSE.txt` |
 | Build | `Build-FFmpeg.ps1`, shared libraries with every dependency linked in, 29 MB unpacked, 11.5 MB zipped |
 | Release | `ffmpeg.zip` on [FFmpeg](https://github.com/poolfullofmilk/LetsClip/releases/tag/ffmpeg), the one pre-release tagged `ffmpeg`, **never deleted**: `Get-FFmpeg.ps1` and CI fetch it, and `releases/latest` skips it. A rebuild replaces it in place, so older commits no longer fetch theirs |
-| SHA-256 | `f2b96f32d9bf9adaabde2cd3749bf437ef2f8021edf597530eb6ebc2ea9017a6` |
 
 The binaries are not in git: `Get-FFmpeg.ps1` fetches the zip, refuses another hash, deletes the previous build's files and unpacks it here. `RequireFFmpeg` fails a build without them, or with another `avfilter-12.dll`, the library all five patches are in.
 
@@ -37,7 +36,7 @@ All of it, before anything ships. Use `-frames:v` runs so no AMF process is kill
 2. `powershell -ExecutionPolicy Bypass -File LetsClip.Desktop/FFmpeg/Build-FFmpeg.ps1` fetches MSYS2 and the source, both pinned, into `%LocalAppData%\LetsClip-FFmpeg-Build`, applies every `.patch` here and prints the zip's SHA-256. The DLL imports it prints must name only Windows' and FFmpeg's own. `--ld=g++` and `-static-libstdc++` are for libvpl's C++; `pacman -Rdd mingw-w64-x86_64-ffmpeg mingw-w64-x86_64-ffms2` keeps MSYS2's static `libavutil.a` out; decoders keep `wrapped_avframe` and `pcm_f64le`; the muxer is `pcm_f32le`, not `f32le`.
 3. A patch that no longer applies: drop it if stock FFmpeg now does without it (the checks below).
 4. Run every command form LetsClip uses, each under `timeout 120`: encoder tests (`h264_amf`, `hevc_amf`, `libx264`), monitor capture on both routes and `gfxcapture`, audio from 2, 5 and 8 channel `f32le` pipes, the remux from two `mpegts` pipes with track names and dispositions, the packet probe, thumbnail, strip and waveform, the lossless cut and a crop, a one track copy, `ebur128`, copies with each encoder and both x264 passes, an Opus sound, the microphone chain.
-5. `gh release upload ffmpeg ffmpeg.zip --clobber`, wait until the download hashes like the local zip (about a minute), pin the hash here and in `Get-FFmpeg.ps1` and that of `avfilter-12.dll` in `LetsClip.Desktop.csproj`, fetch into a scratch copy and compare, check `releases/latest` still names the app's release, then update this file and `THIRD-PARTY-NOTICES.txt`. If the pre-release is gone: `gh release create ffmpeg ffmpeg.zip --prerelease --title FFmpeg --notes "LetsClip's own slim FFmpeg 9.0.2 build. Get-FFmpeg.ps1 fetches it and checks its SHA-256."`.
+5. `gh release upload ffmpeg ffmpeg.zip --clobber`, wait until the download hashes like the local zip (about a minute), pin the hash in `Get-FFmpeg.ps1` and that of `avfilter-12.dll` in `LetsClip.Desktop.csproj`, fetch into a scratch copy and compare, check `releases/latest` still names the app's release, then update this file and `THIRD-PARTY-NOTICES.txt`. If the pre-release is gone: `gh release create ffmpeg ffmpeg.zip --prerelease --title FFmpeg --notes "LetsClip's own slim FFmpeg 9.0.2 build. Get-FFmpeg.ps1 fetches it and checks its SHA-256."`.
 
 | Check | How | Today, 9.0.2 | If it changes |
 |---|---|---|---|

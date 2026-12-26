@@ -594,19 +594,13 @@ public sealed class CaptureController : IDisposable
     public IReadOnlyList<GameEntry> GameList()
     {
         var settings = Settings;
-        var games = new Dictionary<string, AddedGame>(
-            _installedGames ?? new Dictionary<string, AddedGame>(),
-            StringComparer.OrdinalIgnoreCase
-        );
-        foreach (var added in settings.AddedGames ?? [])
+        Dictionary<string, AddedGame> games = [with(StringComparer.OrdinalIgnoreCase)];
+        foreach (var game in (_installedGames?.Values ?? []).Concat(settings.AddedGames ?? []))
         {
-            games[added.Key] = added;
+            games[game.Key] = game;
         }
 
-        var removed = new HashSet<string>(
-            settings.RemovedGames ?? [],
-            StringComparer.OrdinalIgnoreCase
-        );
+        var removed = (settings.RemovedGames ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return
         [
             .. games.Values.Select(game =>
@@ -653,10 +647,7 @@ public sealed class CaptureController : IDisposable
             .Select(game => game.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var keys = games.Select(game => game.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        List<AddedGame> joining =
-        [
-            .. recorded ? games.Where(game => !listed.Contains(game.Key)) : [],
-        ];
+        var joining = games.Where(game => recorded && !listed.Contains(game.Key)).ToList();
         foreach (var app in joining)
         {
             LogAdded(app, "Picked");
@@ -666,7 +657,6 @@ public sealed class CaptureController : IDisposable
             settings with
             {
                 AddedGames = [.. settings.AddedGames ?? [], .. joining],
-
                 RemovedGames =
                 [
                     .. (settings.RemovedGames ?? []).Where(key => !keys.Contains(key)),
@@ -974,13 +964,6 @@ public sealed class CaptureController : IDisposable
                 if (Recorder.Status.State == CaptureState.Recording)
                 {
                     _refusals = 0;
-
-                    if (wanted.GameWindow != 0)
-                    {
-                        s_logger.Info(
-                            $"Found The Game Recorded: Name={Games.GameName ?? "Unknown"}"
-                        );
-                    }
                 }
             }
         }

@@ -7,6 +7,7 @@
           aria-description="@Description"
           draggable="true"
           data-file="@Clip.Path"
+          data-link="@(Clip.IsCloudOnly ? Clip.CloudLink : null)"
           Style="@($"--picture:url({DesktopShell.ThumbnailUrl(Picture)});{CardStyle}")"
           @onclick="Open"
           @onpointerenter="@(() => _hovered = true)"

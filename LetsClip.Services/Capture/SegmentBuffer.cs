@@ -29,8 +29,8 @@ public sealed unsafe class SegmentBuffer : SafeHandle
 
 public sealed unsafe class SegmentBuilder(int capacity) : IDisposable
 {
-    private byte* _memory = (byte*)NativeMemory.Alloc((nuint)Math.Max(capacity, 1));
-    private int _capacity = Math.Max(capacity, 1);
+    private byte* _memory = (byte*)NativeMemory.Alloc((nuint)capacity);
+    private int _capacity = capacity;
 
     public int Length { get; private set; }
 

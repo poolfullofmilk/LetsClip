@@ -1,4 +1,5 @@
 using System.Windows;
+using LetsClip.Data.Helpers;
 using LetsClip.Desktop.Components.Pages;
 using LetsClip.Desktop.Interop;
 using LetsClip.Services.Capture;
@@ -11,7 +12,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Layout;
 
-public partial class MainLayout : IDisposable
+public sealed partial class MainLayout : IDisposable
 {
     private static readonly TimeSpan s_turnWait = TimeSpan.FromMilliseconds(150);
 
@@ -49,11 +50,7 @@ public partial class MainLayout : IDisposable
             return;
         }
 
-        try
-        {
-            await JavaScript.CallAsync("letsClip.turn").WaitAsync(s_turnWait);
-        }
-        catch (TimeoutException) { }
+        await Waiting.AtMostAsync(JavaScript.CallAsync("letsClip.turn"), s_turnWait);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

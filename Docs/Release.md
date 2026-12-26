@@ -4,7 +4,7 @@ How the updater and the setup window work: `..\LetsShared\.claude\rules\desktop.
 
 ## Steps
 
-Only once the owner said publish. The release commit is the tested tree plus the version bump: nothing that passed this round runs again.
+Only once the owner said publish.
 
 1. `git pull`. Commit and push whatever waits in `..\LetsShared`, then sync, so `LetsShared.pin` names a commit GitHub has.
 2. Raise the patch of `<Version>` in `LetsClip.Desktop.csproj`, three parts, never a tag used before, since installs take only a higher version. README and screenshots only where a fact or a shown screen changed.
@@ -12,13 +12,10 @@ Only once the owner said publish. The release commit is the tested tree plus the
 4. The lone exe test: the exe alone in an empty folder, started with `Tests/Sandbox.ps1 Start <root> -Tray -Executable <exe>` and a stand-in window as an added game (`Docs/Verify.md`, Sandbox), records that window, saves a clip and exits through its signal. Waiting or a monitor proves nothing: only a window needs the patched FFmpeg.
 5. `powershell -File ..\LetsShared\Release.ps1 -Exe <scratch>\LetsClip_v<version>.exe` does the rest: signs, checks the signature as an install would, releases the exe as the only asset with the signature as the whole body, waits until GitHub names it, compares digest and body, deletes older `v*` releases two minutes later (a copy offered a deleted one gets a 404) and the runs of other commits, then calls the owner's copy, which installs it a minute after its window was hidden (`Began Installing An Update` in its log). Nobody waits for that. **Never delete the `ffmpeg` pre-release**; the script leaves it alone.
 
-CI (`.github/workflows/build.yml`) builds Release on every push with the pinned FFmpeg and warnings as errors, then `dotnet format` and `csharpier check .`.
-
 ## Signing
 
-- ECDSA P-256 over the exe's SHA-256, the release body its base64 DER signature, the public key `SigningKey` in `App.xaml.cs`.
-- The key is read in place from `~/.letsclip/update-signing.pem` on the gaming PC (the work laptop reads the owner's backup), never copied into a repository, committed, uploaded or printed. Lost, it means a release with a new public key that people download themselves.
-- The updater checks the digest, the signature and that the exe's version is its tag's. Every install refuses an update that fails, so a mistake here strands them all: watch the first real update after changing these checks.
+- The public key is `SigningKey` in `App.xaml.cs`. The private one is read in place from `~/.letsclip/update-signing.pem` on the gaming PC (the work laptop reads the owner's backup), never copied into a repository, committed, uploaded or printed.
+- Every install refuses an update that fails the updater's checks, so a mistake there strands them all: watch the first real update after changing them.
 
 ## The Real Install Update Test
 

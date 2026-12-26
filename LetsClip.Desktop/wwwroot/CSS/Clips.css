@@ -185,14 +185,16 @@
         transition: opacity var(--quick), display var(--quick) allow-discrete;
     }
 
-    .clip-card:hover::before {
-        display: block;
-        opacity: var(--tint-amount);
-    }
-
-    @starting-style {
+    @media (hover: hover) and (pointer: fine) {
         .clip-card:hover::before {
-            opacity: 0;
+            display: block;
+            opacity: var(--tint-amount);
+        }
+
+        @starting-style {
+            .clip-card:hover::before {
+                opacity: 0;
+            }
         }
     }
 

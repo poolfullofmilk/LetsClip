@@ -29,7 +29,7 @@ public sealed partial class ReplayRecorder
         var pressed = Stopwatch.GetTimestamp();
         lock (_gate)
         {
-            session = Status.State == CaptureState.Recording ? _session : null;
+            session = Recording;
             kept = KeptToSave(session);
             if (session is null && kept is null)
             {
@@ -125,11 +125,7 @@ public sealed partial class ReplayRecorder
     {
         lock (_gate)
         {
-            if (
-                _session is not { } session
-                || Status.State != CaptureState.Recording
-                || _manual is not null
-            )
+            if (Recording is not { } session || _manual is not null)
             {
                 return false;
             }

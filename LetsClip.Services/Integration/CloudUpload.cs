@@ -26,8 +26,6 @@ public static partial class CloudUpload
 {
     public const string CopiedText = "Link copied and ready to paste anywhere";
 
-    public const string AlreadyThere = "This clip is already in the cloud";
-
     private const double LongestSeconds = 300;
     private const double LimitMargin = 0.05;
 
@@ -357,10 +355,7 @@ public static partial class CloudUpload
                 }
             }
             catch (Exception exception)
-                when (attempt < attempts
-                    && !cancel.IsCancellationRequested
-                    && NetworkTrouble.IsPassing(exception, cancel)
-                ) { }
+                when (attempt < attempts && NetworkTrouble.IsPassing(exception, cancel)) { }
 
             await Task.Delay(TimeSpan.FromSeconds(1 << (attempt - 1)), cancel);
         }

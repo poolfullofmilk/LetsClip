@@ -23,7 +23,6 @@ public static partial class CloudUpload
     )
     {
         var bytes = new FileInfo(file).Length;
-        var size = Formatter.FormatSize(bytes);
         var link =
             $"{Storage}/clips/{Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(12))}";
         var isKept = false;
@@ -79,7 +78,7 @@ public static partial class CloudUpload
             }
 
             s_logger.Info(
-                $"Uploaded A Clip To The Cloud: Clip={Path.GetFileName(file)}, Size={size}"
+                $"Uploaded A Clip To The Cloud: Clip={Path.GetFileName(file)}, Size={Formatter.FormatSize(bytes)}"
             );
             if (!keep(link))
             {

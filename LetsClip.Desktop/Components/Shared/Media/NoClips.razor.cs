@@ -5,7 +5,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class NoClips
+public sealed partial class NoClips
 {
     [Inject]
     public required DesktopShell Shell { get; set; }

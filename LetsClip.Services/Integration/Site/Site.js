@@ -1,12 +1,15 @@
 document.body.insertAdjacentHTML("beforeend", __MARKUP__);
 document.querySelector("meta[name=theme-color]").content = "__BAR__";
-document.body.classList.toggle("no-filter", !("filter" in CanvasRenderingContext2D.prototype));
 
 const container = location.origin + location.pathname.slice(0, location.pathname.lastIndexOf("/"));
 const gallery = `${container}/gallery`;
 const here = () => location.origin + location.pathname;
 const kept = "letsclip-gallery";
 const keptView = "letsclip-view";
+const keptCards = "letsclip-cards";
+const lastingSignIn = 23.5 * 3600e3;
+let returning = false;
+const isOwner = () => returning || !!store?.getItem(kept);
 
 const page = document.querySelector("#page");
 const tip = document.querySelector("#tip");
@@ -93,7 +96,7 @@ document.addEventListener(
     true
 );
 
-const base64Url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const base64Url = (bytes) => bytes.toBase64({ alphabet: "base64url", omitPadding: true });
 const random = (count) => base64Url(crypto.getRandomValues(new Uint8Array(count)));
 
 const signIn = async () => {
@@ -112,7 +115,8 @@ const tokens = async (form) => {
     const answer = await fetch("__LOGIN__/token", { method: "POST", body: new URLSearchParams({ client_id: "__CLIENT__", scope: "__SCOPE__", ...form }) });
     const read = await answer.json();
     if (!read.access_token) throw Object.assign(new Error("Refused"), { refused: true, signsOut: signInAgain.includes(read.error) && read.error_codes?.[0] !== requestLoop });
-    const stored = { access: read.access_token, refresh: read.refresh_token, until: Date.now() + (read.expires_in - 300) * 1000 };
+    const since = form.code ? Date.now() : JSON.parse(store?.getItem(kept) || "{}").since;
+    const stored = { access: read.access_token, refresh: read.refresh_token, until: Date.now() + (read.expires_in - 300) * 1000, since };
     store?.setItem(kept, JSON.stringify(stored));
     return stored.access;
 };
@@ -158,7 +162,7 @@ const list = async (key) => {
     let marker = "";
     do {
         const answer = await fetch(`${container}?restype=container&comp=list&include=metadata&marker=${encodeURIComponent(marker)}`, { headers: { Authorization: `Bearer ${key}`, "x-ms-version": "__VERSION__" }, cache: "no-store" });
-        if (!answer.ok) throw Object.assign(new Error("Unlisted"), { expired: answer.status === 401 });
+        if (!answer.ok) throw Object.assign(new Error("Unlisted"), { expired: answer.status === 401, barred: answer.status === 403 });
         const listing = new DOMParser().parseFromString(await answer.text(), "application/xml");
         for (const blob of listing.querySelectorAll("Blob")) {
             const name = blob.querySelector(":scope > Name").textContent;
@@ -175,7 +179,7 @@ const list = async (key) => {
         .filter(Boolean);
     const sent = (card) => names.get(`${card.name}.icon.png`);
     const icons = new Map(cards.filter(sent).sort((one, other) => sent(one) - sent(other)).map((card) => [card.source, `${card.icon}?${sent(card)}`]));
-    return cards.map((card) => ({ ...card, icon: icons.get(card.source), preview: names.has(`${card.name}.small.mp4`) ? `${card.link}.small.mp4` : card.video }));
+    return cards.map((card) => ({ ...card, icon: icons.get(card.source) ?? null, preview: names.has(`${card.name}.small.mp4`) ? `${card.link}.small.mp4` : card.video }));
 };
 
 const generated = /^\S.* \d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}( \(\d+\))?$/;
@@ -350,7 +354,7 @@ let opened = null;
 
 const plain = (text) => text.normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase();
 const marked = (text, query) =>
-    (query ? text.split(new RegExp(`(${query.replace(/[^\w\s]/g, "\\$&")})`, "i")) : [text]).map((part, index) => {
+    (query ? text.split(new RegExp(`(${RegExp.escape(query)})`, "i")) : [text]).map((part, index) => {
         if (index % 2 === 0) return part;
         const mark = document.createElement("mark");
         mark.textContent = part;
@@ -479,7 +483,7 @@ const drawList = (fromTop) => {
             section.querySelector(".clip-grid").append(...members.map((card) => card.element));
             return section;
         });
-        if (!found.length) groups.push(stateElement("#FilterList", view.left.size ? "No Clips Match This Filter" : "No Clips Found", "Show All Clips", showAll));
+        if (!found.length) groups.push(stateElement("#FilterList", isFiltered() ? "No Clips Match This Filter" : "No Clips Found", "Show All Clips", showAll));
         scroller.replaceChildren(top, ...groups);
         focused.focus({ preventScroll: true });
         if (fromTop) scroller.scrollTop = 0;
@@ -491,6 +495,7 @@ const drawList = (fromTop) => {
 
 const showAll = () => {
     view.left.clear();
+    view.unedited = false;
     view.query = listed.querySelector(".clip-search input").value = "";
     drawList(true);
 };
@@ -590,7 +595,7 @@ const showPage = (part, card) => {
     left?.removeAttribute("src");
     left?.load();
     document.title = card?.title ?? "LetsClip";
-    document.body.classList.toggle("owner", !!store?.getItem(kept));
+    document.body.classList.toggle("owner", isOwner());
     letsClip.tint(card?.picture);
     showSound();
 };
@@ -622,7 +627,7 @@ const showClip = (card, video = playerOf(card)) => {
     const stir = () => {
         delete part.dataset.quiet;
         clearTimeout(quiet);
-        quiet = setTimeout(() => part.toggleAttribute("data-quiet", !video.paused && !part.querySelector(".under:hover")), 2500);
+        quiet = setTimeout(() => part.toggleAttribute("data-quiet", !video.paused && (touched || !part.querySelector(".under:hover"))), 2500);
     };
     part.onpointermove = stir;
 
@@ -633,13 +638,15 @@ const showClip = (card, video = playerOf(card)) => {
     const play = () => (video.paused ? video.play().catch(() => {}) : video.pause());
     let rest = 0;
     const follow = () => {
-        const passed = video.currentTime / (video.duration || card.length);
-        const text = lengthText(video.currentTime);
-        seek.value = passed;
-        filled.style.width = `${passed * 100}%`;
-        if (now.textContent !== text) now.textContent = seek.ariaValueText = text;
+        const time = video.currentTime;
+        const length = video.duration || card.length;
+        const [pixel, tenth] = [(1000 * length) / seek.offsetWidth, 100 - ((time * 1000 + 50) % 100)];
+        const text = lengthText(time);
+        seek.value = time / length;
+        filled.style.width = `${(time / length) * 100}%`;
+        if (seek.ariaValueText !== text) letsClip.write(now, (seek.ariaValueText = text));
         clearTimeout(rest);
-        if (!video.paused && video.isConnected) rest = setTimeout(follow, Math.max(16, Math.min(100, (1000 * (video.duration || card.length)) / seek.offsetWidth)));
+        if (!video.paused && video.isConnected) rest = setTimeout(follow, Math.max(16, Math.min(pixel, tenth)));
     };
     const turned = () => {
         drawTool(toggle, video.paused ? "#PlayArrow" : "#Pause", video.paused ? "Play" : "Pause");
@@ -709,30 +716,50 @@ const showList = () => {
     left?.querySelector(".clip-link").focus({ preventScroll: true });
 };
 
-const load = async (renewed) => {
-    if (!renewed) showPage(made("wait"));
+const latest = async (renewed) => {
+    const key = await access();
+    if (!key) return key;
     try {
-        if (location.hash.length > 1) {
-            const answer = new URLSearchParams(location.hash.slice(1));
-            history.replaceState(null, "", gallery);
-            if ((answer.has("code") || answer.has("error")) && !(await returned(answer))) return say("#Cloud", "Signing in did not finish this time", "Sign In", signIn);
-        }
-        const key = await access();
-        if (key === undefined) return;
-        if (key === null) return say("#Cloud", "Sign in to see the clips in your cloud", "Sign In", signIn);
-        const found = await list(key);
-        if (here() !== gallery) return;
-        if (!found.length) return say("#VideoLibrary", "No Clips in the Cloud Yet");
-        cards = found;
-        listed = listElement();
-        drawList();
-        showList();
+        return await list(key);
     } catch (error) {
-        if (error.expired && !renewed) {
-            expire();
-            return load(true);
-        }
-        if (here() === gallery) say("#CloudOff", "The clips could not be listed this time", "Try Again", () => load());
+        if (!error.expired || renewed) throw error;
+        expire();
+        return latest(true);
+    }
+};
+
+const showCards = (found) => {
+    cards = found;
+    if (!cards.length) return false;
+    listed = listElement();
+    drawList();
+    showList();
+    return true;
+};
+const keepCards = () => cards && store?.getItem(kept) && store.setItem(keptCards, JSON.stringify(cards.map(({ name, details, icon, preview }) => [name, details, { icon, preview }])));
+const recall = () => {
+    const last = JSON.parse((!cards && store?.getItem(keptCards)) || "[]");
+    if (!last.length || !showCards(last.map(([name, details, more]) => Object.assign(cardOf(name, details) ?? {}, more)).filter(({ link }) => link))) return false;
+    listedAt = 1;
+    return true;
+};
+
+const load = async () => {
+    const answer = new URLSearchParams(location.hash.slice(1));
+    if (location.hash) history.replaceState(null, "", gallery);
+    const { since = 0 } = JSON.parse(store?.getItem(kept) || "{}");
+    returning = answer.has("code");
+    const recalled = (returning || Date.now() - since < lastingSignIn) && recall();
+    if (!recalled) showPage(made("wait"));
+    try {
+        if ((returning || answer.has("error")) && !(await returned(answer).finally(() => (returning = false)))) return say("#Cloud", "Signing in did not finish this time", "Sign In", signIn);
+        if (recalled) return await refresh();
+        const found = await latest();
+        if (found === undefined) return;
+        if (found === null) return say("#Cloud", "Sign in to see the clips in your cloud", "Sign In", signIn);
+        if (here() === gallery && !showCards(found)) say("#VideoLibrary", "No Clips in the Cloud Yet");
+    } catch {
+        if (here() === gallery) say("#CloudOff", "The clips could not be listed this time", "Try Again", load);
     }
 };
 
@@ -741,11 +768,9 @@ const refresh = async () => {
     if (!cards?.length) return load();
     listedAt = Date.now();
     try {
-        const key = await access();
-        if (!key) return;
         const named = naming;
-        const found = await list(key);
-        if (named !== naming) return;
+        const found = await latest();
+        if (!found || named !== naming) return;
         if (!found.length) return load();
         const known = new Map(cards.map((card) => [card.name, card]));
         let changed = found.length !== cards.length;
@@ -757,10 +782,15 @@ const refresh = async () => {
         });
         if (changed) drawList();
     } catch (error) {
-        if (error.expired) expire();
+        listedAt = 1;
+        if (!error.barred) return;
+        store?.removeItem(keptCards);
+        cards = null;
+        load();
     }
 };
-document.addEventListener("visibilitychange", refresh);
+document.addEventListener("visibilitychange", () => (document.hidden ? keepCards() : refresh()));
+window.addEventListener("online", refresh);
 
 const goHome = () => {
     if (here() === gallery) return;
@@ -772,8 +802,8 @@ const markSaving = (card) => card.element?.querySelector(".menu-place").toggleAt
 const setCards = (changed) => {
     if (!cards) return;
     cards = changed;
-    if (cards.length) drawList();
-    else if (here() === gallery) load();
+    if (here() === gallery && !(cards.length && listed?.isConnected)) load();
+    else if (cards.length) drawList();
 };
 const swapCard = (old, next) => {
     old.next = next;
@@ -787,9 +817,10 @@ const removeCard = async (card) => {
     try {
         await naming;
         const undo = await saver.remove(card);
+        if (!cards) store?.removeItem(keptCards);
         setCards(cards?.filter((each) => each !== card));
         if (opened === card) goHome();
-        tell("The clip was removed from the cloud", true, async () => {
+        tell("Removed from the cloud", true, async () => {
             await undo();
             setCards([...(cards ?? []), card]);
         });
@@ -798,12 +829,12 @@ const removeCard = async (card) => {
     }
 };
 const showCard = (card, { plays = true, video = null } = {}) => {
-    if (location.hash === "#edit" && store?.getItem(kept)) editor.open(card, { plays, video });
+    if (location.hash === "#edit" && isOwner()) editor.open(card, { plays, video });
     else showClip(card, video ?? playerOf(card, { plays }));
 };
 
 document.querySelector("#sign-out").onclick = () => {
-    store?.removeItem(kept);
+    for (const name of [kept, keptCards]) store?.removeItem(name);
     location.assign(gallery);
 };
 
@@ -821,7 +852,7 @@ const route = (event) => {
     const flies = !event?.hasUAVisualTransition;
     if (card) travel(() => showCard(card), flies && card);
     else if (here() !== gallery) location.reload();
-    else if (cards) travel(showList, flies && cardAt(opened?.link)).then(refresh);
+    else if (cards?.length) travel(showList, flies && cardAt(opened?.link)).then(refresh);
     else load();
 };
 window.addEventListener("popstate", route);

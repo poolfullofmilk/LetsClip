@@ -9,7 +9,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class DiscordAccount
+public sealed partial class DiscordAccount
 {
     private static string? s_invite;
 
@@ -102,9 +102,9 @@ public partial class DiscordAccount
             Controller.UpdateSettings(settings => settings with { DiscordBot = bot });
             Explorer.Open(invite);
         });
-        if (server is null)
+        if (problem is not null)
         {
-            Snackbar.Add(problem ?? DiscordPost.Unreachable, Severity.Warning);
+            Snackbar.Add(problem, Severity.Warning);
             return;
         }
 
@@ -124,12 +124,12 @@ public partial class DiscordAccount
     private void Disconnect()
     {
         var before = Controller.Settings;
-        Controller.Exports.CancelSends(running: true);
+        Controller.Exports.CancelAll(request => request?.Send is not null);
         Controller.UpdateSettings(settings => settings.WithDiscordOf(new()));
-        Snackbar.AddUndo("Disconnected from Discord", () => Reconnect(before));
+        Snackbar.AddUndo("Disconnected from Discord", () => ReconnectAsync(before));
     }
 
-    private Task Reconnect(UserSettings before)
+    private Task ReconnectAsync(UserSettings before)
     {
         Controller.UpdateSettings(settings =>
             settings.DiscordBot is null ? settings.WithDiscordOf(before) : settings

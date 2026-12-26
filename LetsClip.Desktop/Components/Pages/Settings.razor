@@ -148,7 +148,7 @@
                                              Tip="Open Storage Settings"
                                              OnClick="@(() => Explorer.Open("ms-settings:storagesense"))" />
                             }
-                            <DeletedClips Empty="NothingDeleted()"
+                            <DeletedClips Empty="NothingDeleted"
                                           OnChange="MeasureSpaceAsync" />
                             <MudElement HtmlTag="div"
                                         Class="fixed-width">
@@ -205,10 +205,10 @@
                                           OnIcon="@Icons.Material.Rounded.Headset"
                                           OffIcon="@Icons.Material.Rounded.HeadsetOff"
                                           Max="UserSettings.MaximumVolume"
+                                          Disabled="@(!RecordsVoiceChat)"
                                           OnClick="ToggleVoiceVolume"
                                           Value="Controller.Settings.VoiceLevel"
-                                          ValueChanged="SetVoiceVolume"
-                                          Disabled="@(!RecordsVoiceChat)" />
+                                          ValueChanged="SetVoiceVolume" />
                             <FieldDetail Class="fixed-width"
                                          Detail="@RecordedAudioDetail">
                                 <ChoiceSelect T="bool"
@@ -238,13 +238,13 @@
                                           OnIcon="@Icons.Material.Rounded.Mic"
                                           OffIcon="@Icons.Material.Rounded.MicOff"
                                           Max="UserSettings.MaximumVolume"
+                                          Disabled="@(!Controller.Settings.Microphone)"
                                           OnClick="ToggleMicrophoneVolume"
                                           Value="Controller.Settings.MicrophoneLevel"
-                                          ValueChanged="SetMicrophoneVolume"
-                                          Disabled="@(!Controller.Settings.Microphone)" />
-                            <IconButton Icon="@(Testing() ? Icons.Material.Rounded.Stop : Icons.Material.Rounded.Hearing)"
-                                        Text="@(Testing() ? "Stop Test" : "Test Microphone")"
-                                        Color="@(Testing() ? Color.Info : Color.Default)"
+                                          ValueChanged="SetMicrophoneVolume" />
+                            <IconButton Icon="@(Testing ? Icons.Material.Rounded.Stop : Icons.Material.Rounded.Hearing)"
+                                        Text="@(Testing ? "Stop Test" : "Test Microphone")"
+                                        Color="@(Testing ? Color.Info : Color.Default)"
                                         Disabled="TestDisabled"
                                         OnClick="ToggleMicrophoneTestAsync" />
                             <DeviceSelect Devices="_microphones"

@@ -152,7 +152,6 @@ public sealed partial class MainWindow : Window
             HostPage = @"wwwroot\index.html",
             StartPath = $"/{Clips.Route}",
             Services = _services,
-
             Template = new ControlTemplate
             {
                 VisualTree = new FrameworkElementFactory(typeof(PageWebView), "WebView"),

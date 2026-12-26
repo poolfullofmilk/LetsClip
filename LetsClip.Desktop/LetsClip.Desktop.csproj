@@ -4,7 +4,7 @@
         <RuntimeIdentifier>win-x64</RuntimeIdentifier>
         <UseWindowsForms>true</UseWindowsForms>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <Version>2.2.14</Version>
+        <Version>2.2.15</Version>
         <Product>LetsClip</Product>
     </PropertyGroup>
     <Import Project="..\LetsShared.Desktop\App.targets" />

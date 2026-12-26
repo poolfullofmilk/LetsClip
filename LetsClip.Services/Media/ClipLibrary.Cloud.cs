@@ -240,14 +240,7 @@ public sealed partial class ClipLibrary
         {
             if (File.Exists(path))
             {
-                UpdateMetadata(path, metadata =>
-                    metadata with
-                    {
-                        CloudLink = null,
-                        CloudBehind = false,
-                        CloudRenamed = false,
-                    }
-                );
+                UpdateMetadata(path, Unlinked);
             }
             else
             {
@@ -322,13 +315,7 @@ public sealed partial class ClipLibrary
     {
         var here = File.Exists(path);
         UpdateMetadata(path, metadata =>
-            metadata.CloudLink == link
-                ? metadata with
-                {
-                    CloudLink = null,
-                    UploadsItself = false,
-                }
-                : metadata
+            metadata.CloudLink == link ? Unlinked(metadata) : metadata
         );
 
         if (!here && ReadStored(path) is { CloudLink: null })
@@ -339,6 +326,17 @@ public sealed partial class ClipLibrary
         s_logger.Info(
             $"Unlisted A Cloud Clip: Clip={Path.GetFileName(path)}, Reason=Left The Cloud"
         );
+    }
+
+    private static ClipMetadata Unlinked(ClipMetadata stored)
+    {
+        return stored with
+        {
+            CloudLink = null,
+            CloudBehind = false,
+            CloudRenamed = false,
+            UploadsItself = false,
+        };
     }
 
     private static string EncodedCardOf(string path, ClipMetadata stored)
@@ -352,13 +350,7 @@ public sealed partial class ClipLibrary
 
     private static ClipMetadata WithoutLocalFiles(ClipMetadata details)
     {
-        return details.WithoutPicks() with
-        {
-            Export = null,
-            CloudBehind = false,
-            CloudRenamed = false,
-            UploadsItself = false,
-        };
+        return Unlinked(details.WithoutPicks()) with { Export = null };
     }
 
     private static CloudCard? CardOf(string? details)
@@ -416,6 +408,7 @@ public sealed partial class ClipLibrary
             && !IsDue(stored with { Title = "Ace" })
             && !IsDue(stored with { Cut = true })
             && !IsDue(stored with { CloudLink = "link" })
+            && !IsDue(Unlinked(stored with { CloudLink = "link" }))
             && TwinOf(new CloudCard("Kept.mp4", edited), [Here("Kept.mp4", 5)]) is null
             && TwinOf(card, [Here("Kept (2).mp4", 5), Here("kept.mp4", 4)])
                 is (@"C:\Clips\kept.mp4", _)

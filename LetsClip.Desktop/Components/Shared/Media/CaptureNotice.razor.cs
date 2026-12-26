@@ -1,16 +1,14 @@
 using LetsClip.Data.Enums;
 using LetsClip.Data.ViewModels;
-using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class CaptureNotice
+public sealed partial class CaptureNotice
 {
     private CaptureStatus Status => Controller.Recorder.Status;
 
-    private (Severity Severity, string Text)? Alert =>
-        Controller.ShowsError && Status.Message is { } error ? (Severity.Error, error)
-        : Status is { State: CaptureState.Recording, Warning: { } warning }
-            ? (Severity.Warning, warning)
+    private string? Text =>
+        Controller.ShowsError ? Status.Message
+        : Status.State is CaptureState.Recording ? Status.Warning
         : null;
 }

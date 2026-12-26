@@ -132,7 +132,7 @@ public sealed partial class GameWatcher : IDisposable
         _games = games;
         if (GameKey is { } key && !games.ContainsKey(key))
         {
-            ForgetGame();
+            SetGame(null);
         }
     }
 
@@ -158,7 +158,7 @@ public sealed partial class GameWatcher : IDisposable
         }
 
         _enabled = enabled;
-        ForgetGame();
+        SetGame(null);
         _timer.Change(enabled ? TimeSpan.Zero : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
@@ -388,7 +388,7 @@ public sealed partial class GameWatcher : IDisposable
             )
             {
                 s_logger.Info($"Found A Game Closed: Game={running.Name}");
-                ForgetGame();
+                SetGame(null);
                 GameChanged?.Invoke();
                 running = null;
             }
@@ -449,11 +449,7 @@ public sealed partial class GameWatcher : IDisposable
                         return;
                     }
 
-                    GameProcessId = processId;
-                    _game = next;
-                    _window = 0;
-                    _refused.Clear();
-                    _passedOver.Clear();
+                    SetGame(next, processId);
                 }
 
                 s_logger.Info(
@@ -527,12 +523,12 @@ public sealed partial class GameWatcher : IDisposable
             || string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void ForgetGame()
+    private void SetGame(GameEntry? game, int processId = 0)
     {
         lock (_gate)
         {
-            _game = null;
-            GameProcessId = 0;
+            GameProcessId = processId;
+            _game = game;
             _window = 0;
             _refused.Clear();
             _passedOver.Clear();
@@ -543,7 +539,7 @@ public sealed partial class GameWatcher : IDisposable
     {
         _enabled = false;
         _timer.Dispose();
-        ForgetGame();
+        SetGame(null);
         GC.SuppressFinalize(this);
     }
 

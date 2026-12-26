@@ -95,27 +95,24 @@ else
                                         Color="@(_cropping ? Color.Info : Color.Default)"
                                         Disabled="CropDisabled"
                                         OnClick="ToggleCrop" />
-                            <MudElement HtmlTag="div"
-                                        Class="d-flex gap-2">
-                                <TrimField Edge="Start"
-                                           Icon="@Icons.Material.Rounded.FirstPage"
-                                           Value="_range.Start"
-                                           Disabled="@(!Changeable)"
-                                           OnCommit="@(start => JavaScript.CallAsync("letsClip.place", "start", start))"
-                                           OnSet="@(() => JavaScript.CallAsync("letsClip.mark", "start"))"
-                                           OnStep="@(direction => JavaScript.CallAsync("letsClip.stepEdge", "start", direction))"
-                                           CanEarlier="@(_range.Start > 0)"
-                                           CanLater="@CanStartLater" />
-                                <TrimField Edge="End"
-                                           Icon="@Icons.Material.Rounded.LastPage"
-                                           Value="_range.End"
-                                           Disabled="@(!Changeable)"
-                                           OnCommit="@(end => JavaScript.CallAsync("letsClip.place", "end", end))"
-                                           OnSet="@(() => JavaScript.CallAsync("letsClip.mark", "end"))"
-                                           OnStep="@(direction => JavaScript.CallAsync("letsClip.stepEdge", "end", direction))"
-                                           CanEarlier="@CanEndEarlier"
-                                           CanLater="@(_range.End < Duration)" />
-                            </MudElement>
+                            <TrimField Edge="Start"
+                                       Icon="@Icons.Material.Rounded.FirstPage"
+                                       Value="_range.Start"
+                                       Disabled="@(!Changeable)"
+                                       OnCommit="@(start => JavaScript.CallAsync("letsClip.place", "start", start))"
+                                       OnSet="@(() => JavaScript.CallAsync("letsClip.mark", "start"))"
+                                       OnStep="@(direction => JavaScript.CallAsync("letsClip.stepEdge", "start", direction))"
+                                       CanEarlier="@(_range.Start > 0)"
+                                       CanLater="@CanStartLater" />
+                            <TrimField Edge="End"
+                                       Icon="@Icons.Material.Rounded.LastPage"
+                                       Value="_range.End"
+                                       Disabled="@(!Changeable)"
+                                       OnCommit="@(end => JavaScript.CallAsync("letsClip.place", "end", end))"
+                                       OnSet="@(() => JavaScript.CallAsync("letsClip.mark", "end"))"
+                                       OnStep="@(direction => JavaScript.CallAsync("letsClip.stepEdge", "end", direction))"
+                                       CanEarlier="@CanEndEarlier"
+                                       CanLater="@(_range.End < Duration)" />
                         </MudElement>
                         <MudElement HtmlTag="div"
                                     Class="control-line">
@@ -131,7 +128,7 @@ else
                             <IconButton Icon="@(_paused ? Icons.Material.Rounded.PlayArrow : Icons.Material.Rounded.Pause)"
                                         Text="@(_paused ? "Play" : "Pause")"
                                         Disabled="@(!Editable)"
-                                        OnClick="TogglePlayAsync" />
+                                        OnClick="@(() => JavaScript.CallAsync(_paused ? "letsClip.play" : "letsClip.pause"))" />
                             <PlayerVolume Disabled="@(!Audible)" />
                             <IconButton Icon="@Icons.Material.Rounded.Fullscreen"
                                         Text="Full Screen"
@@ -229,7 +226,7 @@ else
                              KeptCrop="_crop"
                              StreamsChanged="OnStreamsChanged"
                              FileSteps="FileSteps()"
-                             FileWorking="FileWorking()"
+                             FileWorking="FileWorking"
                              Media="media">
                     <SettingRow Title="@SourceKind">
                         <Tooltip Text="@($"Show {clip.Source} Clips")">

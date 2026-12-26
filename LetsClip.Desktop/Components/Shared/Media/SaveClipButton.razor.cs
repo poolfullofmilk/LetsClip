@@ -8,7 +8,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class SaveClipButton
+public sealed partial class SaveClipButton
 {
     [Inject]
     public required DesktopShell Shell { get; set; }
@@ -22,15 +22,13 @@ public partial class SaveClipButton
     private Timer? _ticking;
     private MudMenu? _menu;
 
-    private bool _starting;
+    private bool IsStarting { get; set; }
 
     private string ArrowText =>
         Controller.RecordingSince is null ? "Record Until Stopped" : "Stop and Save";
 
-    private bool MenuOpens()
-    {
-        return Controller.RecordingSince is not null || (Controller.IsRecording && !_starting);
-    }
+    private bool MenuOpens =>
+        Controller.RecordingSince is not null || (Controller.IsRecording && !IsStarting);
 
     private async Task TryAgainAsync()
     {
@@ -111,7 +109,7 @@ public partial class SaveClipButton
     {
         await (_menu?.CloseMenuAsync() ?? Task.CompletedTask);
 
-        _starting = true;
+        IsStarting = true;
         StateHasChanged();
         try
         {
@@ -122,7 +120,7 @@ public partial class SaveClipButton
         }
         finally
         {
-            _starting = false;
+            IsStarting = false;
         }
     }
 

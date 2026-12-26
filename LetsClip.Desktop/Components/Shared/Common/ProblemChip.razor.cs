@@ -3,7 +3,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Common;
 
-public partial class ProblemChip
+public sealed partial class ProblemChip
 {
     [Parameter]
     public required string Text { get; set; }

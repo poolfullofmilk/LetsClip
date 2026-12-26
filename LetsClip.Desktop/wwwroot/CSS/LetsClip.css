@@ -55,7 +55,7 @@ body {
 }
 
 .mud-button-root.waiting {
-    outline: 2px solid var(--mud-palette-info);
+    outline: var(--focus-ring);
     outline-offset: 2px;
 }
 

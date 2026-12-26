@@ -3,7 +3,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Common;
 
-public partial class CostSelect
+public sealed partial class CostSelect
 {
     [Parameter]
     public required string Label { get; set; }

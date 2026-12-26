@@ -9,13 +9,15 @@ public readonly record struct Hotkey(HotkeyModifiers Modifiers, int VirtualKey)
 
     private static readonly Dictionary<string, int> s_keys = BuildKeys();
 
-    private static readonly (HotkeyModifiers Flag, string Name)[] s_modifierNames =
-    [
-        (HotkeyModifiers.Control, "Ctrl"),
-        (HotkeyModifiers.Alt, "Alt"),
-        (HotkeyModifiers.Shift, "Shift"),
-        (HotkeyModifiers.Windows, "Win"),
-    ];
+    private static readonly OrderedDictionary<string, HotkeyModifiers> s_modifiers = new(
+        StringComparer.OrdinalIgnoreCase
+    )
+    {
+        ["Ctrl"] = HotkeyModifiers.Control,
+        ["Alt"] = HotkeyModifiers.Alt,
+        ["Shift"] = HotkeyModifiers.Shift,
+        ["Win"] = HotkeyModifiers.Windows,
+    };
 
     private static readonly HashSet<int> s_quietKeys = [.. Enumerable.Range(0x70, 24), 0x13, 0x91];
 
@@ -35,9 +37,9 @@ public readonly record struct Hotkey(HotkeyModifiers Modifiers, int VirtualKey)
         var key = VirtualKey;
         return string.Join(
             "+",
-            s_modifierNames
-                .Where(modifier => modifiers.HasFlag(modifier.Flag))
-                .Select(modifier => modifier.Name)
+            s_modifiers
+                .Where(modifier => modifiers.HasFlag(modifier.Value))
+                .Select(modifier => modifier.Key)
                 .Append(s_keys.First(entry => entry.Value == key).Key)
         );
     }
@@ -48,14 +50,7 @@ public readonly record struct Hotkey(HotkeyModifiers Modifiers, int VirtualKey)
         var parts = (text ?? "").Split('+', StringSplitOptions.TrimEntries);
         foreach (var part in parts[..^1])
         {
-            modifiers |= part.ToUpperInvariant() switch
-            {
-                "CTRL" => HotkeyModifiers.Control,
-                "ALT" => HotkeyModifiers.Alt,
-                "SHIFT" => HotkeyModifiers.Shift,
-                "WIN" => HotkeyModifiers.Windows,
-                _ => (HotkeyModifiers)(-1),
-            };
+            modifiers |= s_modifiers.GetValueOrDefault(part, (HotkeyModifiers)(-1));
         }
 
         if (modifiers < 0 || !s_keys.TryGetValue(parts[^1], out var virtualKey))

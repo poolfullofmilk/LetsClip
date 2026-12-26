@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class TrimField
+public sealed partial class TrimField
 {
     [Parameter]
     public required string Edge { get; set; }

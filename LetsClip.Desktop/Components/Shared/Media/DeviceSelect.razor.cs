@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class DeviceSelect
+public sealed partial class DeviceSelect
 {
     [Parameter]
     public required IReadOnlyList<AudioDeviceInfo>? Devices { get; set; }

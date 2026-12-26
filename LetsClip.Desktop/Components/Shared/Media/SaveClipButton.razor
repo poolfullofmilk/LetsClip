@@ -36,21 +36,21 @@
         </Tooltip>
         <Tooltip Text="@ArrowText"
                  Placement="Placement.Bottom"
-                 Disabled="@(!MenuOpens())">
+                 Disabled="@(!MenuOpens)">
             <MudMenu @ref="_menu"
                      Dense
-                     Disabled="@(!MenuOpens())"
+                     Disabled="@(!MenuOpens)"
                      AnchorOrigin="Origin.BottomRight"
                      TransformOrigin="Origin.TopRight">
                 <ActivatorContent>
                     <MudButton Variant="Variant.Filled"
                                Color="@(Controller.RecordingSince is null ? Color.Info : Color.Error)"
                                Size="Size.Small"
-                               Disabled="@(!MenuOpens())"
+                               Disabled="@(!MenuOpens)"
                                Class="save-arrow"
                                aria-label="@ArrowText"
                                OnClick="ToggleMenuAsync">
-                        @if (_starting)
+                        @if (IsStarting)
                         {
                             <ButtonSpinner Size="Size.Small" />
                         }

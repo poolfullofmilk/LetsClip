@@ -14,7 +14,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class ExportPanel
+public sealed partial class ExportPanel
 {
     [Parameter]
     public required ClipInfo Clip { get; set; }
@@ -99,11 +99,6 @@ public partial class ExportPanel
 
     private bool VideoPicked => _marks?.NoVideo != true;
 
-    private (int Width, int Height) Frame =>
-        IsCropped && Crop!.PixelsOf(Media.Width, Media.Height) is var (width, height, _, _)
-            ? (width, height)
-            : (Media.Width, Media.Height);
-
     private SoundMix Sound => _marks?.Mix ?? s_asRecorded;
 
     private static readonly SoundMix s_asRecorded = new();
@@ -122,8 +117,7 @@ public partial class ExportPanel
         AudioTracks.Microphone,
     ];
 
-    private IEnumerable<string> ShownParts =>
-        s_partOrder.Where(part => Media.HeardParts.Contains(part));
+    private IEnumerable<string> ShownParts => s_partOrder.Intersect(Media.HeardParts);
 
     private bool WithAudio => Track is not null;
 
@@ -325,7 +319,10 @@ public partial class ExportPanel
         ) + (IsBalanced ? (long)(SizeBudget.AudioBitsPerSecond / 8 * Range.Length) : 0);
 
     private string ExportResolutionText =>
-        !KeepsVideo ? "None" : Formatter.FormatResolution(Frame.Width, Frame.Height);
+        !KeepsVideo ? "None"
+        : IsCropped && Crop!.PixelsOf(Media.Width, Media.Height) is var (width, height, _, _)
+            ? Formatter.FormatResolution(width, height)
+        : Formatter.FormatResolution(Media.Width, Media.Height);
 
     private string? ProgressText(ExportProgress progress)
     {
@@ -372,7 +369,7 @@ public partial class ExportPanel
 
     private SoundMix Toggled(string part)
     {
-        return WithPart(Sound, part, !Sound.Keeps(part), null);
+        return WithPart(part, !Sound.Keeps(part), Sound.LevelOf(part));
     }
 
     private string VolumeText(string part)
@@ -402,7 +399,7 @@ public partial class ExportPanel
         };
     }
 
-    private Task ToggleVideo()
+    private Task ToggleVideoAsync()
     {
         return SetPicksAsync(Sound, !KeepsVideo);
     }
@@ -415,31 +412,23 @@ public partial class ExportPanel
     private Task SetLevelAsync(string part, double level)
     {
         return SetPicksAsync(
-            WithPart(Sound, part, level > 0, level > 0 ? level : null),
+            WithPart(part, level > 0, level > 0 ? level : Sound.LevelOf(part)),
             VideoPicked
         );
     }
 
-    private SoundMix WithPart(SoundMix sound, string part, bool kept, double? level)
+    private SoundMix WithPart(string part, bool kept, double level)
     {
         if (!Media.HasSeparateTracks)
         {
-            return sound with { Game = kept, Voice = kept, Microphone = kept };
+            return Sound with { Game = kept, Voice = kept, Microphone = kept };
         }
 
         return part switch
         {
-            AudioTracks.Microphone => sound with
-            {
-                Microphone = kept,
-                MicrophoneVolume = level ?? sound.MicrophoneVolume,
-            },
-            AudioTracks.Voice => sound with
-            {
-                Voice = kept,
-                VoiceVolume = level ?? sound.VoiceVolume,
-            },
-            _ => sound with { Game = kept, GameVolume = level ?? sound.GameVolume },
+            AudioTracks.Microphone => Sound with { Microphone = kept, MicrophoneVolume = level },
+            AudioTracks.Voice => Sound with { Voice = kept, VoiceVolume = level },
+            _ => Sound with { Game = kept, GameVolume = level },
         };
     }
 
@@ -516,7 +505,7 @@ public partial class ExportPanel
 
     protected override void OnParametersSet()
     {
-        if (_marks is null || _markedPath != Clip.Path || _markedWrite != Clip.WrittenUtc)
+        if (_marks is null || _marked != (Clip.Path, Clip.WrittenUtc))
         {
             ReadMarks();
         }
@@ -529,12 +518,11 @@ public partial class ExportPanel
 
     private long _savingSince;
 
-    private string? _markedPath;
-    private DateTime _markedWrite;
+    private (string? Path, DateTime Written) _marked;
 
     private void ReadMarks()
     {
-        (_markedPath, _markedWrite) = (Clip.Path, Clip.WrittenUtc);
+        _marked = (Clip.Path, Clip.WrittenUtc);
         _marks = ClipLibrary.DetailsOf(Clip.Path);
     }
 

@@ -6,7 +6,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class GameSettingsButton
+public sealed partial class GameSettingsButton
 {
     [Inject]
     public required CaptureController Controller { get; set; }
@@ -21,20 +21,16 @@ public partial class GameSettingsButton
 
     private GameCapture Saved => Controller.GameSettingsOf(Game.Key) ?? new GameCapture(Game.Key);
 
-    private string? Summary
-    {
-        get
-        {
-            var saved = Saved;
-            string?[] parts =
-            [
-                saved.Seconds is { } seconds ? Formatter.FormatDuration(seconds) : null,
-                saved.Resolution is { } lines ? Formatter.FormatLines(lines) : null,
-                saved.FrameRate is { } rate ? Formatter.FormatFrameRate(rate) : null,
-            ];
-            return saved.IsDefault ? null : string.Join(", ", parts.OfType<string>());
-        }
-    }
+    private string Summary =>
+        string.Join(
+            ", ",
+            new[]
+            {
+                Saved.Seconds is { } seconds ? Formatter.FormatDuration(seconds) : null,
+                Saved.Resolution is { } lines ? Formatter.FormatLines(lines) : null,
+                Saved.FrameRate is { } rate ? Formatter.FormatFrameRate(rate) : null,
+            }.OfType<string>()
+        );
 
     private (int Seconds, int Lines, int Rate) Applied(GameCapture game)
     {

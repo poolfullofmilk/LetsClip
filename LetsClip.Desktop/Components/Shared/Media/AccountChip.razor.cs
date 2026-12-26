@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Components.Web;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class AccountChip
+public sealed partial class AccountChip
 {
     [Parameter]
     public required string Icon { get; set; }

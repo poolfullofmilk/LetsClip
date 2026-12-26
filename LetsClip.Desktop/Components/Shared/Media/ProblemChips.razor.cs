@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class ProblemChips
+public sealed partial class ProblemChips
 {
     [Inject]
     public required DesktopShell Shell { get; set; }

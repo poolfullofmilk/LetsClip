@@ -8,11 +8,11 @@ The owner's own lightweight Medal.tv for Windows 11: an instant replay recorder 
 | `LetsClip.Services` | `Capture` (`CaptureController` is the one entry point), `Games`, `Media` (`FFmpeg`, `ClipLibrary.*`, `ClipExporter`, `ExportRunner`), `Integration` (Discord, cloud, sign in, the website in `Site`), `Storage` (`UserSettings`) |
 | `LetsClip.Desktop` | `App`, `MainWindow`, `Tray`, `Interop`, `Components` (pages `Clips`, `ClipEditor`, `Settings`), `wwwroot`, `FFmpeg` (scripts and patches, binaries fetched), `Voice` (keyword model and RNNoise, in git) |
 | `LetsShared.Look`, `LetsShared.Desktop` | Copies pinned by `LetsShared.pin`, never edited here: the change goes into LetsShared, and `powershell -File ..\LetsShared\Sync.ps1 -App .` takes only what is committed there. The website is packed from the same copies, so one sync serves both |
-| `Tests` | Sandbox, page driver, stand-in cloud |
+| `Tests` | Sandbox, page driver, stand-in cloud, check of the website's editor |
 
 **Read an area's rules whole before planning or changing it, and correct them in the same round.** They load by themselves only once a file they name is opened. In `.claude/rules/`: `capture`, `sound`, `saves`, `library` (files on disk, cuts, pictures), `editor`, `clips-page` (cards, preview, page scripts), `settings` (page, defaults, game icons), `shell` (window, tray, notices, updates), `export-discord`, `cloud`, `website`. Then `Docs/Verify.md` before testing, `Docs/Measure.md` for the recorder's test pass and what things cost, `Docs/Release.md` before publishing, `LetsClip.Desktop/FFmpeg/README.md` before touching FFmpeg.
 
-**No comments anywhere in the code**, C#, Razor, CSS, JavaScript, XAML, project files and scripts alike, over the global comment rules. A reason worth keeping goes into its area's rules. Before changing what looks odd, search the older reasons, since most odd things were asked for: `git show 59d2c2d:<file>` (the comments), `59d2c2d:CLAUDE.md` (with measurements), and in `278989f:Docs/` `History.md`, `Capture.md`, `Export.md`, `Layout.md`, `Behaviour.md`, `Recovery.md`.
+**No comments, in any file** (the owner). A reason worth keeping goes into its area's rules. Before changing what looks odd, search the older reasons, since most odd things were asked for: `git show 59d2c2d:<file>` (the comments), `59d2c2d:CLAUDE.md` (with measurements), and in `278989f:Docs/` `History.md`, `Capture.md`, `Export.md`, `Layout.md`, `Behaviour.md`, `Recovery.md`.
 
 ## Build And Run
 
@@ -21,7 +21,7 @@ powershell -ExecutionPolicy Bypass -File LetsClip.Desktop/FFmpeg/Get-FFmpeg.ps1
 dotnet build LetsClip.slnx
 ```
 
-- Fetch FFmpeg after cloning and whenever its pin moves; `RequireFFmpeg` stops a build without it.
+- Fetch FFmpeg after cloning and whenever its pin moves.
 - A Release is one self contained ReadyToRun exe of about 112 MB, unpacked once under `%Temp%\.net\LetsClip`.
 - Razor errors in unchanged files in Release alone: `dotnet build-server shutdown`.
 - NLog and WebView2 come with the shared projects; MudBlazor stays named in Services, whose path to its stylesheet needs it, so its version is raised there and in LetsShared together.
@@ -43,7 +43,7 @@ A Debug build uses `LetsClip Debug` (`AppInfo.FolderName`). `LETSCLIP_ROOT` move
 ## The Owner's Rules
 
 **Working**
-- A remark about one place is a rule for every place; pixel perfect means measured. A handoff or audit never overrides these rules, and each fix it claims is rerun.
+- Pixel perfect means measured. A handoff or audit never overrides these rules, and each fix it claims is rerun.
 - The path that counts: a save, a name, a cut, then Save, Upload and Send. No extra press on it, nothing lost, nothing said twice. Record Until Stopped, monitor recording and sound alone are used on another PC, so a log that never shows them is no reason to remove them.
 - An unedited replay clip goes to the cloud by itself after 2 hours (`cloud.md`); every other clip stays on the PC until an upload is pressed. Reliability goes before lighter or smoother. Performance work is reported with numbers first and done only on the owner's pick.
 - Windows 11 only, no fallback and no mention of anything older. HDR stays blocked with its message.
@@ -59,7 +59,7 @@ A Debug build uses `LetsClip Debug` (`AppInfo.FolderName`). `LETSCLIP_ROOT` move
 
 **Problems**
 - What can fix itself does so unnoticed. A lasting problem of one setting is an underlined warning chip left of its control that opens its fix, a global one also an app bar chip (`ProblemChips`), a failed press a warning snackbar, a lasting recording problem the chip in the app bar's centre (`CaptureNotice`). A Notice sits only inside a panel.
-- A control that would change nothing is disabled; one already on can always be turned off.
+- A control that would change nothing is disabled.
 
 **Look and movement**
 - Everything moves on `--ease`: 160 ms for a hover, 220 ms for what arrives or leaves, 340 ms (`--travel-time`) on `--travel-ease` for what crosses the page. Nothing cuts where it can fade, sound included. Loading is one centred spinner after 300 ms, never a skeleton.
@@ -74,13 +74,8 @@ A Debug build uses `LetsClip Debug` (`AppInfo.FolderName`). `LETSCLIP_ROOT` move
 
 ## Every Round
 
-1. `git pull`, since the owner edits the README on GitHub.
-2. Build, then `powershell -File ~/.claude/scripts/Check.ps1`, then remove what the round left needless.
-3. Test once, on the final code, only where the change reaches (`Docs/Verify.md`). Never call something done that was not seen working.
-4. Correct the docs. Only an AI reads them: rules, reasons and traps with the code's own names, never a story, a date or what the code already says.
-5. Release only once the owner said publish (`Docs/Release.md`).
-
-Close any LetsClip through its signal (`LetsClip.Exit`) or the tray, never `Stop-Process`, which can leave AMF stuck.
+- `git pull` first, since the owner edits the README on GitHub.
+- Close any LetsClip through its signal (`LetsClip.Exit`) or the tray, never `Stop-Process`, which can leave AMF stuck.
 
 ## Work Laptop
 

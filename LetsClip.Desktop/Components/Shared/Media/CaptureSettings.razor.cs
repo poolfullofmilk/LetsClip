@@ -7,7 +7,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class CaptureSettings
+public sealed partial class CaptureSettings
 {
     [Inject]
     public required DesktopShell Shell { get; set; }

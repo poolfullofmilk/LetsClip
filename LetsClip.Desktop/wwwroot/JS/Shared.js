@@ -55,6 +55,11 @@ window.letsClip = (() => {
         return rest > 0 || !text ? `${text}${String(rest).replace(".", separator)}s` : text;
     };
 
+    const write = (place, text) => {
+        const line = place.firstChild ?? place.appendChild(new Text());
+        if (line.data !== text) line.data = text;
+    };
+
     let tinted = null;
     const tint = async (url) => {
         tinted = url;
@@ -67,11 +72,14 @@ window.letsClip = (() => {
             const backdrop = document.createElement("canvas");
             backdrop.className = "backdrop";
             [backdrop.width, backdrop.height] = [160, 90];
+            const blurred = [160, 80, 40, 20, 10, 20, 40, 80].reduce((from, width) => {
+                const next = Object.assign(document.createElement("canvas"), { width, height: Math.ceil((width * 9) / 16) });
+                next.getContext("2d").drawImage(from, 0, 0, next.width, next.height);
+                return next;
+            }, still);
             const pen = backdrop.getContext("2d");
-            pen.filter = "blur(12px)";
-            pen.drawImage(still, -24, -14, 208, 118);
+            pen.drawImage(blurred, -24, -14, 208, 118);
             pen.fillStyle = getComputedStyle(document.body).getPropertyValue("--tint-grey");
-            pen.filter = "none";
             pen.fillRect(0, 0, 160, 90);
             document.body.prepend(backdrop);
         }
@@ -108,7 +116,7 @@ window.letsClip = (() => {
             if (!holder.isConnected) return;
             const video = document.createElement("video");
             applySound(video);
-            const { link, file } = holder.closest(".hover-card")?.dataset ?? {};
+            const { link, file } = holder.closest(".hover-card").dataset;
             window.letsClip.prepare?.(file);
             video.src = copies.get(link) ?? holder.dataset.clip;
             video.currentTime = holder.dataset.start ?? 0;
@@ -122,7 +130,7 @@ window.letsClip = (() => {
             const show = () => {
                 const at = wanted ?? video.currentTime;
                 bar.style.setProperty("--played", at / video.duration);
-                time.textContent = lengthText(Math.round(at));
+                write(time, lengthText(Math.round(at)));
             };
             const jump = () => {
                 if (wanted === null || video.seeking) return;
@@ -223,5 +231,5 @@ window.letsClip = (() => {
     document.addEventListener("visibilitychange", stopPreview);
     document.documentElement.addEventListener("pointerleave", stopPreview);
 
-    return { sound, applySound, setVolume, leave, tint, tenthsOf, lengthText };
+    return { sound, applySound, setVolume, leave, tint, tenthsOf, lengthText, write };
 })();

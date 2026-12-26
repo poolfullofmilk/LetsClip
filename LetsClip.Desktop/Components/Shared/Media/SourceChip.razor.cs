@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class SourceChip
+public sealed partial class SourceChip
 {
     [Parameter]
     public required ClipInfo Clip { get; set; }

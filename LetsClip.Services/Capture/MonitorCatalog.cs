@@ -46,7 +46,7 @@ public static unsafe partial class MonitorCatalog
                                 description.Top,
                                 description.Right - description.Left,
                                 description.Bottom - description.Top,
-                                RotationOf(description.Rotation),
+                                Math.Max(description.Rotation - 1, 0) * 90,
                                 detail?.RefreshRate ?? 60,
                                 description.Left == 0 && description.Top == 0,
                                 detail?.IsHdr ?? false,
@@ -200,17 +200,6 @@ public static unsafe partial class MonitorCatalog
         {
             _ = Marshal.Release(factory);
         }
-    }
-
-    private static int RotationOf(int dxgiRotation)
-    {
-        return dxgiRotation switch
-        {
-            2 => 90,
-            3 => 180,
-            4 => 270,
-            _ => 0,
-        };
     }
 
     private static nint Method(nint instance, int slot)

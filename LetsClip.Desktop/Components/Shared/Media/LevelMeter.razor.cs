@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class LevelMeter : IDisposable
+public sealed partial class LevelMeter : IDisposable
 {
     [Parameter]
     public required Func<double> Read { get; set; }

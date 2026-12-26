@@ -8,7 +8,7 @@ using NLog;
 
 namespace LetsClip.Services.Capture;
 
-public static partial class AudioDevices
+public static class AudioDevices
 {
     public const string AutomaticId = "";
 

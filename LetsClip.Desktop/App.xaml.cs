@@ -116,16 +116,13 @@ public sealed partial class App : Application
             s_logger.Error(exceptionArgs.Exception, "Failed In The Page");
         };
         TaskScheduler.UnobservedTaskException += (_, exceptionArgs) =>
-        {
             s_logger.Error(exceptionArgs.Exception, "Failed In A Background Task");
-            exceptionArgs.SetObserved();
-        };
 
         s_logger.Info(
-            $"Started {AppInfo.DisplayName}: Version={AppInfo.VersionText}, Windows={AppInfo.WindowsText}, DotNet={Environment.Version}, Threads={Environment.ProcessorCount}, InTray={startsInTray}, Sandboxed={AppInfo.SandboxRoot is not null}"
+            $"Started {AppInfo.DisplayName}: Windows={Environment.OSVersion.Version.Build}, DotNet={Environment.Version}, Threads={Environment.ProcessorCount}, InTray={startsInTray}, Sandboxed={AppInfo.SandboxRoot is not null}"
         );
         var controller = new CaptureController();
-        LetsClip.Services.Media.ClipLibrary.IconOf = source =>
+        Services.Media.ClipLibrary.IconOf = source =>
         {
             var game = controller.GameNamed(source);
             return GameTile.FileAsync(game?.Path, game is { IsGame: false } ? null : source);

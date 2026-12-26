@@ -371,23 +371,20 @@ public sealed partial class ClipLibrary
 
     private static ClipMetadata? ReadJson(string file)
     {
-        for (var attempt = 1; File.Exists(file); attempt++)
+        for (var attempt = 1; attempt <= ReplaceAttempts && File.Exists(file); attempt++)
         {
             try
             {
                 return JsonSerializer.Deserialize<ClipMetadata>(File.ReadAllText(file));
             }
-            catch (Exception exception)
-                when (attempt < ReplaceAttempts
-                    && exception is IOException or UnauthorizedAccessException
-                )
-            {
-                Thread.Sleep(s_detailsRetry);
-            }
-            catch (Exception exception)
-                when (exception is IOException or UnauthorizedAccessException or JsonException)
+            catch (JsonException)
             {
                 return null;
+            }
+            catch (Exception exception)
+                when (exception is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(s_detailsRetry);
             }
         }
 

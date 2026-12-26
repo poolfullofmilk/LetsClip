@@ -7,6 +7,7 @@
                    Value="@_name"
                    ValueChanged="Type"
                    Immediate
+                   AutoFocus="@(!AsField)"
                    Placeholder="@Clip.DefaultTitle"
                    MaxLength="ClipNames.MaximumNameLength"
                    Disabled="@(AsField && Disabled)"

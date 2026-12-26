@@ -23,7 +23,7 @@ public sealed record CaptureOptions(
     bool CleanVoice
 )
 {
-    public bool SeparatesVoice => SystemAudio && GameProcess != 0;
+    public bool SeparatesVoice => GameProcess != 0;
 
     public bool SeparatesMicrophone =>
         MicrophoneId is not null && (CleanMicrophone || MicrophoneVolume != 1 || SeparatesVoice);
@@ -144,17 +144,17 @@ public sealed partial class ReplayRecorder : IDisposable
 
     public bool MayGoOn => _interrupted is { IsFresh: true };
 
+    private CaptureSession? Recording => Status.State == CaptureState.Recording ? _session : null;
+
     public bool HasOutgrown =>
-        Status.State == CaptureState.Recording
-        && _session is { Options: { GameWindow: not 0 } options } session
+        Recording is { Options: { GameWindow: not 0 } options } session
         && MonitorCatalog.ClientSizeOf(options.GameWindow) is not null
         && PictureSizeOf(options, options.Monitor) is var (width, height)
         && width * height > session.Size.Width * session.Size.Height * GrowthToRestart;
 
     public double HeldSeconds => _session is { } session ? session.HeldAt(session.MediaNow()) : 0;
 
-    public (int Width, int Height)? FrameSize =>
-        Status.State == CaptureState.Recording ? _session?.Size : null;
+    public (int Width, int Height)? FrameSize => Recording?.Size;
 
     public async Task<bool> StillAsync(string target)
     {
@@ -162,7 +162,7 @@ public sealed partial class ReplayRecorder : IDisposable
         Segment? newest;
         lock (_gate)
         {
-            session = Status.State == CaptureState.Recording ? _session : null;
+            session = Recording;
             newest = session?.Video?.Segments.Covering(
                 session.VideoEnd - (CaptureSession.SegmentSeconds / 2),
                 double.MaxValue
@@ -189,9 +189,7 @@ public sealed partial class ReplayRecorder : IDisposable
     }
 
     public double KeptSeconds =>
-        KeptToSave(Status.State == CaptureState.Recording ? _session : null) is { } kept
-            ? kept.Session.HeldAt(kept.Session.NewestEnd)
-            : 0;
+        KeptToSave(Recording) is { } kept ? kept.Session.HeldAt(kept.Session.NewestEnd) : 0;
 
     public VideoEncoder? Encoder { get; private set; }
 
@@ -231,7 +229,7 @@ public sealed partial class ReplayRecorder : IDisposable
             UpdateStatus(session, CaptureState.Recording);
             _health.Change(s_healthPeriod, s_healthPeriod);
             s_logger.Info(
-                $"Started Recording: Source={(session.Options.GameWindow != 0 ? "Game Window" : "Monitor")}, Monitor={session.Options.Monitor.Label}, Encoder={session.Encoder.Name}, Gpu={session.Encoder.GpuFrames}, Picture={session.Size.Width} x {session.Size.Height}, Fps={session.Options.FrameRate}, Keeps={session.Options.Seconds} s"
+                $"Started Recording: Source={(session.Options.GameWindow != 0 ? "Game Window" : "Monitor")}, Game={session.Options.GameName ?? "None"}, Monitor={session.Options.Monitor.Label}, Encoder={session.Encoder.Name}, Gpu={session.Encoder.GpuFrames}, Picture={session.Size.Width} x {session.Size.Height}, Fps={session.Options.FrameRate}, Keeps={session.Options.Seconds} s"
             );
             _ = GoOnAsync(session);
         }
@@ -274,40 +272,24 @@ public sealed partial class ReplayRecorder : IDisposable
                 Forget(null);
             }
 
-            var session = _session;
-            if (session is null)
+            if (_session is { } session)
             {
-                if (!restarts)
+                UpdateStatus(session, CaptureState.Stopping);
+                await Task.Run(() => session.Shutdown(keepReplay));
+                lock (_gate)
                 {
-                    SetStatus(status =>
-                        status.State == CaptureState.Error
-                            ? status with
-                            {
-                                State = CaptureState.Stopped,
-                                Message = null,
-                                Fix = CaptureFix.None,
-                            }
-                            : status
-                    );
+                    _session = null;
                 }
 
-                return;
-            }
+                FinishRecordingOf(session);
+                if (keepReplay)
+                {
+                    Keep(session);
+                }
 
-            UpdateStatus(session, CaptureState.Stopping);
-            await Task.Run(() => session.Shutdown(keepReplay));
-            lock (_gate)
-            {
-                _session = null;
+                _health.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                s_logger.Info($"Stopped Recording: Reason={why}, Ran={RanFor(session)}");
             }
-
-            FinishRecordingOf(session);
-            if (keepReplay)
-            {
-                Keep(session);
-            }
-
-            _health.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
             if (!restarts)
             {
@@ -321,8 +303,6 @@ public sealed partial class ReplayRecorder : IDisposable
                     }
                 );
             }
-
-            s_logger.Info($"Stopped Recording: Reason={why}, Ran={RanFor(session)}");
         }
         finally
         {
@@ -567,12 +547,11 @@ public sealed partial class ReplayRecorder : IDisposable
 
     private void CheckHealth()
     {
-        var session = _session;
+        var session = Recording;
         if (
             session?.Video is not { } video
             || session.Stopping
             || session.OriginTimestamp == _stalledOrigin
-            || Status.State != CaptureState.Recording
         )
         {
             return;
@@ -598,34 +577,32 @@ public sealed partial class ReplayRecorder : IDisposable
             return;
         }
 
-        var looksCloser = ++_healthTicks % 10 == 0;
-        if (looksCloser && RecordingNeedsStop(session))
+        if (++_healthTicks % 10 == 0)
         {
-            _ = EndRecordingAsync("The disk is almost full");
-        }
+            if (RecordingNeedsStop(session))
+            {
+                _ = EndRecordingAsync("The disk is almost full");
+            }
 
-        if (looksCloser)
-        {
             var isFree = RecordingSince is null && Volatile.Read(ref _saves) == 0;
             _outgrownLooks = isFree && HasOutgrown ? _outgrownLooks + 1 : 0;
             if (_outgrownLooks >= LooksToRestart)
             {
                 Outgrown?.Invoke();
             }
-        }
 
-        if (
-            looksCloser
-            && (video.Segments.IsSpilling || SegmentMemory.Held > SegmentMemory.Budget)
-            && (ClipSaver.FreeBytes(session.Folder) ?? 0) < StopFreeBytes
-        )
-        {
-            _ = FailAsync(
-                session,
-                "The disk is almost full and needs some free space",
-                fix: CaptureFix.Storage
-            );
-            return;
+            if (
+                (video.Segments.IsSpilling || SegmentMemory.Held > SegmentMemory.Budget)
+                && (ClipSaver.FreeBytes(session.Folder) ?? 0) < StopFreeBytes
+            )
+            {
+                _ = FailAsync(
+                    session,
+                    "The disk is almost full and needs some free space",
+                    fix: CaptureFix.Storage
+                );
+                return;
+            }
         }
 
         _problemTicks = session.Mixer?.Problem is null ? 0 : _problemTicks + 1;
@@ -650,9 +627,7 @@ public sealed partial class ReplayRecorder : IDisposable
             var video = session.Video;
             var target = session.Options.FrameRate;
             var slow = video is { SlowReports: >= SlowTicks, FramesPerSecond: { } measured }
-                ? target > 30
-                    ? $"Recording at {measured:0} of {target} FPS so pick a lower frame rate"
-                    : $"Recording at {measured:0} of {target} FPS"
+                ? $"Recording at {measured:0} of {target} FPS{(target > 30 ? " so pick a lower frame rate" : "")}"
                 : null;
             return new CaptureStatus(
                 state ?? status.State,
@@ -730,8 +705,7 @@ public sealed partial class ReplayRecorder : IDisposable
         CaptureSession? session;
         lock (_gate)
         {
-            session = _session;
-            _session = null;
+            (session, _session) = (_session, null);
         }
 
         session?.Shutdown();

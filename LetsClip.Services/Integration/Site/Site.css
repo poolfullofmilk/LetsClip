@@ -8,13 +8,6 @@ body.owner .guest {
     display: none !important;
 }
 
-.no-filter .backdrop {
-    inset: -64px;
-    width: calc(100% + 128px);
-    height: calc(100% + 128px);
-    filter: blur(32px);
-}
-
 .page-scroll {
     view-transition-scope: none;
 }
@@ -80,7 +73,13 @@ body.owner .guest {
 
 #filter-menu {
     position-anchor: --filter;
+    flex-direction: column;
+    max-height: calc(100% - var(--page-bottom));
 }
+
+    #filter-menu:popover-open {
+        display: flex;
+    }
 
 #clip-menu {
     position-anchor: --menu;
@@ -126,6 +125,10 @@ body.owner .guest {
             left: auto;
             rotate: 270deg;
         }
+
+.clip-card {
+    isolation: isolate;
+}
 
 .clip-link {
     position: absolute;
@@ -245,12 +248,17 @@ body:has(.editor) #clip-menu :is(.facts-line, .info-facts) {
 
 @media (min-width: 600px) {
     .mud-appbar:has(~ main .theatre) {
-        background: linear-gradient(rgb(0 0 0 / 50%), transparent);
+        background: linear-gradient(var(--shade), transparent);
     }
 
     .theatre[data-quiet] > .under:not(:has(:focus-visible)),
-    .mud-appbar:has(~ main .theatre[data-quiet]) {
+    .mud-appbar:not(:has(:focus-visible)):has(~ main .theatre[data-quiet]) {
         opacity: 0;
+    }
+
+    .theatre[data-quiet] > .under > *,
+    .mud-appbar:has(~ main .theatre[data-quiet]) {
+        pointer-events: none;
     }
 
     .theatre[data-quiet] video {
@@ -260,6 +268,15 @@ body:has(.editor) #clip-menu :is(.facts-line, .info-facts) {
 
 .volume[data-part=""] .volume-pop {
     display: none;
+}
+
+.player > video {
+    view-transition-name: clip;
+}
+
+.editor .player {
+    align-self: center;
+    width: min(100%, var(--clip-room) * var(--clip-aspect));
 }
 
 ::view-transition-group(clip) {
@@ -323,9 +340,17 @@ body:has(.editor) #clip-menu :is(.facts-line, .info-facts) {
 }
 
 @media (max-width: 1099.98px) {
+    :root:has(.editor) {
+        --page-bottom: 80px;
+    }
+
+        :root:has(.editor) .mud-snackbar-location-bottom-right {
+            bottom: var(--page-bottom);
+        }
+
     .split.editor {
         --clip-room: 60dvh;
-        container-type: inline-size;
+        container-type: normal;
         flex-direction: column;
         align-items: stretch;
         gap: 16px;
@@ -345,12 +370,45 @@ body:has(.editor) #clip-menu :is(.facts-line, .info-facts) {
                 order: -1;
                 margin: 0 !important;
             }
+
+    .editor .details > :last-child {
+        position: fixed;
+        z-index: 1;
+        inset: auto 0 -100px;
+        padding-inline: var(--page-side);
+        border-bottom: 100px solid var(--mud-palette-surface);
+        border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+        background-color: var(--mud-palette-surface);
+        box-shadow: var(--mud-elevation-4);
+    }
 }
 
 @media (max-height: 560px) and (hover: none) and (orientation: landscape) {
-    .mud-appbar:has(~ main .theatre) {
+    :root:has(.editor) {
+        --page-top: max(16px, env(safe-area-inset-top));
+        --page-bottom: 60px;
+    }
+
+    .mud-appbar:has(~ main :is(.theatre, .editor)) {
         display: none;
     }
+
+    .split.editor {
+        --timeline-height: 56px;
+        --clip-room: calc(100dvh - var(--page-bottom) - 132px);
+    }
+
+        .editor .main-panel > .mud-paper {
+            padding: 12px !important;
+        }
+
+        .editor .stage {
+            gap: 12px !important;
+        }
+
+        .editor .details > :last-child {
+            padding-block: 8px !important;
+        }
 
     .under {
         padding: 64px 16px 8px;
@@ -372,6 +430,10 @@ body:has(.editor) #clip-menu :is(.facts-line, .info-facts) {
         justify-self: start;
         margin-inline: var(--page-gutter);
     }
+
+        #filter-menu > .filter-list {
+            max-height: none;
+        }
 
     .clip-search {
         flex: 1 1 0 !important;

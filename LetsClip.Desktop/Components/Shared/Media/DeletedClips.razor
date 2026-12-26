@@ -5,7 +5,7 @@
         <IconButton Icon="@Icons.Material.Rounded.RestoreFromTrash"
                     Text="Recently Deleted"
                     Disabled="Empty"
-                    Busy="_listing"
+                    Busy="IsListing"
                     OnClick="OpenAsync" />
     </Tooltip>
     <FormPopover Open="_open"
@@ -44,7 +44,7 @@
                             </MudStack>
                             <IconButton Icon="@Icons.Material.Rounded.Restore"
                                         Text="Restore"
-                                        Disabled="IsBusy()"
+                                        Disabled="IsBusy"
                                         Busy="@(_restoring == clip)"
                                         OnClick="() => RestoreAsync([clip])" />
                         </MudStack>

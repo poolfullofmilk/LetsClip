@@ -15,7 +15,7 @@ using NLog;
 
 namespace LetsClip.Desktop.Components.Pages;
 
-public partial class Clips : IDisposable
+public sealed partial class Clips : IDisposable
 {
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
 
@@ -295,7 +295,7 @@ public partial class Clips : IDisposable
     }
 
     [JSInvokable]
-    public Task<string?> CopyCloudClip(string link)
+    public Task<string?> CopyCloudClipAsync(string link)
     {
         return StreamCopies.IsFetching || !_shown.Any(clip => clip.CloudLink == link)
             ? Task.FromResult<string?>(null)
@@ -710,19 +710,12 @@ public partial class Clips : IDisposable
 
     private async Task DeleteAsync(ClipInfo clip)
     {
-        DeleteLater(clip.Path, Snackbar, DeletedText(clip));
+        DeleteLater(clip, Snackbar);
         ++_loads;
         await ShowAsync(s_clips ?? []);
     }
 
     #region Deletes
-    public static string DeletedText(ClipInfo clip)
-    {
-        return clip.SharesLink ? "Removed from this PC but kept in the cloud"
-            : clip.CloudLink is null ? "Deleted the clip"
-            : "Deleted the changes but the cloud keeps the clip before them";
-    }
-
     private static bool StartDeleting(string path, ISnackbar? snackbar)
     {
         if (!s_deleting.Add(path))
@@ -744,8 +737,9 @@ public partial class Clips : IDisposable
         }
     }
 
-    public static void DeleteLater(string path, ISnackbar snackbar, string said)
+    public static void DeleteLater(ClipInfo clip, ISnackbar snackbar)
     {
+        var path = clip.Path;
         if (!StartDeleting(path, snackbar))
         {
             return;
@@ -753,7 +747,9 @@ public partial class Clips : IDisposable
 
         var undone = false;
         var shown = snackbar.AddUndo(
-            said,
+            clip.SharesLink ? "Removed from this PC but kept in the cloud"
+                : clip.CloudLink is null ? "Deleted the clip"
+                : "Deleted the changes but the cloud keeps the clip before them",
             () =>
             {
                 undone = true;

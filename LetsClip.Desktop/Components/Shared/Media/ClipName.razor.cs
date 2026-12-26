@@ -5,7 +5,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class ClipName
+public sealed partial class ClipName
 {
     [Parameter]
     public required ClipInfo Clip { get; set; }
@@ -24,7 +24,6 @@ public partial class ClipName
 
     private MudTextField<string>? _field;
     private bool _editing;
-    private bool _focus;
     private string _name = "";
     private string? _saved;
 
@@ -40,16 +39,7 @@ public partial class ClipName
     {
         if (!Disabled)
         {
-            (_name, _editing, _focus) = (Clip.Title, true, true);
-        }
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (_focus && _field is { } field)
-        {
-            _focus = false;
-            await field.FocusAsync();
+            (_name, _editing) = (Clip.Title, true);
         }
     }
 

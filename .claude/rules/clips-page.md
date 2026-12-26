@@ -10,8 +10,10 @@ paths:
 # Clips And Page Scripts
 
 **Scripts**
-- `Shared.js` holds what the app and the website share (the hover preview, the level of every player, `tint`) and must run alone. `AppShell.js` and `Editor.js` load after it and add to its `window.letsClip`.
+- `Shared.js` holds what the app and the website share (the hover preview, the level of every player, `tint`, `write`) and must run alone. `AppShell.js` and `Editor.js` load after it and add to its `window.letsClip`.
 - Its first lines are the one rule for every double press: the second half of one is dropped when it lands on another control than the first, so No, Undo, a menu's item or a closing list never open what lies under them. Never a guard of a control's own. It goes by the enclosing button, link, label or card, so a switch or step arrow takes quick presses.
+- A text that changes while something plays goes through `write`, which changes the text node: a new node makes Chromium check every `:has()` rule again, most of what playing cost.
+- `tint` blurs by halving and doubling a small picture, since Safari has no canvas filter and a CSS blur under a playing video is drawn anew for every picture.
 - A blend runs inside `.page-scroll`, without one on `document`, never on `.page`, whose picture then flashes over the whole page.
 - `blazor.webview.js` stands last in `index.html`: .NET calls the page the moment it ran, and on a busy PC a script below it was not there yet, so Clips came up empty.
 - `Page.js` reloads a page whose Blazor broke (it watches `#blazor-error-ui`), and shows the bar only when that happens again within 10 s of a load.
@@ -37,7 +39,7 @@ paths:
 - An unreadable video shows as an amber chip, never a card. A deleted clip waits for its Undo snackbar (`RequireInteraction = false`, or it never closes); Exit, Recently Deleted, a folder change and a rename of that clip finish pending deletes first.
 
 **Page**
-- The header holds only Search, Sort Clips and Filter by Source. Search ignores capitals and accents (`Formatter.Finds`); a typed time may be `90`, `1m30s` or `1:30`.
+- The header holds only Search, Sort Clips and Filter by Source. Search ignores capitals and accents (`Formatter.Finds`).
 - Back by key puts the focus on the card just left. A page built anew after its release starts at the top with one batch of cards (`ForgetScroll`), without the old search and filter (`ForgetFilter`).
 
 **Looks wrong but is not**

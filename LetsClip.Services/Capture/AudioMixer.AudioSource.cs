@@ -258,12 +258,11 @@ public sealed partial class AudioMixer
                 return;
             }
 
-            if (!isPlaying || ++_deafLooks % DeafLooks != 0)
-            {
-                return;
-            }
-
-            if (!BitOperations.IsPow2(_deafLooks / DeafLooks))
+            if (
+                !isPlaying
+                || ++_deafLooks % DeafLooks != 0
+                || !BitOperations.IsPow2(_deafLooks / DeafLooks)
+            )
             {
                 return;
             }
@@ -279,8 +278,7 @@ public sealed partial class AudioMixer
             WasapiRecorder? recorder;
             lock (_gate)
             {
-                recorder = _recorder;
-                _recorder = null;
+                (recorder, _recorder) = (_recorder, null);
             }
 
             Release(recorder);

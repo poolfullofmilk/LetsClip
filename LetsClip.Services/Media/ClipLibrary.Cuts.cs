@@ -15,7 +15,7 @@ public sealed partial class ClipLibrary
         string path,
         TrimRange range,
         CropBox? crop,
-        IProgress<double>? progress,
+        IProgress<double> progress,
         CancellationToken token
     )
     {
@@ -188,7 +188,7 @@ public sealed partial class ClipLibrary
         TrimRange range,
         IReadOnlyList<string> streams,
         string output,
-        IProgress<double>? progress,
+        IProgress<double> progress,
         CancellationToken token,
         IReadOnlyList<string>? soundCodec = null
     )
@@ -284,7 +284,7 @@ public sealed partial class ClipLibrary
         TrimRange range,
         CropBox? crop,
         string output,
-        IProgress<double>? progress,
+        IProgress<double> progress,
         CancellationToken token
     )
     {

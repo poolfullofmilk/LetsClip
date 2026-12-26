@@ -1,6 +1,6 @@
 <MudElement HtmlTag="div"
             Class="d-flex flex-none align-center gap-2 ms-auto">
-    @if (Summary is { } summary)
+    @if (Summary is { Length: > 0 } summary)
     {
         <MudChip T="string"
                  Variant="Variant.Text"

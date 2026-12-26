@@ -34,7 +34,7 @@
                     Text="@(KeepsVideo ? "Leave Out Video" : "Keep Video")"
                     Color="@(KeepsVideo ? Color.Default : Color.Error)"
                     Disabled="@VideoLocked"
-                    OnClick="ToggleVideo" />
+                    OnClick="ToggleVideoAsync" />
     </SettingRow>
     <SettingRow Title="Length">
         <ChangedValue Was="@Formatter.FormatDuration(Media.Duration)"

@@ -12,7 +12,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Pages;
 
-public partial class ClipEditor
+public sealed partial class ClipEditor
 {
     private async Task<string?> SettledPathAsync()
     {
@@ -33,7 +33,7 @@ public partial class ClipEditor
 
         using var cancel = new CancellationTokenSource();
         _saveCancel = cancel;
-        var phase = crop is null ? ExportRunner.SelectionPhase : ExportRunner.CropPhase;
+        var phase = crop is null ? "Saving the Clip" : "Saving the Crop";
         var started = Stopwatch.GetTimestamp();
         var progress = new Progress<double>(fraction =>
         {
@@ -82,11 +82,7 @@ public partial class ClipEditor
             return false;
         }
 
-        s_undo = Snackbar.AddUndo(
-            saved.Text,
-            () => InvokeAsync(() => UndoAsync(saved)),
-            saved.Path
-        );
+        s_undo = Snackbar.AddUndo(saved.Text, () => UndoAsync(saved), saved.Path);
         return true;
     }
 
@@ -115,17 +111,8 @@ public partial class ClipEditor
     private async Task RemoveCloudAsync()
     {
         if (
-            _clip is { CloudLink: not null } clip
-            && _path is { } path
-            && await CloudAccount.RemoveClipAsync(
-                DialogService,
-                Snackbar,
-                Controller,
-                clip with
-                {
-                    Path = path,
-                }
-            )
+            _clip is { } clip
+            && await CloudAccount.RemoveClipAsync(DialogService, Snackbar, Controller, clip)
         )
         {
             if (IsStreamed)
@@ -182,19 +169,6 @@ public partial class ClipEditor
         await LoadAsync(opening: false);
     }
 
-    private async Task DownloadAsync()
-    {
-        _downloading = true;
-        try
-        {
-            await BringBackAsync(quiet: false);
-        }
-        finally
-        {
-            _downloading = false;
-        }
-    }
-
     private Task<bool> BringBackAsync(bool quiet = true)
     {
         if (!IsStreamed || _clip is not { } clip || _path is not { } path)
@@ -205,22 +179,17 @@ public partial class ClipEditor
         if (_bringing is not { } bringing || bringing.Path != path)
         {
             var done = new TaskCompletionSource<bool>();
-            _bringing = bringing = (path, done.Task);
-            _ = FetchAsync(clip, path, done, quiet);
+            _bringing = bringing = (path, done.Task, quiet);
+            _ = FetchAsync(clip with { Path = path }, done, quiet);
             StateHasChanged();
         }
 
         return bringing.Task;
     }
 
-    private async Task FetchAsync(
-        ClipInfo clip,
-        string path,
-        TaskCompletionSource<bool> done,
-        bool quiet
-    )
+    private async Task FetchAsync(ClipInfo clip, TaskCompletionSource<bool> done, bool quiet)
     {
-        var here = false;
+        var (path, here) = (clip.Path, false);
         try
         {
             if (!await CloudAccount.DownloadAsync(Snackbar, clip, quiet))

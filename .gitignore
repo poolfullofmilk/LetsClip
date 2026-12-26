@@ -1,4 +1,3 @@
-# Build
 bin/
 obj/
 out/
@@ -7,15 +6,12 @@ publish/
 *.pubxml
 *.user
 
-# Tools
 .vs/
 node_modules/
 
-# Secrets
 *.pfx
 *.publishsettings
 
-# LetsClip
 /LetsClip.Desktop/FFmpeg/*.exe
 /LetsClip.Desktop/FFmpeg/*.dll
 /LetsClip.Desktop/FFmpeg/LICENSE.txt

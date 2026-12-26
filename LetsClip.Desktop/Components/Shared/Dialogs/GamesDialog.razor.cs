@@ -11,7 +11,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Dialogs;
 
-public partial class GamesDialog : IDisposable
+public sealed partial class GamesDialog : IDisposable
 {
     [CascadingParameter]
     public required IMudDialogInstance MudDialog { get; set; }
@@ -88,7 +88,7 @@ public partial class GamesDialog : IDisposable
         if (_scrolls && ShownRows.Any(IsAdded))
         {
             _scrolls = false;
-            await JavaScript.CallAsync("letsClip.scrollToRow", ".games-table .added-row");
+            await JavaScript.CallAsync("letsClip.scrollToRow", ".added-row");
         }
     }
 

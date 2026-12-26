@@ -55,7 +55,7 @@ public static partial class ClipNames
 
     public static string? FileSafe(string? title)
     {
-        var cleaned = string.Concat((title ?? "").Split(s_refused)).Trim().TrimEnd('.');
+        var cleaned = string.Concat((title ?? "").Split(s_refused)).Trim().TrimEnd(' ', '.');
         if (cleaned.Length > MaximumNameLength)
         {
             var cut = char.IsHighSurrogate(cleaned[MaximumNameLength - 1]) ? 1 : 0;
@@ -105,6 +105,7 @@ public static partial class ClipNames
             && SourceFrom("Overwatch 2026-13-04 22-43-05") == (null, null)
             && FileSafe(" Ace: 1v5? ") == "Ace 1v5"
             && FileSafe("Clutch...") == "Clutch"
+            && FileSafe("Ace .") == "Ace"
             && FileSafe("<>|") is null
             && FileSafe(null) is null
             && FileSafe("CON") == "Clip CON"

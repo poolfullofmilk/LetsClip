@@ -216,11 +216,10 @@ public static partial class CloudUpload
             }
 
             var html = await old.Content.ReadAsStringAsync(cancel);
-            var page = write(details);
             var refused = await PutPageAsync(
                 token,
                 link,
-                page,
+                write(details),
                 html.Contains(link + PosterSuffix, StringComparison.Ordinal),
                 html.Contains(link + PreviewSuffix, StringComparison.Ordinal),
                 cancel
@@ -246,8 +245,7 @@ public static partial class CloudUpload
     {
         try
         {
-            using var head = new HttpRequestMessage(HttpMethod.Head, link);
-            using var answer = await s_client.SendAsync(head, cancel);
+            using var answer = await s_client.SendAsync(new(HttpMethod.Head, link), cancel);
             return answer.StatusCode == HttpStatusCode.NotFound;
         }
         catch (Exception exception)

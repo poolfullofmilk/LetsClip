@@ -31,7 +31,6 @@ public sealed class MicrophoneMeter : IDisposable
     private readonly Task[] _readers = [];
     private readonly Stream? _toFilters;
     private readonly NoiseCleaner? _cleaner;
-    private readonly BufferedWaveProvider? _heard;
     private float _peak;
 
     public bool HeardSound { get; private set; }
@@ -51,16 +50,16 @@ public sealed class MicrophoneMeter : IDisposable
                 .WithLatency(OutputMilliseconds)
                 .Build();
             var sampleRate = _player.DeviceMixFormat.SampleRate;
-            _heard = new BufferedWaveProvider(
+            var heard = new BufferedWaveProvider(
                 WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, Channels),
                 TimeSpan.FromSeconds(1)
             )
             {
                 DiscardOnBufferOverflow = true,
             };
-            _heard.AddSamples(new byte[_heard.WaveFormat.AverageBytesPerSecond / 4]);
+            heard.AddSamples(new byte[heard.WaveFormat.AverageBytesPerSecond / 4]);
             _player.PlaybackStopped += (_, _) => _ended.TrySetResult();
-            _player.Init(_heard);
+            _player.Init(heard);
             SetVolume(volume);
             _filters = FFmpeg.Start(
                 FFmpeg.FFmpegPath,
@@ -70,7 +69,7 @@ public sealed class MicrophoneMeter : IDisposable
             );
             _toFilters = _filters.StandardInput.BaseStream;
             _cleaner = noiseCancellation ? NoiseCleaner.Start() : null;
-            _readers = [PassOnAsync(_filters), _filters.StandardError.ReadToEndAsync()];
+            _readers = [PassOnAsync(_filters, heard), _filters.StandardError.ReadToEndAsync()];
             _recorder = new WasapiRecorderBuilder()
                 .WithDevice(microphone)
                 .WithFormat(WaveFormat.CreateIeeeFloatWaveFormat(AudioMixer.SampleRate, Channels))
@@ -142,13 +141,13 @@ public sealed class MicrophoneMeter : IDisposable
         ];
     }
 
-    private async Task PassOnAsync(Process filters)
+    private async Task PassOnAsync(Process filters, BufferedWaveProvider heard)
     {
         var chunk = new byte[4096];
         var output = filters.StandardOutput.BaseStream;
         try
         {
-            while (await output.ReadAsync(chunk) is > 0 and var count && _heard is { } heard)
+            while (await output.ReadAsync(chunk) is > 0 and var count)
             {
                 if (heard.BufferedDuration > s_maximumLag)
                 {

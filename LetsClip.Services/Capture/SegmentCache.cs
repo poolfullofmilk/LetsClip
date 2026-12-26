@@ -37,13 +37,7 @@ public sealed class Segment
                 return;
             }
 
-            using (
-                var file = new FileStream(Path, FileMode.Create, FileAccess.Write, FileShare.Read)
-            )
-            {
-                file.Write(held.Read(0, held.Length));
-            }
-
+            File.WriteAllBytes(Path, held.Read(0, held.Length));
             _spilled = true;
             LetGo(held);
         }
@@ -110,10 +104,7 @@ public sealed class Segment
         finally
         {
             ArrayPool<byte>.Shared.Return(chunk);
-            if (added)
-            {
-                held.DangerousRelease();
-            }
+            held.DangerousRelease();
         }
     }
 }

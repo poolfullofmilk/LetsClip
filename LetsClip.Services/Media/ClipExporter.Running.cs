@@ -103,7 +103,7 @@ public static partial class ClipExporter
         {
             var copied = await CopyAsync(request, track, video, progress, token);
             s_logger.Info(
-                $"Exported A Copy: Clip={Path.GetFileName(copied)}, Kind={(request.Balance is not null ? $"Picture Copied, Mixed {MixedParts(request, source)}" : "Lossless")}{(video ? "" : ", SoundOnly=True")}, Size={Formatter.FormatSize(new FileInfo(copied).Length)}, Took={started.Elapsed.TotalSeconds:0.0} s"
+                $"Exported A Copy: Clip={Path.GetFileName(copied)}{(request.Balance is not null ? $", Mixed={MixedParts(request, source)}" : "")}{(video ? "" : ", SoundOnly=True")}, Size={Formatter.FormatSize(new FileInfo(copied).Length)}, Took={started.Elapsed.TotalSeconds:0.0} s"
             );
             return copied;
         }

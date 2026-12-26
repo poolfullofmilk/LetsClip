@@ -208,11 +208,7 @@ public sealed partial class ClipLibrary
 
     private static bool IsSameDrive(string path, string other)
     {
-        return string.Equals(
-            Path.GetPathRoot(Path.GetFullPath(path)),
-            Path.GetPathRoot(Path.GetFullPath(other)),
-            StringComparison.OrdinalIgnoreCase
-        );
+        return Paths.AreSame(Path.GetPathRoot(path), Path.GetPathRoot(other));
     }
 
     private static List<string> ClipsIn(string folder, bool exports = false)

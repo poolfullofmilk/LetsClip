@@ -7,7 +7,7 @@ using Microsoft.JSInterop;
 
 namespace LetsClip.Desktop.Components.Pages;
 
-public partial class ClipEditor
+public sealed partial class ClipEditor
 {
     private TrimRange? _fadingGap;
 

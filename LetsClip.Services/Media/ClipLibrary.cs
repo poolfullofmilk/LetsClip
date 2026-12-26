@@ -58,7 +58,7 @@ public sealed partial class ClipLibrary : IDisposable
     private FileSystemWatcher? _watcher;
     private readonly Timer _changeTimer;
     private readonly Timer _rewatchTimer;
-    private readonly CancellationTokenSource _closing = new();
+    private volatile bool _closing;
 
     private readonly ConcurrentDictionary<string, byte> _gone = new(
         StringComparer.OrdinalIgnoreCase
@@ -322,7 +322,7 @@ public sealed partial class ClipLibrary : IDisposable
 
     private void Rewatch()
     {
-        if (!_closing.IsCancellationRequested)
+        if (!_closing)
         {
             Watch();
             if (!_watchFailed)
@@ -365,17 +365,15 @@ public sealed partial class ClipLibrary : IDisposable
 
     private void Debounce(string? name)
     {
-        if (name?.StartsWith(PartialPrefix, StringComparison.Ordinal) == true)
+        if (name?.StartsWith(PartialPrefix, StringComparison.Ordinal) != true)
         {
-            return;
+            _changeTimer.Change(s_debounce, Timeout.InfiniteTimeSpan);
         }
-
-        _changeTimer.Change(s_debounce, Timeout.InfiniteTimeSpan);
     }
 
     public void Dispose()
     {
-        _closing.Cancel();
+        _closing = true;
         _watcher?.Dispose();
         _changeTimer.Dispose();
         _rewatchTimer.Dispose();

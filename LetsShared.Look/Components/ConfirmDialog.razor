@@ -17,6 +17,7 @@
         </MudButton>
         <MudButton Variant="Variant.Filled"
                    Color="@(Removes ? Color.Error : Color.Info)"
+                   data-ask="@NeedsPermission"
                    OnClick="() => MudDialog.Close(DialogResult.Ok(true))">
             @YesText
         </MudButton>

@@ -26,6 +26,10 @@ Object.assign(
             };
             return stop;
         };
+        const nextPaint = (act) => {
+            const frame = requestAnimationFrame(act);
+            return () => cancelAnimationFrame(frame);
+        };
 
         const loop = () => {
             const { video, playhead, clock, dotnet } = state;
@@ -39,14 +43,14 @@ Object.assign(
             const time = video.currentTime;
             const place = `${(time / duration()) * 100}cqw`;
             playhead.style.translate = video.paused ? `round(${place}, var(--device-pixel))` : place;
-            clock.textContent = window.letsClip.lengthText(time, state.separator);
+            window.letsClip.write(clock, window.letsClip.lengthText(time, state.separator));
             if (video.paused !== state.paused) {
                 state.paused = video.paused;
                 dotnet.invokeMethodAsync("OnPaused", video.paused).catch(() => {});
             }
             if (video.paused) return;
             const ahead = [range.gapStart, range.end].filter((bound) => bound > time).map((bound) => (bound - time) * 1000);
-            state.rest = nextFrame(video, loop, Math.min(100, ...ahead));
+            state.rest = state.flows ? nextFrame(video, loop, Math.min(100, ...ahead)) : nextPaint(loop);
         };
 
         const follow = () => {
@@ -89,10 +93,12 @@ Object.assign(
 
         const kick = () => {
             if (!state) return;
+            const kicked = state;
             follow();
             state.rest?.();
-            const frame = requestAnimationFrame(loop);
-            state.rest = () => cancelAnimationFrame(frame);
+            state.flows = false;
+            state.video.requestVideoFrameCallback?.(() => (kicked.flows = true));
+            state.rest = nextPaint(loop);
         };
 
         const boundsOf = (frames, length) => [...new Set(frames.map((time) => Math.max(0, time)).filter((time) => time < length)), length].sort((first, second) => first - second);
@@ -111,7 +117,7 @@ Object.assign(
             paint(range);
             if (edges.some((edge) => range[edge] !== saved[edge])) commit(range);
             const hadData = video.readyState >= 2;
-            video.currentTime = kept && Math.abs(kept.duration - length) <= step / 2 ? kept.time : range.start + inside;
+            if (!opening || range.start) video.currentTime = kept && Math.abs(kept.duration - length) <= step / 2 ? kept.time : range.start + inside;
             const failed = () => {
                 release(video);
                 dotnet.invokeMethodAsync("OnPlayerError", video.currentTime).catch(() => {});
@@ -518,7 +524,7 @@ Object.assign(
             const drawn = frame.getBoundingClientRect();
             const start = new DOMRect(drawn.x + rim, drawn.y + rim, drawn.width - 2 * rim, drawn.height - 2 * rim);
             const grip = event.target.closest(".crop-grip")?.dataset.grip;
-            const share = parseFloat(frame.dataset.smallest) || 0.1;
+            const share = parseFloat(frame.dataset.smallest);
             const smallestWidth = Math.min(box.width, Math.max(box.width * share, 80));
             const smallestHeight = Math.min(box.height, Math.max(box.height * share, 80));
             const snap = (value) => (value < 0.001 ? 0 : value > 0.999 ? 1 : value);

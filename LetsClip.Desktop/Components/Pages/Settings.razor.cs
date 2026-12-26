@@ -20,7 +20,7 @@ using NLog;
 
 namespace LetsClip.Desktop.Components.Pages;
 
-public partial class Settings
+public sealed partial class Settings
 {
     private const string GameAndVoiceText = "Game and Voice Chat";
     private const string AllAudioText = "All Audio";
@@ -61,7 +61,6 @@ public partial class Settings
     private IReadOnlyList<AudioDeviceInfo>? _microphones;
     private DotNetObjectReference<Settings>? _reference;
     private MicrophoneMeter? _meter;
-    private bool _testStarting;
     private int _testStart;
     private IDisposable? _deviceWatch;
     private Timer? _deviceTimer;
@@ -72,7 +71,10 @@ public partial class Settings
     private Hotkey? _pendingKey;
     private string? _keysHint;
     private (long Clips, long Used, long Free)? _space;
-    private bool _hasDeleted = true;
+
+    private bool IsTestStarting { get; set; }
+
+    private bool HasDeleted { get; set; } = true;
 
     private bool IsAlmostFull =>
         _space is var (_, _, free)
@@ -85,26 +87,18 @@ public partial class Settings
         !_capturingKey ? Shell.HotkeyText : _pendingKey?.ToString() ?? "Waiting for Keys";
 
     private string? HotkeyChipText =>
-        _capturingKey
-            ? _keysHint is null
-                ? null
-                : _pendingKey is null
-                    ? "Pick Another Key"
-                    : "Add Ctrl, Alt or Win"
-            : Shell.HotkeyProblem is null
-                ? null
-                : "Taken by Another App";
+        !_capturingKey ? (Shell.HotkeyProblem is null ? null : "Taken by Another App")
+        : _keysHint is null ? null
+        : _pendingKey is null ? "Pick Another Key"
+        : "Add Ctrl, Alt or Win";
 
-    private string HotkeyChipTooltip => _capturingKey ? _keysHint ?? "" : "Change Hotkey";
+    private string? HotkeyChipTooltip => _capturingKey ? _keysHint : "Change Hotkey";
 
     private bool IsDefault => Controller.Settings.WithChoicesOf(new()) == Controller.Settings;
 
     private bool SaveByVoiceDisabled => !Controller.Settings.SaveByVoice && _microphones is [];
 
-    private bool NothingDeleted()
-    {
-        return !_hasDeleted && Clips.PendingDeletes is [];
-    }
+    private bool NothingDeleted => !HasDeleted && Clips.PendingDeletes is [];
 
     private bool SystemAudioDisabled => !Controller.Settings.SystemAudio && _playback is [];
 
@@ -123,8 +117,10 @@ public partial class Settings
     private bool HearsMicrophone =>
         Controller.Settings.Microphone || Controller.Settings.SaveByVoice;
 
+    private bool Testing => _meter is not null || IsTestStarting;
+
     private bool TestDisabled =>
-        !Testing() && (!HearsMicrophone || _microphones is [] || _playback is []);
+        !Testing && (!HearsMicrophone || _microphones is [] || _playback is []);
 
     private bool NoiseCancellationDisabled =>
         Controller.Settings is { NoiseCancellation: false, Microphone: false } && !RecordsVoiceChat;
@@ -238,7 +234,7 @@ public partial class Settings
 
     private async Task MeasureSpaceAsync()
     {
-        (_space, _hasDeleted) = await Task.Run(() =>
+        (_space, HasDeleted) = await Task.Run(() =>
         {
             var folder = Controller.Library.FindFolder();
             return (ClipLibrary.SpaceOf(folder), ClipLibrary.DeletedFrom(folder) is not []);
@@ -334,14 +330,9 @@ public partial class Settings
         await RestartMicrophoneTestAsync();
     }
 
-    private bool Testing()
-    {
-        return _meter is not null || _testStarting;
-    }
-
     private async Task RestartMicrophoneTestAsync()
     {
-        if (Testing())
+        if (Testing)
         {
             StopMicrophoneTest();
             await StartMicrophoneTestAsync(pressed: false);
@@ -350,7 +341,7 @@ public partial class Settings
 
     private async Task ToggleMicrophoneTestAsync()
     {
-        if (Testing())
+        if (Testing)
         {
             StopMicrophoneTest();
             return;
@@ -365,7 +356,7 @@ public partial class Settings
         var noiseCancellation = Controller.Settings.NoiseCancellation;
         var volume = Controller.Settings.MicrophoneLevel;
         var start = ++_testStart;
-        _testStarting = true;
+        IsTestStarting = true;
         try
         {
             var meter = await Task.Run(() => new MicrophoneMeter(id, noiseCancellation, volume));
@@ -376,7 +367,7 @@ public partial class Settings
                 return;
             }
 
-            (_meter, _testStarting) = (meter, false);
+            (_meter, IsTestStarting) = (meter, false);
             meter.SetVolume(Controller.Settings.MicrophoneLevel);
             if (pressed)
             {
@@ -397,7 +388,7 @@ public partial class Settings
             s_logger.Warn($"Failed To Test A Microphone: Error={exception.GetType().Name}");
             if (start == _testStart)
             {
-                _testStarting = false;
+                IsTestStarting = false;
                 Snackbar.Add(
                     "The microphone could not be opened so check it in Windows",
                     Severity.Warning
@@ -437,7 +428,7 @@ public partial class Settings
     private void StopMicrophoneTest()
     {
         _testStart++;
-        _testStarting = false;
+        IsTestStarting = false;
         _meter?.Dispose();
         _meter = null;
     }
@@ -559,7 +550,7 @@ public partial class Settings
         await ChooseAsync(new UserSettings());
         Snackbar.AddUndo(
             "Reset everything but the clips folder, games, Discord and the cloud",
-            () => InvokeAsync(() => ChooseAsync(before))
+            () => ChooseAsync(before)
         );
     }
 
@@ -597,17 +588,13 @@ public partial class Settings
             return;
         }
 
-        var work = Controller.Exports.Pressed is { } pressed
-            ? pressed is { Cloud: null, Send: null }
-                ? "copy"
-                : "upload"
-            : CloudUpload.IsDownloading
-                ? "download"
-                : Clips.IsSavingAny
-                    ? "save"
-                    : Controller.Library.IsMoving
-                        ? "move"
-                        : null;
+        var work =
+            Controller.Exports.Pressed is { Cloud: null, Send: null } ? "copy"
+            : Controller.Exports.Pressed is not null ? "upload"
+            : CloudUpload.IsDownloading ? "download"
+            : Clips.IsSavingAny ? "save"
+            : Controller.Library.IsMoving ? "move"
+            : null;
         if (work is not null)
         {
             Snackbar.Add(

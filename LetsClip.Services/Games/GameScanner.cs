@@ -413,7 +413,7 @@ public static partial class GameScanner
                 Path.Combine(steamRoots.First(Directory.Exists)!, "steamapps", "libraryfolders.vdf")
             );
 
-            foreach (Match libraryMatch in LibraryPathRegex().Matches(libraryFolders))
+            foreach (Match libraryMatch in LibraryPath().Matches(libraryFolders))
             {
                 var steamAppsDirectory = Path.Combine(
                     libraryMatch.Groups["libraryPath"].Value.Replace(@"\\", @"\"),
@@ -431,7 +431,7 @@ public static partial class GameScanner
                         FoundBy<GameRoot>(game =>
                         {
                             var manifest = File.ReadAllText(manifestPath);
-                            var installMatch = InstallDirectoryRegex().Match(manifest);
+                            var installMatch = InstallDirectory().Match(manifest);
                             var gameRoot = Path.Combine(
                                 steamAppsDirectory,
                                 "common",
@@ -440,7 +440,7 @@ public static partial class GameScanner
                             if (installMatch.Success && Directory.Exists(gameRoot))
                             {
                                 game.Add(
-                                    new(gameRoot, NameRegex().Match(manifest).Groups["name"].Value)
+                                    new(gameRoot, GameName().Match(manifest).Groups["name"].Value)
                                 );
                             }
                         })
@@ -710,13 +710,13 @@ public static partial class GameScanner
 
     #region Regexes
     [GeneratedRegex("\"installdir\"\\s*\"(?<installDirectory>[^\"]+)\"")]
-    private static partial Regex InstallDirectoryRegex();
+    private static partial Regex InstallDirectory();
 
     [GeneratedRegex("\"name\"\\s*\"(?<name>[^\"]+)\"")]
-    private static partial Regex NameRegex();
+    private static partial Regex GameName();
 
     [GeneratedRegex("\"path\"\\s*\"(?<libraryPath>[^\"]+)\"")]
-    private static partial Regex LibraryPathRegex();
+    private static partial Regex LibraryPath();
     #endregion
 
     private sealed record GameRoot(string Folder, string? Name = null);

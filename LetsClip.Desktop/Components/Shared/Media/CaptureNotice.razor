@@ -1,13 +1,13 @@
 @inherits LiveComponent
 
-@if (Alert is { } alert)
+@if (Text is { } text)
 {
     <MudChip T="string"
-             Icon="@(alert.Severity is Severity.Error ? Icons.Material.Rounded.Error : Icons.Material.Rounded.Warning)"
-             Color="@(alert.Severity is Severity.Error ? Color.Error : Color.Warning)"
+             Icon="@(Controller.ShowsError ? Icons.Material.Rounded.Error : Icons.Material.Rounded.Warning)"
+             Color="@(Controller.ShowsError ? Color.Error : Color.Warning)"
              Size="Size.Small"
              Variant="Variant.Text"
              Class="notice-chip">
-        @alert.Text
+        @text
     </MudChip>
 }

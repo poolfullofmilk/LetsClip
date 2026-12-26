@@ -7,7 +7,7 @@ using MudBlazor;
 
 namespace LetsClip.Desktop.Components.Shared.Media;
 
-public partial class ExportChip
+public sealed partial class ExportChip
 {
     [Inject]
     public required DesktopShell Shell { get; set; }
@@ -56,9 +56,7 @@ public partial class ExportChip
     private void Announce(ExportOutcome outcome)
     {
         var request = outcome.Request;
-        var sending = request.Send is not null || request.Cloud is not null;
-        var unsaid = outcome.Link is null && (outcome.File is null || sending);
-        if (outcome.Problem is { } problem && unsaid)
+        if (outcome is { Link: null, Problem: { } problem })
         {
             Snackbar.Add(problem, Severity.Warning);
             Shell.Announce(

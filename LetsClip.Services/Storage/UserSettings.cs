@@ -65,12 +65,11 @@ public sealed record UserSettings(
     public const int RecommendedReplaySeconds = 60;
     public static readonly int[] ReplayChoices = [30, 60, 120, 300, 600, 1200, 1800];
     public static readonly int[] FrameRateChoices = [30, 60, 120, 144, 165, 240];
+    public static readonly int[] ResolutionChoices = [480, 720, 1080, 1440, 2160];
 
     private const string ProtectedPrefix = "dpapi:";
 
     private const string MaskedSecret = "Set";
-
-    public static readonly int[] ResolutionChoices = [480, 720, 1080, 1440, 2160];
 
     private static readonly Logger s_logger = LogManager.GetCurrentClassLogger();
     private static readonly string s_filePath = Path.Combine(

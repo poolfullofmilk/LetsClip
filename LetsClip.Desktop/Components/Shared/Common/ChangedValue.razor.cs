@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace LetsClip.Desktop.Components.Shared.Common;
 
-public partial class ChangedValue
+public sealed partial class ChangedValue
 {
     [Parameter]
     public required string Value { get; set; }

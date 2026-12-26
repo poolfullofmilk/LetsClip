@@ -12,11 +12,6 @@ public static class AppInfo
     public static Version Version { get; } =
         Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0, 0);
 
-    public static string VersionText { get; } = "v" + Version.ToString(3);
-
-    public static string WindowsText { get; } =
-        $"Windows 11 Build {Environment.OSVersion.Version.Build}";
-
 #if DEBUG
     private const string FolderName = "LetsClip Debug";
 #else

@@ -86,6 +86,15 @@ const editor = (() => {
             );
     };
 
+    const buffered = async (video) => {
+        const from = video.currentTime;
+        for (let tries = 0; tries < 40 && !video.error; tries++) {
+            const { buffered: spans, currentTime, duration } = video;
+            if (currentTime > from + 1 || (spans.length && spans.end(spans.length - 1) >= Math.min(currentTime + 2, duration - 0.1))) return;
+            await new Promise((done) => setTimeout(done, 100));
+        }
+    };
+
     const open = (card, { video = null, plays = true } = {}) => {
         const change = changeOf(card);
         const isGame = card.glyph === "#SportsEsports";
@@ -169,7 +178,7 @@ const editor = (() => {
             const sound = soundOf(change);
             const index = await card.sounds;
             const levels = Object.fromEntries(sound ?? []);
-            letsClip.balance([sound ? 0 : 1, ...(sound && index ? index.sounds.map(({ name }) => levels[name] ?? 0) : [])], sound?.length ? sources : []);
+            letsClip.balance([sound ? (levels[""] ?? 0) : 1, ...(sound && index ? index.sounds.map(({ name }) => levels[name] ?? 0) : [])], sound?.length ? sources : []);
         };
 
         const compare = (name, was, now) => {
@@ -213,11 +222,11 @@ const editor = (() => {
             cancel.hidden = progress.hidden = !saving;
             if (!saving) return;
             const left = saving.share > 0.02 ? ((performance.now() - saving.started) / 1000 / saving.share) * (1 - saving.share) : null;
-            progress.querySelector(".detail").textContent = `${Math.round(saving.share * 100)}%${left === null ? "" : ` · ${letsClip.lengthText(Math.max(1, Math.round(left)), ".")} left`}`;
+            progress.querySelector(".detail").textContent = `${Math.round(saving.share * 100)}%${left === null ? "" : ` · About ${lengthText(Math.max(1, Math.round(left)))} Left`}`;
             progress.querySelector(".mud-progress-linear-bar").style.transform = `translateX(-${100 - saving.share * 100}%)`;
         };
 
-        const attach = (opening) => letsClip.attach(video, source, find(".timeline-playhead"), track, host, card.length, change.start, change.end, change.gapStart, change.gapEnd, shown(0.5, 1)[1], card.index ? mp4.framesOf(card.index.video) : [], opening, false);
+        const attach = (opening) => letsClip.attach(video, source, find(".timeline-playhead"), track, host, card.length, change.start, change.end, change.gapStart, change.gapEnd, shown(0.5, 1)[1], card.index ? mp4.framesOf(card.index.video) : [], opening);
         const lighten = () => {
             if (source === card.preview) return false;
             source = card.preview;
@@ -266,7 +275,8 @@ const editor = (() => {
         origin.append(chipElement(card).firstElementChild);
         origin.dataset.tip = `Show ${card.source} Clips`;
         origin.onclick = () => {
-            view.only = card.source;
+            Object.assign(view, { only: card.source, scrolled: 0 });
+            if (cards?.length) showAll();
             goHome();
         };
         find(".back").onclick = () => (history.state?.fromList ? history.back() : goHome());
@@ -284,15 +294,18 @@ const editor = (() => {
         heardParts();
         show();
         attach(plays);
-        card.reading ??= saver.read(card.video).then(
-            (index) => (card.index = index),
-            () => (card.reading = null)
-        );
-        card.sounds ??= saver.read(`${card.link}.parts.mp4`).catch(() => null);
+        const ready = plays ? buffered(video) : Promise.resolve();
+        card.reading ??= ready
+            .then(() => saver.read(card.video))
+            .then(
+                (index) => (card.index = index),
+                () => (card.reading = null)
+            );
+        card.sounds ??= ready.then(() => saver.read(`${card.link}.parts.mp4`)).catch(() => null);
         card.sources ??= card.sounds.then((index) => (index ? saver.playable(index) : [])).catch(() => []);
         card.wave ??= fetch(`${card.link}.sound.txt`).then(async (answer) => (answer.ok ? (await answer.text()).trim().split(" ").map(Number) : null), () => null);
         const strip = find(".timeline-strip");
-        letsClip.showStrip(strip, `${card.link}.strip40.jpg`, 40);
+        ready.then(() => letsClip.showStrip(strip, `${card.link}.strip40.jpg`, 40));
         card.wave.then((levels) => part.isConnected && letsClip.showWave(strip, levels));
         card.reading.then((index) => {
             if (!index || !part.isConnected) return;

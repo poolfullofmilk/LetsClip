@@ -20,10 +20,6 @@ public sealed record ExportOutcome(
 
 public sealed class ExportRunner
 {
-    public const string CropPhase = "Saving the Crop";
-
-    public const string SelectionPhase = "Saving the Clip";
-
     private const string SendPhase = "Sending to Discord";
 
     private const string FitPhase = "Fitting for Discord";
@@ -31,9 +27,6 @@ public sealed class ExportRunner
     private const string CloudPhase = "Uploading to Cloud";
 
     private const string MakePhase = "Making the Copy";
-
-    private const string CopyTooLong = "The copy took too long this time";
-    private const string SendingTooLong = "Sending took too long this time";
 
     private const int PostAttempts = 3;
 
@@ -163,8 +156,7 @@ public sealed class ExportRunner
         catch (TimeoutException)
         {
             s_logger.Warn("Failed To Export: Reason=Stopped Answering");
-            var sending = request.Send is not null || request.Cloud is not null;
-            outcome = outcome with { Problem = sending ? SendingTooLong : CopyTooLong };
+            outcome = outcome with { Problem = "The copy took too long this time" };
         }
         catch (FileNotFoundException)
         {
@@ -229,7 +221,7 @@ public sealed class ExportRunner
 
         if (ClipLibrary.MetadataOf(path) is { CloudLink: not null, CloudBehind: false })
         {
-            return CloudUpload.AlreadyThere;
+            return "This clip is already in the cloud";
         }
 
         _ = UploadAsync(path, seconds, new CloudSend(token, target));
@@ -284,16 +276,11 @@ public sealed class ExportRunner
         _cancel?.Cancel();
     }
 
-    public void CancelSends(bool running)
+    public void CancelAll(Func<ExportRequest?, bool> which)
     {
-        foreach (
-            var send in _waiting
-                .Append(running ? Running : null)
-                .Where(request => request?.Send is not null)
-                .ToList()
-        )
+        foreach (var request in _waiting.Append(Running).Where(which).ToList())
         {
-            Cancel(send!.SourcePath);
+            Cancel(request!.SourcePath);
         }
     }
 
@@ -303,7 +290,7 @@ public sealed class ExportRunner
         CancellationToken token
     )
     {
-        var plain = request with { Send = null, Done = null, Cloud = null };
+        var plain = request with { Send = null, Done = null };
         var source = File.GetLastWriteTimeUtc(request.SourcePath);
         if (
             _made is { } made

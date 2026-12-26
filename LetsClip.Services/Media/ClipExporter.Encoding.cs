@@ -172,7 +172,7 @@ public static partial class ClipExporter
         IReadOnlyList<string> arguments,
         double duration,
         string purpose,
-        IProgress<double>? progress,
+        IProgress<double> progress,
         CancellationToken token,
         TimeSpan? firstProgress = null,
         double offset = 0,
@@ -209,7 +209,7 @@ public static partial class ClipExporter
                     if (percent != lastPercent)
                     {
                         lastPercent = percent;
-                        progress?.Report(offset + (fraction * share));
+                        progress.Report(offset + (fraction * share));
                     }
                 },
                 started: () => stall.CancelAfter(firstProgress ?? s_stall)

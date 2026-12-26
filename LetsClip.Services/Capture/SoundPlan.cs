@@ -47,9 +47,9 @@ public static class SoundPlan
 
         foreach (
             var (process, found) in sounding
-                .Select(process => (process, OwnerOf(process)))
-                .Where(candidate => candidate.Item2.Owner != 0)
-                .OrderBy(candidate => candidate.Item2.Level)
+                .Select(process => (Process: process, Found: OwnerOf(process)))
+                .Where(candidate => candidate.Found.Owner != 0)
+                .OrderBy(candidate => candidate.Found.Level)
         )
         {
             var parent = tree.ParentOf(process);
